@@ -2,6 +2,18 @@
 
 *“He who treads the web and brings its hidden workings to light for AI.”*
 
+**Primary** — After the initial setup and authorization, your AI agent can
+launch Chrome or connect to an already running instance through DevAiAye.
+It can use the profile you choose, signed in or signed out, do the work, and
+clean up its own tabs and session. Routine sessions can run automatically
+without asking you to approve the connection each time.
+
+**Secondary** — Use DevAiAye as an AI helper for web research, data extraction,
+testing, and browser diagnostics.
+
+**First Public Release** — The software works and the documentation is still
+in progress. The current release supports Chrome on Windows, Linux, and macOS.
+
 More than just another browser Dev Tool. Built for AI agents to browse websites, use online services, and conduct research, OSINT, and data mining across sources such as archives, map services, GIS portals, and satellite imagery platforms.
 
 ## DevAiAye capabilities
