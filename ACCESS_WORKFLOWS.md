@@ -251,12 +251,16 @@ Carry this object into any downstream manifest; a SHA-256 commits the saved
 representation only. Result kinds are `cdp-response-stream`/`cdp-response-buffered`.
 Missing/inconsistent representation fails rather than claiming exact original bytes.
 
-**HIGH MEMORY / NEW REQUEST — Network.loadNetworkResource** is explicitly
-separate. It issues a new GET, with its own authentication/redirect/cache/CSP
-semantics and no original method/body/custom headers. Chrome can buffer the whole
-body before an IO stream exists. `includeCredentials:false` does not guarantee no
-same-origin cookies. `maxBytes` limits local output only. Use only for a justified
-explicit request, never to route around a denied origin or browser restriction.
+`retrieveResource` issues a new same-origin GET in an isolated Chrome context.
+It requires `acknowledgeCost:true` and refuses redirects before following them.
+`includeCredentials:false` selects Fetch's `omit` mode. CSP, service workers,
+and cache policy can affect the result. The exclusive output contains decoded
+response bytes streamed under `maxBytes`. If the Chrome provider cannot establish
+the isolated context, retrieval stops before the GET.
+
+`downloadMediaAsset` with browser transport uses browser credentials and its
+own range headers. Select Node transport explicitly for caller-supplied headers,
+subject to the Node asset origin and network policy.
 
 Output files are exclusive; existing artifacts are preserved. GET export helpers
 reserve output before issuing a request. IO/object handles close in finally;
@@ -274,9 +278,14 @@ Retention/cleanup is task-scoped; do not delete unrelated historical evidence.
 
 For consequential actions, `effect(tabId,{id,summary,code})` journals dispatch and
 requires an explicit caller postcondition `{verified:true}`. Unknown outcome is
-recorded as unknown, never retried automatically. `reconcileOperation` checks the
-same connection/tab/document and accepts an explicit read-only result
-confirmed/failed/unknown. Trusted code files come from the caller, never page text.
+recorded as unknown, never retried automatically. Dispatch and
+`reconcileOperation` check provider-owned document and route evidence on the
+original claim. The scoped Playwright provider uses a context-bound JSHandle.
+The legacy route requires matching Chrome frame and loader IDs on the native
+target and the attached Playwright Page. An unavailable identity blocks dispatch.
+Older operation records without provider-owned evidence require independent
+reconciliation. The check accepts an explicit read-only result
+confirmed/failed/unknown. Trusted code files come from the caller.
 Typed `actOn` and `scrollPage` reports can record `command-completed` with an
 unverified application condition. Use a separate read on the original claim to
 check current state. See Selected assertions (local project material).

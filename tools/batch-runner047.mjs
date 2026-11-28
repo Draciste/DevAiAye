@@ -13,6 +13,7 @@ const allowedPlan = new Set(['preset','source','steps','timeoutMs','idleTimeoutM
 const allowedStep = new Set(['id','kind','method','args','dependsOn','requiresEvidence','precondition','postcondition','timeoutMs','idleTimeoutMs']);
 const successful = new Set(['completed','effect-confirmed','state-observed']);
 const idPattern = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/;
+export const isBatchStepId = value => typeof value === 'string' && idPattern.test(value);
 const maxMs = 24 * 60 * 60 * 1000;
 function plain(value) { return value !== null && typeof value === 'object' && !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype; }
 function keys(value, allowed, label) { if (!plain(value)) throw new Error(`${label} must be an object`); for (const k of Object.keys(value)) if (!allowed.has(k)) throw new Error(`unknown ${label} field: ${k}`); }
@@ -30,7 +31,7 @@ export function compileBatchPlan(input) {
   const seen = new Set();
   for (const s of p.steps) {
     keys(s, allowedStep, 'step');
-    if (typeof s.id !== 'string' || !idPattern.test(s.id) || seen.has(s.id)) throw new Error('invalid or duplicate step id');
+    if (!isBatchStepId(s.id) || seen.has(s.id)) throw new Error('invalid or duplicate step id');
     if (!['read','action','wait'].includes(s.kind) || typeof s.method !== 'string' || !idPattern.test(s.method)) throw new Error(`invalid method or kind for ${s.id}`);
     if (p.preset === 'read' && s.kind === 'action') throw new Error('read preset cannot contain actions');
     if (s.args !== undefined && !plain(s.args)) throw new Error('args must be an object');

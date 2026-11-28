@@ -168,22 +168,26 @@ cannot resolve visibility within the shared read budget, the checkpoint names
 the field, reason and number of matches seen. Browser row keys must be nonblank
 strings or safe integers.
 
-A changed cursor with unchanged rows waits within waitMs and stops with
-no-progress and cursor-only-unverified if the rows remain unconfirmed. For sources
-with legitimately identical rows on successive pages, configure renderedCursorRecipe
-to extract the same cursor record from the rendered result container itself.
-A confirmed advance can reach a newly active exhausted flag with unchanged cursor
-and rows. The checkpoint records that operation as terminal evidence with the
-same number of observed pages.
-SPA timeOrigin alone is not dataset identity; query, cursor and record fingerprint
-are also checked. Source totals remain server claims.
+For browser pagination with a changing cursor, configure `renderedCursorRecipe`
+to extract the cursor from the rendered result container itself. A cursor,
+incidental row edit, or early end marker can arrive before the corresponding
+rows. The browser adapter waits for the rendered cursor to agree before accepting
+the next batch. Without that evidence it returns `no-progress` with
+`rendered-cursor-unverified` and keeps the pending operation in the checkpoint.
+Resuming a pending operation observes the new state without clicking again.
+When the cursor stays the same, a different set of stable row keys can show
+progress, for example in a virtual scrolling window. An unchanged batch alone
+cannot establish that a pending browser advance exhausted the source.
+Source totals remain server claims.
 
 Browser checkpoints independently bind session, connection generation, tab,
-origin and document, including exhausted resumes. Content equality cannot replace
+origin and provider document identity, including exhausted resumes. Content equality cannot replace
 source identity. Different/missing binding returns `source-mismatch` or
 `source-unavailable` with no new effect and preserves the original checkpoint.
 Legacy unbound browser checkpoints are not silently promoted. The generic adapter
 can deliberately remain `sourceBinding:{mode:'unbound'}`; browser mode cannot.
+Checkpoints made with older document identities may require an explicit
+continuity remap. An unresolved action stays attached to its original journal.
 
 Legitimate same-origin reopen/reload needs explicit `continuityRemap:{from,to,reason}`
 with exact identities and re-observed matching query/cursor/fingerprint. A

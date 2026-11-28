@@ -9,6 +9,7 @@ import {parseHTTPDate066} from './http-time066.mjs';
 import {dataError066,parseJSON066} from './data-boundary066.mjs';
 import {isNativeAbsolute} from './platform-paths.mjs';
 import {observeRetryAfter} from './retry-after.mjs';
+import {permitsLoopbackAssets,scopedAssetLookup} from './asset-network-policy.mjs';
 
 const integer=(n,min,max,name)=>{if(!Number.isSafeInteger(n)||n<min||n>max)throw Error('Invalid '+name);return n;};
 const hash=s=>createHash('sha256').update(s).digest('hex');
@@ -93,7 +94,11 @@ export function validateTransferResponse(status,headers,{offset=0,validator,tota
  return {expectedBytes,fullBytes,encoding,validator:resumeValidator(headers)};
 }
 export async function openNodeAsset(url,{allowedOrigins=[new URL(url).origin],headers={},headersForOrigin,requestGuard,offset=0,validator,range,timeoutMs=30000,signal,maxRedirects=3}={}){
- integer(timeoutMs,100,3600000,'timeoutMs');integer(maxRedirects,0,20,'maxRedirects');assetURL(url,allowedOrigins);const custom={};for(const [k,v]of Object.entries(headers)){if(!/^[\w-]+$/.test(k)||typeof v!=='string'||/[\r\n]/.test(v)||['host','connection','transfer-encoding','content-length','range','if-range','accept-encoding'].includes(k.toLowerCase()))throw Error('Invalid/transport-owned request header');custom[k]=v;}
+ integer(timeoutMs,100,3600000,'timeoutMs');integer(maxRedirects,0,20,'maxRedirects');
+ if(!Array.isArray(allowedOrigins)||allowedOrigins.some(origin=>typeof origin!=='string'))throw Error('Explicit origin scope must be an array of origin strings');
+ allowedOrigins=[...allowedOrigins];
+ const allowLoopback=permitsLoopbackAssets(assetURL(url,allowedOrigins),url,allowedOrigins);
+ const custom={};for(const [k,v]of Object.entries(headers)){if(!/^[\w-]+$/.test(k)||typeof v!=='string'||/[\r\n]/.test(v)||['host','connection','transfer-encoding','content-length','range','if-range','accept-encoding'].includes(k.toLowerCase()))throw Error('Invalid/transport-owned request header');custom[k]=v;}
  const transportHeaders={};if(range)transportHeaders.Range=`bytes=${range.start}-${range.end}`;else if(offset)transportHeaders.Range=`bytes=${offset}-`;if(offset&&validator)transportHeaders['If-Range']=validator.value;
  const deadline=performance.now()+timeoutMs;
  const redirect=async(res,u,left)=>{
@@ -119,12 +124,20 @@ export async function openNodeAsset(url,{allowedOrigins=[new URL(url).origin],he
     throw Error('Invalid/transport-owned request header');
   }
   const headers={'accept-encoding':'identity',...scoped,...transportHeaders};
-  requestGuard?.(u.origin);
   signal?.throwIfAborted();
   const remaining=Math.ceil(deadline-performance.now());
   if(remaining<=0)throw Error('Asset transfer deadline');
+  const checkDispatch=()=>{
+   signal?.throwIfAborted();
+   if(performance.now()>=deadline)throw Error('Asset transfer deadline');
+   requestGuard?.(u.origin);
+  };
+  const lookup=scopedAssetLookup(u,{allowLoopback,checkDispatch});
+  if(!lookup)checkDispatch();
   let response;
-  const req=(u.protocol==='https:'?https:http).get(u,{headers,signal},res=>{
+  // A fresh socket for each hop ensures the validated lookup is used. Retain
+  // the URL hostname for HTTP Host, TLS server name and certificate checks.
+  const req=(u.protocol==='https:'?https:http).get(u,{headers,signal,agent:false,lookup},res=>{
    response=res;
    if([301,302,303,307,308].includes(res.statusCode)){
     clearTimeout(timer);
@@ -223,7 +236,7 @@ async function acquireAssetLocked({url,output,transport='node',openResponse,head
  };
  try{f=await open(part,partial?'r+':'wx+',0o600);original=await f.stat();if(!original.isFile()||partial&&(!sameFile(original,partial)||original.size!==partial.size))throw Error('Partial file identity changed');if(partial){let at=0;while(at<offset){const b=Buffer.alloc(Math.min(262144,offset-at)),r=await f.read(b,0,b.length,at);if(!r.bytesRead)throw Error('Partial changed during prefix hash');digest.update(b.subarray(0,r.bytesRead));at+=r.bytesRead;}if(digest.copy().digest('hex')!==old.prefixSha256)throw Object.assign(Error('Partial prefix integrity mismatch; reconcile before resuming'),{code:'PARTIAL_INTEGRITY_MISMATCH'});prefixVerified=true;}
   signal?.throwIfAborted();
-  response=await (openResponse||openNodeAsset)(u.href,{allowedOrigins:allowedOrigins||[u.origin],headers,headersForOrigin,requestGuard,offset,validator:old?.validator,range,timeoutMs,signal});
+  response=await (openResponse||openNodeAsset)(openResponse?u.href:url,{allowedOrigins:allowedOrigins||[u.origin],headers,headersForOrigin,requestGuard,offset,validator:old?.validator,range,timeoutMs,signal});
   transportState='response-rejected';
   ranges=rangeEvidence(response.headers,false);
   if(offset&&(!old.resourceKey||old.resourceKey!==response.resourceKey))throw Error('Final response resource changed; do not combine redirected representations');

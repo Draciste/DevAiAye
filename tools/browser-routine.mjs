@@ -181,10 +181,8 @@ async function observeFormSource(client,tabId,original,guard,deadline){
  if(!guard||remaining<50)return 'unavailable';
  try{
   guard.check();
-  const code=await client.targetCode(tabId,'return target.evaluate(()=>({document:String(performance.timeOrigin),url:location.href}));');
-  guard.check();
   const left=Math.floor(deadline-performance.now());if(left<50)return 'unavailable';
-  const point=await client.run(code,{admissionGuard:guard.check,timeoutMs:Math.min(2500,left)});
+  const point=await client.effectIdentity(tabId,guard,{timeoutMs:Math.min(2500,left)});
   guard.check();
   return formSourceRelation(original,point);
  }catch{return 'unavailable';}
@@ -206,8 +204,11 @@ export const routineMethods={
   const results=ops.map((x,n)=>({stage:x.s,index:x.i,state:'not-attempted',commandState:'not-attempted',operationId:`${batchId}_${n}`,...(x.fillMethod?{fillMethod:x.fillMethod}:{})}));
   const end=performance.now()+timeoutMs;
   const guard=this.leases?originalClaimGuard083(this,tabId):undefined;
-  let original,initialFailure;
-  try{original=await this.identity(tabId);}catch(error){initialFailure=formProviderFailureReason(error);}
+  let trusted,original,initialFailure;
+  try{
+   const snapshot=await this.effectIdentity(tabId,guard,{includeObservation:true,timeoutMs:Math.max(1,Math.floor(end-performance.now()))});
+   trusted={document:snapshot.document,url:snapshot.url};original=snapshot.observation;
+  }catch(error){initialFailure=formProviderFailureReason(error);}
   guard?.check();
   let stopCode=null;
   if(formSourceRelation(original,original)==='unavailable'){
@@ -224,7 +225,12 @@ export const routineMethods={
     const now=typeof performance==='object'&&typeof performance?.now==='function'?()=>performance.now():()=>Date.now();
     const deadline=now()+${slotMs},remaining=()=>Math.floor(deadline-now()),budget=()=>Math.max(1,remaining());
     const failureReason=(${formProviderFailureReason.toString()});
+    const trustedSource=async()=>{
+     try{return {sourceRelation:(${formSourceRelation.toString()})(${j(trusted)},await readTrustedTarget())};}
+     catch(error){return {sourceRelation:'unavailable',failureReason:failureReason(error)};}
+    };
     const source=async()=>{
+     const checked=await trustedSource();if(checked.sourceRelation!=='unchanged')return checked;
      try{return {sourceRelation:(${formSourceRelation.toString()})(${j(original)},await target.evaluate(()=>({document:String(performance.timeOrigin),url:location.href})))};}
      catch(error){return {sourceRelation:'unavailable',failureReason:failureReason(error)};}
     };
@@ -260,9 +266,11 @@ export const routineMethods={
        }`}
       }
      }catch(error){return pre('FIELD_RESOLUTION_FAILED',{unavailable:true},undefined,failureReason(error));}
-     // Read the field binding and source in one synchronous page evaluation.
+     // Check provider identity around the page's synchronous field observation.
      const inspectField=async readValue=>{try{
-      return await (selected??loc).evaluate((node,{form,bound,readValue})=>{
+      const before=await trustedSource();
+      if(before.sourceRelation!=='unchanged')return {...before,ownerIntact:false};
+      const sample=await (selected??loc).evaluate((node,{form,bound,readValue})=>{
        const sourceAtSample=()=>(${formSourceRelation.toString()})(${j(original)},{document:String(performance.timeOrigin),url:location.href});
        const sourceBefore=sourceAtSample();
        if(sourceBefore!=='unchanged')return {sourceRelation:sourceBefore,ownerIntact:false};
@@ -285,6 +293,8 @@ export const routineMethods={
        if(sourceRelation!=='unchanged')return {sourceRelation,ownerIntact:false};
        return {sourceRelation,ownerIntact,valueMatch,optionState};
       },{form:formHandle,bound:selected?loc:null,readValue});
+      const after=await trustedSource();
+      return after.sourceRelation==='unchanged'?sample:{...after,ownerIntact:false};
      }catch(error){return {sourceRelation:'unavailable',ownerIntact:false,failureReason:failureReason(error)};}};
      const atDispatch=await inspectField(false);
      if(atDispatch.sourceRelation!=='unchanged')return sourceFailure(atDispatch);
@@ -315,7 +325,7 @@ export const routineMethods={
    }`;
    try{
     guard?.check();
-    const effect=await this.effect(tabId,{id:field.operationId,summary:`Form field ${n}`,code,sensitiveCode:true,timeoutMs:Math.max(1,Math.floor(end-performance.now()))},guard,original,{admissionGuard:()=>{
+    const effect=await this.effect(tabId,{id:field.operationId,summary:`Form field ${n}`,code,sensitiveCode:true,timeoutMs:Math.max(1,Math.floor(end-performance.now()))},guard,{effectDocument:trusted.document,url:trusted.url},{admissionGuard:()=>{
      if(performance.now()>=end)throw Object.assign(Error('Form budget expired before dispatch'),{code:'FORM_DEADLINE_EXPIRED',dispatch:'not-attempted',effectUnknown:false});
     }});
     const result=effect?.result;
@@ -349,7 +359,7 @@ export const routineMethods={
     if(field.sourceRelation&&field.sourceRelation!=='unchanged'){
      field.state='uncertain';
      if(field.sourceRelation==='unavailable'){
-      const observed=await observeFormSource(this,tabId,original,guard,end);
+      const observed=await observeFormSource(this,tabId,trusted,guard,end);
       if(observed!=='unavailable')field.followupSourceRelation=observed;
      }
      const changed=field.sourceRelation!=='unavailable'||(field.followupSourceRelation&&field.followupSourceRelation!=='unchanged');
@@ -398,7 +408,7 @@ export const routineMethods={
      if(reason)field.failureReason=reason;
      if(cleanup)field.cleanup=cleanup;
     }
-    const relation=await observeFormSource(this,tabId,original,guard,end);
+    const relation=await observeFormSource(this,tabId,trusted,guard,end);
     if(relation!=='unavailable'||sent)field.sourceRelation=relation;
     break;
    }

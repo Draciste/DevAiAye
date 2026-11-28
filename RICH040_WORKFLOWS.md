@@ -116,6 +116,10 @@ sample, not this tab's GPU memory or hardware decoder proof.
 
 These CLI routes do not attach a browser. `asset acquire` and
 `asset collect` can send explicit network requests and write artifacts.
+The Node transport checks addresses independently of the origin allowlist.
+It connects each hop through a fresh socket pinned to validated public DNS
+answers or a public literal. A directly selected loopback literal is usable
+with a loopback-only origin scope for local fixtures.
 Local analysis commands work on the supplied inputs:
 
 ```
@@ -148,7 +152,10 @@ before another action; a receipt-write failure can leave the actual final file.
 A server-provided ETag/digest alone is not independent content authenticity.
 
 `collect`: fresh absolute `directory`, `acknowledgeCost:true`, HLS/DASH/glTF root,
-chosen all/selected variants and languages, max files/bytes/depth/time. Language
+chosen all/selected variants and languages, max files/bytes/depth/time. CLI,
+library and MCP use the collection request schema before creating the directory
+or sending a request. Standalone CLI and library collection default to Node
+transport. Browser collection defaults to browser transport. Language
 filters compare complete tags case-insensitively and preserve declared spelling
 in the receipt. For a direct HLS media playlist with no language metadata,
 `selectionReceipt.languageSelection` reports `language-unverified`. Its listed
@@ -172,6 +179,13 @@ Each complete segment's declared duration, rounded to the nearest second, must
 fit that target. Target duration gaps leave inventory coverage incomplete and
 collection partial. `checks.transfer` and `coverage.media` still account for
 any successfully acquired listed segments.
+The parser uses compatibility version 1 when `EXT-X-VERSION` is absent.
+Version-dependent declarations such as decimal `EXTINF`, byte ranges,
+initialization maps, I-frame-only playlists and `SERVICE` captions report an
+`insufficient-hls-version` gap below their required version. The gap makes the
+collection partial and keeps successfully acquired segments in the transfer
+receipt. Repeated singleton declarations such as `EXT-X-I-FRAMES-ONLY` produce
+a duplicate-tag gap.
 
 For DASH, `selection: {mode: 'selected', variantIds: [...]}` resolves IDs in
 each period independently. If multiple occurrences in one period share an ID,
@@ -185,11 +199,16 @@ representation. Stable declared IDs are available through `variantIds`.
 
 HLS and DASH transfers check the declared role, size, HTTP media type,
 bounded body signatures, and previously observed manifest or range digests.
-Manifest files, empty bodies and recognizable HTML, JSON or unrelated text
-produce rejected ledger entries. Any bytes received remain under
-`retainedFile` and count toward the byte budget. Common opaque binary
-fragments and appropriate textual subtitles can count as acquired. Use
-`asset inspect` with decoding enabled to check selected audio or video.
+Manifest files, recognizable documents and images incompatible with the
+declared streaming role produce rejected ledger entries. Received bytes remain
+under `retainedFile` and count toward the byte budget. `roleEvidence` records
+recognized signatures, conflicts and unverified fragments. A valid byte-range
+response can count as acquired even if the available bytes leave its format
+unverified. The collector recognizes standalone TTML in UTF-8 and both UTF-16
+byte orders. Acquired WebVTT initialization can identify headerless WebVTT
+segments containing cue, NOTE, STYLE or REGION blocks, including segments
+with no cues. Use `asset inspect` with decoding enabled to check selected
+audio or video.
 
 Live capture checks declaration continuity across the observed snapshots.
 The receipt keeps the requested and final manifest source, capture epoch,
@@ -197,6 +216,12 @@ resolved transient gaps and open gaps. When a later snapshot repeats a
 compatible segment or initialization declaration, the collector can reuse
 its local bytes with source freshness marked unverified. A changed source
 or conflicting overlap can start a new epoch or stop the affected selection.
+DASH matches explicit Period, AdaptationSet and Representation IDs separately
+from its timing, codec and initialization declarations. Conflicting declarations
+for the same track start a new capture epoch. A new Period ID can enter the same
+epoch. `continuity` marks missing or duplicate IDs as unverified. With missing
+IDs, legacy position and matching declarations may support byte reuse within
+one epoch. Duplicate IDs prevent cross-snapshot reuse for the affected tracks.
 A validated origin cooldown defers further requests there through the
 observed `Retry-After` deadline. Other explicitly allowed origins remain
 eligible within the collection limits.
@@ -240,9 +265,10 @@ counts/languages/dimensions/codec/colors/channel layout; ffprobe structure plus
 `mp4` inventories container box boundaries and basic header framing, including
 the 16-byte user type in `uuid` headers. An empty file reports
 `empty-box-inventory`. Codec semantics and decoded content require separate
-inspection. FFmpeg tools disable
-network protocols, but complex inputs can reference other local files: use an
-isolated lab for untrusted inputs. Timeout/unsupported decoder is unverified,
+inspection. FFmpeg tools receive a seekable descriptor for the selected regular
+file using the `fd:` protocol and accept only the configured single-file media
+formats. Playlist and project formats require a separate workflow. The selected
+executables must support `fd:` and `format_whitelist`. Timeout/unsupported decoder is unverified,
 not automatically corrupt. A valid complete wrong asset still fails independent
 expectations; editorial intent and perceptual quality require external evidence.
 

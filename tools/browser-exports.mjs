@@ -1,6 +1,8 @@
 import {open, lstat, unlink} from 'node:fs/promises';
 import {createHash, randomUUID} from 'node:crypto';
 import path from 'node:path';
+import {browserAssetRuntime} from './browser-asset-transfer.mjs';
+import {originalClaimGuard083} from './claim-guard083.mjs';
 
 const MiB=1024*1024;
 const limits={archive:32*MiB,blob:64*MiB,resource:16*MiB,pdf:64*MiB};
@@ -24,7 +26,112 @@ async function streamArtifact(client,tabId,handle,output,maxBytes,chunkBytes){
 }
 const archiveWarnings=['MHTML may contain sensitive page and embedded frame/resource data.','Snapshot is not a complete replay of runtime state; frame and resource coverage is browser-dependent.','MHTML is produced in browser memory before the local size limit is checked.'];
 const domWarnings=['Snapshot may contain sensitive document and frame content.','Coverage of frames, processes, runtime state and layout is not guaranteed.'];
-const resourceWarnings=['HIGH_MEMORY_NEW_REQUEST: Network.loadNetworkResource issues a new GET and Chrome can buffer the entire response before IO.read; maxBytes limits local output, not browser memory.','Redirects and browser loader authentication differ from the original request. includeCredentials:false does not guarantee cookie-free same-origin requests.'];
+const resourceWarnings=[
+ 'NEW RESOURCE GET: Chrome fetches the selected same-origin URL. The export streams decoded response bytes under the configured local limit.',
+ 'Redirects are refused. Browser policy, CSP, and service workers can affect the result. The original page request is not replayed.'
+];
+
+function resourceFrame(tree){
+ const f=tree?.frameTree?.frame;
+ if(typeof f?.id!=='string'||!f.id||typeof f.loaderId!=='string'||!f.loaderId||typeof f.url!=='string'||!f.url)
+  throw Object.assign(Error('Chrome main-frame identity unavailable for safe resource retrieval'),{code:'RESOURCE_CONTEXT_UNAVAILABLE'});
+ return {id:f.id,loaderId:f.loaderId,url:f.url+(f.urlFragment??'')};
+}
+
+async function resourceContext(client,tabId,frame,guard){
+ const options={admissionGuard:guard.check};
+ let watch;
+ try{
+  guard.check();
+  ({handle:watch}=await client.watch(tabId,['Runtime.executionContextCreated'],{
+   rootOnly:true,capacity:128,maxBytes:262144,ttlMs:30000
+  }));
+  const worldName='DevAiAye-resource-'+randomUUID();
+  await client.cdp(tabId,'Runtime.enable',{},options);
+  const world=await client.cdp(tabId,'Page.createIsolatedWorld',{
+   frameId:frame.id,worldName,grantUniveralAccess:false
+  },options);
+  guard.check();
+  const observation=await client.readWatch(watch);
+  const matches=(observation?.entries??[]).filter(event=>{
+   const c=event.params?.context;
+   return event.method==='Runtime.executionContextCreated'&&event.source?.tabId===tabId&&
+    event.source.sessionId===undefined&&c?.name===worldName&&Number.isSafeInteger(c.id)&&c.id===world.executionContextId&&
+    c.auxData?.type==='isolated'&&c.auxData.frameId===frame.id;
+  });
+  const uniqueContextId=matches[0]?.params?.context?.uniqueId;
+  if(observation?.closed!==false||observation.reset!==false||matches.length!==1||typeof uniqueContextId!=='string'||!uniqueContextId)
+   throw Error('Exact isolated resource context was not observed');
+  await checkResourceFrame(client,tabId,frame,guard);
+  return uniqueContextId;
+ }catch(cause){
+  if(['CLAIM_CHANGED','RESOURCE_SOURCE_CHANGED'].includes(cause.code))throw cause;
+  throw Object.assign(Error('An isolated Chrome context is required for resource retrieval'),{code:'RESOURCE_CONTEXT_UNAVAILABLE',cause});
+ }finally{
+  if(watch)await client.closeWatch(watch).catch(()=>{});
+ }
+}
+
+async function checkResourceFrame(client,tabId,expected,guard){
+ const actual=resourceFrame(await client.cdp(tabId,'Page.getFrameTree',{}, {admissionGuard:guard.check}));
+ guard.check();
+ if(actual.id!==expected.id||actual.loaderId!==expected.loaderId||actual.url!==expected.url)
+  throw Object.assign(Error('Page changed during resource retrieval'),{code:'RESOURCE_SOURCE_CHANGED'});
+}
+
+async function readResource(client,tabId,{frame,target,maxBytes,chunkBytes,includeCredentials,disableCache,guard},fh,progress){
+ const uniqueContextId=await resourceContext(client,tabId,frame,guard);
+ const id=randomUUID(),source={url:frame.url};
+ const call=async request=>{
+  guard.check();
+  const expression=`(${browserAssetRuntime.toString()})(${JSON.stringify({...request,id,source,resource:true})})`;
+  if(request.op==='open')progress.requestAttempted=true;
+  let r;
+  try{
+   r=await client.cdp(tabId,'Runtime.evaluate',{uniqueContextId,expression,awaitPromise:true,returnByValue:true},{
+    admissionGuard:guard.check,sensitiveCode:true
+   });
+  }catch(error){
+   if(request.op==='open'&&error.dispatch==='not-attempted')progress.requestAttempted=false;
+   throw error;
+  }
+  guard.check();
+  if(r?.exceptionDetails||!Object.hasOwn(r?.result??{},'value'))throw Error('Isolated resource reader unavailable');
+  return r.result.value;
+ };
+ try{
+  const r=await call({op:'open',url:target.href,includeCredentials,disableCache,timeoutMs:300000});
+  if(r?.failure==='redirect-blocked'){
+   progress.responseObserved=true;
+   throw Object.assign(Error('Resource redirect blocked before following it'),{code:'RESOURCE_REDIRECT_BLOCKED'});
+  }
+  if(Number.isSafeInteger(r?.status))progress.responseObserved=true;
+  if(!Number.isSafeInteger(r?.status)||r.status<200||r.status>=300)
+   throw Object.assign(Error('Resource request failed or returned non-success HTTP status'),{status:r?.status});
+  let bytes=0,reads=0;
+  const hash=createHash('sha256');
+  while(true){
+   // Read one byte past the limit to distinguish complete exact-size output.
+   const size=Math.min(chunkBytes,maxBytes-bytes+1);
+   const chunk=await call({op:'read',chunkBytes:size});
+   reads++;
+   if(chunk?.failure||typeof chunk?.done!=='boolean')throw Error('Isolated resource stream ended without a complete response');
+   if(chunk.done)break;
+   if(typeof chunk.data!=='string'||chunk.data.length>4*Math.ceil(size/3))throw Error('Invalid isolated resource chunk');
+   const buffer=Buffer.from(chunk.data,'base64');
+   if(buffer.length!==chunk.bytes||!buffer.length||buffer.length>size)throw Error('Invalid isolated resource chunk');
+   bytes+=buffer.length;
+   if(bytes>maxBytes)throw Error('Output exceeds maxBytes');
+   await put(fh,buffer);
+   hash.update(buffer);
+  }
+  await checkResourceFrame(client,tabId,frame,guard);
+  return {kind:'network-resource',status:r.status,requestUrl:target.href,includeCredentials,disableCache,
+   bytes,reads,sha256:hash.digest('hex'),warnings:resourceWarnings};
+ }finally{
+  if(progress.requestAttempted)await call({op:'close'}).catch(()=>{});
+ }
+}
 export const exportMethods={
  async captureArchive(tabId,{output,maxBytes=limits.archive}={}){
   positive(maxBytes,'maxBytes');outputPath(output);this.warn(archiveWarnings);
@@ -51,14 +158,20 @@ export const exportMethods={
   this.warn(resourceWarnings);
   if(acknowledgeCost!==true){const e=new Error(resourceWarnings[0]+' Set acknowledgeCost:true to proceed.');e.code='WARNING_ACK_REQUIRED';throw e;}
   outputPath(output);streamLimits(maxBytes,chunkBytes);if(typeof includeCredentials!=='boolean'||typeof disableCache!=='boolean')throw new Error('Credential and cache options must be boolean');
-  const identity=await this.identity(tabId);let page,target;try{page=new URL(identity.url);target=new URL(url,page);}catch{throw new Error('Valid same-origin HTTP(S) URL required');}
-  if(!['http:','https:'].includes(page.protocol)||!['http:','https:'].includes(target.protocol)||target.username||target.password||target.origin!==page.origin)throw new Error('Valid same-origin HTTP(S) URL without credentials required');
-  const tree=await this.cdp(tabId,'Page.getFrameTree',{});const frameId=tree.frameTree?.frame?.id;if(!frameId)throw new Error('Main frame unavailable');const current=await this.identity(tabId);if(current.document!==identity.document||current.url!==identity.url)throw new Error('Page changed before resource request');
-  let requestAttempted=false,responseObserved=false;try{return await artifact(output,async fh=>{
-   let handle;try{requestAttempted=true;const loaded=await this.cdp(tabId,'Network.loadNetworkResource',{frameId,url:target.href,options:{disableCache,includeCredentials}},{acknowledgeWarnings:true});responseObserved=true;const r=loaded.resource||{};handle=r.stream;if(!r.success||!Number.isFinite(r.httpStatusCode)||r.httpStatusCode<200||r.httpStatusCode>=300||!handle){const e=new Error('Resource request failed or returned non-success HTTP status');e.status=Number.isFinite(r.httpStatusCode)?r.httpStatusCode:undefined;throw e;}
-    return {kind:'network-resource',status:r.httpStatusCode,requestUrl:target.href,includeCredentials,disableCache,...(await streamToHandle(this,tabId,handle,fh,maxBytes,chunkBytes)),warnings:resourceWarnings};
-   }finally{if(handle)try{await this.cdp(tabId,'IO.close',{handle});}catch{}}
-  });}catch(e){e.dispatch=requestAttempted?(responseObserved?'loader-response-observed':'attempted-effect-unknown'):'not-attempted';e.effectUnknown=requestAttempted;if(requestAttempted)e.serverEffect='unknown';throw e;}
+  const progress={requestAttempted:false,responseObserved:false};
+  try{
+   const guard=originalClaimGuard083(this,tabId);
+   const frame=resourceFrame(await this.cdp(tabId,'Page.getFrameTree',{}, {admissionGuard:guard.check}));
+   let page,target;try{page=new URL(frame.url);target=new URL(url,page);}catch{throw Error('Valid same-origin HTTP(S) URL required');}
+   if(!['http:','https:'].includes(page.protocol)||!['http:','https:'].includes(target.protocol)||target.username||target.password||target.origin!==page.origin)
+    throw Error('Valid same-origin HTTP(S) URL without credentials required');
+   return await artifact(output,fh=>readResource(this,tabId,{frame,target,maxBytes,chunkBytes,includeCredentials,disableCache,guard},fh,progress));
+  }catch(e){
+   e.dispatch=progress.requestAttempted?(progress.responseObserved?'loader-response-observed':'attempted-effect-unknown'):'not-attempted';
+   e.effectUnknown=progress.requestAttempted;
+   if(progress.requestAttempted)e.serverEffect='unknown';
+   throw e;
+  }
  },
  async capturePDF(tabId,{output,maxBytes=limits.pdf,chunkBytes=64*1024,options={}}={}){
   outputPath(output);streamLimits(maxBytes,chunkBytes);if(!options||typeof options!=='object'||Array.isArray(options))throw new Error('Invalid PDF options');let handle;

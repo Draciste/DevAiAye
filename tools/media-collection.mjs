@@ -1,11 +1,14 @@
 import {mkdir,writeFile,readFile,open,lstat} from 'node:fs/promises';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
+import {createRequire} from 'node:module';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {acquireAsset,publicURL} from './asset-transfer.mjs';
+import {acquireAsset,assetURL,publicURL} from './asset-transfer.mjs';
+import {collectMediaAssetsSchema124} from './media-contracts124.mjs';
 import {dashSegmentListScopeKeys,hlsRenditionGroupKey,hlsRenditionNameKey,hlsRenditionTypes,isHlsTargetDurationGap,parseAssetManifest} from './media-manifests.mjs';
 import {dataError066} from './data-boundary066.mjs';
 import {projectRetryAfter} from './retry-after.mjs';
+import {classifyStreamingRole} from './streaming-role-evidence.mjs';
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const safeURL=v=>v.startsWith('data:')?'data:<embedded>':publicURL(v);
 const resourceIdentity=(resource,asset)=>new URL(asset.internalFinalURL??resource.url).href;
@@ -24,51 +27,32 @@ async function readAssetBytes(file,position,length){
   return data;
  }finally{await f.close();}
 }
-function streamingManifestHeader(data,asset){
- const length=data.length;
- let text=data.toString('utf8').trimStart();
- if(/^#EXTM3U\r?\n/.test(text)||length===asset.bytes&&text==='#EXTM3U')return 'hls';
- while(text.startsWith('<?')||text.startsWith('<!--')){
-  const terminator=text.startsWith('<?')?'?>':'-->',end=text.indexOf(terminator,2);
-  if(end<0)return null;
-  text=text.slice(end+terminator.length).trimStart();
- }
- return /^<(?:[A-Za-z_][\w.-]*:)?MPD(?=[\s/>])/.test(text)?'dash':null;
-}
-async function streamingRoleEvidence(asset,resource){
- const mime=String(asset.contentType??'').split(';',1)[0].trim().toLowerCase();
- if(!asset.bytes)return {reason:'empty-streaming-resource',mime};
- const body=await readAssetBytes(asset.output,0,Math.min(asset.bytes,8192));
- const headerKind=streamingManifestHeader(body,asset);
- const manifestKind=headerKind??({
-  'application/dash+xml':'dash','application/vnd.apple.mpegurl':'hls','application/x-mpegurl':'hls','audio/mpegurl':'hls','audio/x-mpegurl':'hls'
- })[mime];
- if(manifestKind)return {reason:'manifest-used-as-media',proof:headerKind?'manifest-body-header':'manifest-media-type',manifestKind,mime};
- const head=resource.range?.start>0?'':body.toString('utf8').trimStart();
- const subtitleFormat=/^WEBVTT(?:\s|$)|^(?:[^\r\n]+\r?\n)?(?:\d{2}:)?\d{2}:\d{2}[,.]\d+\s+-->/u.test(head)||
-  /^(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<(?:[A-Za-z_][\w.-]*:)?tt(?=[\s/>])/u.test(head);
- if(/^<(?:!doctype\s+html\b|html\b|head\b|body\b)|^<!doctype\s+html/iu.test(head)||
-    /^[\[{]\s*(?:["}\]]|\d|true\b|false\b|null\b)/u.test(head)||
-    /^(?:text\/html|application\/(?:[\w.-]+\+)?json|application\/xhtml\+xml)$/.test(mime))
-  return {reason:'non-media-response',proof:'document-signature-or-media-type',mime};
- if(subtitleFormat||resource.range?.start>0&&['text/vtt','application/ttml+xml','application/x-subrip'].includes(mime)){
-  if(['AUDIO','VIDEO','VARIANT','IFRAME'].includes(resource.trackType)||['audio','video'].includes(resource.contentType)||
-     /^(?:audio|video)\//.test(resource.mimeType??''))return {reason:'non-media-response',proof:'subtitle-for-audio-or-video',mime};
-  return null;
- }
- const binarySignature=body.length>=8&&(/^(?:ftyp|styp|moof|moov|mdat|sidx)$/.test(body.toString('latin1',4,8))||
-  body.readUInt32BE(0)===0x1a45dfa3||body.toString('latin1',0,3)==='ID3')||
-  body.length>=188&&body[0]===0x47&&(body.length<376||body[188]===0x47);
- if(!binarySignature&&(/^(?:text\/|application\/(?:xml|[\w.-]+\+xml|x-subrip)$)/.test(mime)||/^<\?xml\b|^<!--|^<[A-Za-z_:][\w:.-]*[\s/>]/u.test(head)))
-  return {reason:'non-media-response',proof:'text-or-xml-document',mime};
- return null;
-}
 function publicMetadata(value){if(Array.isArray(value))return value.map(publicMetadata);if(!value||typeof value!=='object')return value;return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,typeof v==='string'&&['url','URI','baseURL','source','finalResource'].includes(k)?(v.startsWith('http')||v.startsWith('data:')?safeURL(v):v.split('?')[0]):publicMetadata(v)]));}
 function decodeEmbedded075(encoded,isBase64,remaining){
  if(isBase64){const maxEncoded=Math.ceil(remaining/3)*4,octets=decodeEmbedded075(encoded,false,maxEncoded),text=octets.toString('latin1');if(!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(text))throw dataError066('invalid-base64',{phase:'transport'});const size=text.length/4*3-(text.endsWith('==')?2:text.endsWith('=')?1:0);if(size>remaining)throw dataError066('bytes-budget',{phase:'transport',limit:remaining,observed:size});const data=Buffer.from(text,'base64');if(data.toString('base64')!==text)throw dataError066('invalid-base64',{phase:'transport'});return data;}
  let size=0;for(let i=0;i<encoded.length;){if(encoded[i]==='%'){if(!/^[0-9a-fA-F]{2}$/.test(encoded.slice(i+1,i+3)))throw dataError066('invalid-percent-escape',{phase:'transport'});size++;i+=3;}else{const cp=encoded.codePointAt(i);if(cp>=0xd800&&cp<=0xdfff)throw dataError066('invalid-data-uri-character',{phase:'transport'});size+=Buffer.byteLength(String.fromCodePoint(cp),'utf8');i+=cp>0xffff?2:1;}if(size>remaining)throw dataError066('bytes-budget',{phase:'transport',limit:remaining,observed:size});}const out=Buffer.allocUnsafe(size);let at=0;for(let i=0;i<encoded.length;){if(encoded[i]==='%'){out[at++]=parseInt(encoded.slice(i+1,i+3),16);i+=3;}else{const cp=encoded.codePointAt(i),ch=String.fromCodePoint(cp);at+=out.write(ch,at,'utf8');i+=ch.length;}}return out;
 }
+const Ajv=createRequire(new URL('../runtime/package.json',import.meta.url))('ajv');
+const collectionSchemaValidator=new Ajv({strict:false,ownProperties:true}).compile(collectMediaAssetsSchema124);
 const bounded=(n,min,max,name)=>{if(!Number.isSafeInteger(n)||n<min||n>max)throw Error('Invalid '+name);};
+function collectionOptions(options){
+ if(!options||typeof options!=='object'||Array.isArray(options))throw Error('Media collection options must be an object');
+ if(options.acknowledgeCost!==true)throw Error('Full asset/variant collection requires acknowledgeCost:true');
+ // These hooks are available to in-process callers. The public JSON schema covers the request itself.
+ const {download,signal,onProgress,...request}=options;
+ if(!collectionSchemaValidator(request)){
+  const violations=collectionSchemaValidator.errors.map(error=>({path:error.instancePath,
+   property:error.params.additionalProperty??error.params.missingProperty,rule:error.keyword}));
+  const selectionConflict=violations.some(({path,rule})=>path==='/selection'&&rule==='oneOf');
+  throw Object.assign(Error('Invalid media collection options'+(selectionConflict?' (unsupported or contradictory media selection)':'')+': '+violations.map(({path,property,rule})=>
+   [path||'/',property,rule].filter(Boolean).join(' ')).join(', ')),{code:'INVALID_REQUEST',validationErrors:violations});
+ }
+ if(!path.isAbsolute(request.directory))throw Error('Absolute fresh collection directory required');
+ assetURL(request.url);
+ if(download!==undefined&&typeof download!=='function'||onProgress!==undefined&&typeof onProgress!=='function'||
+    signal!==undefined&&!(signal instanceof AbortSignal))throw Error('Invalid media collection hooks');
+ return request;
+}
 const languageKey=tag=>tag?.replace(/[A-Z]/g,char=>char.toLowerCase());
 function collectionFailure(error,fallback){
  const result={error:error.code||fallback},diagnostic=error.diagnostic;
@@ -224,34 +208,78 @@ function hlsRenditions(variants,renditions,selection,gaps,{source,pins,manifest}
 
 const hlsItemIdentity=resource=>JSON.stringify([resource.role,resource.sequence??null,resource.part??null]);
 const hlsDeclaration=r=>JSON.stringify([r.url,r.range,r.duration,r.discontinuity,r.initialization,r.keyContextSha256,r.gap]);
-const dashTrack=r=>JSON.stringify([r.declaredTrackIds,r.periodStart,r.representation,
- r.declaredTrackIds?.[1]===null?r.adaptation:null,r.language,r.mimeType,r.contentType,r.codecs,r.bandwidth]);
-const dashItemIdentity=r=>JSON.stringify([dashTrack(r),r.role,r.number??r.start??r.segmentIndex??null]);
+const dashItemIdentity=(r,track)=>JSON.stringify([track.key,r.role,r.number??r.start??r.segmentIndex??null]);
 const dashDeclaration=r=>JSON.stringify([r.url,r.range,r.start,r.duration,r.indexRange]);
-function streamingSnapshot(manifest,finalURL){
+const hasDashId=id=>typeof id==='string'&&id.trim()!=='';
+function dashTrackObservations(manifest,selected,ordinal){
+ const occurrences=new Map(),duplicates=new Set(),initializations=new Map();
+ const bind=(key,occurrence)=>{
+  if(occurrences.has(key)&&occurrences.get(key)!==occurrence)duplicates.add(key);
+  else occurrences.set(key,occurrence);
+ };
+ const adaptationIdentity=(period,id)=>JSON.stringify(['adaptation',period,id]);
+ const representationIdentity=(period,id)=>JSON.stringify(['representation',period,id]);
+ const periodIdentity=id=>JSON.stringify(['period',id]);
+ for(const p of manifest.periods)if(hasDashId(p.id))bind(periodIdentity(p.id),p.periodIndex);
+ for(const r of manifest.representations){
+  const [,adaptationId,representationId]=r.declaredTrackIds;
+  if(hasDashId(adaptationId))bind(adaptationIdentity(r.periodIndex,adaptationId),r.adaptationIndex);
+  if(hasDashId(representationId))bind(representationIdentity(r.periodIndex,representationId),r.representationKey);
+ }
+ for(const r of manifest.resources)if(['initialization','bitstream-switching'].includes(r.role)){
+  const dependencies=initializations.get(r.representationKey)??new Set();
+  dependencies.add(JSON.stringify([r.role,r.url,r.range??null]));
+  initializations.set(r.representationKey,dependencies);
+ }
+ return new Map(selected.map(r=>{
+  const [periodId,adaptationId,representationId]=r.declaredTrackIds;
+  const unambiguousPeriod=hasDashId(periodId)&&!duplicates.has(periodIdentity(periodId));
+  const duplicateId=[periodIdentity(periodId),adaptationIdentity(r.periodIndex,adaptationId),
+   representationIdentity(r.periodIndex,representationId)].some(key=>duplicates.has(key));
+  const missingId=r.declaredTrackIds.some(id=>!hasDashId(id));
+  const positions=[r.periodIndex,r.adaptationIndex,r.representationIndex];
+  const parts=r.declaredTrackIds.map((id,index)=>hasDashId(id)?['declared',id]:['position',positions[index]]);
+  const key=JSON.stringify(duplicateId?['ambiguous',ordinal,r.representationKey]:parts);
+  const declaration={periodStart:r.periodStartIdentity,timeline:r.sampleTimeline??null,codecs:r.codecs,
+   contentType:r.contentType,mimeType:r.mimeType,language:r.language,bandwidth:r.bandwidth,
+   initialization:[...(initializations.get(r.representationKey)??[])].sort()};
+  return [r.representationKey,{key,periodId:unambiguousPeriod?periodId:null,
+   identity:duplicateId?'duplicate-id':missingId?'missing-id':'declared-ids',declaration,
+   fingerprint:sha(JSON.stringify(declaration))}];
+ }));
+}
+function streamingSnapshot(manifest,finalURL,selected,ordinal){
  const hls=manifest.kind==='hls-media';
  const items=new Map(),tracks=new Map();
+ const dashObservations=hls?null:dashTrackObservations(manifest,selected,ordinal);
  for(const resource of manifest.resources){
   if(resource.periodIntersection===null)continue;
-  if(!hls||resource.sequence!==undefined){
-   const identity=hls?hlsItemIdentity(resource):dashItemIdentity(resource);
+  const dashTrack=dashObservations?.get(resource.representationKey);
+  if(hls?resource.sequence!==undefined:dashTrack.identity!=='duplicate-id'){
+   const identity=hls?hlsItemIdentity(resource):dashItemIdentity(resource,dashTrack);
    items.set(identity,hls?hlsDeclaration(resource):dashDeclaration(resource));
   }
-  if(!hls&&resource.role==='media'&&Number.isFinite(resource.start)&&Number.isFinite(resource.duration)){
-   const key=dashTrack(resource),track=tracks.get(key)??{start:Infinity,end:-Infinity};
+  if(!hls&&dashTrack.identity!=='duplicate-id'&&resource.role==='media'&&Number.isFinite(resource.start)&&Number.isFinite(resource.duration)){
+   const key=dashTrack.key,track=tracks.get(key)??{start:Infinity,end:-Infinity};
    track.start=Math.min(track.start,resource.start);
    track.end=Math.max(track.end,resource.start+resource.duration);
    tracks.set(key,track);
   }
  }
  return {kind:manifest.kind,revision:manifest.revision,finalURL,sequence:manifest.sequence,playlistType:manifest.playlistType,
-  targetDuration:manifest.targetDuration,partTarget:manifest.partTarget,epoch:0,items,tracks,
+  targetDuration:manifest.targetDuration,partTarget:manifest.partTarget,epoch:0,items,tracks,dashObservations,
+  dashByTrack:dashObservations?new Map([...dashObservations.values()].map(x=>[x.key,x])):null,
+  dashPeriodStarts:dashObservations?new Map([...dashObservations.values()].filter(x=>x.periodId!==null)
+   .map(x=>[x.periodId,x.declaration.periodStart])):null,
   firstSequence:manifest.resources.find(r=>r.role==='media')?.sequence,
   lastSequence:manifest.resources.findLast(r=>r.role==='media')?.sequence};
 }
 function compareStreamingSnapshots(previous,current,report){
  if(!previous)return true;
- const change=(kind,details)=>{report(kind,details);current.epoch++;};
+ const change=(kind,details)=>{
+  report(kind,details);
+  current.epoch=current.kind==='dash'?previous.epoch+1:current.epoch+1;
+ };
  current.epoch=previous.epoch;
  const declaredMigration=current.kind==='dash'&&previous.kind==='dash'&&previous.updateLocations?.includes(current.finalURL)&&
   previous.revision.id!==null&&previous.revision.id===current.revision.id;
@@ -281,8 +309,24 @@ function compareStreamingSnapshots(previous,current,report){
    return false;
   }
   const changedAtSamePublish=Number.isFinite(newer)&&newer===older&&
-   (current.items.size!==previous.items.size||[...current.items].some(([id,entry])=>previous.items.get(id)!==entry));
+   (current.items.size!==previous.items.size||[...current.items].some(([id,entry])=>previous.items.get(id)!==entry)||
+    current.dashByTrack.size!==previous.dashByTrack.size||[...current.dashByTrack].some(([key,track])=>
+     track.identity!=='duplicate-id'&&track.fingerprint!==previous.dashByTrack.get(key)?.fingerprint));
   if(changedAtSamePublish)change('dash-conflicting-publish-time',{publishTime:now.publishTime});
+  const changedFields=new Set();
+  let changedTracks=0,unverifiedTracks=0;
+  for(const [key,track] of current.dashByTrack){
+   const prior=previous.dashByTrack.get(key);
+   if(!prior||prior.fingerprint===track.fingerprint)continue;
+   changedTracks++;
+   if(track.identity!=='declared-ids')unverifiedTracks++;
+   for(const field of Object.keys(track.declaration))if(JSON.stringify(track.declaration[field])!==JSON.stringify(prior.declaration[field]))
+    changedFields.add(field);
+  }
+  if(changedTracks)change('dash-track-declaration-changed',{tracks:changedTracks,unverifiedTracks,fields:[...changedFields].sort()});
+  const changedPeriods=[...current.dashPeriodStarts].filter(([id,start])=>
+   previous.dashPeriodStarts.has(id)&&previous.dashPeriodStarts.get(id)!==start).length;
+  if(changedPeriods&&!changedFields.has('periodStart'))change('dash-period-start-changed',{periods:changedPeriods});
   for(const [track,span] of current.tracks){
    const prior=previous.tracks.get(track);
    if(prior&&span.start>prior.end+1e-6)report('dash-unobserved-interval',{start:prior.end,end:span.start});
@@ -343,22 +387,13 @@ export async function readManifestFile(file,{maxBytes=2097152,format}={}){
   return {text:new TextDecoder('utf-8',{fatal:true,ignoreBOM:preserveBom}).decode(data.subarray(0,r.bytesRead)),format};
  }finally{await f.close();}
 }
-export async function collectMediaAssets({url,directory,format,selection={mode:'all'},maxFiles=500,maxManifestEntries=10000,maxBytes=536870912,maxDepth=6,timeoutMs=30000,liveCaptureMs=0,pollMs=1000,allowedOrigins,headers={},originHeaders={},shareHeaders=false,includeOutsidePeriod=false,acknowledgeCost=false,download=acquireAsset,signal,onProgress}={}){
- if(acknowledgeCost!==true)throw Error('Full asset/variant collection requires acknowledgeCost:true');if(typeof directory!=='string'||!path.isAbsolute(directory))throw Error('Absolute fresh collection directory required');bounded(maxFiles,1,100000,'maxFiles');bounded(maxManifestEntries,1,100000,'maxManifestEntries');bounded(maxBytes,1,68719476736,'maxBytes');bounded(maxDepth,1,20,'maxDepth');bounded(liveCaptureMs,0,600000,'liveCaptureMs');bounded(pollMs,100,30000,'pollMs');bounded(timeoutMs,100,3600000,'timeoutMs');if(typeof shareHeaders!=='boolean'||!originHeaders||typeof originHeaders!=='object'||Array.isArray(originHeaders))throw Error('Invalid origin header policy');
- if(!selection||!['all','selected'].includes(selection.mode)||selection.languages!==undefined&&(!Array.isArray(selection.languages)||selection.languages.some(x=>typeof x!=='string')))throw Error('Explicit variant/language selection required');
- if(typeof includeOutsidePeriod!=='boolean')throw Error('Invalid includeOutsidePeriod policy');
+export async function collectMediaAssets(options={}){
+ const {url,directory,format,transport,selection={mode:'all'},maxFiles=500,maxManifestEntries=10000,maxBytes=536870912,
+  maxDepth=6,timeoutMs=30000,liveCaptureMs=0,pollMs=1000,allowedOrigins,headers={},originHeaders={},shareHeaders=false,
+  includeOutsidePeriod=false}=collectionOptions(options);
+ const {download=acquireAsset,signal,onProgress}=options;
+ if(transport==='browser'&&download===acquireAsset)throw Error('Browser media collection requires a claimed browser target');
  const byOccurrence=selection.representationKeys!==undefined;
- const fields=['mode','languages','variantIds','representationKeys','manifestSha256'];
- if(Object.keys(selection).some(key=>!fields.includes(key))||selection.mode==='all'&&(selection.variantIds!==undefined||byOccurrence)||
-    !byOccurrence&&selection.manifestSha256!==undefined)throw Error('Unsupported or contradictory media selection');
- if(byOccurrence){
-  if(selection.mode!=='selected'||selection.variantIds!==undefined||!Array.isArray(selection.representationKeys)||
-   !selection.representationKeys.length||selection.representationKeys.some(key=>typeof key!=='string'))
-   throw Error('DASH representationKeys require selected mode and replace variantIds');
-  if(!/^[a-f0-9]{64}$/i.test(selection.manifestSha256??''))throw Error('DASH representationKeys require manifestSha256 from manifest inspection');
- }else if(selection.mode==='selected'&&(!Array.isArray(selection.variantIds)||!selection.variantIds.length||selection.variantIds.some(id=>typeof id!=='string'||!id))){
-  throw Error('Explicit variant/language selection required');
- }
  await mkdir(directory,{recursive:false,mode:0o700});
  const ledger=[],manifests=[],gaps=[],resolvedSelection=[],memo=new Map(),active=new Set(),hlsPins=new Map(),hlsRenditionPins=new Map();
  const streamingHistory=new Map(),manifestIdentityHistory=new Map(),terminalChildren=new Map();
@@ -399,7 +434,7 @@ export async function collectMediaAssets({url,directory,format,selection={mode:'
   events.push(event);
   map.set(key,events);
  }
- async function rejectStreamingDependency(resource,asset,key,{reused=false}={}){
+ async function streamingEvidence(resource,asset,key,{reused=false,hasWebVttMap=false}={}){
   const identity=resourceIdentity(resource,asset),snapshot=latestManifests.get(identity);
   const knownKind=manifestHashes.get(manifestFingerprint(asset));
   let kind=knownKind,proof=knownKind?(snapshot?.sha256===asset.sha256?'same-final-resource-and-digest':'manifest-digest-match'):null;
@@ -408,14 +443,15 @@ export async function collectMediaAssets({url,directory,format,selection={mode:'
    const slice=await readAssetBytes(snapshot.output,start,end-start+1);
    if(sha(slice)===asset.sha256){kind=snapshot.kind;proof='same-final-resource-and-range-digest';}
   }
-  const evidence=kind?{reason:'manifest-used-as-media',proof,manifestKind:kind}:await streamingRoleEvidence(asset,resource);
-  if(!evidence)return false;
-  const {reason,...details}=evidence;
+  const evidence=kind?{state:'rejected',reason:'manifest-used-as-media',proof,manifestKind:kind}:
+   classifyStreamingRole(await readAssetBytes(asset.output,0,Math.min(asset.bytes,8192)),asset,resource,{hasWebVttMap});
+  if(evidence.state!=='rejected')return evidence;
+  const {reason,state,...details}=evidence;
   const safeResource={...resource,url:safeURL(resource.url)};
   gaps.push({kind:reason,resource:safeResource,...details,finalResource:safeURL(identity)});
   ledger.push({resource:safeResource,state:'rejected',reason,key,bytes:asset.bytes,
-   sha256:asset.sha256,...(!reused?{retainedFile:asset.output}:{})});
-  return true;
+   sha256:asset.sha256,roleEvidence:evidence,...(!reused?{retainedFile:asset.output}:{})});
+  return evidence;
  }
  function stopBeforeSelectedItem(manifest,scope,count){
   const stopped=interruption();
@@ -426,20 +462,21 @@ export async function collectMediaAssets({url,directory,format,selection={mode:'
   gaps.push({kind,manifest,scope,unprocessed:count});
   return true;
  }
- async function acquire(resource,{manifest=false,fresh=false,context=null,verifyRole=false}={}){
+ async function acquire(resource,{manifest=false,fresh=false,context=null,verifyRole=false,hasWebVttMap=false}={}){
   const stopped=interruption();
   if(stopped&&stopped!=='live-window-ended')throw Error('Collection deadline or cancellation');
   if(references>=maxReferences){referenceLimit=true;throw dataError066('collection-reference-budget',{phase:'transport',limit:maxReferences});}
   references++;
   const key=resourceKey(resource,context);
   const priorManifest=verifyRole&&!resource.range?latestManifests.get(resourceIdentity(resource,{})):null;
-  if(priorManifest&&await rejectStreamingDependency(resource,priorManifest,key,{reused:true}))return null;
+  if(priorManifest&&(await streamingEvidence(resource,priorManifest,key,{reused:true,hasWebVttMap})).state==='rejected')return null;
   if(!fresh&&memo.has(key)){
    const reused=memo.get(key),expect=resource.expected||{};
-   if(verifyRole&&await rejectStreamingDependency(resource,reused,key,{reused:true}))return null;
+   const roleEvidence=verifyRole?await streamingEvidence(resource,reused,key,{reused:true,hasWebVttMap}):undefined;
+   if(roleEvidence?.state==='rejected')return null;
    if(expect.bytes!==undefined&&expect.bytes!==reused.bytes||expect.sha256!==undefined&&expect.sha256.toLowerCase()!==reused.sha256?.toLowerCase()||expect.mimeType!==undefined&&expect.mimeType.toLowerCase()!==String(reused.contentType||'').split(';')[0].trim().toLowerCase())throw Error('Reused resource expectation mismatch or unavailable');
-   ledger.push({resource:{...resource,url:safeURL(resource.url)},state:'reused',output:reused.output,bytes:reused.bytes,key,freshness:context?'same manifest sequence context; source immutability unverified':'source immutability unverified'});
-   return reused;
+   ledger.push({resource:{...resource,url:safeURL(resource.url)},state:'reused',output:reused.output,bytes:reused.bytes,key,roleEvidence,freshness:context?'same manifest sequence context; source immutability unverified':'source immutability unverified'});
+   return {...reused,roleEvidence};
   }
   if(stopped==='live-window-ended'||interruption()==='live-window-ended')
    throw Object.assign(Error('Live capture window ended before request'),{code:'LIVE_WINDOW_ENDED'});
@@ -459,11 +496,12 @@ export async function collectMediaAssets({url,directory,format,selection={mode:'
     }});
   }catch(e){recordRetryAfter(e);let retained=0;try{const st=await lstat(output+'.part');if(st.isFile())retained=st.size;}catch{}bytes+=retained;if(retained)ledger.push({resource:{...resource,url:safeURL(resource.url)},state:'partial',output:output+'.part',bytes:retained,key});throw e;}
   bytes+=result.bytes;
-  const rejected=verifyRole&&await rejectStreamingDependency(resource,result,key);
+  const roleEvidence=verifyRole?await streamingEvidence(resource,result,key,{hasWebVttMap}):undefined;
+  const rejected=roleEvidence?.state==='rejected';
   if(!rejected)memo.set(key,result);
-  if(!rejected)ledger.push({resource:{...resource,url:safeURL(resource.url)},state:'acquired',output:result.output,bytes:result.bytes,sha256:result.sha256,representation:result.representation,key});
+  if(!rejected)ledger.push({resource:{...resource,url:safeURL(resource.url)},state:'acquired',output:result.output,bytes:result.bytes,sha256:result.sha256,representation:result.representation,key,roleEvidence});
   if(onProgress)await onProgress({files:index,bytes});
-  return rejected?null:result;
+  return rejected?null:{...result,roleEvidence};
  }
  async function visit(source,depth,fmt,fresh=false,child=null){
   if(depth>maxDepth)throw Error('Manifest dependency depth reached');
@@ -478,6 +516,7 @@ export async function collectMediaAssets({url,directory,format,selection={mode:'
    const ordinal=manifests.length;
    manifests.push({source:safeURL(source),finalResource:safeURL(finalURL),snapshotAt:new Date().toISOString(),sha256:asset.sha256,
     manifestSha256:m.manifestSha256,kind:m.kind,revision:m.revision,locations:m.locations,targetDuration:m.targetDuration,
+    version:m.version,effectiveVersion:m.effectiveVersion,minimumVersion:m.minimumVersion,
     playlistType:m.playlistType,container:raw.container||null,coverage:m.coverage,representations:m.representations||m.variants||[],
     periods:m.periods,offeredRenditions:m.renditions?.map(x=>({...x,url:x.url?safeURL(x.url):null}))});
    const earlier=manifestIdentityHistory.get(identity);
@@ -499,11 +538,16 @@ export async function collectMediaAssets({url,directory,format,selection={mode:'
    }
    const previous=streamingHistory.get(identity),streaming=m.kind==='hls-media'||m.kind==='dash';
    let snapshot=null;
-   const observeSnapshot=resources=>{
-    snapshot=streamingSnapshot({...m,resources},finalURL);
+   const observeSnapshot=(resources,selected=[])=>{
+    snapshot=streamingSnapshot({...m,resources},finalURL,selected,ordinal);
     if(m.kind==='dash')snapshot.updateLocations=m.locations.filter(location=>location.url).map(location=>location.url);
     const continuity=compareStreamingSnapshots(previous,snapshot,(kind,details)=>gaps.push({kind,manifest:ordinal,...details}));
     manifests[ordinal].epoch=snapshot.epoch;
+    if(m.kind==='dash'){
+     const uncertain=[...snapshot.dashObservations.entries()].filter(([,track])=>track.identity!=='declared-ids');
+     manifests[ordinal].continuity={state:uncertain.length?'identity-unverified':'explicit-track-identifiers',
+      unverifiedTracks:uncertain.map(([representationKey,track])=>({representationKey,reason:track.identity}))};
+    }
     if(!continuity){
      if(previous?.finalURL===finalURL&&previous.kind===m.kind)return {...m,coverage:{...m.coverage,terminal:false}};
      if(child)return {...m,coverage:{...m.coverage,terminal:true}};
@@ -630,7 +674,7 @@ export async function collectMediaAssets({url,directory,format,selection={mode:'
       gaps.push({manifest:ordinal,...gap});
      }
      resources=['static','dynamic'].includes(m.type)?resources.filter(x=>keys.has(x.representationKey)):[];
-     const stopped=observeSnapshot(resources);
+     const stopped=observeSnapshot(resources,selected);
      if(stopped)return stopped;
      settle(pendingFailures,identity,ordinal);
      let state=selected.length?'resolved':candidates.length?'empty-intersection':'empty-selection';
@@ -648,18 +692,25 @@ export async function collectMediaAssets({url,directory,format,selection={mode:'
       ...(languageSelection?{languageSelection}:{})});
     }
 
+    const webVttMaps=new Set();
+    const mapKey=entry=>JSON.stringify([entry.url,entry.range??null,entry.keyContextSha256??null]);
     for(const [i,resource] of resources.entries()){
      if(stopBeforeSelectedItem(ordinal,'resources',resources.length-i))break;
      if(m.kind==='dash'&&resource.periodIntersection===null&&!includeOutsidePeriod)continue;
      if(resource.gap||!resource.url){gaps.push({kind:'declared-gap-or-unsupported-resource',resource:{...resource,url:resource.url?safeURL(resource.url):null}});continue;}
-     const context=snapshot?[identity,finalURL,snapshot.epoch,m.kind==='dash'?dashItemIdentity(resource):hlsItemIdentity(resource),
-      m.kind==='dash'?dashDeclaration(resource):hlsDeclaration(resource),
-      m.kind==='dash'&&['media','index'].includes(resource.role)&&!Number.isFinite(resource.start)&&resource.number===undefined?m.manifestSha256:null]:null;
+     const dashTrack=snapshot?.dashObservations?.get(resource.representationKey);
+     const context=dashTrack?[identity,snapshot.epoch,dashItemIdentity(resource,dashTrack),dashDeclaration(resource),dashTrack.fingerprint,
+      ['media','index'].includes(resource.role)&&!Number.isFinite(resource.start)&&resource.number===undefined?m.manifestSha256:null]:
+      snapshot?[identity,finalURL,snapshot.epoch,hlsItemIdentity(resource),hlsDeclaration(resource),null]:null;
      const key=resourceKey(resource,context);
      try{
       const nominalAvailability=m.kind==='dash'?nominalDashAvailability(m.revision,resource):undefined;
-      const asset=await acquire({...resource,trackType:child?.type,nominalAvailability,manifest:ordinal},{context,verifyRole:streaming&&streamingDependency(resource.role)});
+      const hasWebVttMap=m.kind==='hls-media'&&resource.initialization&&webVttMaps.has(mapKey(resource.initialization));
+      const trackType=child?.type??(m.iframeOnly?'IFRAME':undefined);
+      const asset=await acquire({...resource,trackType,nominalAvailability,manifest:ordinal,epoch:snapshot?.epoch},{context,hasWebVttMap,
+       verifyRole:streaming&&streamingDependency(resource.role)});
       if(asset){
+       if(m.kind==='hls-media'&&resource.role==='initialization'&&asset.roleEvidence?.format==='webvtt')webVttMaps.add(mapKey(resource));
        settle(pendingFailures,key,ordinal);
        if(m.kind==='hls-media'&&resource.role==='media')settle(pendingParts,JSON.stringify([identity,snapshot.epoch,resource.sequence]),ordinal);
       }
@@ -710,7 +761,7 @@ export async function collectMediaAssets({url,directory,format,selection={mode:'
  const acquired=ledger.flatMap((x,i)=>['acquired','reused'].includes(x.state)&&x.resource.role!=='manifest'?[{ledgerIndex:i,state:x.state,...x.resource}]:[]);
  const mediaResources=new Set(acquired.filter(x=>['media','partial-segment'].includes(x.role)).map(x=>ledger[x.ledgerIndex].key)).size;
  const noResources=manifests.some(x=>['dash','hls-master','hls-media','hls-mixed'].includes(x.kind))?mediaResources===0:acquired.length===0,emptyIntersection=resolvedSelection.some(x=>x.state==='empty-intersection');
- const incompleteAcquisition=unresolved.some(x=>x.kind!=='language-unverified'&&!isHlsTargetDurationGap(x));
+ const incompleteAcquisition=unresolved.some(x=>!['language-unverified','insufficient-hls-version'].includes(x.kind)&&!isHlsTargetDurationGap(x));
  const ambiguousSelection=resolvedSelection.some(x=>x.state==='ambiguous-selection');
  const acquisitionState=noResources?'no-media-acquired':incompleteAcquisition?'partial':'listed-resources-acquired',acquisitionReason=noResources?(ambiguousSelection?'ambiguous-dash-representation-id':emptyIntersection?'empty-intersection':resolvedSelection.some(x=>x.state==='empty-selection')?'manifest-lists-no-selected-resources':'no-selected-media-resource-transfer-succeeded'):null;
  const languageSelection=resolvedSelection.find(entry=>entry.languageSelection)?.languageSelection;
@@ -724,4 +775,9 @@ export async function inspectAssetManifestFile({file,url,includeSensitiveURLs=fa
  const raw=await readManifestFile(file,options),result=parseAssetManifest(raw.text,url,{...options,format:raw.format});
  return includeSensitiveURLs?result:publicMetadata(result);
 }
-export const mediaCollectionMethods={async collectMediaAssets(tabId,options={}){this.warn('HIGH BANDWIDTH / LOCAL STORAGE: collects selected manifests, variants and dependencies; limits and gaps remain explicit.');const transport=options.transport||'browser';return collectMediaAssets({...options,download:o=>this.downloadMediaAsset(tabId,{...o,transport})});}};
+export const mediaCollectionMethods={async collectMediaAssets(tabId,options={}){
+ collectionOptions(options);
+ this.warn('HIGH BANDWIDTH / LOCAL STORAGE: collects selected manifests, variants and dependencies; limits and gaps remain explicit.');
+ const transport=options.transport??'browser';
+ return collectMediaAssets({...options,download:o=>this.downloadMediaAsset(tabId,{...o,transport})});
+}};

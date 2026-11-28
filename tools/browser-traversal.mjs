@@ -14,25 +14,22 @@ export const traversalMethods={
   if(recipe.advance.type==='scroll'&&(!Number.isSafeInteger(recipe.advance.pixels)||recipe.advance.pixels<1||recipe.advance.pixels>10000))throw new Error('Explicit bounded scroll distance required');
   const stateSelectors=['loadingSelector','errorSelector','blockedSelector','exhaustedSelector'];
   for(const name of stateSelectors)if(recipe[name]!==undefined&&(typeof recipe[name]!=='string'||!recipe[name]))throw new Error('Invalid state selector');
-  // identity() is a live CDP read through the existing claimed lease. No
-  // content-derived value can substitute for this session/target/document key.
-  let lastSource;
+  // Observation metadata is distinct from the provider identity for effects.
   const readSourceIdentity=async()=>{
    const lease=this.leases?.get(tabId);
-   if(!lease||typeof this.session!=='string'||!this.session||typeof lease.connectionDocument!=='string'||!lease.connectionDocument||typeof this.identity!=='function')throw new Error('Traversal requires an active claimed source lease');
+   if(!lease||typeof this.session!=='string'||!this.session||typeof lease.connectionDocument!=='string'||!lease.connectionDocument)throw new Error('Traversal requires an active claimed source lease');
    const connection=lease.connectionDocument,session=this.session;
-   const current=await this.identity(tabId),url=new URL(current.url);
+   const current=await this.effectIdentity(tabId),url=new URL(current.url);
    if(typeof current.document!=='string'||!current.document||this.leases.get(tabId)!==lease||lease.connectionDocument!==connection||this.session!==session)throw new Error('Traversal source identity unavailable or lease changed');
    // Opaque origins retain their document binding; cross-document remapping
    // needs a comparable nonopaque origin and is deliberately unavailable there.
-   return lastSource={session,connection,tab:String(tabId),origin:url.origin,document:current.document};
+   return {session,connection,tab:String(tabId),origin:url.origin,document:current.document};
   };
   if(resume){const s=await stat(checkpointPath);if(s.size>(budgets?.maxCheckpointBytes??16777216))throw new Error('Checkpoint exceeds budget');}
   const adapter={
    readSourceIdentity,
-   contentsChanged:(batch,last)=>last.recordsFingerprint===undefined
-    ? fingerprint([batch.queryIdentity,last.cursor,batch.items])!==last.sourceFingerprint
-    : batch.recordsFingerprint!==last.recordsFingerprint,
+   requiresRenderedCursorForAdvance:true,
+   contentsChanged:(batch,last)=>last.recordKeysFingerprint!==undefined&&batch.recordKeysFingerprint!==last.recordKeysFingerprint,
    readBatch:async()=>{
     const items=[{type:'extract',recipe:recipe.extract},{type:'extract',recipe:recipe.queryRecipe},{type:'extract',recipe:recipe.cursorRecipe}];
     const renderedCursorIndex=recipe.renderedCursorRecipe===undefined?null:items.push({type:'extract',recipe:recipe.renderedCursorRecipe})-1;
@@ -41,11 +38,6 @@ export const traversalMethods={
     for(const name of stateSelectors)if(recipe[name]){statuses.push(name);items.push({type:'visible-state',selector:recipe[name]});}
     const response=await this.readBatch(tabId,items,{maxRows:recipe.extract.maxRows??50,maxChars:recipe.maxChars??30000,maxBytes:recipe.maxBytes??131072,maxVisited:recipe.maxVisited??20000,maxMs:recipe.maxMs??1500},readTraversalState);
     if(response.coverage?.documentChanged||response.identityAfter!==undefined&&response.identityAfter!==response.identity)return {error:'document-changed'};
-    // Runtime identity is returned beside the collection, independently of DOM
-    // fields. Reuse it rather than another transport round trip after each read.
-    const lease=this.leases.get(tabId);
-    if(!lease||!lastSource||this.session!==lastSource.session||lease.connectionDocument!==lastSource.connection)return {error:'source-lease-changed'};
-    const sourceIdentity=typeof response.identity==='string'&&response.identityAfter===response.identity?{...lastSource,document:response.identity}:undefined;
     const rows=response.results?.[0]?.result,query=response.results?.[1]?.result,cursor=response.results?.[2]?.result;
     if(!rows||rows.error||!query||query.error||!cursor||cursor.error)return {error:'collection-failed'};
     const records=rows.rows??rows.items;const queryRows=query.rows??query.items,cursorRows=cursor.rows??cursor.items;
@@ -68,14 +60,18 @@ export const traversalMethods={
     const renderedCursor=renderedCursorIndex===null?null:response.results[renderedCursorIndex]?.result;
     if(renderedCursor?.error)return {error:'rendered-cursor-collection-failed',diagnostic:{field:'renderedCursorRecipe',reason:renderedCursor.error}};
     const renderedRows=renderedCursor?.rows??renderedCursor?.items;
-    return {...(sourceIdentity?{sourceIdentity}:{}),items:records,queryIdentity:queryRows[0],cursor:cursorRows[0],sourceFingerprint:fingerprint([queryRows[0],cursorRows[0],records]),recordsFingerprint:fingerprint(records),...(renderedCursorIndex===null?{}:{renderedCursorConfirmed:renderedRows?.length===1&&equalJSONSnapshots086(renderedRows[0],cursorRows[0])}),loading,error:flags.errorSelector,blocked:flags.blockedSelector,exhausted:flags.exhaustedSelector,empty:records.length===0};
+    return {items:records,queryIdentity:queryRows[0],cursor:cursorRows[0],sourceFingerprint:fingerprint([queryRows[0],cursorRows[0],records]),recordsFingerprint:fingerprint(records),recordKeysFingerprint:fingerprint(records.map(row=>JSON.stringify(row?.[recipe.keyField])).sort()),...(renderedCursorIndex===null?{}:{renderedCursorConfirmed:renderedRows?.length===1&&equalJSONSnapshots086(renderedRows[0],cursorRows[0])}),loading,error:flags.errorSelector,blocked:flags.blockedSelector,exhausted:flags.exhaustedSelector,empty:records.length===0};
    },
    advance:async({operationId,sourceIdentity})=>{
     const advance=recipe.advance;
     const code=advance.type==='dom-click'?`async target=>{await target.locator(${JSON.stringify(advance.selector)}).evaluate(el=>{if(typeof el.click!=='function'||el.matches(':disabled'))throw new Error('DOM activation target disabled or unsupported');el.click();});return {verified:true,meaning:'Explicit synthetic DOM activation; dataset change checked separately, not trusted mouse input.'};}`:advance.type==='click'?`async target=>{await target.bringToFront();await target.locator(${JSON.stringify(advance.selector)}).click({timeout:${Math.min(budgets.waitMs,30000)},force:${recipe.advance.force===true}});return {verified:true,meaning:'Control activation acknowledged; dataset change is verified separately.'};}`:
      `async target=>{await target.evaluate(({selector,pixels})=>{const el=selector?document.querySelector(selector):document.scrollingElement;if(!el)throw new Error('Scroll target missing');el.scrollTop+=pixels;},${JSON.stringify({selector:advance.selector||null,pixels:advance.pixels})});return {verified:true,meaning:'Scroll activation acknowledged; dataset change is verified separately.'};}`;
-    const guardedCode=`async target=>{const identity=await target.evaluate(()=>({document:String(performance.timeOrigin),url:location.href}));if(identity.document!==${JSON.stringify(sourceIdentity.document)}||new URL(identity.url).origin!==${JSON.stringify(sourceIdentity.origin)})throw new Error('Traversal source changed before activation');return (${code})(target);}`;
-    await this.effect(tabId,{id:operationId,summary:'Explicit result traversal control activation',code:guardedCode});return {status:'applied'};
+    const trusted=await this.effectIdentity(tabId);
+    const lease=this.leases.get(tabId);
+    if(trusted.document!==sourceIdentity.document||new URL(trusted.url).origin!==sourceIdentity.origin||
+       lease?.connectionDocument!==sourceIdentity.connection||this.session!==sourceIdentity.session)return {status:'not-applied'};
+    await this.effect(tabId,{id:operationId,summary:'Explicit result traversal control activation',code},undefined,{effectDocument:trusted.document,url:trusted.url});
+    return {status:'applied'};
    },
    reconcile:async({operationId})=>{
     const source=await readSourceIdentity();

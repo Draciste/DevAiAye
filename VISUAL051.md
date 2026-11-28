@@ -5,6 +5,9 @@ resizing, mobile emulation or display picker are started during normal discovery
 
 ## Screenshot surfaces
 
+For input tied to a screenshot, use the `visualInput` receipt from a compatible
+viewport or clip capture. See [screenshot-bound pointer input](CUA_INSPIRED084.md#screenshot-bound-pointer-input).
+
 `captureParityVisual(tabId, options)` supports:
 
 - `mode:"viewport"` (default): visible page viewport, excluding browser toolbars.

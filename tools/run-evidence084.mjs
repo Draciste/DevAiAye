@@ -1,7 +1,7 @@
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
-import {inspectBatch, storedBatchResultArtifact} from './batch-runner047.mjs';
+import {inspectBatch, isBatchStepId, storedBatchResultArtifact} from './batch-runner047.mjs';
 import {exportEvidenceBundle} from './media-expansion062.mjs';
 
 const token = {type:'string',pattern:'^[a-f0-9]{64}$'};
@@ -12,7 +12,6 @@ const iso = value => typeof value === 'string' && value.length <= 30 && Number.i
 const bounded = value => typeof value === 'string' && value.length <= 160 ? value : null;
 const id = value => typeof value === 'string' && /^[\w-]{1,96}$/.test(value);
 const hex = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
-const settled = ['completed','failed','cancelled','partial','paused','uncertain','stopped-by-budget'];
 function objectKeys(value, keys) {
  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(k=>!keys.includes(k))) {
   throw new TypeError('Invalid workflow evidence options.');
@@ -34,7 +33,7 @@ async function snapshot(directory) {
  if (input.version !== 1 || !id(input.runId) || !hex(input.digest) ||
      !Array.isArray(input.steps) || input.steps.length > 200 || !bounded(input.status) ||
      new Set(input.steps.map(step=>step?.id)).size !== input.steps.length ||
-     input.steps.some(step=>!id(step?.id) || !bounded(step.method) || !bounded(step.status))) {
+     input.steps.some(step=>!isBatchStepId(step?.id) || !bounded(step.method) || !bounded(step.status))) {
   throw new Error('Invalid workflow checkpoint identity or step projection.');
  }
  const steps = input.steps.map(step=>{
@@ -59,24 +58,28 @@ export async function readWorkflowRun084(options={}) {
      (offset && !revision) || (waitMs && (!revision || offset))) throw new TypeError('Invalid workflow observation budget or cursor.');
  let current=await snapshot(directory);
  const deadline=performance.now()+waitMs;
- while (revision===current.revision&&!settled.includes(current.state)&&performance.now()<deadline) {
+ // A resume or reconciliation can update a paused, partial, or stopped checkpoint.
+ while (revision===current.revision&&current.state!=='completed'&&performance.now()<deadline) {
   await delay(Math.min(250,Math.max(0,deadline-performance.now())),undefined,{ref:true});
   current=await snapshot(directory);
  }
  const {steps,...detail}=current;
  const base={kind:'workflow-run-view084',...detail,stepCount:steps.length,limits};
  if (offset && revision!==detail.revision) return {...base,continuity:'snapshot-changed',steps:[],nextOffset:0};
- if (waitMs && revision===detail.revision) return {...base,continuity:'unchanged',steps:[],nextOffset:null};
+ if (waitMs && revision===detail.revision) return {...base,continuity:'unchanged',waitOutcome:detail.state==='completed'?'completed':'deadline',steps:[],nextOffset:null};
  const page=steps.slice(offset,offset+limit);
  return {...base,continuity:revision===undefined?'initial':revision===detail.revision?'same-revision':'snapshot-changed',
   steps:page,nextOffset:offset+page.length<steps.length?offset+page.length:null};
 }
 
 export async function exportWorkflowReplay084(options={}) {
- objectKeys(options,['directory','outputDirectory','artifacts']);
- const {directory,outputDirectory,artifacts}=options;
+ objectKeys(options,['directory','outputDirectory','artifacts','expectedRevision']);
+ const {directory,outputDirectory,artifacts,expectedRevision}=options;
  if(!Array.isArray(artifacts)||artifacts.length<1||artifacts.length>30) throw new TypeError('Select 1–30 explicit artifacts.');
+ if(expectedRevision!==undefined&&!hex(expectedRevision)) throw new TypeError('Invalid expected workflow revision.');
  const current=await snapshot(directory);
+ if(expectedRevision!==undefined&&current.revision!==expectedRevision)
+  throw Object.assign(new Error('Workflow checkpoint revision changed. Read the latest view before exporting.'),{code:'WORKFLOW_REVISION_CHANGED',dispatch:'not-attempted',effectUnknown:false});
  const links=artifacts.map(item=>{
   objectKeys(item,['id','path','kind','stepId']);
   if (!current.steps.some(step=>step.id===item.stepId)) throw new TypeError('Artifact must name an existing step in this revision.');
@@ -96,7 +99,7 @@ export const runEvidence084Schemas={
  readWorkflowRun084:{type:'object',additionalProperties:false,required:['directory'],properties:{directory:text,revision:token,
   offset:offsetSchema,limit:{type:'integer',minimum:1,maximum:40},waitMs:{type:'integer',minimum:0,maximum:15000}}},
  exportWorkflowReplay084:{type:'object',additionalProperties:false,required:['directory','outputDirectory','artifacts'],
-  properties:{directory:text,outputDirectory:text,artifacts:{type:'array',minItems:1,maxItems:30,items:{type:'object',
+  properties:{directory:text,outputDirectory:text,expectedRevision:token,artifacts:{type:'array',minItems:1,maxItems:30,items:{type:'object',
    additionalProperties:false,required:['id','path','kind','stepId'],properties:{id:text,path:text,kind:text,stepId:text}}}}}
 };
 export const runEvidence084Dispatch={readWorkflowRun084,exportWorkflowReplay084};

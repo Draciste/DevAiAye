@@ -29,6 +29,9 @@ export const hlsRenditionTypes=Object.freeze(['AUDIO','VIDEO','SUBTITLES','CLOSE
 export const hlsRenditionGroupKey=(type,groupId)=>JSON.stringify([type,groupId]);
 export const hlsRenditionNameKey=r=>JSON.stringify([r.TYPE,r['GROUP-ID'],r.NAME]);
 const hlsTargetTag='EXT-X-TARGETDURATION';
+const hlsSingletonTags=new Set(['EXT-X-VERSION','EXT-X-PLAYLIST-TYPE','EXT-X-ENDLIST','EXT-X-INDEPENDENT-SEGMENTS',
+ 'EXT-X-START','EXT-X-PART-INF','EXT-X-SERVER-CONTROL','EXT-X-I-FRAMES-ONLY']);
+const hlsVersionRequirements={keyIV:2,decimalDuration:3,byteRange:4,iframeOnly:4,iframeMap:5,keyFormat:5,map:6,captionService:7};
 const maxHlsDecimalInteger=18446744073709551615n;
 export const isHlsTargetDurationGap=gap=>gap.tag===hlsTargetTag;
 const hlsVariable=/\{\$[^}]*\}/;
@@ -48,7 +51,8 @@ export function parseHLS(text,base,{maxEntries=10000}={}){
  let previousSegment=null,previousPart=null,masterTag,mediaTag,durationLine=null;
  let targetLine=null,targetDuration=null,duplicateTarget=false,roundedDuration=null,playlistType=null,version=null;
  let mapContext=null,invalidMap=false,keyContext=null,keyContextSha256=null,partTarget=null,partHoldBack=null,iframeOnly=false,seenHeader=false;
- let minimumVersion=1;
+ let minimumVersion=1,hasMap=false;
+ const requireVersion=feature=>{minimumVersion=Math.max(minimumVersion,hlsVersionRequirements[feature]);};
  const singleTags=new Set(),partEntries=[];
  const segmentDurations=[];
  const firstName=new Map(),firstDefault=new Map();
@@ -73,6 +77,7 @@ export function parseHLS(text,base,{maxEntries=10000}={}){
   if(tag==='EXT-X-MEDIA'){
    if(a.FORCED!==undefined&&(a.TYPE!=='SUBTITLES'||quoted.has('FORCED')||!['YES','NO'].includes(a.FORCED)))invalid('FORCED','subtitle-yes-or-no-required');
    if(a['INSTREAM-ID']!==undefined&&!/^(?:CC[1-4]|SERVICE(?:[1-9]|[1-5]\d|6[0-3]))$/.test(a['INSTREAM-ID']))invalid('INSTREAM-ID','caption-identifier-required');
+   if(a.TYPE==='CLOSED-CAPTIONS'&&/^SERVICE(?:[1-9]|[1-5]\d|6[0-3])$/.test(a['INSTREAM-ID']??''))requireVersion('captionService');
    for(const key of ['TYPE','DEFAULT','AUTOSELECT'])if(quoted.has(key))invalid(key,'unquoted-enumeration-required');
   }
   if(tag==='EXT-X-I-FRAME-STREAM-INF')
@@ -118,7 +123,7 @@ export function parseHLS(text,base,{maxEntries=10000}={}){
   }
   if(line.startsWith('#')){
    const tag=line.slice(1).split(':',1)[0];
-   if(['EXT-X-VERSION','EXT-X-PLAYLIST-TYPE','EXT-X-ENDLIST','EXT-X-INDEPENDENT-SEGMENTS','EXT-X-START','EXT-X-PART-INF','EXT-X-SERVER-CONTROL'].includes(tag)){
+   if(hlsSingletonTags.has(tag)){
     if(singleTags.has(tag)){
      addGap({kind:'duplicate-hls-tag',tag,line:lineNumber});
      continue;
@@ -180,7 +185,7 @@ export function parseHLS(text,base,{maxEntries=10000}={}){
    if(!['EVENT','VOD'].includes(type))addGap({kind:'invalid-hls-playlist-type',line:lineNumber});
    else playlistType=type;
   }
-  else if(line==='#EXT-X-I-FRAMES-ONLY')iframeOnly=true;
+  else if(line==='#EXT-X-I-FRAMES-ONLY'){iframeOnly=true;requireVersion('iframeOnly');}
   else if(line.startsWith('#EXT-X-START:')){
    const a=attributes(line.slice(13));
    if(!/^-?\d+(?:\.\d+)?$/.test(a['TIME-OFFSET']??''))addGap({kind:'invalid-hls-start',line:lineNumber});
@@ -210,7 +215,7 @@ export function parseHLS(text,base,{maxEntries=10000}={}){
   else if(line.startsWith('#EXTINF:')){
    const rawDuration=line.slice(8).split(',',1)[0];
    if(!line.includes(','))addGap({kind:'invalid-hls-segment-duration-syntax',line:lineNumber});
-   if(rawDuration.includes('.'))minimumVersion=Math.max(minimumVersion,3);
+   if(rawDuration.includes('.'))requireVersion('decimalDuration');
    if(duration!==null||!/^\d+(?:\.\d+)?$/.test(rawDuration))throw Error('Invalid segment duration');
    duration=Number(rawDuration);
    if(!Number.isFinite(duration)||duration<0)throw Error('Invalid segment duration');
@@ -220,13 +225,14 @@ export function parseHLS(text,base,{maxEntries=10000}={}){
    durationLine=lineNumber;
   }
   else if(line.startsWith('#EXT-X-BYTERANGE:')){
-   minimumVersion=Math.max(minimumVersion,4);
+   requireVersion('byteRange');
    if(range){
     addGap({kind:'overwritten-hls-declaration',tag:'EXT-X-BYTERANGE',line:range.line,nextLine:lineNumber,reason:'multiple-byte-ranges-for-one-segment'});
     range.conflicted=true;
    }else range={value:line.slice(17),line:lineNumber,conflicted:false};
   }
   else if(line.startsWith('#EXT-X-MAP:')){
+   hasMap=true;
    const quoted=new Set(),a=attributes(line.slice(11),quoted),url=hlsURI(a.URI,base);
    validateAttributes(a,quoted,'EXT-X-MAP',lineNumber);
    if(pendingParts)addGap({kind:'hls-map-inside-partial-segment',line:lineNumber,sequence:currentSequence});
@@ -254,8 +260,8 @@ export function parseHLS(text,base,{maxEntries=10000}={}){
     if(!a.URI)throw Error('HLS key URI required');
     validateAttributes(a,quoted,'EXT-X-KEY',lineNumber);
     if(a.IV!==undefined&&!/^0[xX][0-9a-fA-F]{1,32}$/.test(a.IV))addGap({kind:'invalid-hls-key-iv',line:lineNumber});
-    if(a.IV!==undefined)minimumVersion=Math.max(minimumVersion,2);
-    if(a.KEYFORMAT!==undefined||a.KEYFORMATVERSIONS!==undefined)minimumVersion=Math.max(minimumVersion,5);
+    if(a.IV!==undefined)requireVersion('keyIV');
+    if(a.KEYFORMAT!==undefined||a.KEYFORMATVERSIONS!==undefined)requireVersion('keyFormat');
     keyContext=a;
     keyContextSha256=createHash('sha256').update(JSON.stringify(Object.entries(a).sort())).digest('hex');
     encrypted=true;
@@ -330,8 +336,9 @@ export function parseHLS(text,base,{maxEntries=10000}={}){
  if(durationLine!==null)addGap({kind:'truncated-playlist',tag:'EXTINF',line:durationLine,reason:'segment-uri-missing-at-end'});
  if(pendingParts){time+=pendingPartDuration;if(!Number.isFinite(time))throw Error('HLS duration overflow');addGap({kind:'partial-segment-only',sequence:currentSequence,parts:pendingParts,meaning:'Trailing partial segments do not establish a completed segment.'});}
  if(playlistType==='VOD'&&!endList)addGap({kind:'hls-vod-without-endlist'});
- if(resources.some(r=>r.role==='initialization'))minimumVersion=Math.max(minimumVersion,iframeOnly?5:6);
- if(version!==null&&version<minimumVersion)addGap({kind:'insufficient-hls-version',version,minimumVersion});
+ if(hasMap)requireVersion(iframeOnly?'iframeMap':'map');
+ const effectiveVersion=version??1;
+ if(effectiveVersion<minimumVersion)addGap({kind:'insufficient-hls-version',version:effectiveVersion,declaredVersion:version,minimumVersion});
  if(partEntries.length&&partTarget===null)addGap({kind:'missing-hls-part-target'});
  if(partTarget!==null){
   if(partHoldBack===null||partHoldBack<2*partTarget)addGap({kind:'missing-or-short-hls-part-hold-back'});
@@ -350,7 +357,7 @@ export function parseHLS(text,base,{maxEntries=10000}={}){
     line:segment.line,sequence:segment.sequence,duration:segment.duration,targetDuration:targetDuration.toString()});
   }
  }
- return {kind:mixed?'hls-mixed':masterTag?'hls-master':'hls-media',source:base,variants,renditions,resources,encrypted,sequence,discontinuityBase,skipped,endList,version,playlistType,targetDuration:targetDuration?.toString()??null,partTarget,iframeOnly,duration:time,counts:{listedSegments:resources.filter(x=>x.role==='media').length,listedParts:resources.filter(x=>x.role==='partial-segment').length,trailingParts:pendingParts},coverage:{terminal:!mixed&&endList,completeInventory:!mixed&&endList&&!gaps.some(x=>x.kind!=='encrypted-content'),scope:mixed?'invalid-mixed-playlist':endList?'listed-vod-resources':'current-live-manifest-window',duration:'Sum of listed complete-segment durations plus trailing partial durations; overlapping parts of completed segments are not added twice. This is not verified playback duration.',gaps}};
+ return {kind:mixed?'hls-mixed':masterTag?'hls-master':'hls-media',source:base,variants,renditions,resources,encrypted,sequence,discontinuityBase,skipped,endList,version,effectiveVersion,minimumVersion,playlistType,targetDuration:targetDuration?.toString()??null,partTarget,iframeOnly,duration:time,counts:{listedSegments:resources.filter(x=>x.role==='media').length,listedParts:resources.filter(x=>x.role==='partial-segment').length,trailingParts:pendingParts},coverage:{terminal:!mixed&&endList,completeInventory:!mixed&&endList&&!gaps.some(x=>x.kind!=='encrypted-content'),scope:mixed?'invalid-mixed-playlist':endList?'listed-vod-resources':'current-live-manifest-window',duration:'Sum of listed complete-segment durations plus trailing partial durations; overlapping parts of completed segments are not added twice. This is not verified playback duration.',gaps}};
 }
 function partDuration(value){if(!hlsDecimal.test(value??''))throw Error('Invalid partial segment duration');const n=Number(value);if(!Number.isFinite(n)||n<=0)throw Error('Invalid partial segment duration');return n;}
 function parseRange(s,previous,url){const m=/^(\d+)(?:@(\d+))?$/.exec(s);if(!m)throw Error('Invalid HLS byte range');const length=number(m[1],'range length',1),start=m[2]!==undefined?number(m[2],'range offset'):previous?.url===url&&Number.isSafeInteger(previous.end)?previous.end+1:null;if(start===null)throw Error('Implicit byte range lacks same-resource predecessor');const end=start+(length-1);if(!Number.isSafeInteger(end))throw Error('HLS range exceeds supported integer bounds');return {start,end};}
@@ -371,6 +378,12 @@ function exactIsoDuration(value){
 }
 const durationSeconds=duration=>duration===null?null:Number(`${duration.ticks}e-${duration.precision}`);
 const zeroDuration={ticks:0n,scale:1n,precision:0};
+function dashDurationIdentity(duration){
+ if(duration.ticks===0n)return '0';
+ const coefficient=duration.ticks.toString(),withoutTrailingZeros=coefficient.replace(/0+$/,'');
+ const normalizedZeros=Math.min(duration.precision,coefficient.length-withoutTrailingZeros.length);
+ return `${coefficient.slice(0,coefficient.length-normalizedZeros)}e-${duration.precision-normalizedZeros}`;
+}
 export function isoDuration(value){return durationSeconds(exactIsoDuration(value));}
 function combineDuration(left,right,sign=1n){
  const {scale,precision}=left.precision>=right.precision?left:right;
@@ -782,6 +795,7 @@ export function parseDASH(text,base,{maxEntries=10000,maxTimelineRepeats=10000,a
    const values={RepresentationID:declaredId,Bandwidth:a(rep,'bandwidth')};
    if(representations.length>=maxEntries)throw inventoryLimit('DASH representation limit',maxEntries);
    const entry={...common,baseURL:null,baseURLChoices:[],dependencyIds:(a(rep,'dependencyId','').match(/\S+/g)??[]),
+    periodStartIdentity:startKnown?dashDurationIdentity(periodStart):null,
     baseURLChoiceMeaning:'Declared alternatives resolved against the selected parent only; no cross-product or fallback attempted.'};
    representations.push(entry);
    const gap=(kind,details={})=>addGap({kind,representation:id,representationKey:common.representationKey,...details});
@@ -822,6 +836,12 @@ export function parseDASH(text,base,{maxEntries=10000,maxTimelineRepeats=10000,a
    else if(segmentListDependencies.length)representations.at(-1).segmentListDependencyScopeKeys=segmentListDependencies;
    if(ambiguous){gap('ambiguous-dash-addressing');continue;}
    const segmentInfo=selectedKind?mergedElement(...inherited)??{}:null;
+   const timingValue=(field,defaultValue)=>{
+    const raw=String(a(segmentInfo,field,defaultValue)).replace(/^[\t\n\r ]+|[\t\n\r ]+$/g,'');
+    return /^\+?\d+$/.test(raw)?raw.replace(/^\+?0*(?=\d)/,''):null;
+   };
+   entry.sampleTimeline={addressing:selectedKind??'BaseURL',
+    timescale:timingValue('timescale',1),presentationTimeOffset:timingValue('presentationTimeOffset',0)};
    if(dynamic)entry.availability=common.availability=dashAvailabilitySettings(segmentInfo,levels);
    const tpl=selectedKind==='SegmentTemplate'?segmentInfo:null;
    const list=selectedKind==='SegmentList'?segmentInfo:null;

@@ -42,7 +42,8 @@ test('actual stdio MCP exposes and enforces the actOn baseline gate before input
   };
   BrowserAccess.prototype.detach=async()=>({detached:true});
   BrowserAccess.prototype.discover=async()=>({clicks,focus});
-  BrowserAccess.prototype.preflight=async()=>({count:1,candidates:[{visible:true,enabled:true}]});
+  const source={document:'pw-document:12345678-1234-1234-1234-123456789012:1',url:'https://fixture.test/form'};
+  BrowserAccess.prototype.preflight=async()=>({source,count:1,candidates:[{visible:true,enabled:true}]});
   const target={
    bringToFront:async()=>{focus++;},
    locator:selector=>({
@@ -52,8 +53,9 @@ test('actual stdio MCP exposes and enforces the actOn baseline gate before input
     click:async()=>{clicks++;changed=true;}
    })
   };
-  BrowserAccess.prototype.effect=async(_tab,{code},_guard,_source,{checkActionResult})=>{
-   const result=await new Function('return ('+code+')')()(target);
+  BrowserAccess.prototype.effect=async(_tab,{code},_guard,preflight,{checkActionResult})=>{
+   if(preflight.effectDocument!==source.document||preflight.url!==source.url)throw Error('Missing typed action source');
+   const result=await new Function('readTrustedTarget','return ('+code+')')(async()=>source)(target);
    checkActionResult(result);
    return {result};
   };

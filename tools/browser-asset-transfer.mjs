@@ -5,14 +5,20 @@ import {acquireAsset,assetURL} from './asset-transfer.mjs';
 export function browserAssetRuntime(q){
  const key=Symbol.for('DevAiAye.assetReaders.v1'),items=globalThis[key]??=new Map();
  const source={document:String(performance.timeOrigin),url:location.href};
- if(source.document!==q.source.document||(q.op!=='close'&&source.url!==q.source.url))throw Error('Asset source document changed');
+ if((!q.resource&&source.document!==q.source.document)||(q.op!=='close'&&source.url!==q.source.url))throw Error('Asset source document changed');
  if(q.op==='open')return (async()=>{if(items.size>=8)throw Error('Asset reader registry full');if(items.has(q.id))throw Error('Reader already exists');const controller=new AbortController(),state={controller,pending:null,at:0,reader:null,input:null,eof:false,expired:false};items.set(q.id,state);state.timer=setTimeout(()=>{
   state.expired=true;controller.abort();state.reader?.cancel().catch(()=>{});state.pending=null;state.reader=null;
   state.timer=setTimeout(()=>items.delete(q.id),30000);
  },q.timeoutMs);
-  try{const headers={...q.headers};if(q.range)headers.Range=`bytes=${q.range.start}-${q.range.end}`;else if(q.offset)headers.Range=`bytes=${q.offset}-`;if(q.offset&&q.validator)headers['If-Range']=q.validator.value;
-   const response=await fetch(q.url,{headers,credentials:'include',redirect:'manual',cache:'no-store',signal:controller.signal});
-   if(response.type==='opaqueredirect'){
+  try{const headers={};if(q.range)headers.Range=`bytes=${q.range.start}-${q.range.end}`;else if(q.offset)headers.Range=`bytes=${q.offset}-`;if(q.offset&&q.validator)headers['If-Range']=q.validator.value;
+   if(q.resource){
+    const target=new URL(q.url),current=new URL(source.url);
+    if(!['http:','https:'].includes(current.protocol)||target.origin!==current.origin||target.username||target.password)
+     throw Error('Resource URL must be same-origin HTTP(S) without embedded credentials');
+   }
+   const policy=q.resource?{mode:'same-origin',credentials:q.includeCredentials?'same-origin':'omit',cache:q.disableCache?'no-store':'default'}:{credentials:'include',cache:'no-store'};
+   const response=await fetch(q.url,{headers,...policy,redirect:'manual',signal:controller.signal});
+   if(response.type==='opaqueredirect'||(q.resource&&response.redirected)){
     clearTimeout(state.timer);
     items.delete(q.id);
     controller.abort();
@@ -72,7 +78,15 @@ export function browserAssetRuntime(q){
  throw Error('Unknown reader operation');
 }
 function chunkOptions(options){const {chunkBytes=262144,maxChunkBytes=1048576,adaptiveChunks=false}=options;if(!Number.isSafeInteger(chunkBytes)||chunkBytes<16384||chunkBytes>1048576||!Number.isSafeInteger(maxChunkBytes)||maxChunkBytes<16384||maxChunkBytes>1048576||chunkBytes>maxChunkBytes||typeof adaptiveChunks!=='boolean')throw Error('Invalid browser asset chunk options');return {chunkBytes,maxChunkBytes,adaptiveChunks};}
+function checkBrowserAssetHeaders({headers,headersForOrigin}){
+ const emptyRecord=value=>value===undefined||(value!==null&&typeof value==='object'&&
+  [Object.prototype,null].includes(Object.getPrototypeOf(value))&&Reflect.ownKeys(value).length===0);
+ if(!emptyRecord(headers)||!emptyRecord(headersForOrigin))throw Object.assign(
+  Error('Caller-supplied headers require an explicitly selected Node asset transport. The in-page reader uses browser credentials and internal range headers.'),
+  {code:'ASSET_BROWSER_HEADERS_UNAVAILABLE',dispatch:'not-attempted',effectUnknown:false});
+}
 export async function openBrowserAsset(client,tabId,url,options={},original){
+ checkBrowserAssetHeaders(options);
  options.signal?.throwIfAborted();
  const config=chunkOptions(options),timeoutMs=options.timeoutMs??30000;if(!Number.isSafeInteger(timeoutMs)||timeoutMs<100||timeoutMs>3600000)throw Error('Invalid browser asset timeout');
  const guard=original?.guard??originalClaimGuard083(client,tabId);
@@ -89,7 +103,7 @@ export async function openBrowserAsset(client,tabId,url,options={},original){
   admit();
   return client.run(code,{admissionGuard:admit,timeoutMs:req.op==='close'?5000:Math.min(timeoutMs+5000,3605000),sensitiveCode:true});
  };
- let opened;try{opened=await call({op:'open',url:u.href,headers:options.headers||{},offset:options.offset,validator:options.validator,range:options.range,timeoutMs});}catch(e){e.handle=handle;throw e;}
+ let opened;try{opened=await call({op:'open',url:u.href,offset:options.offset,validator:options.validator,range:options.range,timeoutMs});}catch(e){e.handle=handle;throw e;}
  if(opened?.failure==='deadline'&&opened.phase==='response-headers'&&opened.readerRemoved===true){
   throw Object.assign(Error('Browser asset deadline expired while waiting for response headers'),{
    code:'ASSET_BROWSER_READER_FAILED',readerFailure:'deadline',phase:'response-headers',
@@ -157,6 +171,7 @@ export const browserAssetMethods={
   this.warn('NEW MEDIA GET / LOCAL STORAGE: complete selected response may be large; cookies stay in the browser for browser transport. No automatic replay/fallback.');
   if(transport==='node')return acquireAsset({...o,transport});
   if(transport!=='browser')throw Error('Unknown asset transport');
+  checkBrowserAssetHeaders(o);
   const chunk=chunkOptions(o),guard=originalClaimGuard083(this,tabId);
  const source=await this.identity(tabId);
  guard.check();

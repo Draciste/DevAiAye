@@ -41,27 +41,49 @@ export function compareMap053(action,before,after){
 export const map053Methods={
  async map053State(tabId,q={}){
   validate(q);if(!this.leases?.has(tabId))throw Error('Claim required');const lease=this.leases.get(tabId),before=await this.identity(tabId);
-  const observed=await this.run(await this.targetCode(tabId,`return target.evaluate(${map053Runtime.toString()},${JSON.stringify({fields:q.fields})});`));
-  const after=await this.identity(tabId);if(before.document!==after.document||before.url!==after.url||this.leases.get(tabId)!==lease)throw Error('Source changed during map observation');
+  const sample=await this.run(await this.targetCode(tabId,`return target.evaluate(options=>{const urlBefore=location.href;const fields=(${map053Runtime.toString()})(options);return {urlBefore,urlAfter:location.href,fields};},${JSON.stringify({fields:q.fields})});`));
+  const after=await this.identity(tabId);
+  if(before.document!==after.document||before.url!==after.url||sample?.urlBefore!==before.url||sample?.urlAfter!==after.url||this.leases.get(tabId)!==lease)
+   throw Object.assign(Error('Source changed during map observation'),{code:'MAP_SOURCE_CHANGED',dispatch:'not-attempted',effectUnknown:false});
+  const observed=sample.fields;
   const values={};for(const name of fields)values[name]=observed[name]??{status:'unknown',reason:'not-requested'};
   return {kind:'map053-state',evidence:{controls:'selected-DOM-fields',scene:'not-established',rendering:'not-established',timeSemantics:{requestedPeriod:'requested-selection',captureDate:'observed-label-not-independent-imagery-date',daylight:'UI-or-simulation-setting-not-imagery-capture-time'}},source:{tabId,document:after.document,url:after.url,observedAt:new Date().toISOString()},fields:q.detail==='full'?values:observed,coverage:{visibilityCriterion:'nonzero layout box; own computed display != none and visibility != hidden',opacity:'not-used-as-filter',occlusion:'not-checked',renderedPixels:'not-established',ancestorStyles:'not-independently-traversed',scope:'caller-selected main-document DOM fields'},rendering:'unknown: DOM or app state does not establish rendered pixels',limitations:['Caller-selected DOM fields satisfying the stated layout criterion only; opacity and occlusion are not evaluated, so an observed field does not establish readable pixels. No URL interpretation or provider detection.','Requested period, capture date and daylight are independent fields.']};
  },
  async map053Action(tabId,{action,observation,input,expectedDocument,settleMs=0,detail='small',expectedURLTransition}={}){
   if(!actionFields[action]||!str(expectedDocument)||!Number.isSafeInteger(settleMs)||settleMs<0||settleMs>5000||!['small','full'].includes(detail))throw Error('Invalid map action');
   validate(observation);validateMapTransition(expectedURLTransition);if(!input||!['click','doubleClick','press','drag'].includes(input.kind))throw Error('Explicit bounded routine input required');
-  const initialLease=this.leases?.get(tabId);const initial=await this.map053State(tabId,observation);if(initial.source.document!==expectedDocument)throw Error('Stale document');
+  const initialLease=this.leases?.get(tabId),trusted=await this.effectIdentity(tabId);
+  const initial=await this.map053State(tabId,observation),afterInitial=await this.effectIdentity(tabId);
+  if(initial.source.document!==expectedDocument||initial.source.url!==trusted.url||afterInitial.url!==trusted.url||afterInitial.document!==trusted.document||this.leases?.get(tabId)!==initialLease)
+   throw Error('Stale document');
   const guard=expectedURLTransition?.guard;
-  if(guard){const g=await this.run(await this.targetCode(tabId,`return target.evaluate(${map054GuardRuntime.toString()},${JSON.stringify(guard)});`));if(!g.matched||g.document!==expectedDocument||g.url!==initial.source.url||this.leases?.get(tabId)!==initialLease)throw Error('Map application guard failed before dispatch');}
   if(!actionFields[action].some(k=>initial.fields[k]?.status==='observed'))throw Error('Relevant observable precondition required');
   if((action==='enterPanorama'||action==='returnToMap')&&initial.fields.mode?.status!=='observed')throw Error('Observed mode required');
-  const client=this,proxy=Object.create(client);proxy.effect=async(id,o)=>{if(client.leases?.get(tabId)!==initialLease)throw Error('Claim changed before map dispatch');return client.effect(id,{...o,code:`async target=>{const source=await target.evaluate(()=>({document:String(performance.timeOrigin),url:location.href}));if(source.document!==${JSON.stringify(expectedDocument)}||source.url!==${JSON.stringify(initial.source.url)})throw Error('Stale map source before dispatch');${guard?`const g=await target.evaluate(${map054GuardRuntime.toString()},${JSON.stringify(guard)});if(!g.matched||g.document!==source.document||g.url!==source.url)throw Error('Map application guard failed before dispatch');`:''}return (${o.code})(target);}`});};
+  const guardCode=guard?`const g=await target.evaluate(${map054GuardRuntime.toString()},${JSON.stringify(guard)});if(!g.matched||g.url!==${JSON.stringify(trusted.url)}||target.url()!==${JSON.stringify(trusted.url)})throw Error('Map application guard failed before dispatch');`:'';
+  const client=this,proxy=Object.create(client);
+  proxy.effect=async(id,o)=>{
+   if(client.leases?.get(tabId)!==initialLease)throw Error('Claim changed before map dispatch');
+   return client.effect(id,{...o,code:`async target=>{if(target.url()!==${JSON.stringify(trusted.url)})throw Error('Stale map source before dispatch');${guardCode}return (${o.code})(target);}`},undefined,{effectDocument:trusted.document,url:trusted.url});
+  };
   let dispatch;try{dispatch=await this.routineAction.call(proxy,tabId,input);}catch(e){e.replay='Reconcile operation journal and current state before retry';throw e;}
   if(settleMs)await new Promise(r=>setTimeout(r,settleMs));let after;
   const uncertain=reason=>({kind:'map053-action',action,dispatch,state:'unknown',reason,replay:'Reconcile before retry',...(after?{after}:{}),...(detail==='full'?{before:initial}:{}),rendering:'unknown'});
-  try{after=await this.map053State(tabId,observation);}catch{return uncertain('post-observation-unavailable');}
+  try{
+   const postBefore=await this.effectIdentity(tabId);
+   after=await this.map053State(tabId,observation);
+   const post=await this.effectIdentity(tabId);
+   if(postBefore.document!==trusted.document||post.document!==trusted.document||postBefore.url!==after.source.url||post.url!==after.source.url)return uncertain('source-changed');
+  }catch{return uncertain('post-observation-unavailable');}
   if(after.source.document!==expectedDocument||this.leases?.get(tabId)!==initialLease)return uncertain('source-changed');
   if(!permitsMapURL(initial.source.url,after.source.url,expectedURLTransition))return uncertain('unexpected-url-transition');
-  if(guard){let g;try{g=await this.run(await this.targetCode(tabId,`return target.evaluate(${map054GuardRuntime.toString()},${JSON.stringify(guard)});`));}catch{return uncertain('post-guard-unavailable');}if(!g.matched||g.document!==expectedDocument||g.url!==after.source.url||this.leases?.get(tabId)!==initialLease)return uncertain('post-guard-mismatch');}
+  if(guard){
+   let g,post;
+   try{
+    g=await this.run(await this.targetCode(tabId,`return target.evaluate(${map054GuardRuntime.toString()},${JSON.stringify(guard)});`));
+    post=await this.effectIdentity(tabId);
+   }catch{return uncertain('post-guard-unavailable');}
+   if(!g.matched||g.url!==after.source.url||post.url!==after.source.url||post.document!==trusted.document||this.leases?.get(tabId)!==initialLease)return uncertain('post-guard-mismatch');
+  }
   const comparison=compareMap053(action,initial.fields,after.fields);return {kind:'map053-action',action,dispatch,...comparison,evidence:{controls:'observed-before-and-after',scene:'not-established',rendering:'not-established',causation:'not-established',timeSemantics:'Requested period, capture label and simulation/daylight are separate observations'},replay:'Reconcile before retry',...(detail==='full'?{before:initial,after}:{}),rendering:'unknown'};
  }
 };

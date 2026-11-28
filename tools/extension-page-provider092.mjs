@@ -120,7 +120,7 @@ export async function extensionPageProvider092(page,{action,binding,tabId,creati
  return fail('PROVIDER_CAPABILITY_UNAVAILABLE','This operation requires a browser capability unavailable on the connected Playwright page provider');
 }
 
-export function extensionPageTarget092(binding,tabId,body){
+export function extensionPageTarget092(binding,tabId,body,documentSeed){
  const expected=JSON.stringify({binding,tabId});
  return `async page=>{
   const req=${expected},context=page.context(),state=context[Symbol.for('DevAiAye.extension-page-provider092')];
@@ -128,6 +128,33 @@ export function extensionPageTarget092(binding,tabId,body){
   const target=context.pages().find(candidate=>!candidate.isClosed()&&!state.released.has(candidate)&&state.ids.get(candidate)===req.tabId&&/^(https?:|about:blank$|file:)/.test(candidate.url()));
   if(!target)throw Error('Stale or released tab lease');
   if(state.bootstrap?.page===target&&state.bootstrap.state==='owned-initial-blank')state.bootstrap.state='preserved-adopted';
+  ${documentSeed===undefined?'':`state.effectDocuments??=new WeakMap();
+  const checkPage=()=>{
+   if(target.isClosed()||state.released.has(target)||!context.pages().includes(target))throw Error('Original Playwright Page identity unavailable');
+  };
+  // Binding the handle into the current context is checked by Playwright.
+  // No document identity, secret or mutable page property crosses into JavaScript.
+  const inCurrentContext=handle=>target.evaluate(witness=>typeof witness==='object'&&witness!==null,handle);
+  let allocation=0;
+  const readTrustedTarget=async()=>{
+   checkPage();
+   let saved=state.effectDocuments.get(target);
+   if(saved&&await inCurrentContext(saved.handle).catch(()=>false)!==true){
+    await saved.handle.dispose().catch(()=>{});
+    state.effectDocuments.delete(target);
+    saved=null;
+   }
+   if(!saved){
+    const handle=await target.evaluateHandle(()=>({__proto__:null}));
+    try{
+     if(await inCurrentContext(handle)!==true)throw Error('Playwright main execution context unavailable');
+     saved={handle,document:'pw-document:'+${JSON.stringify(documentSeed)}+':'+(++allocation)};
+     state.effectDocuments.set(target,saved);
+    }catch(error){await handle.dispose().catch(()=>{});throw error;}
+   }
+   checkPage();
+   return {document:saved.document,url:target.url()};
+  };`}
   return await (async()=>{${body}
   })();
  }`;

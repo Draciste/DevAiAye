@@ -10,6 +10,18 @@ import {queryRetained} from './result-query050.mjs';
 import {sliceUTF16,splitsSurrogatePair} from './utf16-slice.mjs';
 
 const DEFAULT_INLINE=256*1024,DEFAULT_ITEM=16*1024*1024,DEFAULT_TOTAL=32*1024*1024,MAX_ITEM=96*1024*1024,MAX_TOTAL=128*1024*1024;
+const inlineBytes=value=>Buffer.byteLength(JSON.stringify(value));
+function fitResultPart(result,inlineLimit){
+ if(result?.state!=='result-part'||inlineBytes(result)<=inlineLimit)return result;
+ let low=1,high=result.text.length,best;
+ while(low<=high){
+  const length=Math.floor((low+high)/2),text=sliceUTF16(result.text,0,length);
+  const part={...result,text,nextOffset:result.offset+text.length};
+  if(inlineBytes(part)>inlineLimit)high=length-1;
+  else{if(text.length)best=part;low=length+1;}
+ }
+ return best??result;
+}
 export const resultDeliveryPolicySchema={
  type:'object',additionalProperties:false,
  properties:{
@@ -111,9 +123,24 @@ export function createResultDelivery({maxItemBytes=16*1024*1024,maxTotalBytes=32
  const unavailable=(result,reason,limits,extra={})=>({isError:true,content:[{type:'text',text:JSON.stringify({state:'delivery-unavailable',deliveryComplete:false,retained:false,...extra,receipt:metadata(result),reason,effect:'Operation already ran; this is a delivery failure. Do not replay effects.',next:'Reconcile using receipt. For future calls consider an explicitly configured delivery budget, a smaller source/selection, or explicit file output.',limits,...(limits.expanded?{overhead:'HIGH OVERHEAD: expanded retention and serialization can consume substantial memory and time.'}:{})})}]});
  return {
   retain(result,policy){return this.deliver(result,policy,{forceRetain:true});},
-  deliver(result,policy,{forceRetain=false}={}) {
+  deliver(result,policy,{forceRetain=false,retainedRequest=false}={}) {
    const limits=validateResultDeliveryPolicy(policy,{maxItemBytes,maxTotalBytes});
    const inlineLimit=limits.maxInlineBytes??DEFAULT_INLINE;
+   if(retainedRequest){
+    const selected=fitResultPart(result,inlineLimit);
+    try {
+     const text=stringifyData066(selected??null,{maxBytes:inlineLimit,maxNodes:1000000,phase:'output'});
+     return {content:[{type:'text',text},...(limits.expanded?[{type:'text',text:'HIGH OVERHEAD: expanded result delivery budget selected.'}]:[])]};
+    } catch(error) {
+     if(error?.code!=='DATA_LIMIT_EXCEEDED')throw error;
+    }
+    const first=selected?.state==='result-part'?sliceUTF16(selected.text,0,splitsSurrogatePair(selected.text,1)?2:1):null;
+    const minimum=first===null?undefined:inlineBytes({...selected,text:first,nextOffset:selected.offset+first.length<selected.totalChars?selected.offset+first.length:null});
+    return {isError:true,content:[{type:'text',text:JSON.stringify({state:'delivery-unavailable',reason:'retained-result-inline-budget',retained:false,
+     sourceState:selected?.state,handle:selected?.handle,offset:selected?.offset,maxInlineBytes:inlineLimit,minimumInlineBytes:minimum,
+     ...(selected?.state==='result-exported'?{artifact:selected.artifact}:{}),
+     next:selected?.state==='released'||selected?.state==='result-exported'?'The requested operation completed. Use this receipt.':'Increase maxInlineBytes or request a narrower selection from the original handle.'})}]};
+   }
    prune();let text;try{text=stringifyData066(result??null,{maxBytes:Math.max(inlineLimit,limits.maxItemBytes),maxNodes:1000000,phase:'output'});}catch(e){return unavailable(result,e?.code==='DATA_LIMIT_EXCEEDED'?(e?.diagnostic?.reason==='bytes-budget'?'item-budget':'structural-budget'):'invalid-output',limits,{diagnostic:e?.diagnostic??{kind:'data-boundary066',state:'rejected',phase:'output',reason:'serialization-failed'}});}const bytes=Buffer.byteLength(text);
    if(bytes<=inlineLimit&&!forceRetain)return {content:[{type:'text',text},...(limits.expanded?[{type:'text',text:'HIGH OVERHEAD: expanded result delivery budget selected.'}]:[])]};
    if(bytes>limits.maxItemBytes||used+bytes>limits.maxTotalBytes)return unavailable(result,bytes>limits.maxItemBytes?'item-budget':'retention-budget',limits,{bytes});

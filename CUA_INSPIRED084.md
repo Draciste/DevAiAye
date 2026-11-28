@@ -34,15 +34,18 @@ Pass an absolute batch checkpoint directory to `local.readWorkflowRun084`.
 Use the response's `revision` and `nextOffset` to page a stable view. If the
 checkpoint changed, restart at offset zero using the new revision. Pass a
 revision and optional `waitMs` at offset zero to wait for a newer checkpoint
-without refreshing the page or replaying previous actions. Terminal runs return
-without waiting for a new state. The view represents persisted checkpoint
+without refreshing the page or replaying previous actions. Completed runs return
+immediately. Paused, partially complete and otherwise resumable runs can wait
+for a newer revision. An unchanged result reports whether it reached the
+deadline or the run was already completed. The view represents persisted checkpoint
 milestones and can omit intermediate events. The reader briefly retries a
 checkpoint replaced during its read. Persistent contention is reported as
 `LOCAL_JSON_CHANGED`.
 
 `local.exportWorkflowReplay084` copies only explicitly supplied files into a
 fresh evidence-bundle directory. Each entry specifies `id`, absolute `path`,
-`kind` and a checkpoint `stepId`. The manifest records the run identity,
+`kind` and a checkpoint `stepId`. Pass `expectedRevision` from an earlier view
+to require that snapshot before any output is created. The manifest records the run identity,
 revision, reconstructed timeline and caller-provided step association. Use the
 existing `local.verifyEvidenceBundle` method to check the copied content.
 Opening a bundle does not execute its files or issue browser commands.

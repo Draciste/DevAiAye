@@ -87,9 +87,9 @@ function locatorSpec(spec, fallback){
  else expr=`${base}.getByText(${j(spec.text)},{exact:true})`;
  return spec.nth===undefined?expr:`${expr}.nth(${spec.nth})`;
 }
-async function read(client,tabId,body,options){
+async function read(client,tabId,body,options,targetOptions){
  let stage='target-preparation';
- try{const code=await client.targetCode(tabId,body);stage='read-command';return await client.run(code,options);}
+ try{const code=await client.targetCode(tabId,body,targetOptions);stage='read-command';return await client.run(code,options);}
  catch(cause){
   const message=dataProperty066(cause,'message');
   const invalidSelector=stage==='read-command'&&typeof message==='string'&&
@@ -129,10 +129,10 @@ export function validateReadPageOptions({selector:sel='body',target:spec,exclude
 export const workflowMethods={
  async preflight(tabId,{selector:sel,target:spec,maxCandidates=10,describe=false}={},guard){
   const locator=locatorSpec(spec,sel);positive(maxCandidates,'maxCandidates',100);if(typeof describe!=='boolean')throw new Error('Invalid describe');
-  const result=await read(this,tabId,`const identify=async()=>target.evaluate(()=>({document:String(performance.timeOrigin),url:location.href}));
+  const result=await read(this,tabId,`const identify=${guard?'readTrustedTarget':'async()=>null'};
    const before=${Boolean(guard)}?await identify():null;
    const loc=${locator};const count=await loc.count(),candidates=[];for(let i=0;i<Math.min(count,${maxCandidates});i++){const item=loc.nth(i);const visible=await item.isVisible(),enabled=await item.isEnabled(),editable=await item.isEditable().catch(()=>false),box=await item.boundingBox();const hit=await item.evaluate(el=>{const detail=${describe}?{description:(${describeTarget.toString()})(el)}:{};detail.interactionHints=(${interactionHints063.toString()})(el);const r=el.getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height/2;if(x<0||y<0||x>=innerWidth||y>=innerHeight)return {...detail,inViewport:false,centerHit:null};return {...detail,inViewport:true,...(${pointerHitRuntime082.toString()})(el,x,y)};});candidates.push({index:i,visible,enabled,disabled:!enabled,editable,box,...hit});}const after=before?await identify():null;
-   return {kind:'preflight',source:after,sourceChanged:!!before&&(before.document!==after.document||before.url!==after.url),count,candidates,truncated:count>${maxCandidates},url:target.url(),meaning:'Point-in-time evidence; Playwright checks actionability at dispatch.'};`,guard?{admissionGuard:guard.check}:undefined);
+   return {kind:'preflight',source:after,sourceChanged:!!before&&(before.document!==after.document||before.url!==after.url),count,candidates,truncated:count>${maxCandidates},url:target.url(),meaning:'Point-in-time evidence; Playwright checks actionability at dispatch.'};`,guard?{admissionGuard:guard.check,sensitiveCode:true}:undefined,guard?{trustedDocument:true}:undefined);
   if(result?.count===0&&!result.sourceChanged){
    const simpleSelector=spec===undefined||(spec.selector!==undefined&&spec.within===undefined&&spec.nth===undefined);
    return {...result,nextStep:{
@@ -249,7 +249,8 @@ return {kind:'state',state:last?.textIncomplete?'incomplete':'timeout',...(last?
   const diagnosis=await this.preflight(tabId,{selector:sel,target:spec,maxCandidates:1},guard);
   guard.check();
   const candidate=diagnosis.candidates?.[0];
-  if(diagnosis.sourceChanged||diagnosis.count!==1||!candidate||!candidate.visible||(kind!=='scroll'&&!candidate.enabled)||(kind==='fill'&&!candidate.editable)){
+  const original=diagnosis.source;
+  if(diagnosis.sourceChanged||typeof original?.document!=='string'||typeof original.url!=='string'||diagnosis.count!==1||!candidate||!candidate.visible||(kind!=='scroll'&&!candidate.enabled)||(kind==='fill'&&!candidate.editable)){
    const e=new Error('Action preflight did not identify one actionable control; no operation was dispatched.');e.code='ACTION_PREFLIGHT_FAILED';e.dispatch='not-attempted';e.effectUnknown=false;const {source,...diagnostic}=diagnosis;e.preflight=source?diagnostic:diagnosis;throw e;
   }
   const operation=kind==='click'?`await loc.click({timeout:${timeoutMs}})` :kind==='fill'?`await loc.fill(${j(value)},{timeout:${timeoutMs}})`:kind==='select'?`await loc.selectOption(${j(selection.argument)},{timeout:${timeoutMs}})`:kind==='check'?`await loc.check({timeout:${timeoutMs}})`:`await loc.scrollIntoViewIfNeeded({timeout:${timeoutMs}})`;
@@ -257,7 +258,12 @@ return {kind:'state',state:last?.textIncomplete?'incomplete':'timeout',...(last?
   const receipt='DEVAIAYE_DISPATCH_'+randomUUID().replaceAll('-','');
   const code=`async target=>{${actionClockCode}let deadline=now()+${timeoutMs};const loc=${locator};const count=await loc.count();if(count!==1)return {verified:false,preActionReceipt:${j(receipt)},targetCount:count};const p=${j(post)};
 const matches=()=>(${observePostcondition075.toString()})(target,p,${visibleTextPredicate.toString()});
-const baseline=await matches();if(${requireUnsatisfiedBaseline}&&baseline.matched!==false)return {verified:false,preActionReceipt:${j(receipt)},baselineSatisfied:baseline.matched};if(${focusTarget})await target.bringToFront();${operation};${selection?selectReceiptCode057('loc',selection.mode,value):''}
+const baseline=await matches();if(${requireUnsatisfiedBaseline}&&baseline.matched!==false)return {verified:false,preActionReceipt:${j(receipt)},baselineSatisfied:baseline.matched};
+const original=${j(original)},sameSource=async()=>{try{const current=await readTrustedTarget();return current.document===original.document&&current.url===original.url;}catch{return false;}};
+const sourceRefusal=()=>({verified:false,preActionReceipt:${j(receipt)},sourceChanged:true});
+if(!await sameSource())return sourceRefusal();
+if(${focusTarget}){await target.bringToFront();if(!await sameSource())return {verified:false,preActionReceipt:${j(receipt)},sourceChanged:true,focusChanged:true};}
+${operation};${selection?selectReceiptCode057('loc',selection.mode,value):''}
 ${postconditionTimeoutMs===undefined?'':`deadline=now()+${postconditionTimeoutMs};`}
 const check=await (${pollPostcondition.toString()})(matches,now,deadline,pause);
 const postFailure=reason=>({verified:false,postconditionReceipt:${j(receipt)},baselineSatisfied:baseline.matched,reason});
@@ -265,9 +271,12 @@ if(!check.matched)return postFailure(check.reason);
 if(${j(postconditionMode)}==='transition'&&baseline.matched!==false)return postFailure(baseline.matched===null?'baseline-unknown':'already-satisfied');
 return {${selection?'selection,':''}verified:true,dispatch:'completed',postcondition:'observed',verificationMode:${j(postconditionMode)},baselineSatisfied:baseline.matched,baselineObservation:baseline,observedTransition:baseline.matched===null?null:baseline.matched===false,verificationScope:{command:'completed',predicate:'observed-at-check',mode:${j(postconditionMode)},transition:baseline.matched===false?'observed':baseline.matched===true?'not-observed-already-satisfied':'unknown',causality:'not-established'},causality:'not-established',coverage:{selectorEngine:'playwright-locator',frame:'main',openShadowRoots:'included by Playwright CSS selectors',closedShadowRoots:'not covered',childFrames:'not covered'},observation:${observation}};}`;
   const transport=postconditionTimeoutMs===undefined&&timeoutMs<=25000?{}:{timeoutMs:Math.max(30000,timeoutMs+(postconditionTimeoutMs??0)+5000)};
-  try{return await this.effect(tabId,{...(id===undefined?{}:{id}),summary:`${kind} on selected control`,code,...transport},guard,diagnosis.source,{checkActionResult:result=>{
+  try{return await this.effect(tabId,{...(id===undefined?{}:{id}),summary:`${kind} on selected control`,code,...transport},guard,{effectDocument:original.document,url:original.url},{checkActionResult:result=>{
     checkPostconditionResult(result,receipt,postconditionMode);
     if(result?.preActionReceipt!==receipt)return;
+    if(result.sourceChanged)throw Object.assign(Error(result.focusChanged?'Focus changed before the target source changed. Inspect the current document.':'Target source changed before control dispatch'),{
+     code:'ACTION_PREFLIGHT_SOURCE_CHANGED',...(result.focusChanged?{}:{dispatch:'not-attempted',effectUnknown:false})
+    });
     if(Number.isSafeInteger(result.targetCount)&&result.targetCount>=0&&result.targetCount!==1){
      throw Object.assign(Error('Action target changed after preflight. No control action or focus change was dispatched.'),{code:'ACTION_TARGET_CHANGED',dispatch:'not-attempted',effectUnknown:false,targetDiagnostic:{stage:'target-before-action',count:result.targetCount}});
     }

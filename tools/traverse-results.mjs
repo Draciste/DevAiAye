@@ -177,7 +177,8 @@ export async function traverseResults({ recipe, checkpointPath, adapter, budgets
           const observed = await bounded(signal => adapter.readBatch({signal}));
           const batch = observed.value;
           const sig = batch && Object.hasOwn(batch, 'cursor') && Object.hasOwn(batch, 'sourceFingerprint') && batch.sourceFingerprint != null ? canonical([batch.cursor, batch.sourceFingerprint]) : null;
-          const continuity = state.pending ? sig !== null && sig !== state.pending.before && !state.seen.includes(sig) : sig === canonical([state.last.cursor, state.last.sourceFingerprint]);
+          const continuity = state.pending ? sig !== null && sig !== state.pending.before && !state.seen.includes(sig) &&
+            (!adapter.requiresRenderedCursorForAdvance || batch.renderedCursorConfirmed===true) : sig === canonical([state.last.cursor, state.last.sourceFingerprint]);
           if (validFlags(batch) && continuity && (!Object.hasOwn(batch, 'sourceIdentity') || canonical(batch.sourceIdentity) === canonical(current)) && !observed.timedOut && batch && !batch.loading && !batch.error && !batch.blocked && Array.isArray(batch.items) && canonical(batch.queryIdentity) === canonical(recipe.queryIdentity) && canonical(await currentSource()) === canonical(current)) {
             state.sourceBinding.remappings ??= [];
             state.sourceBinding.remappings.push({ from: state.sourceBinding.identity, to: current, reason: remap.reason, ...(state.pending ? { advanceOperationId: state.pending.operationId } : {}), observedAt: new Date().toISOString() });
@@ -231,18 +232,23 @@ export async function traverseResults({ recipe, checkpointPath, adapter, budgets
       if (!Array.isArray(batch.items) || !Object.hasOwn(batch, 'cursor') || !Object.hasOwn(batch, 'sourceFingerprint') || batch.sourceFingerprint == null) return await finish('error');
       inspectData066([batch.cursor,batch.sourceFingerprint],{maxBytes});
       const sig = canonical([batch.cursor, batch.sourceFingerprint]);
-      if(state.pending?.phase==='applied'&&sig===state.pending.before&&batch.exhausted&&batch.renderedCursorConfirmed!==false){
+      if(state.pending?.phase==='applied'&&sig===state.pending.before&&batch.exhausted&&batch.renderedCursorConfirmed!==false&&!adapter.requiresRenderedCursorForAdvance){
         state.terminalEvidence={kind:'exhausted-flag',operationId:state.pending.operationId};
         state.pending=null;
         return await finish('exhausted');
       }
       const previousCursor=state.pending&&canonical(batch.cursor)===canonical(state.last.cursor);
+      const unprovenAdvance=state.pending&&adapter.requiresRenderedCursorForAdvance&&(
+        previousCursor?!adapter.contentsChanged(batch,state.last):batch.renderedCursorConfirmed!==true
+      );
       const cursorOnly=state.pending&&adapter.contentsChanged&&(
         batch.renderedCursorConfirmed===false||
         !previousCursor&&!adapter.contentsChanged(batch,state.last)&&batch.renderedCursorConfirmed!==true
       );
-      if (state.pending && (sig === state.pending.before || cursorOnly)) {
-        if (performance.now() - waitingSince >= budgets.waitMs) return await finish('no-progress',cursorOnly?{reason:batch.renderedCursorConfirmed===false?'rendered-cursor-unverified':'cursor-only-unverified'}:undefined);
+      if (state.pending && (sig === state.pending.before || cursorOnly || unprovenAdvance)) {
+        if (performance.now() - waitingSince >= budgets.waitMs) return await finish('no-progress',
+          unprovenAdvance?{reason:previousCursor?'record-window-unverified':'rendered-cursor-unverified'}:
+          cursorOnly?{reason:batch.renderedCursorConfirmed===false?'rendered-cursor-unverified':'cursor-only-unverified'}:undefined);
         await pause(Math.min(pollMs, Math.max(0, deadline - performance.now()), Math.max(0, budgets.waitMs - (performance.now() - waitingSince))));
         continue;
       }
@@ -278,7 +284,7 @@ export async function traverseResults({ recipe, checkpointPath, adapter, budgets
       state.dataset.totalClaim = batch.totalClaim ?? state.dataset.totalClaim;
       state.pending = null;
       state.partial = partial;
-      state.last = { cursor: batch.cursor, sourceFingerprint: batch.sourceFingerprint, empty: Boolean(batch.empty), ...(typeof batch.recordsFingerprint==='string'?{recordsFingerprint:batch.recordsFingerprint}:{}) };
+      state.last = { cursor: batch.cursor, sourceFingerprint: batch.sourceFingerprint, empty: Boolean(batch.empty), ...(typeof batch.recordsFingerprint==='string'?{recordsFingerprint:batch.recordsFingerprint}:{}), ...(typeof batch.recordKeysFingerprint==='string'?{recordKeysFingerprint:batch.recordKeysFingerprint}:{}) };
       if (!partial && !reread) { state.seen.push(sig); state.pages++; }
       state.status = 'running';
       delete state.diagnostic;

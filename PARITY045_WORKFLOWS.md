@@ -34,6 +34,9 @@ Optional stdio MCP: `node tools/devaiaye-mcp.mjs`. See [CATALOG.md](CATALOG.md) 
 - P05 lazily discoverable shared input schemas, CLI/library and optional official-SDK MCP adapter.
 - P06 viewport/element/full-page PNG capture, masks, animation/caret controls and local pixel comparison with environment checks.
 - P07 deterministic JSON Schema validation that preserves raw extracted values and provenance; no invented repairs.
+  Library callers await `validateExtracted(request)`. Caller-provided draft 7
+  schemas compile and validate in a worker with a two-second deadline.
+  `EXTRACTION_VALIDATION_LIMIT` means the validation result is unavailable.
 - P08 scoped expiring request mocks; bounded closed-world GET/HEAD HAR replay in an explicitly disposable provider, without live fallback.
 - P09 linked local run manifests, owned Playwright action trace and explicit local Trace Viewer. Trace ownership survives separate CLI client processes; uncertain stop/export requires reconciliation.
 - P10 maintained axe accessibility audit and bounded heap capture with shallow summaries. Existing extension Chrome does not expose HeapProfiler; use the separately selected caller-owned Chromium adapter in an isolated test context. There is no automatic second browser or retainer/dominator analysis.

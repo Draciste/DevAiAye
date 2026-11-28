@@ -118,7 +118,7 @@ server.setRequestHandler(CallToolRequestSchema,async({params},{signal})=>{
    }
    }finally{leave();}
   });
-  const delivered=delivery.deliver(result,deliveryPolicy);if(!delivered.isError)delivered.content.push({type:'text',text:JSON.stringify(conventions.block(conventionMode))});return delivered;
+  const delivered=delivery.deliver(result,deliveryPolicy,{retainedRequest:params.name==='devaiaye_result'});if(!delivered.isError)delivered.content.push({type:'text',text:JSON.stringify(conventions.block(conventionMode))});return delivered;
  }catch(e){return {isError:true,content:[{type:'text',text:JSON.stringify(mcpErrorResult(e))}]};}finally{activeRequests.delete(promise);resolve();}
  }));
 });

@@ -122,6 +122,54 @@ const json=s=>stringifyData066(s,{maxBytes:16777216,phase:'input'});
 const now=()=>new Date().toISOString();
 const WELCOME=`const welcomes=page.context().pages().filter(p=>p.url().startsWith('chrome-extension://${PW}/connect.html')); if(welcomes.length!==1)throw new Error('Ambiguous connection page'); const welcome=welcomes[0];`;
 const INFO=`async ()=>{const self=await chrome.tabs.getCurrent();const status=await chrome.runtime.sendMessage({type:'getConnectionStatus'});const own=status.connections.filter(c=>c.connectedTabIds.includes(self.id));if(own.length!==1)throw new Error('Connection unavailable');const contexts=await chrome.runtime.getContexts({contextTypes:['TAB'],tabIds:[self.id]});const doc=contexts.find(c=>c.documentId)?.documentId;if(!doc)throw new Error('Connection document identity unavailable');const used=globalThis.__devaiayeV2?.connectionDocument===doc?(globalThis.__devaiayeV2.createdTabs?.size??0):0;return {connectionDocument:doc,welcomeId:self.id,tabIds:own[0].connectedTabIds,extensionVersion:chrome.runtime.getManifest().version,creationCapacity:{used,remaining:Math.max(0,128-used),limit:128,basis:'historical creations in connection document; closed records retained against replay'}};}`;
+const trustedDocument=value=>typeof value==='string'&&/^(?:cdp-frame:[A-Za-z0-9_-]{1,128}:[A-Za-z0-9_-]{1,128}|pw-document:[a-f0-9-]{36}:[0-9]{1,16})$/.test(value);
+
+// Serialized into the Playwright provider. Frame and loader ids are supplied
+// by Chrome, outside the target renderer's JavaScript environment.
+function chromeEffectDocument(result){
+ const frame=result?.frameTree?.frame;
+ const id=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(value);
+ if(!id(frame?.id)||!id(frame?.loaderId)||typeof frame.url!=='string'||!frame.url||
+  (frame.urlFragment!==undefined&&typeof frame.urlFragment!=='string'))throw Error('Chrome main-frame document identity unavailable');
+ return {document:`cdp-frame:${frame.id}:${frame.loaderId}`,url:frame.url+(frame.urlFragment??'')};
+}
+
+function chromeEffectTargetCode(tabId,lease,body){
+ return `async page=>{
+  ${WELCOME}
+  const tabId=${json(tabId)},connectionDocument=${json(lease.connectionDocument)};
+  const readNative=async()=>{
+   const result=await welcome.evaluate(async ({tabId,connectionDocument})=>{
+    const info=await (${INFO})();
+    if(info.connectionDocument!==connectionDocument||info.welcomeId===tabId||!info.tabIds.includes(tabId))throw Error('Stale or released tab lease');
+    return chrome.debugger.sendCommand({tabId},'Page.getFrameTree',{});
+   },{tabId,connectionDocument});
+   return (${chromeEffectDocument.toString()})(result);
+  };
+  const inspect=async candidate=>{
+   const cdp=await page.context().newCDPSession(candidate);
+   try{return (${chromeEffectDocument.toString()})(await cdp.send('Page.getFrameTree'));}
+   finally{await cdp.detach();}
+  };
+  const same=(a,b)=>a.document===b.document&&a.url===b.url;
+  const native=await readNative();
+  const candidates=page.context().pages().filter(candidate=>candidate!==welcome&&!candidate.isClosed()&&candidate.url()===native.url);
+  if(!candidates.length||candidates.length>16)throw Error('Ambiguous trusted tab mapping; no action performed');
+  const matches=[];
+  for(const candidate of candidates){
+   try{if(same(await inspect(candidate),native))matches.push(candidate);}catch{}
+  }
+  if(matches.length!==1)throw Error('Ambiguous trusted tab mapping; no action performed');
+  const target=matches[0];
+  const readTrustedTarget=async()=>{
+   const pageDocument=await inspect(target),current=await readNative();
+   if(target.isClosed()||target.url()!==current.url||!same(pageDocument,current))throw Error('Trusted tab mapping or document changed');
+   return current;
+  };
+  return await (async()=>{${body}
+  })();
+ }`;
+}
 
 export {redactError};
 const browserAdmission = new AsyncLocalStorage();
@@ -456,7 +504,7 @@ export class BrowserAccess {
   if(options.diagnosticDetail===true&&options.acknowledgeDiagnosticDetails!==true)throw Object.assign(Error('Diagnostic details require acknowledgeDiagnosticDetails:true'),{code:'WARNING_ACK_REQUIRED'});
   const costly=['Network.loadNetworkResource','Fetch.enable','Fetch.takeResponseBodyAsStream'];
   if(costly.includes(method))this.warn(['HIGH OVERHEAD / INTRUSIVE: '+method+' may issue a new request, hold traffic or buffer large bodies; no automatic fallback.']);
-  const {admissionGuard,...browserOptions}=options;return this.bridgeCall('cdp.send',{...browserOptions,tabId,method,params},{admissionGuard});
+  const {admissionGuard,sensitiveCode,...browserOptions}=options;return this.bridgeCall('cdp.send',{...browserOptions,tabId,method,params},{admissionGuard,sensitiveCode});
  }
  async watch(tabId,cdpEvents,options={}){return this.bridgeCall('watch.open',{...options,tabId,cdpEvents});}
  async nativeWatch(nativeEvent,options={}){return this.bridgeCall('watch.open',{...options,nativeEvent});}
@@ -488,7 +536,7 @@ export class BrowserAccess {
    parity045:{state:'conditional',guide:'PARITY045_WORKFLOWS.md',evidence:'PARITY045_VERIFICATION.json',methods:['routine inputs/forms','bounded target finding','lazy schemas and optional MCP','visual comparison','JSON Schema extraction validation','scoped mocks/storage','action trace','axe accessibility'],heap:'HeapProfiler unavailable through extension; explicit caller-owned Chromium adapter only',portable:'separate disposable test provider, not a full BrowserAccess backend'},downloads:{state:'conditional',provider:'Page.downloadWillBegin/downloadProgress',evidence:'owned research fixtures qualified; deprecated browser protocol, subscribe before effect',unavailable:['actual final path','pause/resume','detailed failure reason','profile download history']},
    rich040:{state:'conditional',entry:'dev; asset; numeric; host',guide:'RICH040_WORKFLOWS.md',evidence:'RICH040_VERIFICATION.json',methods:['media state/cues/temporal samples','WebAudio/explicit RTC','versioned timeline/model/job','map/scene/plot/graph/virtual-list','layered page/tab/client/host diagnostics','streamed binary and HLS/DASH/glTF collection','local native probe/decode/derivative','independent numeric and expected-content comparison'],scope:'Opt-in explicit references and budgets; selected providers only. New live qualification Windows Chrome; no universal physical output, protected media, server intent or other-platform proof.'},
    fieldEngine:{state:'conditional',entry:'work',methods:['scoped semantic read','action preflight','visible data-state wait','guarded action','frame/shadow collection','image manifest','source recipes','source recon','passive route discovery','on-demand environment/runtime doctor','network domain scope','full acknowledged network trace','navigation and heap health','isolated DOM change signals/content','selector description','local JSON structure','request trace explanation','developer diagnostics/input/debug/jobs/handoff'],evidence:'COMMUNITY030_VERIFICATION.json; UBO023_VERIFICATION.json; SCOPE022_VERIFICATION.json and AUDIT021_VERIFICATION.json inherited scope; individual target and transport capabilities differ'},
-   mining:['bounded extraction/reader/batch','passive token-first adviser','observed response export without replay','source-bound checkpointed traversal','local artifact queries/keyed diff','representation discovery','bounded realtime events'],inspections:['loaded resource inventory/search/content (loader can fetch)','DOM/CSS/font/AX node inspection','isolated-world evaluation','bounded diagnostics','performance metrics'],exports:['MHTML','DOMSnapshot','Blob IO','PDF IO','CDP response-body representation','Network.loadNetworkResource (HIGH COST NEW GET)'],outputModes:['compact','full','diff']}};
+   mining:['bounded extraction/reader/batch','passive token-first adviser','observed response export without replay','source-bound checkpointed traversal','local artifact queries/keyed diff','representation discovery','bounded realtime events'],inspections:['loaded resource inventory/search/content (loader can fetch)','DOM/CSS/font/AX node inspection','isolated-world evaluation','bounded diagnostics','performance metrics'],exports:['MHTML','DOMSnapshot','Blob IO','PDF IO','CDP response-body representation','isolated same-origin resource export (NEW GET; redirects refused)'],outputModes:['compact','full','diff']}};
   await mkdir(this.dir,{recursive:true,mode:0o700});const temp=path.join(this.dir,'capabilities-'+randomUUID()+'.tmp');
   try{await writeFile(temp,JSON.stringify(this.cache),{flag:'wx',mode:0o600});await rename(temp,path.join(this.dir,'capabilities.json'));}finally{await unlink(temp).catch(()=>{});}
   return {...this.cache,creationCapacity:info.creationCapacity};
@@ -642,18 +690,40 @@ export class BrowserAccess {
   } finally { await flight.release().catch(e=>this.warn?.('Tab lifecycle single-flight cleanup failed: '+e.code)); }
   return finishNavigation();
  }
- async targetCode(tabId,body){
+ async targetCode(tabId,body,{trustedDocument:requireTrustedDocument=false}={}){
   const lease=this.leases.get(tabId);if(!lease)throw new Error('Explicit claim required');
   const binding=await this.pageProviderBinding092();
   if(binding){
    if(lease.connectionDocument!==binding)throw Object.assign(Error('Target claim belongs to a different connection'),{code:'CLAIM_CHANGED',dispatch:'not-attempted',effectUnknown:false});
    // Project methods using the legacy native wrapper cannot run on this provider.
    if(/\bwelcome\s*\.\s*evaluate\s*\(/.test(body))throw unavailablePageCapability092('Legacy extension-native operation');
-   return extensionPageTarget092(binding,tabId,body);
+   return extensionPageTarget092(binding,tabId,body,requireTrustedDocument?randomUUID():undefined);
   }
+  if(requireTrustedDocument)return chromeEffectTargetCode(tabId,lease,body);
   return `async page=>{${WELCOME}const i=await welcome.evaluate(${INFO});if(i.connectionDocument!==${json(lease.connectionDocument)}||!i.tabIds.includes(${tabId}))throw new Error('Stale or released tab lease');const readNative=()=>welcome.evaluate(async id=>{const r=await chrome.debugger.sendCommand({tabId:id},'Runtime.evaluate',{expression:'JSON.stringify({url:location.href,document:String(performance.timeOrigin)})',returnByValue:true});if(r.exceptionDetails||typeof r.result?.value!=='string')throw new Error('Native document unavailable');return JSON.parse(r.result.value);},${tabId});const native=await readNative();const matches=[];for(const candidate of page.context().pages().filter(p=>p!==welcome&&p.url()===native.url)){try{if(await candidate.evaluate(()=>String(performance.timeOrigin))===native.document)matches.push(candidate);}catch{}}if(matches.length!==1)throw new Error('Ambiguous tab mapping; no action performed');const target=matches[0];const latest=await readNative();if(latest.document!==native.document||latest.url!==native.url)throw new Error('Document changed during target mapping; no action performed');return await (async()=>{${body}
 })();}`;
 
+ }
+ async effectIdentity(tabId,guard=originalClaimGuard083(this,tabId),{includeObservation=false,timeoutMs}={}){
+  try{
+   guard.check();
+   const body=includeObservation?`const before=await readTrustedTarget();
+    const observation=await target.evaluate(()=>({document:String(performance.timeOrigin),url:location.href}));
+    const after=await readTrustedTarget();
+    if(before.document!==after.document||before.url!==after.url||observation?.url!==after.url||typeof observation.document!=='string')
+     throw Error('Page observation changed during identity read');
+    return {...after,observation};`:'return await readTrustedTarget();';
+   const code=await this.targetCode(tabId,body,{trustedDocument:true});
+   guard.check();
+   const value=await this.run(code,{admissionGuard:guard.check,sensitiveCode:true,...(timeoutMs===undefined?{}:{timeoutMs})});
+   guard.check();
+   if(!trustedDocument(value?.document)||typeof value.url!=='string'||!value.url)throw Error('Provider identity unavailable');
+   return value;
+  }catch(cause){
+   if(cause.code==='CLAIM_CHANGED')throw cause;
+   throw Object.assign(Error('Provider-owned target document identity unavailable'),{
+    code:'EFFECT_DOCUMENT_UNAVAILABLE',dispatch:'not-attempted',effectUnknown:false,cause});
+  }
  }
  async identity(tabId){
   if(await this.pageProviderBinding092()){
@@ -744,22 +814,29 @@ export class BrowserAccess {
   try{
    await this.ensureSessionOrigin();
    flight=await acquireSessionFlight(dir,'effect',id);
-   guard.check();i=await this.identity(tabId);guard.check();
+   guard.check();i=await this.effectIdentity(tabId,guard);guard.check();
    await this.persistLeases(tabId);guard.check();
-   if(preflightSource&&(i.document!==preflightSource.document||i.url!==preflightSource.url))
-    throw Object.assign(Error('Target document changed after preflight'),{code:'ACTION_PREFLIGHT_SOURCE_CHANGED'});
+   const preflightDocument=preflightSource?.effectDocument??(preflightSource?.frameId&&preflightSource?.loaderId?`cdp-frame:${preflightSource.frameId}:${preflightSource.loaderId}`:null);
+   if(preflightSource){
+    const observed=preflightDocument?null:await this.identity(tabId);
+    guard.check();
+    if(i.url!==preflightSource.url||(preflightDocument?i.document!==preflightDocument:observed.document!==preflightSource.document||observed.url!==i.url))
+     throw Object.assign(Error('Target document changed after preflight'),{code:'ACTION_PREFLIGHT_SOURCE_CHANGED'});
+   }
    op=await createOperation(dir,{id,identity:{session:guard.session,browser:guard.connection,tab:String(tabId),document:i.document,...(typeof i.url==='string'?{routeHash:hash(i.url)}:{}),...(guard.generation?{claimGeneration:guard.generation}:{})},summary});guard.check();
    op=await updateOperation(dir,id,{expectedRevision:op.revision,state:'dispatched'});guard.check();
-   const route=preflightSource?.url??i.url,sourceReceipt=randomUUID();
-   const checkSource=typeof route==='string'
-    ?`const source=await target.evaluate(()=>({document:String(performance.timeOrigin),url:location.href}));if(source.document!==${json(i.document)}||source.url!==${json(route)})return {sourceRefusal:${json(sourceReceipt)}};`
-    :`if(await target.evaluate(()=>String(performance.timeOrigin))!==${json(i.document)})return {sourceRefusal:${json(sourceReceipt)}};`;
-   const body=await this.targetCode(tabId,`${checkSource}return (${code})(target);`);guard.check();
+   const sourceReceipt=randomUUID();
+   const checkSource=`let source;
+    try{source=await readTrustedTarget();}catch{return {sourceRefusal:${json(sourceReceipt)},sourceUnavailable:true};}
+    if(source.document!==${json(i.document)}||source.url!==${json(i.url)})return {sourceRefusal:${json(sourceReceipt)}};`;
+   const body=await this.targetCode(tabId,`${checkSource}return (${code})(target);`,{trustedDocument:true});guard.check();
    checkAdmission();attempted=true;const result=await this.run(body,{sensitiveCode,admissionGuard:checkAdmission,...(timeoutMs===undefined?{}:{timeoutMs})});
    try{guard.check();}catch(cause){
     throw Object.assign(Error('Claim changed after action dispatch; reconcile the original operation'),{code:'CLAIM_CHANGED_AFTER_DISPATCH',effectUnknown:true,cause});
    }
-   if(result?.sourceRefusal===sourceReceipt)throw Object.assign(Error('Document or route changed before action'),{code:'ACTION_PREFLIGHT_SOURCE_CHANGED',dispatch:'not-attempted',effectUnknown:false});
+   if(result?.sourceRefusal===sourceReceipt)throw Object.assign(
+    Error(result.sourceUnavailable?'Provider-owned document identity unavailable before action':'Document or route changed before action'),
+    {code:result.sourceUnavailable?'EFFECT_DOCUMENT_UNAVAILABLE':'ACTION_PREFLIGHT_SOURCE_CHANGED',dispatch:'not-attempted',effectUnknown:false});
    try{checkActionResult?.(result);}catch(e){
     // Only the trusted result checker may attest completion after a returned action receipt.
     if(e?.stage==='application-verification'&&e.dispatch==='completed'&&e.effectUnknown===false)
@@ -828,15 +905,23 @@ export class BrowserAccess {
   let op=await readOperation(dir,id);
   guard.check();
   if(!['unknown','dispatched'].includes(op.state)||op.identity.session!==this.session||op.identity.tab!==String(tabId))throw new Error('Operation not eligible for reconciliation');
-  const lease=guard.lease,current=await this.identity(tabId);guard.check();
+  if(!trustedDocument(op.identity.document)||!op.identity.routeHash)throw Object.assign(
+   Error('Operation lacks provider-owned document evidence; explicit independent reconciliation required'),
+   {code:'RECONCILIATION_DOCUMENT_UNAVAILABLE',dispatch:'not-attempted',effectUnknown:false});
+  const lease=guard.lease,current=await this.effectIdentity(tabId,guard);guard.check();
   if(!lease||lease.connectionDocument!==op.identity.browser||current.document!==op.identity.document)throw new Error('Operation belongs to another connection/document; explicit independent reconciliation required');
   if(op.identity.routeHash&&op.identity.routeHash!==hash(current.url))throw Object.assign(Error('Original application route differs; reconcile independently using the operation record.'),{code:'RECONCILIATION_SOURCE_CHANGED',dispatch:'not-attempted'});
   if(op.identity.claimGeneration&&op.identity.claimGeneration!==guard.generation)throw Object.assign(Error('Original claim generation is unavailable; independent reconciliation required.'),{code:'RECONCILIATION_CLAIM_CHANGED',dispatch:'not-attempted'});
-  const pageScoped=Boolean(await this.pageProviderBinding092());guard.check();
-  const sourceCheck=pageScoped?`await target.evaluate(()=>({url:location.href,document:String(performance.timeOrigin)}));`:`await readNative();`;
-  const code=await this.targetCode(tabId,`const checkSource=async()=>{const actual=${sourceCheck}if(actual.document!==${json(op.identity.document)}||actual.url!==${json(current.url)})throw Object.assign(new Error('Operation document changed during reconciliation; original evidence remains unresolved'),{code:'RECONCILIATION_SOURCE_CHANGED'});};await checkSource();const result=await (${checkCode})(target);await checkSource();return result;`);guard.check();
-  const result=await this.run(code,{admissionGuard:guard.check});guard.check();
-  const after=await this.identity(tabId);guard.check();if(after.document!==op.identity.document||after.url!==current.url)throw Object.assign(Error('Operation document changed after reconciliation; original evidence remains unresolved'),{code:'RECONCILIATION_SOURCE_CHANGED'});
+  const sourceReceipt=randomUUID();
+  const code=await this.targetCode(tabId,`const checkSource=async()=>{
+    try{const actual=await readTrustedTarget();return actual.document===${json(op.identity.document)}&&actual.url===${json(current.url)};}catch{return false;}
+   };if(!await checkSource())return {sourceRefusal:${json(sourceReceipt)}};
+   const result=await (${checkCode})(target);
+   if(!await checkSource())return {sourceRefusal:${json(sourceReceipt)}};
+   return result;`,{trustedDocument:true});guard.check();
+  const result=await this.run(code,{admissionGuard:guard.check,sensitiveCode:true});guard.check();
+  const after=await this.effectIdentity(tabId,guard);guard.check();
+  if(result?.sourceRefusal===sourceReceipt||after.document!==op.identity.document||after.url!==current.url)throw Object.assign(Error('Operation document changed during reconciliation; original evidence remains unresolved'),{code:'RECONCILIATION_SOURCE_CHANGED'});
   if(!result||!['confirmed','failed','unknown'].includes(result.state))throw new Error('Explicit reconciliation state required');
   if(result.state!=='unknown')op=await updateOperation(dir,id,{expectedRevision:op.revision,state:result.state});
   return {operation:op,result,reconciliationEvidence:op.identity.routeHash&&op.identity.claimGeneration?'original-route-and-claim':'legacy-record-limited'};

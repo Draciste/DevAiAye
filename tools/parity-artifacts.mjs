@@ -6,6 +6,7 @@ import {createHash} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {withArtifact,writeAll} from './browser-exports.mjs';
 import {preflightPNG067} from './png-defense067.mjs';
+import {validateExtractedRecords062} from './schema-validation062.mjs';
 const require=createRequire(new URL('../runtime/package.json',import.meta.url));
 const Ajv=require('ajv');
 const {PNG}=require('pngjs');
@@ -32,50 +33,10 @@ export async function compareVisual({baseline,current,baselineEnvironment,curren
  const pa=PNG.sync.read(a),pb=PNG.sync.read(b),diff=new PNG({width:w,height:h});const changed=pixelmatch(pa.data,pb.data,diff.data,w,h,{threshold,includeAA});let exactChangedPixels=null;if(exactRGBA){exactChangedPixels=0;for(let i=0;i<pa.data.length;i+=4)if(pa.data[i]!==pb.data[i]||pa.data[i+1]!==pb.data[i+1]||pa.data[i+2]!==pb.data[i+2]||pa.data[i+3]!==pb.data[i+3])exactChangedPixels++;}const bytes=PNG.sync.write(diff);if(bytes.length>maxBytes)throw Error('Diff exceeds maxBytes');
  const artifact=await withArtifact(output,async fh=>{await writeAll(fh,bytes);return {bytes:bytes.length,sha256:hash(bytes)};});return {state:'compared',width:w,height:h,pixels:w*h,changedPixels:changed,changedFraction:changed/(w*h),threshold,includeAA,measurement:includeAA?'pixelmatch threshold, anti-aliased pixels included':'pixelmatch threshold, anti-aliased pixels excluded',...(exactRGBA?{exactChangedPixels,exactComparison:'any RGBA channel differs'}:{}),artifact,pngPreflight:{baseline:defenseA,current:defenseB},warnings:['Pixel differences do not establish semantic correctness or saved state.','Environment metadata is caller supplied and cannot establish exact font/rendering equivalence.']};
 }
-const draft7Ids=new Set(['http://json-schema.org/draft-07/schema','http://json-schema.org/schema']);
-const extractionSchemaContract='Strict Ajv JSON Schema draft 7. Omit $schema or use http://json-schema.org/draft-07/schema or its Ajv alias http://json-schema.org/schema, with optional # at the root. Named formats are unsupported. Use pattern, type and other supported draft 7 keywords.';
-const extractSchemaError=(code,reason,field,message,next)=>Object.assign(Error(message),{
- code,dispatch:'not-attempted',effectUnknown:false,
- diagnostic:{kind:'schema-validation082',state:'rejected',phase:'input',reason,field,next}
-});
-function compileExtractionSchema(schema){
- const pending=[schema];
- while(pending.length){
-  const node=pending.pop();
-  if(!obj(node))continue;
-  if(Object.hasOwn(node,'$schema')&&(node!==schema||typeof node.$schema!=='string'||!draft7Ids.has(node.$schema.replace(/#$/,'')))){
-   throw extractSchemaError('UNSUPPORTED_SCHEMA_DIALECT','unsupported-dialect','schema.$schema','Extraction validation supports JSON Schema draft 7.','Use draft 7 keywords and omit $schema or declare the draft 7 identifier at the root.');
-  }
-  if(typeof node.format==='string'){
-   throw extractSchemaError('UNSUPPORTED_SCHEMA_FORMAT','unsupported-format','schema.format','Extraction validation does not support named JSON Schema formats.','Replace format with a draft 7 constraint such as pattern for lexical checks, or validate that format separately.');
-  }
-  if(node.$async===true){
-   throw extractSchemaError('INVALID_EXTRACTION_SCHEMA','async-schema','schema.$async','Extraction validation requires a synchronous schema.','Remove the asynchronous validation declaration and use synchronous draft 7 constraints.');
-  }
-  // Walk schema positions only. Literals in examples, const, enum and defaults
-  // can contain keys such as "format" or "$schema" without being declarations.
-  for(const key of ['properties','patternProperties','definitions','$defs','dependencies']){
-   if(obj(node[key]))for(const child of Object.values(node[key]))if(obj(child))pending.push(child);
-  }
-  for(const key of ['items','allOf','anyOf','oneOf']){
-   if(Array.isArray(node[key]))for(const child of node[key])pending.push(child);
-   else if(key==='items')pending.push(node[key]);
-  }
-  for(const key of ['additionalItems','additionalProperties','propertyNames','contains','not','if','then','else']){
-   if(obj(node[key]))pending.push(node[key]);
-  }
- }
- try{return new Ajv({allErrors:true,strict:true,validateFormats:true}).compile(schema);}
- catch{
-  throw extractSchemaError('INVALID_EXTRACTION_SCHEMA','invalid-schema','schema','The extraction schema could not be compiled as strict JSON Schema draft 7.','Check keyword spelling, keyword value types and local references against the draft 7 contract.');
- }
-}
-export function validateExtracted({schema,records,source,truncated=false}={}){
+const extractionSchemaContract='Strict Ajv JSON Schema draft 7. Omit $schema or use http://json-schema.org/draft-07/schema or its Ajv alias http://json-schema.org/schema, with optional # at the root. Named formats are unsupported. Use pattern, type and other supported draft 7 keywords. Caller-provided schema compilation and validation run in a bounded worker.';
+export async function validateExtracted({schema,records,source,truncated=false}={}){
  if(!obj(schema)||!Array.isArray(records)||records.length>10000||!obj(source)||typeof truncated!=='boolean')throw Error('Schema, records, source and valid truncation required');
- const schemaData=JSON.parse(stringifyData066(schema,{maxBytes:262144,phase:'input'}));
- if(Buffer.byteLength(JSON.stringify(records))>8388608)throw Error('Validation input exceeds limits');
- const validate=compileExtractionSchema(schemaData);
- const results=records.map((raw,index)=>{const valid=validate(raw);return {index,raw,valid,errors:(validate.errors||[]).map(e=>({path:e.instancePath,keyword:e.keyword,message:e.message,params:e.params}))};});
+ const results=await validateExtractedRecords062(schema,records);
  return {kind:'schema-validation',source,truncated,state:truncated?'incomplete':results.every(r=>r.valid)?'valid':'invalid',results,warnings:['Validation does not prove source truth; raw values are preserved without conversion or guessing.']};
 }
 export async function writeRunManifest({output,runId,operations,artifacts,clockDomains,events,maxBytes=1048576}={}){

@@ -1,8 +1,8 @@
 import {parseJSON066} from './data-boundary066.mjs';
-import {execFile} from 'node:child_process';
+import {execFile,spawn} from 'node:child_process';
 import {promisify} from 'node:util';
 import {open,lstat,readFile,writeFile} from 'node:fs/promises';
-import {createReadStream} from 'node:fs';
+import {constants,createReadStream} from 'node:fs';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -14,6 +14,70 @@ async function toolVersion(tool){
 }
 async function executable(given,key){let file=given;if(!file)try{const config=JSON.parse((await readFile(path.join(ROOT,'runtime/media-tools.local.json'),'utf8')).replace(/^\uFEFF/,''));if(config.platform===`${process.platform==='win32'?'windows':process.platform}-${process.arch}`)file=config[key];}catch{}if(!file||!path.isAbsolute(file)||(await lstat(file)).isSymbolicLink())throw Error('Explicit trusted local '+key+' executable unavailable');return file;}
 async function digestFile(file){const h=createHash('sha256');for await(const b of createReadStream(file))h.update(b);return h.digest('hex');}
+
+// Deliberately exclude playlist, concatenation, image sequence and project
+// formats. The inherited descriptor enables seeking without a file protocol.
+const mediaDemuxers=[
+ 'aac','ac3','aiff','alac','ape','asf','avi','av1','eac3','flac','flv','h264','hevc',
+ 'ivf','matroska','webm','mov','mp4','m4a','3gp','3g2','mj2','mp3','mpeg','mpegts',
+ 'mpegvideo','ogg','mxf','wav','wv','gif','apng','bmp_pipe','jpeg_pipe','jpegxl_pipe',
+ 'j2k_pipe','png_pipe','tiff_pipe','webp_pipe'
+];
+const configurationFor=(timeoutMs,maxOutputBytes)=>({
+ timeoutMs,maxOutputBytes,protocolWhitelist:['fd'],formatWhitelist:[...mediaDemuxers]
+});
+const inputArguments=['-protocol_whitelist','fd','-format_whitelist',mediaDemuxers.join(','),'-i','fd:'];
+const sameMediaFile=(a,b)=>b.isFile()&&a.dev===b.dev&&a.ino===b.ino&&a.size===b.size&&a.mtimeMs===b.mtimeMs&&a.ctimeMs===b.ctimeMs;
+
+async function withMediaFile(file,before,run){
+ const handle=await open(file,constants.O_RDONLY|(constants.O_NOFOLLOW??0)|(constants.O_NONBLOCK??0));
+ try{
+  if(!sameMediaFile(before,await handle.stat()))throw Object.assign(Error('Media input changed before use'),{code:'SOURCE_CHANGED'});
+  return await run(handle);
+ }finally{await handle.close();}
+}
+
+async function digestMediaInput(file,before){
+ return withMediaFile(file,before,async handle=>{
+  const hash=createHash('sha256');
+  for await(const bytes of handle.createReadStream({start:0,autoClose:false}))hash.update(bytes);
+  if(!sameMediaFile(before,await handle.stat()))throw Object.assign(Error('Media input changed during hashing'),{code:'SOURCE_CHANGED'});
+  return hash.digest('hex');
+ });
+}
+
+async function runMediaTool(tool,args,file,before,{timeoutMs,maxOutputBytes}){
+ return withMediaFile(file,before,async handle=>new Promise((resolve,reject)=>{
+  const child=spawn(tool,args,{windowsHide:true,stdio:[handle.fd,'pipe','pipe']});
+  const output=[];
+  let stdoutBytes=0,stderrBytes=0,failure;
+  const stop=error=>{
+   if(failure)return;
+   failure=error;
+   child.kill('SIGKILL');
+  };
+  const overflow=()=>Object.assign(Error('Media tool output exceeded limit'),{code:'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'});
+  const timer=setTimeout(()=>stop(Object.assign(Error('Media tool timed out'),{code:'MEDIA_TOOL_TIMEOUT',killed:true})),timeoutMs);
+  child.stdout.on('data',chunk=>{
+   stdoutBytes+=chunk.length;
+   if(stdoutBytes>maxOutputBytes)stop(overflow());
+   else if(!failure)output.push(chunk);
+  });
+  child.stderr.on('data',chunk=>{
+   stderrBytes+=chunk.length;
+   if(stderrBytes>maxOutputBytes)stop(overflow());
+  });
+  child.stdout.on('error',stop);
+  child.stderr.on('error',stop);
+  child.on('error',error=>{failure??=error;});
+  child.once('close',(code,signal)=>{
+   clearTimeout(timer);
+   if(failure)return reject(failure);
+   if(code!==0)return reject(Object.assign(Error('Media tool failed'),{code:code??signal??'MEDIA_TOOL_FAILED'}));
+   resolve(Buffer.concat(output,stdoutBytes).toString('utf8'));
+  });
+ }));
+}
 export function compareMediaExpectation(info,expected={}){
  if(!expected||typeof expected!=='object'||Array.isArray(expected)||Object.keys(expected).some(k=>!['format','duration','durationTolerance','videoTracks','audioTracks','subtitleTracks','video','audio','languages'].includes(k)))throw Error('Unknown expected media field');
  if(expected.format!==undefined&&(typeof expected.format!=='string'||!expected.format.trim())||expected.durationTolerance!==undefined&&expected.duration===undefined||['video','audio'].some(k=>expected[k]!==undefined&&(!expected[k]||typeof expected[k]!=='object'||Array.isArray(expected[k]))))throw Error('Invalid expected media field');
@@ -30,21 +94,21 @@ export function compareMediaExpectation(info,expected={}){
 }
 export async function inspectMediaArtifact({file,ffprobe,ffmpeg,expected={},decode=false,streamIndices,timeoutMs=30000,maxOutputBytes=4194304,acknowledgeCost=false}={}){
  if(typeof file!=='string'||!path.isAbsolute(file)||!Number.isSafeInteger(timeoutMs)||timeoutMs<100||timeoutMs>10800000||!Number.isSafeInteger(maxOutputBytes)||maxOutputBytes<1024||maxOutputBytes>67108864||typeof decode!=='boolean')throw Error('Invalid media inspection/budget');if(decode&&acknowledgeCost!==true)throw Error('Full selected decode requires acknowledgeCost:true');if(streamIndices!==undefined&&(!Array.isArray(streamIndices)||!streamIndices.length||streamIndices.some(x=>!Number.isSafeInteger(x)||x<0)))throw Error('Invalid streamIndices');
- const stat=await lstat(file);if(!stat.isFile()||stat.isSymbolicLink())throw Error('Local regular artifact required');const sha256=await digestFile(file),probe=await executable(ffprobe,'ffprobe'),probeVersion=await toolVersion(probe),configuration={timeoutMs,maxOutputBytes,protocolWhitelist:['file','pipe']};let info;
- try{const r=await exec(probe,['-v','error','-protocol_whitelist','file,pipe','-show_format','-show_streams','-show_chapters','-of','json',file],{windowsHide:true,timeout:timeoutMs,maxBuffer:maxOutputBytes});info=parseJSON066(r.stdout,{maxBytes:maxOutputBytes,maxNodes:1000000,phase:'artifact'});}catch(e){return {kind:'media-artifact-inspection',file,sha256,bytes:stat.size,structure:{state:e.killed?'unverified-timeout':'invalid-or-unsupported',exitCode:e.code??null,tool:probe,toolVersion:probeVersion,configuration},decode:{state:'not-run'},expectation:{state:'unverified'},error:'Local probe failed or unavailable; inspect scoped tool error separately'};}
- const streams=(info.streams||[]).map(s=>{const {tags,...rest}=s;return {...rest,...(tags?.language?{tags:{language:tags.language}}:{})};}),normalized={streams,format:{...info.format,tags:undefined},chapters:(info.chapters||[]).map(x=>({...x,tags:undefined}))};
- let decoded={state:'not-requested'};if(decode){const tool=await executable(ffmpeg,'ffmpeg'),version=await toolVersion(tool),selected=streamIndices||streams.filter(s=>['video','audio'].includes(s.codec_type)).map(s=>s.index);if(selected.some(i=>!streams.some(s=>s.index===i)))throw Error('Selected stream absent');if(!selected.length)decoded={state:'unverified-no-decodable-selection',tool,toolVersion:version,configuration};else{const args=['-nostdin','-v','error','-xerror','-protocol_whitelist','file,pipe','-i',file,...selected.flatMap(i=>['-map','0:'+i]),'-f','null','-'];try{await exec(tool,args,{windowsHide:true,timeout:timeoutMs,maxBuffer:maxOutputBytes});decoded={state:'selected-decode-complete',tool,toolVersion:version,configuration,streamIndices:selected,uninspected:streams.filter(s=>!selected.includes(s.index)).map(s=>({index:s.index,type:s.codec_type})),meaning:'Actual selected-stream full decode, not perceptual/editorial correctness or proof of all unselected streams.'};}catch(e){decoded={state:e.killed?'unverified-timeout':'decode-error-or-unsupported',tool,toolVersion:version,configuration,streamIndices:selected,exitCode:e.code??null,meaning:'Failure can include unsupported format/decoder; not automatically corrupt content.'};}}}
- const after=await lstat(file);if(after.size!==stat.size||after.mtimeMs!==stat.mtimeMs||after.ino!==stat.ino)throw Error('Artifact changed during inspection');return {kind:'media-artifact-inspection',file,sha256,bytes:stat.size,structure:{state:'parsed',tool:probe,toolVersion:probeVersion,configuration},info:normalized,decode:decoded,expectation:compareMediaExpectation(normalized,expected),publisherIntent:'not-established',scope:'Network protocols disabled; formats may reference other local files permitted to the process. Use an isolated lab for untrusted complex inputs. Probe metadata alone does not prove full decode or intended content.'};
+ const stat=await lstat(file);if(!stat.isFile()||stat.isSymbolicLink())throw Error('Local regular artifact required');const sha256=await digestMediaInput(file,stat),probe=await executable(ffprobe,'ffprobe'),probeVersion=await toolVersion(probe),configuration=configurationFor(timeoutMs,maxOutputBytes);let info;
+ try{const stdout=await runMediaTool(probe,['-v','error',...inputArguments,'-show_format','-show_streams','-show_chapters','-of','json'],file,stat,configuration);info=parseJSON066(stdout,{maxBytes:maxOutputBytes,maxNodes:1000000,phase:'artifact'});}catch(e){if(e.code==='SOURCE_CHANGED')throw e;return {kind:'media-artifact-inspection',file,sha256,bytes:stat.size,structure:{state:e.killed?'unverified-timeout':'invalid-or-unsupported',exitCode:e.code??null,tool:probe,toolVersion:probeVersion,configuration},decode:{state:'not-run'},expectation:{state:'unverified'},error:'Local probe failed or unavailable; inspect scoped tool error separately'};}
+ const streams=(info.streams||[]).map(s=>{const {tags,...rest}=s;return {...rest,...(tags?.language?{tags:{language:tags.language}}:{})};}),normalized={streams,format:{...info.format,...(info.format?.filename==='fd:'?{filename:file}:{}),tags:undefined},chapters:(info.chapters||[]).map(x=>({...x,tags:undefined}))};
+ let decoded={state:'not-requested'};if(decode){const tool=await executable(ffmpeg,'ffmpeg'),version=await toolVersion(tool),selected=streamIndices||streams.filter(s=>['video','audio'].includes(s.codec_type)).map(s=>s.index);if(selected.some(i=>!streams.some(s=>s.index===i)))throw Error('Selected stream absent');if(!selected.length)decoded={state:'unverified-no-decodable-selection',tool,toolVersion:version,configuration};else{const args=['-nostdin','-v','error','-xerror',...inputArguments,...selected.flatMap(i=>['-map','0:'+i]),'-f','null','-'];try{await runMediaTool(tool,args,file,stat,configuration);decoded={state:'selected-decode-complete',tool,toolVersion:version,configuration,streamIndices:selected,uninspected:streams.filter(s=>!selected.includes(s.index)).map(s=>({index:s.index,type:s.codec_type})),meaning:'Actual selected-stream full decode, not perceptual/editorial correctness or proof of all unselected streams.'};}catch(e){if(e.code==='SOURCE_CHANGED')throw e;decoded={state:e.killed?'unverified-timeout':'decode-error-or-unsupported',tool,toolVersion:version,configuration,streamIndices:selected,exitCode:e.code??null,meaning:'Failure can include unsupported format/decoder; not automatically corrupt content.'};}}}
+ const after=await lstat(file);if(!sameMediaFile(stat,after))throw Error('Artifact changed during inspection');return {kind:'media-artifact-inspection',file,sha256,bytes:stat.size,structure:{state:'parsed',tool:probe,toolVersion:probeVersion,configuration},info:normalized,decode:decoded,expectation:compareMediaExpectation(normalized,expected),publisherIntent:'not-established',scope:'Input uses the selected regular file descriptor and a single-file demuxer allowlist. Probe metadata alone does not prove full decode or intended content.'};
 }
 export async function deriveMediaArtifact({file,output,ffmpeg,mode='remux',streamIndices,videoCodec,audioCodec,acknowledgeTransform=false,timeoutMs=30000}={}){
  if(acknowledgeTransform!==true||!['remux','transcode'].includes(mode)||!path.isAbsolute(file||'')||!path.isAbsolute(output||'')||file===output||!Array.isArray(streamIndices)||!streamIndices.length||streamIndices.some(i=>!Number.isSafeInteger(i)||i<0)||!Number.isSafeInteger(timeoutMs)||timeoutMs<100||timeoutMs>10800000)throw Error('Explicit transformation, fresh output and selected streams required');
  const validCodec=s=>typeof s==='string'&&/^[a-zA-Z0-9_-]{1,64}$/.test(s);if(mode==='transcode'&&(!validCodec(videoCodec)||!validCodec(audioCodec)))throw Error('Explicit safe transcode codec names required');
  const before=await lstat(file);if(!before.isFile()||before.isSymbolicLink())throw Error('Local regular source required');try{await lstat(output);throw Error('Output exists');}catch(e){if(e.code!=='ENOENT')throw e;}
- const tool=await executable(ffmpeg,'ffmpeg'),sourceSHA256=await digestFile(file),args=['-nostdin','-n','-v','error','-protocol_whitelist','file,pipe','-i',file,...streamIndices.flatMap(i=>['-map','0:'+i]),...(mode==='remux'?['-c','copy']:['-c:v',videoCodec,'-c:a',audioCodec]),output],receiptFile=output+'.derivative.json';
+ const tool=await executable(ffmpeg,'ffmpeg'),sourceSHA256=await digestMediaInput(file,before),args=['-nostdin','-n','-v','error',...inputArguments,...streamIndices.flatMap(i=>['-map','0:'+i]),...(mode==='remux'?['-c','copy']:['-c:v',videoCodec,'-c:a',audioCodec]),output],receiptFile=output+'.derivative.json';
  // Reserve the receipt before launching ffmpeg; an existing receipt must not cause a late effect.
- const receipt=await open(receiptFile,'wx',0o600),version=await toolVersion(tool),configuration={timeoutMs,maxOutputBytes:4194304,protocolWhitelist:['file','pipe']};let result;
+ const receipt=await open(receiptFile,'wx',0o600),version=await toolVersion(tool),configuration=configurationFor(timeoutMs,4194304);let result;
  try{
-  try{await exec(tool,args,{windowsHide:true,timeout:timeoutMs,maxBuffer:4194304});const stat=await lstat(output),after=await lstat(file);if(after.size!==before.size||after.mtimeMs!==before.mtimeMs||after.ino!==before.ino||after.dev!==before.dev)throw Object.assign(Error('Source changed during transformation'),{code:'SOURCE_CHANGED'});result={kind:'media-derived-artifact',state:'complete',mode,source:{file,sha256:sourceSHA256},output,bytes:stat.size,sha256:await digestFile(output),tool,toolVersion:version,configuration,mapping:streamIndices,transcode:mode==='transcode'?{videoCodec,audioCodec}:null,meaning:'Derived artifact, never publisher original; container/metadata may change even with stream copy. FFmpeg may read local references in complex inputs; isolate untrusted artifacts.'};}
+  try{await runMediaTool(tool,args,file,before,configuration);const stat=await lstat(output),after=await lstat(file);if(!sameMediaFile(before,after))throw Object.assign(Error('Source changed during transformation'),{code:'SOURCE_CHANGED'});result={kind:'media-derived-artifact',state:'complete',mode,source:{file,sha256:sourceSHA256},output,bytes:stat.size,sha256:await digestFile(output),tool,toolVersion:version,configuration,mapping:streamIndices,transcode:mode==='transcode'?{videoCodec,audioCodec}:null,meaning:'Derived artifact, never publisher original; container/metadata may change even with stream copy. Input uses the selected regular file descriptor and a single-file demuxer allowlist.'};}
   catch(e){let outputState='unknown';try{await lstat(output);outputState='present-unverified';}catch(err){if(err.code==='ENOENT')outputState='absent';}const failure={kind:'media-derived-artifact',state:'unverified',mode,source:{file,sha256:sourceSHA256},output,outputState,tool,toolVersion:version,configuration,mapping:streamIndices,errorCode:typeof e.code==='string'?e.code:'TRANSFORM_FAILED',meaning:'The process may have left an incomplete output or other format-specific files; inspect before replay.'};try{await receipt.writeFile(JSON.stringify(failure,null,2));await receipt.sync();e.receipt=receiptFile;}catch{e.receiptState='unavailable';}e.effect='unknown';throw e;}
   try{await receipt.writeFile(JSON.stringify(result,null,2));await receipt.sync();}catch(e){e.effect='output-created-receipt-unavailable';e.output=output;e.receipt=receiptFile;throw e;}return result;
  }finally{await receipt.close();}

@@ -24,6 +24,10 @@ export const downloadMethods={
   do{
    batch=await this.readWatch(handle.subscription,{after:handle.cursor,limit:1000});batches++;
    if(batch.reset||batch.closed||batch.dropped||batch.tabId!==handle.tabId||Date.now()>=handle.expiresAt||handle.closed)handle.observationLost=true;
+   if(handle.closeUnconfirmed&&(batch.closed===true||batch.reset===false&&batch.closed===false&&batch.tabId===handle.tabId)){
+    if(batch.closed===true)handle.closed=true;
+    delete handle.closeUnconfirmed;
+   }
    for(const event of batch.tabId===handle.tabId?(batch.entries||[]):[]){
     const p=event.params||{};if(typeof p.guid!=='string')continue;
     if(event.method==='Page.downloadWillBegin'){
@@ -46,7 +50,7 @@ export const downloadMethods={
   const state=handle.observationLost?'unknown':backlog?'partial':stateOf(items);
   const op=handle.activeOperation;
   const operationObservation=op?{id:op.id,baseline:op.baseline,candidates:op.candidateGuids.map(g=>handle.items[g]).filter(Boolean),attribution:'Candidates appeared after the baseline; timing and matching URL do not establish causation.',state:handle.observationLost?'unknown':backlog?'partial':op.candidateGuids.length?'ambiguous':'waiting',candidateState:stateOf(op.candidateGuids.map(g=>handle.items[g]).filter(Boolean))}:undefined;
-  return {state,items,...(operationObservation?{operationObservation}:{}),observation:{lost:handle.observationLost,closed:!!batch.closed||!!handle.closed,reset:!!batch.reset,cursor:handle.cursor,expiresAt:handle.expiresAt,backlog,batches},warnings:handle.warnings,meaning:state==='unknown'?'Observation unavailable or incomplete; reconcile actual effects before retry.':state==='partial'?'Observation has unread backlog; continue reading before drawing conclusions.':warning};
+  return {state,items,...(operationObservation?{operationObservation}:{}),observation:{lost:handle.observationLost,closed:!!batch.closed||!!handle.closed,...(handle.closeUnconfirmed?{closeState:'unconfirmed'}:{}),reset:!!batch.reset,cursor:handle.cursor,expiresAt:handle.expiresAt,backlog,batches},warnings:handle.warnings,meaning:state==='unknown'?'Observation unavailable or incomplete; reconcile actual effects before retry.':state==='partial'?'Observation has unread backlog; continue reading before drawing conclusions.':warning};
  },
  async waitDownload(handle,{timeoutMs=30000,intervalMs=750,maxBatches=32}={}){
   if(!Number.isSafeInteger(timeoutMs)||timeoutMs<0||timeoutMs>3600000||!Number.isSafeInteger(intervalMs)||intervalMs<100||intervalMs>10000)throw new Error('Invalid observation budget');
@@ -55,7 +59,17 @@ export const downloadMethods={
    if(terminal||timedOut||r.observation.backlog)return {...r,observation:{...r.observation,samples,timedOut},...(timedOut?{meaning:'Observation timed out; download is not declared failed. Reconcile before retry.'}:candidateTerminal?{meaning:'Candidate download reached a terminal state; causal attribution to the operation remains unresolved.'}:{})};
    await sleep(Math.min(intervalMs,end-Date.now()));}
  },
- async closeDownload(handle){validate(handle);handle.closed=true;return this.closeWatch(handle.subscription);},
+ async closeDownload(handle){
+  validate(handle);
+  try {
+   const result=await this.closeWatch(handle.subscription);
+   if(result?.closed===true){handle.closed=true;delete handle.closeUnconfirmed;}
+   return result;
+  } catch(error) {
+   if(error.dispatch!=='not-attempted'||error.effectUnknown===true)handle.closeUnconfirmed=true;
+   throw error;
+  }
+ },
  async startDownload(tabId,url,{id,handle,beforeDispatch}={}){
   if(typeof url!=='string'||typeof id!=='string'||!id||!handle||handle.tabId!==tabId||handle.urlHash!==fingerprint(url))throw new Error('Prepare and persist a URL-bound observation handle and unique operation id first');
   validate(handle);if(beforeDispatch!==undefined&&typeof beforeDispatch!=='function')throw new Error('beforeDispatch must be a function');const u=new URL(url);if(!['http:','https:','blob:'].includes(u.protocol)||u.username||u.password)throw new Error('Unsupported download URL');
@@ -65,7 +79,7 @@ export const downloadMethods={
   const info=await this.info();
   if(info.connectionDocument!==lease.connectionDocument||!info.tabIds.includes(tabId))throw new Error('Download watch connection or target is no longer active');
   const before=await this.downloadStatus(handle);
-  if(before.state==='unknown'||before.observation.backlog||Date.now()>=handle.expiresAt)throw new Error('Download observation is closed, expired, incomplete or has backlog; no activation performed');
+  if(before.state==='unknown'||before.observation.backlog||handle.closeUnconfirmed||Date.now()>=handle.expiresAt)throw new Error('Download observation is closed, expired, incomplete or has backlog; no activation performed');
   if(handle.activeOperation)throw new Error('This watch is already bound to an operation; reconcile it and prepare a fresh watch for a different activation');
   handle.activeOperation={id,baseline:handle.cursor,knownGuids:Object.keys(handle.items),candidateGuids:[],lifecycle:'prepared; dispatch outcome requires operation journal'};
   if(beforeDispatch)await beforeDispatch(handle);

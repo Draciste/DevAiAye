@@ -2,9 +2,9 @@ import path from 'node:path';
 import {Worker} from 'node:worker_threads';
 import {randomUUID} from 'node:crypto';
 
-const scenarios = ['kanban','canvas','booking'];
-const engines = ['chromium','firefox','webkit'];
-const modes = ['normal','deceptive'];
+const scenarios = Object.freeze(['kanban','canvas','booking']);
+const engines = Object.freeze(['chromium','firefox','webkit']);
+const modes = Object.freeze(['normal','deceptive']);
 const cleanupMs = 3000;
 const iso = () => new Date().toISOString();
 
@@ -16,7 +16,7 @@ function budget(promise, ms, label) {
 }
 
 export function listDisposableScenarios084() {
- return {kind:'disposable-scenario-catalogue084',scenarios,engines,modes,
+ return {kind:'disposable-scenario-catalogue084',scenarios:[...scenarios],engines:[...engines],modes:[...modes],
   limits:'Fixed offline fixtures. Engine binary, environment and actual launch must be qualified separately.'};
 }
 
