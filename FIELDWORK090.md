@@ -1,0 +1,18 @@
+# Source fieldwork
+
+Use `catalog --recipe understand-control` when text or accessibility names alone leave controls ambiguous. `controlCandidates` with `detail: "evidence"` surveys a bounded region. Results include label provenance, nearby row or panel context, visual traces and observed geometry. Use the reported frame and `selectorPath` to read a candidate again. Treat an icon without a matching label, context or observed effect as a candidate. See control evidence (local project material) for coverage and limits.
+
+When an action should open a specific record, give `actOn` a specific postcondition and choose `transition` to require a change. For example, a selected result might expose the text `Record 2071` in `#record-detail`. A short deadline can expire before the detail appears. Use `catalog --recipe same-tab-recheck`, keep the original tab claim and check that exact condition with `waitForState`. Use `expectedURL` when translating a URL postcondition. If the condition already held at baseline, observing it again establishes only its current state. The result reports dispatch, baseline and observation separately. Choose the navigation approach by provider, as described below.
+
+Set `postconditionTimeoutMs` when you want a separate polling budget after the action. For example, `timeoutMs: 8000, postconditionTimeoutMs: 500` preserves time for Playwright to dispatch, followed by a short application check. If omitted, the existing timing is used. An in-flight check is subject to the transport deadline.
+
+For failed reads, compact diagnostics identify the known failure stage and layer, uncertainty about the current document, and the next useful read. A screenshot can lose its source during capture. Its failure reports observed URL, document or viewport changes where distinguishable. Recheck current coordinates before reusing a clip. Transport loss can leave the underlying cause unknown.
+
+Inspect the exact method in the catalogue when choosing selectors. Playwright locator methods and bounded DOM readers have separate contracts. The latter retain a short explanation for an unsupported `:has()` selector. A practical alternative is to identify a stable root with a supported locator, then use a bounded CSS read of a supported subtree. The `bounded-table-reading` recipe combines source filtering, `semanticOptions`, paging and local filtering as needed. A selected maximum or a partial page does not establish completeness.
+
+For file exports, `assetEvidence` separates complete transfer, content checks, a stored prefix and resume eligibility. Use asset export and verification (local project material) for MIME validation, compact output, receipts and chunk observations.
+On a scoped Page relay, select an ordinary `open` milestone and use
+`pageReadiness` on the resulting claim. Legacy `openProgressive` uses native
+`tabs.update` and can arm observation before navigation. A `commit`
+milestone alone cannot recover pre-navigation observations.
+

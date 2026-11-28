@@ -1,0 +1,70 @@
+import {validateMapTransition,permitsMapURL,map054GuardRuntime,mapTransitionSchema} from './map054-transition.mjs';
+// Explicit DOM observations composed with the existing journalled routine action.
+import {routineSchemas} from './browser-routine.mjs';
+import {withinCodePoints} from './utf16-slice.mjs';
+const fields=['provider','mode','center','scene','zoom','fov','heading','pitch','layer','requestedPeriod','captureDate','daylight','readiness','viewport','minimap'];
+const actionFields={selectLayer:['layer'],enterPanorama:['mode','scene'],panoramaStep:['scene','center'],rotateView:['heading','pitch'],zoomView:['zoom','fov'],panMap:['center'],selectCapturePeriod:['requestedPeriod'],setDaylight:['daylight'],returnToMap:['mode']};
+const str=v=>typeof v==='string'&&v.length>0&&withinCodePoints(v,1024);
+function validate(q){
+ if(!q||typeof q!=='object'||Array.isArray(q)||Object.keys(q).some(k=>!['fields','detail'].includes(k)))throw Error('Invalid map observation options');
+ if(q.detail!==undefined&&!['small','full'].includes(q.detail))throw Error('Invalid detail');
+ if(!q.fields||typeof q.fields!=='object'||Array.isArray(q.fields)||Object.keys(q.fields).length>fields.length)throw Error('Explicit field selectors required');
+ for(const [name,s] of Object.entries(q.fields)){if(!fields.includes(name)||!s||typeof s!=='object'||Array.isArray(s)||Object.keys(s).some(k=>!['selector','read','attribute'].includes(k))||!str(s.selector)||!['text','value','checked','attribute','box'].includes(s.read)||s.read==='attribute'&&!str(s.attribute)||s.read!=='attribute'&&s.attribute!==undefined)throw Error('Invalid map field '+name);}
+}
+// Runs in the observed document. The legacy selection criterion is layout-based,
+// not optical visibility; preserve its behavior and expose its limits explicitly.
+export function map053Runtime(q){
+ const out={};for(const [name,s] of Object.entries(q.fields)){let nodes;try{nodes=Array.from(document.querySelectorAll(s.selector));}catch{out[name]={status:'unknown',reason:'invalid-selector'};continue;}
+  const visible=nodes.filter(e=>{const r=e.getBoundingClientRect(),c=getComputedStyle(e);return r.width>0&&r.height>0&&c.display!=='none'&&c.visibility!=='hidden';});
+  if(visible.length!==1){out[name]={status:'unknown',reason:visible.length?'ambiguous-visible-elements':'no-visible-element',matches:visible.length};continue;}
+  const e=visible[0],r=e.getBoundingClientRect();let value=s.read==='text'?e.textContent:s.read==='value'?e.value:s.read==='checked'?e.checked:s.read==='attribute'?e.getAttribute(s.attribute):{x:r.x,y:r.y,width:r.width,height:r.height};
+  if(typeof value==='string'){value=value.trim();if(value.length>2048){out[name]={status:'unknown',reason:'value-too-long'};continue;}}
+  if(value===undefined||value===null){out[name]={status:'unknown',reason:'value-unavailable'};continue;}
+  out[name]={status:'observed',value,source:{kind:'visible-dom',visibility:{criterion:'nonzero layout box; own computed display != none and visibility != hidden',opacity:'not-used-as-filter',occlusion:'not-checked',renderedPixels:'not-established'},selector:s.selector,read:s.read,...(s.attribute?{attribute:s.attribute}:{})}};
+ }return out;
+}
+const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+export function compareMap053(action,before,after){
+ const candidates=actionFields[action];if(!candidates)throw Error('Invalid map action');
+ const known=k=>before[k]?.status==='observed'&&after[k]?.status==='observed';
+ const changed=candidates.filter(k=>known(k)&&!equal(before[k].value,after[k].value));
+ const changes={};for(const k of fields)if(known(k)&&!equal(before[k].value,after[k].value))changes[k]={before:before[k].value,after:after[k].value};
+ let state=changed.length?'observed-change':'unknown';
+ if(action==='rotateView'&&known('scene')&&!equal(before.scene.value,after.scene.value))state='unknown';
+ // Enter/return require explicitly read mode; arbitrary scene changes are insufficient.
+ if(action==='enterPanorama'||action==='returnToMap'){
+  const expected=action==='enterPanorama'?'panorama':'map';
+  state=known('mode')&&after.mode.value===expected&&!equal(before.mode.value,after.mode.value)?'observed-change':'unknown';
+ }
+ return {state,evidenceFields:state==='observed-change'?changed:[],changes,meaning:'Observed values only; they do not prove causation or rendered pixels.'};
+}
+export const map053Methods={
+ async map053State(tabId,q={}){
+  validate(q);if(!this.leases?.has(tabId))throw Error('Claim required');const lease=this.leases.get(tabId),before=await this.identity(tabId);
+  const observed=await this.run(await this.targetCode(tabId,`return target.evaluate(${map053Runtime.toString()},${JSON.stringify({fields:q.fields})});`));
+  const after=await this.identity(tabId);if(before.document!==after.document||before.url!==after.url||this.leases.get(tabId)!==lease)throw Error('Source changed during map observation');
+  const values={};for(const name of fields)values[name]=observed[name]??{status:'unknown',reason:'not-requested'};
+  return {kind:'map053-state',evidence:{controls:'selected-DOM-fields',scene:'not-established',rendering:'not-established',timeSemantics:{requestedPeriod:'requested-selection',captureDate:'observed-label-not-independent-imagery-date',daylight:'UI-or-simulation-setting-not-imagery-capture-time'}},source:{tabId,document:after.document,url:after.url,observedAt:new Date().toISOString()},fields:q.detail==='full'?values:observed,coverage:{visibilityCriterion:'nonzero layout box; own computed display != none and visibility != hidden',opacity:'not-used-as-filter',occlusion:'not-checked',renderedPixels:'not-established',ancestorStyles:'not-independently-traversed',scope:'caller-selected main-document DOM fields'},rendering:'unknown: DOM or app state does not establish rendered pixels',limitations:['Caller-selected DOM fields satisfying the stated layout criterion only; opacity and occlusion are not evaluated, so an observed field does not establish readable pixels. No URL interpretation or provider detection.','Requested period, capture date and daylight are independent fields.']};
+ },
+ async map053Action(tabId,{action,observation,input,expectedDocument,settleMs=0,detail='small',expectedURLTransition}={}){
+  if(!actionFields[action]||!str(expectedDocument)||!Number.isSafeInteger(settleMs)||settleMs<0||settleMs>5000||!['small','full'].includes(detail))throw Error('Invalid map action');
+  validate(observation);validateMapTransition(expectedURLTransition);if(!input||!['click','doubleClick','press','drag'].includes(input.kind))throw Error('Explicit bounded routine input required');
+  const initialLease=this.leases?.get(tabId);const initial=await this.map053State(tabId,observation);if(initial.source.document!==expectedDocument)throw Error('Stale document');
+  const guard=expectedURLTransition?.guard;
+  if(guard){const g=await this.run(await this.targetCode(tabId,`return target.evaluate(${map054GuardRuntime.toString()},${JSON.stringify(guard)});`));if(!g.matched||g.document!==expectedDocument||g.url!==initial.source.url||this.leases?.get(tabId)!==initialLease)throw Error('Map application guard failed before dispatch');}
+  if(!actionFields[action].some(k=>initial.fields[k]?.status==='observed'))throw Error('Relevant observable precondition required');
+  if((action==='enterPanorama'||action==='returnToMap')&&initial.fields.mode?.status!=='observed')throw Error('Observed mode required');
+  const client=this,proxy=Object.create(client);proxy.effect=async(id,o)=>{if(client.leases?.get(tabId)!==initialLease)throw Error('Claim changed before map dispatch');return client.effect(id,{...o,code:`async target=>{const source=await target.evaluate(()=>({document:String(performance.timeOrigin),url:location.href}));if(source.document!==${JSON.stringify(expectedDocument)}||source.url!==${JSON.stringify(initial.source.url)})throw Error('Stale map source before dispatch');${guard?`const g=await target.evaluate(${map054GuardRuntime.toString()},${JSON.stringify(guard)});if(!g.matched||g.document!==source.document||g.url!==source.url)throw Error('Map application guard failed before dispatch');`:''}return (${o.code})(target);}`});};
+  let dispatch;try{dispatch=await this.routineAction.call(proxy,tabId,input);}catch(e){e.replay='Reconcile operation journal and current state before retry';throw e;}
+  if(settleMs)await new Promise(r=>setTimeout(r,settleMs));let after;
+  const uncertain=reason=>({kind:'map053-action',action,dispatch,state:'unknown',reason,replay:'Reconcile before retry',...(after?{after}:{}),...(detail==='full'?{before:initial}:{}),rendering:'unknown'});
+  try{after=await this.map053State(tabId,observation);}catch{return uncertain('post-observation-unavailable');}
+  if(after.source.document!==expectedDocument||this.leases?.get(tabId)!==initialLease)return uncertain('source-changed');
+  if(!permitsMapURL(initial.source.url,after.source.url,expectedURLTransition))return uncertain('unexpected-url-transition');
+  if(guard){let g;try{g=await this.run(await this.targetCode(tabId,`return target.evaluate(${map054GuardRuntime.toString()},${JSON.stringify(guard)});`));}catch{return uncertain('post-guard-unavailable');}if(!g.matched||g.document!==expectedDocument||g.url!==after.source.url||this.leases?.get(tabId)!==initialLease)return uncertain('post-guard-mismatch');}
+  const comparison=compareMap053(action,initial.fields,after.fields);return {kind:'map053-action',action,dispatch,...comparison,evidence:{controls:'observed-before-and-after',scene:'not-established',rendering:'not-established',causation:'not-established',timeSemantics:'Requested period, capture label and simulation/daylight are separate observations'},replay:'Reconcile before retry',...(detail==='full'?{before:initial,after}:{}),rendering:'unknown'};
+ }
+};
+const fieldSpec={type:'object',additionalProperties:false,required:['selector','read'],properties:{selector:{type:'string',minLength:1,maxLength:1024},read:{enum:['text','value','checked','attribute','box']},attribute:{type:'string',minLength:1,maxLength:1024}},if:{properties:{read:{const:'attribute'}}},then:{required:['attribute']},else:{not:{required:['attribute']}}};
+const observation={type:'object',additionalProperties:false,required:['fields'],properties:{fields:{type:'object',additionalProperties:false,properties:Object.fromEntries(fields.map(k=>[k,fieldSpec]))},detail:{enum:['small','full']}}};
+export const map053Schemas={map053State:observation,map053Action:{type:'object',additionalProperties:false,required:['action','observation','input','expectedDocument'],properties:{expectedURLTransition:mapTransitionSchema,action:{enum:Object.keys(actionFields)},observation,input:{...routineSchemas.routineAction,properties:{...routineSchemas.routineAction.properties,kind:{enum:['click','doubleClick','press','drag']}}},expectedDocument:{type:'string',minLength:1,maxLength:1024},settleMs:{type:'integer',minimum:0,maximum:5000},detail:{enum:['small','full']}}}};

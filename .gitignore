@@ -1,0 +1,16 @@
+node_modules/
+.env
+.env.*
+bridge.config.json
+*.local.json
+.devaiaye/
+.playwright-cli/
+.playwright-mcp/
+runtime/toolchains/
+playwright-report/
+test-results/
+*.log
+*.tmp
+*.part
+*.tgz
+.DS_Store

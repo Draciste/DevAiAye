@@ -1,0 +1,7 @@
+import {inspectData066} from './data-boundary066.mjs';
+import {Worker} from 'node:worker_threads';
+export async function validatePageToolArgs062(schema,args,{timeoutMs=2000}={}){
+ if(!Number.isSafeInteger(timeoutMs)||timeoutMs<10||timeoutMs>10000)throw Error('Schema validation budget exceeded');
+ try{inspectData066({schema,args},{maxBytes:1048576,maxNodes:100000,phase:'input'});}catch(e){throw Object.assign(Error('Schema validation budget exceeded or data invalid; no action dispatched'),{code:'PAGE_TOOL_VALIDATION_LIMIT',diagnostic:e.diagnostic,dispatch:'not-attempted',effectUnknown:false});}
+ return new Promise((resolve,reject)=>{let settled=false;const w=new Worker(new URL('./schema-worker062.mjs',import.meta.url),{workerData:{schema,args},resourceLimits:{maxOldGenerationSizeMb:128,maxYoungGenerationSizeMb:16}});const finish=(e,r)=>{if(settled)return;settled=true;clearTimeout(timer);w.terminate().catch(()=>{});if(e)reject(e);else resolve(r);};const limited=()=>Object.assign(Error('Page tool schema validation unavailable or over resource/deadline budget; no action dispatched'),{code:'PAGE_TOOL_VALIDATION_LIMIT',dispatch:'not-attempted',effectUnknown:false});const timer=setTimeout(()=>finish(limited()),timeoutMs);w.once('message',r=>finish(r?.invalidSchema?Object.assign(Error('Page tool schema invalid or unsupported'),{code:'PAGE_TOOL_SCHEMA_INVALID',dispatch:'not-attempted',effectUnknown:false}):null,{valid:r?.valid===true}));w.once('error',()=>finish(limited()));w.once('exit',()=>{if(!settled)finish(limited());});});
+}

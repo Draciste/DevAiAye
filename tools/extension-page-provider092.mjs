@@ -1,0 +1,140 @@
+// Serialized into the attached Playwright provider, never evaluated in page JS.
+// The extension itself limits this BrowserContext to the assigned pages.
+export async function extensionPageProvider092(page,{action,binding,tabId,creationId,background,verifyAbsent,automaticAdmission,closeWitness}){
+ const context=page.context(),key=Symbol.for('DevAiAye.extension-page-provider092');
+ const fail=(code,message,attempted=false)=>({ok:false,error:{code,message,attempted}});
+ const visible=()=>context.pages().filter(candidate=>!candidate.isClosed()&&/^(https?:|about:blank$|file:)/.test(candidate.url()));
+ if(action==='bind'){
+  if(typeof binding!=='string'||!/^[a-f0-9]{64}$/.test(binding))return fail('INVALID_PROVIDER_BINDING','Invalid connection identity');
+  if(context[key]&&context[key].binding!==binding)return fail('PROVIDER_BINDING_CHANGED','This browser context already has a different provider binding');
+  context[key]??={binding,ids:new WeakMap(),released:new WeakSet(),next:1000000000+parseInt(binding.slice(0,10),16)*4096,creations:new Map()};
+ }
+ const state=context[key];
+ if(!state||state.binding!==binding)return fail('PROVIDER_BINDING_CHANGED','Original Playwright connection is unavailable. Reconcile the session before reconnecting.');
+ function idFor(p){
+  if(!state.ids.has(p))state.ids.set(p,state.next++);
+  return state.ids.get(p);
+ }
+ const pages=()=>visible().filter(candidate=>!state.released.has(candidate));
+ if(action==='bind'&&!state.bootstrap){
+  // Token admission passes an empty selection to the official extension.
+  // Its new connection tab becomes the initial blank Page. A picker can
+  // instead admit someone else's blank Page and never qualifies.
+  const initial=context.pages().filter(candidate=>!candidate.isClosed());
+  state.bootstrap={state:automaticAdmission?'initial-page-unverified':'manual-selection'};
+  if(automaticAdmission&&initial.length===1&&initial[0]===page&&page.url()==='about:blank'){
+   const bootstrap={state:'owned-initial-blank',page};
+   page.on('framenavigated',frame=>{
+    if(frame===page.mainFrame()&&bootstrap.state==='owned-initial-blank')bootstrap.state='preserved-navigated';
+   });
+   state.bootstrap=bootstrap;
+  }
+ }
+ if(action==='cleanupBootstrap'){
+  const bootstrap=state.bootstrap;
+  const original=bootstrap?.page;
+  const receipt=status=>({state:status,scope:'Playwright Page',...(bootstrap?.reason?{reason:bootstrap.reason}:{})});
+  if(!original)return {ok:true,result:receipt(bootstrap?.state??'ownership-unverified')};
+  if(original.isClosed()&&bootstrap.state!=='closed')return {ok:true,result:receipt('original-page-already-closed')};
+  if(bootstrap.state!=='owned-initial-blank')return {ok:true,result:receipt(bootstrap.state)};
+  if(!context.pages().includes(original)||state.released.has(original)||original.url()!=='about:blank')
+   return {ok:true,result:receipt('preserved-source-changed')};
+  // A last-page close can terminate the daemon before its run-code reply.
+  // Send a positive observation from the provider on the exact Page event.
+  const witness=()=>{
+   if(original.isClosed())void fetch(closeWitness,{method:'POST',redirect:'error',signal:AbortSignal.timeout(800)}).catch(()=>{});
+  };
+  const witnessEnabled=typeof closeWitness==='string'&&/^http:\/\/127\.0\.0\.1:\d{1,5}\/[0-9a-f-]{36}$/.test(closeWitness);
+  if(witnessEnabled)original.once('close',witness);
+  bootstrap.state='close-pending';
+  try{await original.close({runBeforeUnload:false});}catch{bootstrap.reason='page-close-rejected';}
+  finally{if(witnessEnabled)original.off('close',witness);}
+  if(original.isClosed()){bootstrap.state='closed';delete bootstrap.reason;}
+  else bootstrap.reason??='page-close-not-observed';
+  return {ok:true,result:receipt(bootstrap.state)};
+ }
+ if(action==='bind'||action==='info')return {ok:true,result:{
+  connectionDocument:binding,welcomeId:null,tabIds:pages().map(idFor),idScope:'playwright-session',
+  provider:'playwright-extension-pages',extensionVersion:null,
+  bootstrap:state.bootstrap?.state??'ownership-unverified',creationCapacity:{used:state.creations.size,limit:128,remaining:128-state.creations.size}
+ }};
+ const target=pages().find(p=>state.ids.get(p)===tabId);
+ if(action==='tabs'){
+  const result=await Promise.all(pages().map(async p=>{
+   const u=new URL(p.url());
+   let title=null;
+   try{title=(await p.title()).slice(0,300);}catch{}
+   return {id:idFor(p),title,url:u.protocol==='file:'?'file:':u.origin==='null'?u.href:u.origin+u.pathname};
+  }));
+  return {ok:true,result:{connectionDocument:binding,idScope:'playwright-session',tabs:result}};
+ }
+ if(action==='release'){
+  if(!target)return fail('TARGET_DENIED','Target is not in the original Playwright connection');
+  state.released.add(target);
+  return {ok:true,result:{leaseReleased:true,browserDetached:false,requiresSessionDetach:true,closed:false,scope:'DevAiAye session; extension access remains until detached or changed in Chrome'}};
+ }
+ const record=state.creations.get(creationId);
+ const receipt=(entry,reused=false)=>({tabId:entry.tabId,creationId,connectionDocument:binding,state:entry.state,reused});
+ if(action==='tab.creation')return {ok:true,result:record?receipt(record,true):{state:'created-identity-unknown'}};
+ if(action==='tab.create'){
+  if(background)return fail('PROVIDER_CAPABILITY_UNAVAILABLE','This Playwright binding cannot guarantee a background tab. Use ordinary open or choose a provider that supports background creation.');
+  if(record)return {ok:true,result:receipt(record,true)};
+  if(state.creations.size>=128)return fail('CREATION_LIMIT','This connection reached its historical creation limit');
+  const entry={tabId:null,state:'creation-pending'};
+  state.creations.set(creationId,entry);
+  const p=await context.newPage();
+  entry.tabId=idFor(p);
+  entry.page=p;
+  entry.state='enrolled';
+  return {ok:true,result:receipt(entry)};
+ }
+ if(action==='tab.closeCreated'||action==='tab.verifyCreatedClosed'){
+  if(!record||action==='tab.closeCreated'&&record.tabId!==tabId)return fail('TARGET_DENIED','No matching task-owned creation in this Playwright connection');
+  const closeResult=result=>({ok:true,result,
+   ...(state.bootstrap?.page?.isClosed()===true?{bootstrapClosureObserved:true}:{})});
+  const verification=()=>({state:(record.state==='closed'||record.page?.isClosed())?'page-closure-observed':pages().some(p=>state.ids.get(p)===record.tabId)?'present':'unknown',
+   tabId:record.tabId,scope:'Playwright Page only; native Chrome tab absence is unverified'});
+  if(action==='tab.verifyCreatedClosed'){
+   if(!['closed','close-pending'].includes(record.state))return fail('TARGET_DENIED','No recorded close attempt to verify');
+   return {ok:true,result:{creationId,closeRequest:record.state==='closed'?'returned':'unknown',verification:verification(),dispatch:'none'}};
+  }
+  if(record.state==='closed')return closeResult({closed:true,nativeTabClosure:'unverified',reused:true,...(verifyAbsent?{verification:verification()}:{} )});
+  if(record.page?.isClosed()){
+   record.state='closed';
+   return closeResult({closed:true,closeRequest:'already-closed',nativeTabClosure:'unverified',verification:verification()});
+  }
+  if(record.state==='close-pending')return fail('CLOSE_RECONCILIATION_REQUIRED','Original close outcome is unknown; inspect before repeating');
+  // A failed navigation may leave a Chrome error document that is excluded
+  // from normal targets. Only the exact unreleased creation is eligible.
+  const original=record.page;
+  const errorPage=original&&context.pages().includes(original)&&!state.released.has(original)
+   && /^chrome-error:\/\/chromewebdata\/(?:[#?].*)?$/.test(original.url()) ? original : null;
+  const closing=target===original?target:errorPage;
+  if(!closing||record.state!=='enrolled')return fail('TARGET_DENIED','Created target is no longer in this connection');
+  record.state='close-pending';
+  await closing.close({runBeforeUnload:false});
+  if(!closing.isClosed())return fail('CLOSE_RECONCILIATION_REQUIRED','Playwright returned without observing the original Page close',true);
+  record.state='closed';
+  return closeResult({closed:true,nativeTabClosure:'unverified',...(verifyAbsent?{verification:verification()}:{} )});
+ }
+ return fail('PROVIDER_CAPABILITY_UNAVAILABLE','This operation requires a browser capability unavailable on the connected Playwright page provider');
+}
+
+export function extensionPageTarget092(binding,tabId,body){
+ const expected=JSON.stringify({binding,tabId});
+ return `async page=>{
+  const req=${expected},context=page.context(),state=context[Symbol.for('DevAiAye.extension-page-provider092')];
+  if(!state||state.binding!==req.binding)throw Error('Original Playwright connection is unavailable');
+  const target=context.pages().find(candidate=>!candidate.isClosed()&&!state.released.has(candidate)&&state.ids.get(candidate)===req.tabId&&/^(https?:|about:blank$|file:)/.test(candidate.url()));
+  if(!target)throw Error('Stale or released tab lease');
+  if(state.bootstrap?.page===target&&state.bootstrap.state==='owned-initial-blank')state.bootstrap.state='preserved-adopted';
+  return await (async()=>{${body}
+  })();
+ }`;
+}
+
+export function unavailablePageCapability092(method){
+ return Object.assign(Error(method+' is unavailable with the current scoped Playwright connection. Inspect capabilities and use an authorized alternate route if needed.'),{
+  code:'PROVIDER_CAPABILITY_UNAVAILABLE',dispatch:'not-attempted',effectUnknown:false
+ });
+}

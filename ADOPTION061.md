@@ -1,0 +1,21 @@
+# Adoption 061: discovery and usage
+
+`browserQuickStart` returns exact catalogue IDs in `methods`. Pass each ID to
+`catalog --method ID` or the MCP tool `devaiaye_catalog`. `methodNames` contains
+the corresponding short library names. A catalogue detail's `invoke.relatedCli`
+links to the supported command and its own options.
+
+Use `catalog` to find an exact operation and `schema METHOD` for its input shape; see `CATALOG.md` for CLI and MCP wrappers. Browser operations use an explicitly attached session and claimed tab. Schemas describe input shape; method checks and live permissions remain authoritative. Typed registration is not evidence that a browser/provider is available or that an operation was qualified on this machine.
+
+- `readCompactBundle` reads up to 32 text, attribute, box or non-secret native field requests in one page task. A CSS syntax error marks only the corresponding item. Inspect every row and coverage; invalid, missing, ambiguous or truncated items are partial. Values and page content may be sensitive.
+  Give each read a distinct ID and specify `attribute` only for an `attribute` read.
+  Selector length uses Unicode code points in both the catalogue and runtime. `maxBytes` counts the sum of UTF-8 bytes for individually serialized items. The complete library JSON size is `coverage.resultBytes`, including its source identity and coverage. Optional `maxResultBytes` rejects delivery if that result exceeds the ceiling. CLI and MCP framing have separate budgets.
+  If the provider reports context loss or the source check fails, the error identifies the phase and withholds the bundle. Reconfirm the claimed tab and use `waitForState` with the intended URL and a page marker before choosing a fresh read.
+- `startupStatus` provides an on-demand doctor summary. `browserQuickStart` is offline guidance; neither attaches, authorizes or proves a provider works.
+- `auditPages` navigates an explicitly selected task-owned tab after acknowledgement. Optional same-origin sitemap fetch and viewport screenshots write to a fresh directory. Navigation can run site code and make requests. Reports and captures may contain sensitive data. Review per-page state, omitted pages and operation uncertainty. `compareSiteAudits` compares caller-aligned list indices and optional compatible screenshots; text digests cover bounded prefixes only and pixels are not semantic proof.
+- `prepareCapture` can choose `transport: "compact"` to reduce identity round trips, while retaining document and lease guards. Scroll and optional viewport captures can trigger page effects; examine stop, restoration and cleanup receipts. There is no full-page completeness or stitching guarantee. See `OBSERVATION059.md`.
+- `resolveMappedLogpoint` and `setMappedLogpoint` use a selected script, a reviewed map and exact original line. Carry the inventoried `childSession` with `scriptId` through both steps. `null` selects the root session. The resulting handle must be closed or allowed to expire. Stable semantic references identify live DOM nodes, not the records those nodes may later represent. See `IDENTITY061.md` for map provenance, matching and cleanup limits.
+- `runSiteAdapter`, `saveValidatedPlan`, `runValidatedPlan`, `processAcquisitionQueue`, and local `saveSiteAdapter`, `loadSiteAdapter`, `listSiteAdapters`, `readQueue061`, `resolveQueue061`, `exportWorkflow061`, `bindWorkflow061` compose existing source and workflow guards. Unknown effects are not automatically replayed. See `WORKFLOW061.md` for prerequisites, scope, navigation and durable-state details.
+- Local `analyzePerformanceTrace`, `analyzeHeapSnapshot`, `runLighthouseAudit`, and `captureProviderHeap` are explicit optional diagnostics, separate from extension capability. They require bounded authorized inputs and cost acknowledgement; Lighthouse and direct CDP require an explicitly selected authorized local provider. See `DIAGNOSTIC061.md` for data sensitivity and limitations.
+
+Inspect the exact `schema METHOD` and current implementation when selecting options. Synthetic checks do not establish live browser behavior, server truth or cross-platform qualification; consult the release verification for separately recorded live evidence.

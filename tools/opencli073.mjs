@@ -1,0 +1,13 @@
+import {data073OfflineSchemas,data073OfflineDispatch} from './opencli-data073.mjs';
+import {workflows073OfflineSchemas,workflows073OfflineDispatch} from './opencli-workflows073.mjs';
+import {interaction073Methods,interaction073Schemas,interaction073MethodNames} from './browser-interaction073.mjs';
+import {lifecycle073Methods,lifecycle073Schemas,lifecycle073TabNames,lifecycle073GlobalNames} from './browser-lifecycle073.mjs';
+import {executor073Methods} from './executor-ledger073.mjs';
+import {siteCoordination073Methods} from './site-coordination073.mjs';
+export const opencli073Methods={...interaction073Methods,...lifecycle073Methods,...executor073Methods,...siteCoordination073Methods};
+export const opencli073Schemas={...interaction073Schemas,...lifecycle073Schemas};
+export const opencli073TabNames=[...interaction073MethodNames,...lifecycle073TabNames];
+export const opencli073GlobalNames=lifecycle073GlobalNames;
+export const opencli073OfflineSchemas={...data073OfflineSchemas,...workflows073OfflineSchemas};
+export const opencli073OfflineDispatch={...data073OfflineDispatch,...workflows073OfflineDispatch};
+export const opencli073Families={analyzeEndpoints073:'network',indexResponseStructure073:'read',validateOutputContract073:'diagnostics',auditConformance073:'diagnostics',saveEvidenceHandoff073:'workflow',loadEvidenceHandoff073:'workflow',compoundControls073:'interact',frameAccessibility073:'read',annotatedCapture073:'diagnostics',targetDiagnostics073:'interact',waitForDOMQuiet073:'interact',readiness073:'diagnostics',initializeExecutor073:'workflow',runExecutorOperation073:'workflow',inspectExecutorOperation073:'workflow',siteAcquire073:'workflow',siteStatus073:'workflow',releaseSite073:'workflow'};

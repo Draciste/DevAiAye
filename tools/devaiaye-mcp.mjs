@@ -1,0 +1,155 @@
+import {browserMcpInputSchema085,validateBrowserAction085} from './browser-entry-contract085.mjs';
+import {schemaFailure082} from './schema-feedback082.mjs';
+import {createConventions078,conventionsSchema078} from './conventions078.mjs';
+import {createBoundedStdioOutput067} from './stdio-output067.mjs';
+import {captureFeedback076,appendMCPFeedback076} from './feedback076.mjs';
+import {OUTPUT_CONVENTIONS066} from './value-context066.mjs';
+import {inspectData066,dataProperty066} from './data-boundary066.mjs';
+import {createStdioGuard066} from './stdio-guard066.mjs';
+import {developerRegistry,originalHandleRecovery} from './developer-features.mjs';
+import {describeCatalogue,catalogueInputSchema} from './function-catalogue.mjs';
+import {createRequire} from 'node:module';
+import {pathToFileURL} from 'node:url';
+import {BrowserAccess,DEVAIAYE_VERSION,withBrowserAdmission} from './browser-access.mjs';
+import {mcpErrorResult} from './mcp-result.mjs';
+import {createResultDelivery,resultDeliveryPolicySchema,validateResultDeliveryPolicy} from './result-delivery049.mjs';
+import {resultToolSchema} from './result-query050.mjs';
+import {describeParityContract,parityQuerySchema} from './parity-contract.mjs';
+import {sharedShutdown077} from './connection077.mjs';
+import {observationUsage082} from './observation082.mjs';
+import {localArtifactDispatch as parityArtifactDispatch} from './local-dispatch.mjs';
+const req=createRequire(new URL('../runtime/package.json',import.meta.url));
+const {Server}=await import(pathToFileURL(req.resolve('@modelcontextprotocol/sdk/server/index.js')).href);
+const {StdioServerTransport}=await import(pathToFileURL(req.resolve('@modelcontextprotocol/sdk/server/stdio.js')).href);
+const {ListToolsRequestSchema,CallToolRequestSchema,JSONRPCMessageSchema}=await import(pathToFileURL(req.resolve('@modelcontextprotocol/sdk/types.js')).href);
+const clients=new Map();
+// A session transition and its operations share a gate, but unrelated sessions
+// continue independently. Never remove a later client on an earlier completion.
+const sessionCalls=new Map();
+let stopping=false;
+function enterSession({session,action,request,tabId}){
+ if(stopping)throw Object.assign(Error('Server is stopping'),{code:'SESSION_STOPPING',dispatch:'not-attempted',effectUnknown:false});
+ const blocker=sessionCalls.get(session);
+ if(blocker)throw Object.assign(Error('Session has an operation in flight; wait for that operation before explicitly retrying'),{
+  code:'SESSION_BUSY',dispatch:'not-attempted',effectUnknown:false,blockingOperation:blocker
+ });
+ const operation={action};
+ if(action==='dev'&&typeof request?.method==='string'&&Object.hasOwn(developerRegistry,request.method))operation.method=request.method;
+ if(Number.isSafeInteger(tabId)&&tabId>=0)operation.tabId=tabId;
+ sessionCalls.set(session,operation);
+ return ()=>{if(sessionCalls.get(session)===operation)sessionCalls.delete(session);};
+}
+const delivery=createResultDelivery();
+const conventions=createConventions078();
+const server=new Server({name:'devaiaye',version:DEVAIAYE_VERSION},{capabilities:{tools:{}}});
+const tools=[{name:'devaiaye_catalog',description:'Small task-family index by default; bounded search/list, exact route and schema detail on demand. full=true is HIGH OUTPUT. No browser access.',inputSchema:catalogueInputSchema},{name:'devaiaye_schema',description:'Small index or one exact JSON input contract by unique bare name or qualified schema ID, including catalogue invoke.mcp.schemaId; full=true lists typed contracts when method is omitted. No browser action.',inputSchema:structuredClone(parityQuerySchema)},
+ {name:'devaiaye_browser',description:'Existing Chrome session: attach, open owned page, dev method, close owned page or detach. See devaiaye_schema with mcp.browser.attach, browser.open or browser.dev for MCP arguments. Requires current authorization. No implicit attach/profile/cloud transfer.',inputSchema:browserMcpInputSchema085()},
+ {name:'devaiaye_artifact',description:'Local artifacts and optional explicitly selected browser diagnostics. Consult method schema: Lighthouse and heap capture contact an authorized provider and can affect it; offline analysis does not.',inputSchema:{type:'object',required:['method','request'],properties:{method:{enum:Object.keys(parityArtifactDispatch)},request:{type:'object'}},additionalProperties:false}}];
+tools.push({name:'devaiaye_result',description:'Retained output: show process retention usage (mode:stats), read original JSON chunks, inspect shape, select path/fields/filter with bounded paging, export complete JSON to explicit fresh local output, or release. No operation replay/browser call. Process-local 10-minute TTL. Queries parse the retained JSON locally; full original remains available.',inputSchema:resultToolSchema});
+// Selection concerns delivery of this result only; methods still own acquisition limits.
+for(const tool of tools){tool.inputSchema.properties.delivery=resultDeliveryPolicySchema;tool.inputSchema.properties.conventions=conventionsSchema078;}
+const Ajv=req('ajv'),ajv=new Ajv({strict:false});const validators=new Map(tools.map(t=>[t.name,ajv.compile(t.inputSchema)]));
+server.setRequestHandler(ListToolsRequestSchema,async()=>({tools}));
+const activeRequests=new Set();
+server.setRequestHandler(CallToolRequestSchema,async({params},{signal})=>{
+ return appendMCPFeedback076(await captureFeedback076(async()=>{
+ if(activeRequests.size>=4)return {isError:true,content:[{type:'text',text:JSON.stringify({code:'REQUEST_CAPACITY',dispatch:'not-attempted',effectUnknown:false,error:'Four tool calls are already active; await completion before an explicit retry.'})}]};
+ const {promise,resolve}=Promise.withResolvers();
+ if(stopping||signal.aborted)return {isError:true,content:[{type:'text',text:JSON.stringify({code:'REQUEST_NOT_ADMITTED',dispatch:'not-attempted',effectUnknown:false})}]};
+ activeRequests.add(promise);
+ try{
+  const argsForLimit=dataProperty066(params,'arguments'),methodForLimit=dataProperty066(argsForLimit,'method');
+  const revisionRequest=dataProperty066(params,'name')==='devaiaye_artifact'&&['exchangeSnapshot074','reconstructSnapshot074'].includes(methodForLimit);
+  try{inspectData066(params,{phase:'input',...(revisionRequest?{maxDepth:70}:{})});}catch(e){e.dispatch='not-attempted';e.effectUnknown=false;throw e;}
+  const rawArgs=params.arguments??{},validate=validators.get(params.name);if(!validate||!validate(rawArgs))throw schemaFailure082(validate?.errors,{method:params.name,code:'INVALID_MCP_INPUT'});let result;
+  const {delivery:deliveryPolicy,conventions:conventionsOptions,...a}=rawArgs;
+  const conventionMode=conventions.accept(conventionsOptions);
+  if(params.name==='devaiaye_browser')validateBrowserAction085(a);
+  if(a.verifyAbsent!==undefined&&a.action!=='closeOwned')throw Object.assign(Error('verifyAbsent applies only to closeOwned'),{code:'INVALID_MCP_INPUT',dispatch:'not-attempted',effectUnknown:false});
+  if((a.interactiveConsent!==undefined||a.timeoutMs!==undefined)&&a.action!=='attach')throw Object.assign(Error('interactiveConsent/timeoutMs apply only to attach'),{code:'INVALID_MCP_INPUT',dispatch:'not-attempted',effectUnknown:false});
+  if((a.progressive!==undefined||a.readiness!==undefined||a.dispatchBudgetMs!==undefined||a.navigationTimeoutMs!==undefined)&&a.action!=='open')throw Object.assign(Error('Navigation/readiness options apply only to open'),{code:'INVALID_MCP_INPUT',dispatch:'not-attempted',effectUnknown:false});
+  if(a.action==='open'&&((a.progressive===true&&(a.waitUntil!==undefined||a.navigationTimeoutMs!==undefined))||(a.progressive!==true&&(a.readiness!==undefined||a.dispatchBudgetMs!==undefined))))throw Object.assign(Error('Progressive native navigation uses readiness/dispatch budget; legacy open uses waitUntil/navigationTimeoutMs'),{code:'INVALID_MCP_INPUT',dispatch:'not-attempted',effectUnknown:false});
+  try{validateResultDeliveryPolicy(deliveryPolicy);}catch(e){e.dispatch='not-attempted';e.effectUnknown=false;throw e;}
+  if(params.name==='devaiaye_result'&&a.mode==='stats'){
+   const response=delivery.usage(),observations={entries:0,serializationBytes:0};
+   for(const c of clients.values()){
+    const usage=observationUsage082(c);
+    observations.entries+=usage.entries;
+    observations.serializationBytes+=usage.serializationBytes;
+   }
+   result={kind:'retained-output-usage',scope:'this MCP process',sessions:clients.size,response,observations,
+    serializationBytes:response.serializationBytes+observations.serializationBytes,meaning:'Unexpired retained JSON bytes across this server only. Process memory and other servers are separate.'};
+  }
+  else if(params.name==='devaiaye_result')result=await delivery.request(a);
+  else if(params.name==='devaiaye_catalog')result=describeCatalogue(a);
+  else if(params.name==='devaiaye_schema')result=a.method!==undefined||a.full?describeParityContract(a.method):{...describeCatalogue(),typedContracts:'Use devaiaye_schema with method for one typed contract; untyped methods are discoverable through devaiaye_catalog.'};
+  else if(params.name==='devaiaye_artifact')result=await parityArtifactDispatch[a.method](a.request);
+  else await withBrowserAdmission(signal,async()=>{
+   const leave=enterSession(a);
+   try{
+   let client=clients.get(a.session);
+   if(a.action==='attach'){
+    if(clients.size>=32)throw Object.assign(Error('Session capacity reached; detach an unused owned session explicitly'),{code:'SESSION_CAPACITY',dispatch:'not-attempted',effectUnknown:false});
+    if(client)throw Error('Session already attached');
+    client=new BrowserAccess(a.session);
+    clients.set(a.session,client);
+    try{result=await client.attach({interactiveConsent:a.interactiveConsent??false,timeoutMs:a.timeoutMs??45000});}
+    catch(e){
+     if(e.dispatch==='not-attempted'&&clients.get(a.session)===client)clients.delete(a.session);
+     throw e;
+    }
+   }
+   else{if(!client)throw Error('Attach this session explicitly first');
+    if(a.action!=='detach'&&client.attachAttempt077?.state!=='ready')throw Object.assign(Error('Attachment is incomplete. Reconcile this session before opening or controlling tabs.'),{code:'ATTACH_RECOVERY_REQUIRED',dispatch:'not-attempted',effectUnknown:false});
+    if(a.action==='open'){if(typeof a.url!=='string')throw Error('URL required');result=a.progressive===true?await client.openProgressive({url:a.url,readiness:a.readiness??{},...(a.dispatchBudgetMs!==undefined?{dispatchBudgetMs:a.dispatchBudgetMs}:{})}):await client.open(a.url,{waitUntil:a.waitUntil??'load',...(a.navigationTimeoutMs!==undefined?{timeoutMs:a.navigationTimeoutMs}:{})});}
+    else if(a.action==='tabs')result=await client.discover();
+    else if(a.action==='claim'){
+     if(!Number.isSafeInteger(a.tabId))throw Error('Tab id required');
+     const previous=client.leases.get(a.tabId);
+     result=await client.claim(a.tabId);
+     try{await client.persistLeases(a.tabId);}catch(error){
+      if(client.leases.get(a.tabId)===result){if(previous)client.leases.set(a.tabId,previous);else client.leases.delete(a.tabId);}
+      throw error;
+     }
+    }
+    else if(a.action==='detach'){result=await client.detach();if(result?.dispatch!=='not-attempted'&&clients.get(a.session)===client)clients.delete(a.session);}
+    else if(a.action==='dev'&&developerRegistry[a.request?.method]?.kind==='global')result=await client.developerFeature(a.tabId,a.request);
+    else {if(!Number.isSafeInteger(a.tabId)||(!client.leases.has(a.tabId)&&!(a.action==='dev'&&originalHandleRecovery.has(a.request?.method))))throw Error('Use an explicitly claimed or MCP-opened tab');if(a.action==='closeOwned')result=await client.closeOwned(a.tabId,{verifyAbsent:a.verifyAbsent??false});else result=await client.developerFeature(a.tabId,a.request,{signal});}
+   }
+   }finally{leave();}
+  });
+  const delivered=delivery.deliver(result,deliveryPolicy);if(!delivered.isError)delivered.content.push({type:'text',text:JSON.stringify(conventions.block(conventionMode))});return delivered;
+ }catch(e){return {isError:true,content:[{type:'text',text:JSON.stringify(mcpErrorResult(e))}]};}finally{activeRequests.delete(promise);resolve();}
+ }));
+});
+const finishCleanup=sharedShutdown077(async()=>{
+ await Promise.allSettled(activeRequests);
+ let unverified=0;
+ for(const c of clients.values()){
+  try{
+   const result=await c.detach();
+   if(result?.complete===false||result?.dispatch==='not-attempted')unverified++;
+  }catch{unverified++;}
+ }
+ clients.clear();
+ delivery.clear();
+ if(unverified){
+  process.stderr.write(JSON.stringify({event:'mcp-cleanup-unverified',sessions:unverified,meaning:'Some session cleanups remain unverified. Inspect the original connections before replay.'})+'\n');
+  process.exitCode??=1;
+ }
+});
+function cleanup(){stopping=true;return finishCleanup();}
+process.stdin.on('end',()=>{void cleanup();});
+for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{void cleanup().finally(()=>process.exit(process.exitCode??0));});
+let protocolClosing=false;
+function closeProtocol067(failure,direction){
+ if(protocolClosing)return;protocolClosing=true;
+ const notice={event:direction==='output'?'mcp-output-rejected':'mcp-input-rejected',...failure,connection:'closing; failed protocol delivery cannot leave pending calls waiting',otherInflightEffects:'unknown; inspect retained receipts before replay'};
+ process.stderr.write(JSON.stringify(notice)+'\n');
+ if(direction==='input')try{boundedOutput.write(JSON.stringify({jsonrpc:'2.0',id:null,error:{code:-32700,message:'Input rejected; closing connection so pending calls cannot wait forever',data:notice}})+'\n');}catch{}
+ process.stdin.unpipe(guardedInput);process.stdin.pause();void server.close().catch(()=>{});void cleanup();process.exitCode=2;setTimeout(()=>{boundedOutput.dispose();process.exit(2);},1500);
+}
+const boundedOutput=createBoundedStdioOutput067(process.stdout,{maxPendingBytes:process.env.DEVAIAYE_MCP_OUTPUT_MAX_BYTES===undefined?4194304:Number(process.env.DEVAIAYE_MCP_OUTPUT_MAX_BYTES),maxPendingWrites:process.env.DEVAIAYE_MCP_OUTPUT_MAX_WRITES===undefined?256:Number(process.env.DEVAIAYE_MCP_OUTPUT_MAX_WRITES),onFailure:failure=>closeProtocol067(failure,'output')});
+const guardedInput=createStdioGuard066({maxDepth:72,stopOnReject:true,validateMessage:value=>JSONRPCMessageSchema.parse(value),onReject:failure=>closeProtocol067(failure,'input')});
+process.stdin.pipe(guardedInput);
+await server.connect(new StdioServerTransport(guardedInput,boundedOutput,{maxBufferSize:16777216}));

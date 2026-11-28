@@ -1,0 +1,101 @@
+import {createHash} from 'node:crypto';
+import {dataProperty066,inspectData066} from './data-boundary066.mjs';
+import {projectCommandObservation072} from './command-observation072.mjs';
+import {projectNavigationWarnings072} from './navigation-receipt072.mjs';
+import {parseRetryAfterValue} from './retry-after.mjs';
+const origin = value => { try { const u=new URL(value); return ['http:','https:'].includes(u.protocol)?u.origin:u.protocol; } catch { return null; } };
+const hashURL=value=>{try{return createHash('sha256').update(new URL(value).href).digest('hex');}catch{return null;}};
+const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
+const errFrame = f => typeof f?.url==='string' && f.url.startsWith('chrome-error://');
+const iso=x=>{if(typeof x!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(x))return false;const d=new Date(x);return Number.isFinite(d.getTime())&&d.toISOString()===x;};
+const str=x=>typeof x==='string'&&x.length>0&&x.length<=1024;
+const nullableString={type:['string','null']};
+const hashSchema={type:'string',pattern:'^[a-f0-9]{64}$'};
+export const navigationReceipt072Schema={type:'object',required:['kind','version','attemptId','session','tabId','connectionDocument','requestedOrigin','requestedUrlHash','startedAtUTC','finishedAtUTC','commandOutcome','committedDocument','committedUrlHash','response','commandObservation'],properties:{kind:{const:'navigation-receipt072'},version:{const:1},attemptId:{type:'string',minLength:1,maxLength:1024},session:{type:'string',minLength:1,maxLength:1024},tabId:{type:'integer',minimum:0},connectionDocument:{type:'string',minLength:1,maxLength:1024},requestedOrigin:nullableString,requestedUrlHash:hashSchema,startedAtUTC:{type:'string',format:'date-time'},finishedAtUTC:{type:'string',format:'date-time'},commandOutcome:{enum:['completed','reported-error','unknown']},snapshotState:{const:'unavailable'},committedDocument:nullableString,committedUrlHash:{anyOf:[hashSchema,{type:'null'}]},metadataWarnings:{type:'array',maxItems:16,items:{type:'string',maxLength:128}},response:{anyOf:[{type:'null'},{type:'object',required:['status','fromServiceWorker','urlOrigin','urlHash'],properties:{status:{type:['integer','null'],minimum:100,maximum:599},fromServiceWorker:{type:['boolean','null']},urlOrigin:{type:['string','null'],maxLength:8192},urlHash:{anyOf:[hashSchema,{type:'null'}]},retryAfter:{type:['string','null'],maxLength:256},retryAfterTruncated:{type:'boolean'}}}]},commandObservation:{anyOf:[{type:'null'},{type:'object',required:['resultEnvelopeReceived','commandErrorObserved','navigationErrorCode','cancellationUnknown'],properties:{resultEnvelopeReceived:{type:'boolean'},commandErrorObserved:{type:['boolean','null']},navigationErrorCode:{anyOf:[{type:'null'},{type:'string',pattern:'^ERR_[A-Z0-9_]{1,100}$'}]},cancellationUnknown:{const:true}}}]}}};
+function retryHint(response,warnings,referenceAtUTC){
+ const raw=response?.retryAfter;
+ if(typeof raw!=='string'){
+  const failed=warnings.includes('response-headers-failed'),unavailable=warnings.includes('response-headers-unavailable');
+  return {state:failed?'read-failed':unavailable?'unavailable':'not-observed',raw:null,truncated:false,meaning:'Retry-After was not recorded; no delay or request was initiated.'};
+ }
+ const truncated=response.retryAfterTruncated===true;let format='unparsed',deltaSeconds=null,leapSecond=false;
+ if(!truncated){
+  const parsed=parseRetryAfterValue(raw,{now:referenceAtUTC===undefined?0:Date.parse(referenceAtUTC)});
+  const date=parsed.date;
+  if(parsed.format==='seconds'){format='delta-seconds';deltaSeconds=parsed.deltaSeconds??null;}
+  if(date&&(date.format!=='rfc850-date'||referenceAtUTC!==undefined)){
+   format='http-date';
+   leapSecond=date.leapSecond===true;
+  }
+ }
+ return {state:'observed',raw,truncated,format,deltaSeconds,...(referenceAtUTC!==undefined?{referenceAtUTC}:{}),
+  ...(leapSecond?{leapSecond:true,unixMapping:'next-posix-second'}:{}),meaning:'Recorded goto response header only; applicability to current document, request age and current applicability are not determined. No delay or retry was initiated.'};
+}
+export function receiptAssessment(receipt,context,identity,frame,requestedUrl,receiptSource){
+ if(receipt==null)return {state:'not-available',source:receiptSource};
+ const r=receipt,o=r?.commandObservation,v=r?.response;
+ if(typeof r!=='object'||Array.isArray(r)||r.kind!=='navigation-receipt072'||r.version!==1||!str(r.attemptId)||!str(r.session)||!Number.isSafeInteger(r.tabId)||!str(r.connectionDocument)||!hex(r.requestedUrlHash)||!iso(r.startedAtUTC)||!iso(r.finishedAtUTC)||Date.parse(r.finishedAtUTC)<Date.parse(r.startedAtUTC)||!['completed','reported-error','unknown'].includes(r.commandOutcome)||(r.snapshotState!==undefined&&r.snapshotState!=='unavailable')||!(r.committedDocument===null||str(r.committedDocument))||!(r.committedUrlHash===null||hex(r.committedUrlHash))||!(r.requestedOrigin===null||typeof r.requestedOrigin==='string'&&r.requestedOrigin.length<=8192)||!(v===null||v&&typeof v==='object'&&!Array.isArray(v)&&(v.status===null||Number.isInteger(v.status)&&v.status>=100&&v.status<=599)&&(v.fromServiceWorker===null||typeof v.fromServiceWorker==='boolean')&&(v.urlHash===null||hex(v.urlHash))&&(v.urlOrigin===null||typeof v.urlOrigin==='string'&&v.urlOrigin.length<=8192)&&(v.retryAfter===undefined||v.retryAfter===null||typeof v.retryAfter==='string'&&v.retryAfter.length<=256)&&(v.retryAfterTruncated===undefined||typeof v.retryAfterTruncated==='boolean')&&!(v.retryAfterTruncated===true&&(v.retryAfter===null||v.retryAfter===undefined)))||!(o===null||o&&typeof o==='object'&&!Array.isArray(o)&&typeof o.resultEnvelopeReceived==='boolean'&&(o.commandErrorObserved===null||typeof o.commandErrorObserved==='boolean')&&(o.navigationErrorCode===null||typeof o.navigationErrorCode==='string'&&/^ERR_[A-Z0-9_]{1,100}$/.test(o.navigationErrorCode))&&o.cancellationUnknown===true))return {state:'invalid',source:receiptSource};
+ if(!context||!str(context.session)||!str(context.connectionDocument)||!Number.isSafeInteger(context.tabId)||!str(context.attemptId)||r.session!==context.session||r.tabId!==context.tabId||r.connectionDocument!==context.connectionDocument||r.attemptId!==context.attemptId)return {state:'foreign-or-stale',source:receiptSource};
+ if(requestedUrl!==null&&hashURL(requestedUrl)!==r.requestedUrlHash)return {state:'request-mismatch',source:receiptSource};
+ if(r.commandOutcome==='completed'){
+  const snapshotState=r.snapshotState==='unavailable'||!r.committedDocument||!r.committedUrlHash?'unavailable':'recorded';
+  const metadataWarnings=projectNavigationWarnings072(r.metadataWarnings);
+  const attempt={source:receiptSource,attemptId:r.attemptId,commandOutcome:r.commandOutcome,recordedAttemptStatus:v?.status??null,
+   snapshotState,...(metadataWarnings.length?{metadataWarnings}:{}),retryAfter:typeof v?.retryAfter==='string'||v?.status===429||v?.status===503||metadataWarnings.some(w=>w.startsWith('response-headers-'))?retryHint(v,metadataWarnings,r.finishedAtUTC):null};
+  if(snapshotState==='unavailable'||!identity?.document||!hashURL(identity.url))return {state:'attempt-only',...attempt,
+   meaning:snapshotState==='unavailable'?'Recorded goto result. The post-navigation document snapshot is unavailable.':'Recorded goto result. The current document identity is unavailable.'};
+  if(r.committedDocument!==identity.document||r.committedUrlHash!==hashURL(identity.url)||errFrame(frame))return {state:'document-mismatch',...attempt,meaning:'Recorded goto response only; snapshot does not match the current document.'};
+  return {state:'document-correlated',...attempt,responseBinding:!v?'not-observed':v.urlHash===null?'response-url-unavailable':v.urlHash!==r.committedUrlHash?'url-mismatch':'same-url-not-proof',fromServiceWorker:v?.fromServiceWorker??null,responseOrigin:v?.urlOrigin??null,meaning:'Snapshot matches current document; recorded goto response was collected separately, and its binding to this document is not proven, even for matching URLs.'};
+ }
+ const matchesUnreachable=!!frame?.unreachableUrl&&hashURL(frame.unreachableUrl)===r.requestedUrlHash;
+ return {state:matchesUnreachable&&errFrame(frame)?'partial-error-frame-match':'attempt-only',source:receiptSource,attemptId:r.attemptId,commandOutcome:r.commandOutcome,commandObservation:o?{resultEnvelopeReceived:o.resultEnvelopeReceived,commandErrorObserved:o.commandErrorObserved,navigationErrorCode:o.navigationErrorCode,downloadCandidate:o.resultEnvelopeReceived===true&&o.commandErrorObserved===true&&o.downloadCandidate===true,cancellationUnknown:o.cancellationUnknown}:null,meaning:'Reported command observation only; no confirmed frame/loader correlation or current cause. Matching unreachable URL is partial evidence, not proof.'};
+}
+export function downloadHandoff072(attempt,receipt){
+ const observed=attempt?.commandObservation;
+ if(observed?.downloadCandidate!==true||observed.resultEnvelopeReceived!==true||observed.commandErrorObserved!==true||
+    !hex(receipt?.requestedUrlHash)||!iso(receipt.startedAtUTC)||!iso(receipt.finishedAtUTC))return null;
+ return {state:'start-reported',completion:'unobserved',requestUrlHash:receipt.requestedUrlHash,
+  startedAtUTC:receipt.startedAtUTC,observedAtUTC:receipt.finishedAtUTC,
+  next:'Inspect the matching Chrome Downloads entry or an already armed observer. Use inspectFieldDownload069 with the expected absolute file path, size, format or hash. Reconcile before requesting again.'};
+}
+export function projectNavigationSourceChange072(value){
+ const stage=dataProperty066(value,'stage');
+ if(dataProperty066(value,'state')!=='source-changed'||!['native-tab-identity','isolated-navigation-timing','page-sample','final-identity'].includes(stage))return undefined;
+ const history=dataProperty066(value,'attempt'),get=key=>dataProperty066(history,key);
+ const state=get('state'),source=get('source');
+ if(!['attempt-only','not-available','invalid','foreign-or-stale','request-mismatch'].includes(state)||!['local-navigation-receipt','caller-supplied'].includes(source))return undefined;
+ const attempt={state,source};
+ if(state==='attempt-only'){
+  const id=get('attemptId'),command=get('commandOutcome'),status=get('recordedAttemptStatus'),snapshot=get('snapshotState'),hint=get('retryAfter');
+  if(str(id))attempt.attemptId=id;
+  if(['completed','reported-error','unknown'].includes(command))attempt.commandOutcome=command;
+  if(status===null||Number.isInteger(status)&&status>=100&&status<=599)attempt.recordedAttemptStatus=status;
+  if(['recorded','unavailable'].includes(snapshot))attempt.snapshotState=snapshot;
+  const warnings=projectNavigationWarnings072(get('metadataWarnings'));
+  if(warnings.length)attempt.metadataWarnings=warnings;
+  const raw=dataProperty066(hint,'raw'),truncated=dataProperty066(hint,'truncated')===true;
+  const reference=dataProperty066(hint,'referenceAtUTC');
+  if(typeof raw==='string'&&raw.length<=256)attempt.retryAfter=retryHint({retryAfter:raw,retryAfterTruncated:truncated},warnings,iso(reference)?reference:undefined);
+  else if(hint===null)attempt.retryAfter=null;
+  else if(status===429||status===503||warnings.some(w=>w.startsWith('response-headers-')))attempt.retryAfter=retryHint(null,warnings);
+  const observation=get('commandObservation');
+  if(observation!==undefined)attempt.commandObservation=projectCommandObservation072(observation)??null;
+ }
+ return {state:'source-changed',stage,attempt,meaning:'Current document correlation failed. The receipt describes the original attempt only.'};
+}
+// The caller is responsible for the authenticity of supplied observations. Source labels describe their acquisition, not cryptographic proof.
+export function assessNavigation072(input={}) {
+ inspectData066(input,{maxBytes:16777216,maxNodes:200000,maxDepth:64});
+ const {identity,tab,frame,page=null,requestedUrl=null,receipt=null,context=null,receiptSource='caller-supplied',currentResponse=null}=input;
+ if(!identity || typeof identity.url!=='string' || typeof identity.document!=='string' || !frame || typeof frame.url!=='string') throw Error('Invalid navigation observations');
+ const error=errFrame(frame), requestedHash=typeof requestedUrl==='string'?hashURL(requestedUrl):null, currentHash=hashURL(identity.url), mismatch=typeof requestedUrl==='string' && (requestedHash===null||currentHash===null||requestedHash!==currentHash);
+ const outcome=error?'browser-error-document':identity.url==='about:blank'?'blank-document':'document-observed';
+ const hints=[];
+ if(page?.passwordInputs>0) hints.push({type:'password-input',source:'page-dom',meaning:'Possible login form; not proof of an access gate'});
+ if(page?.frameElements>0) hints.push({type:'frame-elements',source:'page-dom',meaning:'Inspect child frames if relevant'});
+ if(page?.bodyTextLength===0) hints.push({type:'no-sampled-body-text',source:'page-dom',meaning:'Bounded text-node sample is empty; may be blank, frameset, loading SPA, another representation, or incomplete'});
+ const attempt=receiptAssessment(receipt,context,identity,frame,requestedUrl,receiptSource),timing=currentResponse?.state==='observed'&&currentResponse.document===identity.document&&currentResponse.url===identity.url?currentResponse.navigation:null;
+ const status=!error&&Number.isInteger(timing?.responseStatus)&&timing.responseStatus>=100&&timing.responseStatus<=599?timing.responseStatus:null;
+ const transport=status===null?'unknown':status===401?'http-unauthorized':status===403?'http-forbidden':status===404?'http-not-found':status===429?'http-rate-limited':status>=500?'http-server-error':'http-response';
+ return {kind:'navigation-assessment072',version:1,navigationOutcome:{state:outcome,source:'cdp-main-frame',requestedUrlOrigin:origin(requestedUrl),documentUrlOrigin:origin(identity.url),requestedUrlMatchesDocument:requestedUrl===null?null:!mismatch,tabStatus:tab?.status??null,unreachableUrlOrigin:origin(frame.unreachableUrl),attempt,currentResponse:status===null?{state:'unavailable',reason:currentResponse?.state==='unavailable'?'isolated-navigation-timing-unavailable':'status-unavailable-or-source-mismatch'}:{state:'observed',source:'isolated-navigation-timing'},transport:{state:transport,status,source:status===null?'not-observed':'isolated-navigation-timing',scope:'Current main document navigation timing; not XHR, fetch, or proof of task content.',entryUrlOrigin:origin(timing?.name),meaning:'Zero or missing timing status is unknown. Recorded goto Retry-After applies to that attempt only; applicability to current document is unknown. No automatic retry.'},meaning:error?'Browser error document observed; specific cause and native UI unknown.':'Current document observed; this alone does not prove requested content loaded.'},contentGate:{state:'unknown',hints,meaning:'DOM hints are untrusted and do not establish a gate; native UI is not observed.'},taskPostcondition:{state:'not-checked'},next:error?['Inspect correlated evidence or native browser UI; do not infer the cause from an error document alone.']:mismatch?['Check redirects and intended destination; URL mismatch alone is not a failure.']:['Verify the actual task-specific content or postcondition.'],coverage:{nativeUI:'not-observed',httpStatus:status===null?'not-observed':'isolated-navigation-timing',navigationAttempt:attempt.state,networkErrors:'not-consulted',effectsDispatched:false}};
+}

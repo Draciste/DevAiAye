@@ -1,0 +1,42 @@
+import {offlineContracts082} from './offline-contracts082.mjs';
+import {attachSchema077} from './connection077.mjs';
+import {developerRegistry} from './developer-features.mjs';
+import {attachMcpSchemaId085,browserActions085,browserActionForMethod,browserMcpActionInputSchema085,browserMcpInvocation085} from './browser-entry-contract085.mjs';
+import {resultDeliveryPolicySchema} from './result-delivery049.mjs';
+import {conventionsSchema078} from './conventions078.mjs';
+const mcpLifecycle=Object.fromEntries(Object.keys(browserActions085).map(action=>{
+ const inputSchema=browserMcpActionInputSchema085(action);
+ Object.assign(inputSchema.properties,{delivery:resultDeliveryPolicySchema,conventions:conventionsSchema078});
+ return [action,{kind:'lifecycle',entry:action,inputSchema,schemaArgument:'arguments',guide:action==='attach'?'CONNECTION077.md':'CODEX_INTEGRATION.md'}];
+}));
+const browserLimits='Declared input contract for discovery. The method implementation validates actual inputs, rights, target identity and cross-field constraints; schema availability alone is not browser qualification.';
+export const parityQuerySchema={
+ type:'object',additionalProperties:false,
+ properties:{
+  method:{type:'string',minLength:1,pattern:'\\S',description:'Exact typed name or qualified ID. Takes precedence if full is also set.'},
+  full:{type:'boolean',description:'List typed contracts when method is omitted.'}
+ }
+};
+const queryError=(code,message)=>Object.assign(Error(message),{code,dispatch:'not-attempted',effectUnknown:false});
+export function describeParityContract(method){
+ const browser={...mcpLifecycle,attach:{kind:'lifecycle',entry:'attach',inputSchema:attachSchema077,schemaArgument:'options',guide:'CONNECTION077.md'},...Object.fromEntries(Object.entries(developerRegistry).filter(([,v])=>v.inputSchema).map(([k,v])=>[k,{kind:v.kind,inputSchema:v.inputSchema,schemaArgument:v.schemaArgument,entry:'dev',guide:v.guide}]))};
+ const local=Object.fromEntries(Object.entries(offlineContracts082).map(([k,v])=>[k,{...v,schemaArgument:'request'}]));
+ if(method!==undefined){
+  if(typeof method!=='string'||!method.trim())throw queryError('INVALID_SCHEMA_QUERY','Exact nonblank method name or qualified schema ID required');
+  if(method===attachMcpSchemaId085)return structuredClone({method:'attach',id:method,...mcpLifecycle.attach,mcp:browserMcpInvocation085('attach'),limits:browserLimits});
+  let name=method,namespace;
+  if(method.startsWith('browser.')||method.startsWith('local.')){[namespace,...name]=method.split('.');name=name.join('.');}
+  const own=(o,k)=>Object.hasOwn(o,k)?o[k]:undefined;
+  const browserName=own(browser,name)?name:browserActionForMethod(name)??name;
+  const browserContract=namespace==='local'?undefined:own(browser,browserName);
+  const localContract=namespace==='browser'?undefined:own(local,name);
+  const found=browserContract&&localContract?null:browserContract??localContract;
+  if(!found)throw queryError(browserContract&&localContract?'PARITY_SCHEMA_AMBIGUOUS':'PARITY_SCHEMA_UNKNOWN','No unique typed parity contract for method; use an exact browser./local. ID');
+  const scope=browserContract?'browser':'local';
+  if(browserContract)name=browserName;
+  const mcp=scope==='browser'?browserMcpInvocation085(found.entry,found.kind==='lifecycle'?{}:{method:name,kind:found.kind}):null;
+  return structuredClone({method:name,id:scope+'.'+name,...found,...(mcp?{mcp}:{}),limits:scope==='local'?'Schema shape is enforced at offline dispatch. Formats are annotations; file, bounds and cross-field checks remain authoritative.':browserLimits});
+ }
+ const methods=[...Object.entries(browser).map(([method,v])=>({method,id:'browser.'+method,kind:v.kind,entry:v.entry})),...Object.entries(local).map(([method,v])=>({method,id:'local.'+method,kind:v.kind,entry:v.entry,...(v.activity?{activity:v.activity}:{})}))];
+ return {kind:'lazy-method-contracts',methods,mcpWrapperContracts:[{id:attachMcpSchemaId085,action:'attach',schemaArgument:'arguments'}],detail:'schema METHOD_OR_QUALIFIED_ID',limits:'Schemas on demand; no browser attachment or execution.'};
+}

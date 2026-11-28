@@ -1,0 +1,75 @@
+// One shared description of the actual MCP lifecycle wrapper fields.
+// Browser/implementation rights remain authoritative; this is not a new grant.
+export const browserActions085=Object.freeze(Object.fromEntries(Object.entries({
+ attach:{required:[],optional:['interactiveConsent','timeoutMs']},
+ open:{required:['url'],optional:['waitUntil','progressive','readiness','dispatchBudgetMs','navigationTimeoutMs']},
+ tabs:{required:[],optional:[]},claim:{required:['tabId'],optional:[]},
+ dev:{required:['request'],optional:['tabId']},
+ closeOwned:{required:['tabId'],optional:['verifyAbsent']},detach:{required:[],optional:[]}
+}).map(([k,v])=>[k,Object.freeze({required:Object.freeze(['session','action',...v.required]),allowed:Object.freeze(['session','action',...v.required,...v.optional])})])));
+const libraryActions = new Map([['discover','tabs'], ['developerFeature','dev']]);
+export function browserActionForMethod(name) {
+ if (libraryActions.has(name)) return libraryActions.get(name);
+ return Object.hasOwn(browserActions085,name) ? name : null;
+}
+export function libraryMethodForAction(action) {
+ for (const [name,value] of libraryActions) if (value === action) return name;
+ return action;
+}
+export const attachMcpSchemaId085='mcp.browser.attach';
+// Conditional object restrictions keep tools/list usable by object-schema clients,
+// while excluding fields that the runtime action deliberately does not accept.
+export const browserActionSchema085={allOf:[
+ ...Object.entries(browserActions085).map(([action,c])=>({
+  if:{required:['action'],properties:{action:{const:action}}},
+  then:{required:c.required,properties:Object.fromEntries([...c.allowed,'delivery','conventions'].map(k=>[k,{}])),additionalProperties:false}
+ })),
+ {if:{required:['action'],properties:{action:{const:'open'}}},then:{
+  if:{required:['progressive'],properties:{progressive:{const:true}}},
+  then:{not:{anyOf:[{required:['waitUntil']},{required:['navigationTimeoutMs']}]}},
+  else:{not:{anyOf:[{required:['readiness']},{required:['dispatchBudgetMs']}]}}
+ }}
+]};
+const wrapperProperties={
+ session:{type:'string',pattern:'^[A-Za-z0-9_-]{1,96}$'},
+ action:{enum:Object.keys(browserActions085)},tabId:{type:'integer',minimum:0},url:{type:'string'},
+ waitUntil:{enum:['commit','domcontentloaded','load']},progressive:{type:'boolean'},readiness:{type:'object'},
+ dispatchBudgetMs:{type:'integer',minimum:1,maximum:180000},
+ navigationTimeoutMs:{type:'integer',minimum:1,maximum:300000},
+ verifyAbsent:{type:'boolean'},interactiveConsent:{type:'boolean'},
+ timeoutMs:{type:'integer',minimum:1000,maximum:180000},request:{type:'object'}
+};
+export function browserMcpInputSchema085(){
+ return structuredClone({type:'object',required:['session','action'],properties:wrapperProperties,
+  additionalProperties:false,...browserActionSchema085});
+}
+export function browserMcpActionInputSchema085(action){
+ const contract=browserActions085[action];
+ return structuredClone({
+  type:'object',required:contract.required,
+  properties:{...Object.fromEntries(contract.allowed.map(k=>[k,wrapperProperties[k]])),action:{const:action}},
+  additionalProperties:false,...(action==='open'?{allOf:[browserActionSchema085.allOf.at(-1)]}:{})
+ });
+}
+export function browserMcpInvocation085(action,{method,kind}={}){
+ const contract=browserActions085[action];
+ const requiredWrapperFields=[...contract.required];
+ if(action==='dev'&&kind!==undefined&&kind!=='global')requiredWrapperFields.splice(2,0,'tabId');
+ const optionalWrapperFields=contract.allowed.filter(k=>!requiredWrapperFields.includes(k));
+ const exampleArguments={session:'session-id',action};
+ if(action==='attach')exampleArguments.timeoutMs=45000;
+ if(action==='open')Object.assign(exampleArguments,{url:'https://example.test/',navigationTimeoutMs:30000});
+ if(['claim','closeOwned'].includes(action)||action==='dev'&&kind!=='global')exampleArguments.tabId=1;
+ if(action==='dev')exampleArguments.request={method:method??'readPage'};
+ return {
+  tool:'devaiaye_browser',action,...(method?{requestMethod:method}:{}),
+  ...(!method?{schemaId:action==='attach'?attachMcpSchemaId085:'browser.'+action}:{}),
+  requiredWrapperFields,optionalWrapperFields,exampleArguments,
+  meaning:action==='dev'
+   ? 'Example shows the outer MCP wrapper. Supply the selected method inputs in request; include tabId for a tab or handle method.'
+   : 'Supply these fields directly in the MCP arguments object. Use an authorized session and real target values.'
+ };
+}
+export function validateBrowserAction085(a){
+ const contract=Object.hasOwn(browserActions085,a.action)?browserActions085[a.action]:null;if(!contract||Object.keys(a).some(k=>!contract.allowed.includes(k))||contract.required.some(k=>a[k]===undefined)||(a.action==='open'&&(a.progressive===true?(a.waitUntil!==undefined||a.navigationTimeoutMs!==undefined):(a.readiness!==undefined||a.dispatchBudgetMs!==undefined))))throw Object.assign(Error('Missing or unrelated fields for this browser action; consult its action contract'),{code:'INVALID_MCP_INPUT',dispatch:'not-attempted',effectUnknown:false});
+}

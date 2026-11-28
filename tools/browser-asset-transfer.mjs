@@ -1,0 +1,168 @@
+import {randomUUID,createHash} from 'node:crypto';
+import {originalClaimGuard083} from './claim-guard083.mjs';
+import {acquireAsset,assetURL} from './asset-transfer.mjs';
+
+export function browserAssetRuntime(q){
+ const key=Symbol.for('DevAiAye.assetReaders.v1'),items=globalThis[key]??=new Map();
+ const source={document:String(performance.timeOrigin),url:location.href};
+ if(source.document!==q.source.document||(q.op!=='close'&&source.url!==q.source.url))throw Error('Asset source document changed');
+ if(q.op==='open')return (async()=>{if(items.size>=8)throw Error('Asset reader registry full');if(items.has(q.id))throw Error('Reader already exists');const controller=new AbortController(),state={controller,pending:null,at:0,reader:null,input:null,eof:false,expired:false};items.set(q.id,state);state.timer=setTimeout(()=>{
+  state.expired=true;controller.abort();state.reader?.cancel().catch(()=>{});state.pending=null;state.reader=null;
+  state.timer=setTimeout(()=>items.delete(q.id),30000);
+ },q.timeoutMs);
+  try{const headers={...q.headers};if(q.range)headers.Range=`bytes=${q.range.start}-${q.range.end}`;else if(q.offset)headers.Range=`bytes=${q.offset}-`;if(q.offset&&q.validator)headers['If-Range']=q.validator.value;
+   const response=await fetch(q.url,{headers,credentials:'include',redirect:'manual',cache:'no-store',signal:controller.signal});
+   if(response.type==='opaqueredirect'){
+    clearTimeout(state.timer);
+    items.delete(q.id);
+    controller.abort();
+    return {failure:'redirect-blocked',phase:'response-headers',readerRemoved:true};
+   }
+   state.reader=response.body?.getReader();
+   const selected={};
+   for(const name of ['content-type','content-length','content-range','content-encoding','etag','last-modified','date','content-digest','accept-ranges','retry-after']){
+    const value=response.headers.get(name);
+    if(typeof value==='string')selected[name]=name==='retry-after'?value.slice(0,257):value;
+   }
+   const crossOrigin=new URL(q.url).origin!==new URL(source.url).origin;
+   const visibility=name=>selected[name]!==undefined?'exposed':crossOrigin?'unknown-cors':'absent-same-origin';
+   const headerVisibility={contentEncoding:visibility('content-encoding'),retryAfter:visibility('retry-after')};
+   if(headerVisibility.contentEncoding==='unknown-cors')selected['content-encoding']='unknown-cors';
+   return {status:response.status,headers:selected,headerVisibility,reader:!!state.reader,representation:'browser-decoded-response-body; not HTTP wire bytes'};
+  }catch(e){
+   clearTimeout(state.timer);
+   items.delete(q.id);
+   controller.abort();
+   // Return confirmed deadline evidence across the bridge as data. An
+   // evaluation exception cannot reliably carry the browser's failure phase.
+   if(state.expired)return {failure:'deadline',phase:'response-headers',readerRemoved:true};
+   throw e;
+  }})();
+ const s=items.get(q.id);if(!s)return {failure:'reader-missing'};
+ if(q.op==='close'){clearTimeout(s.timer);s.controller.abort();const cleanup=s.reader?.cancel();cleanup?.catch(()=>{});items.delete(q.id);return {closed:true,...(s.expired?{reason:'deadline-cleanup'}:{})};}
+ if(q.op==='read')return (async()=>{
+  if(s.expired)return {failure:'deadline'};
+  if(s.readFailed)return {failure:'stream-error',sourceReads:0};
+  if(!s.reader||s.eof)return {done:true,sourceReads:0};
+  const parts=[];let bytes=0,sourceReads=0,flushAt=Infinity;
+  while(bytes<q.chunkBytes){
+   if(!s.pending||s.at>=s.pending.length){
+    if(bytes&&(sourceReads>=64||Date.now()>=flushAt))break;
+    if(!s.input){sourceReads++;s.input=s.reader.read().catch(()=>({failed:true}));}
+    let timer,next;
+    try{next=bytes?await Promise.race([s.input,new Promise(resolve=>{timer=setTimeout(resolve,Math.max(0,flushAt-Date.now()));})]):await s.input;}
+    finally{clearTimeout(timer);}
+    if(!next)break; // Retain the outstanding read for the next bridge call.
+    s.input=null;
+    if(s.expired){if(bytes)break;return {failure:'deadline',sourceReads};}
+    if(next.failed){s.readFailed=true;break;}
+    if(next.done){s.eof=true;break;}
+    s.pending=next.value;s.at=0;
+    if(!s.pending.length&&sourceReads>=64)break;
+   }
+   if(s.expired){if(bytes)break;return {failure:'deadline',sourceReads};}
+   const part=s.pending.subarray(s.at,s.at+q.chunkBytes-bytes);
+   if(!bytes&&part.length)flushAt=Date.now()+40;
+   s.at+=part.length;bytes+=part.length;parts.push(part);
+  }
+  if(bytes){let text='';for(const part of parts)for(let at=0;at<part.length;at+=8192)text+=String.fromCharCode(...part.subarray(at,at+8192));return {done:false,data:btoa(text),bytes,sourceReads};}
+  if(s.readFailed)return {failure:'stream-error',sourceReads};
+  return {done:s.eof,sourceReads,...(!s.eof?{failure:'empty-read-budget'}:{})};
+ })();
+ throw Error('Unknown reader operation');
+}
+function chunkOptions(options){const {chunkBytes=262144,maxChunkBytes=1048576,adaptiveChunks=false}=options;if(!Number.isSafeInteger(chunkBytes)||chunkBytes<16384||chunkBytes>1048576||!Number.isSafeInteger(maxChunkBytes)||maxChunkBytes<16384||maxChunkBytes>1048576||chunkBytes>maxChunkBytes||typeof adaptiveChunks!=='boolean')throw Error('Invalid browser asset chunk options');return {chunkBytes,maxChunkBytes,adaptiveChunks};}
+export async function openBrowserAsset(client,tabId,url,options={},original){
+ options.signal?.throwIfAborted();
+ const config=chunkOptions(options),timeoutMs=options.timeoutMs??30000;if(!Number.isSafeInteger(timeoutMs)||timeoutMs<100||timeoutMs>3600000)throw Error('Invalid browser asset timeout');
+ const guard=original?.guard??originalClaimGuard083(client,tabId);
+ guard.check();
+ const source=original?.source??await client.identity(tabId);
+ guard.check();
+ const lease=guard.lease,u=assetURL(url,options.allowedOrigins||[new URL(source.url).origin]);
+ if(u.origin!==new URL(source.url).origin&&!(options.allowedOrigins||[]).includes(u.origin))throw Error('Cross-origin asset not explicitly scoped');
+ const id=randomUUID(),handle={kind:'asset-reader',id,tabId,source:{document:source.document},session:client.session,connectionDocument:lease.connectionDocument};
+ const call=async req=>{
+  const admit=()=>{guard.check();if(req.op!=='close')options.signal?.throwIfAborted();if(req.op==='open')options.requestGuard?.(u.origin);};
+  admit();
+  const code=await client.targetCode(tabId,`return target.evaluate(${browserAssetRuntime.toString()},${JSON.stringify({...req,id,source})});`);
+  admit();
+  return client.run(code,{admissionGuard:admit,timeoutMs:req.op==='close'?5000:Math.min(timeoutMs+5000,3605000),sensitiveCode:true});
+ };
+ let opened;try{opened=await call({op:'open',url:u.href,headers:options.headers||{},offset:options.offset,validator:options.validator,range:options.range,timeoutMs});}catch(e){e.handle=handle;throw e;}
+ if(opened?.failure==='deadline'&&opened.phase==='response-headers'&&opened.readerRemoved===true){
+  throw Object.assign(Error('Browser asset deadline expired while waiting for response headers'),{
+   code:'ASSET_BROWSER_READER_FAILED',readerFailure:'deadline',phase:'response-headers',
+   readerCleanup:{state:'registry-entry-removed',reason:'browser-header-deadline'}
+  });
+ }
+ if(opened?.failure==='redirect-blocked'&&opened.phase==='response-headers'&&opened.readerRemoved===true){
+  throw Object.assign(Error('Browser asset redirect was blocked before following it; redirect headers are unavailable'),{
+   code:'ASSET_BROWSER_REDIRECT_BLOCKED',phase:opened.phase,
+   readerCleanup:{state:'registry-entry-removed',reason:'browser-redirect-blocked'}
+  });
+ }
+ let closed=false, closing;
+ const close=async()=>{
+  if(closed)return;
+  closing??=call({op:'close'}).then(result=>{
+   if(result?.closed!==true)throw Error('Browser did not confirm asset reader closure');
+   closed=true;
+  }).finally(()=>{closing=undefined;});
+  return closing;
+ };
+ const transferMetrics={readRequests:0,failedReads:0,shortReads:0,maxReturnedChunkBytes:0,endOfStreamObserved:false,sourceReadCalls:0,
+  returnedBytes:0,readElapsedMs:0,initialChunkBytes:config.chunkBytes,maxChunkBytes:config.maxChunkBytes,
+  adaptiveChunks:config.adaptiveChunks,readSamples:[],omittedReadSamples:0,
+  meaning:'Attempted read calls include the terminal read. Elapsed time covers bridge and browser/network waits. The largest returned chunk measures payload size.'};
+ let currentChunk=config.chunkBytes;
+ async function* body(){
+  for(;;){
+   const began=performance.now(),requestedBytes=currentChunk;
+   transferMetrics.readRequests++;
+   let r,b,elapsedMs,failed=false;
+   try{
+    r=await call({op:'read',chunkBytes:requestedBytes});
+    options.signal?.throwIfAborted();
+    elapsedMs=performance.now()-began;
+    if(Number.isSafeInteger(r?.sourceReads)&&r.sourceReads>=0&&r.sourceReads<=64)transferMetrics.sourceReadCalls+=r.sourceReads;
+    if(['reader-missing','deadline','stream-error','empty-read-budget'].includes(r?.failure)){
+     transferMetrics.failureReason=r.failure;
+     throw Object.assign(Error('Browser asset reader: '+r.failure),{code:'ASSET_BROWSER_READER_FAILED',readerFailure:r.failure});
+    }
+    if(typeof r?.done!=='boolean')throw Error('Invalid browser asset read result');
+    if(!r.done&&(typeof r.data!=='string'||r.data.length>4*Math.ceil(requestedBytes/3)))throw Error('Invalid browser asset chunk');
+    b=r.done?null:Buffer.from(r.data,'base64');
+    if(b&&(b.length!==r.bytes||b.length>requestedBytes||b.length===0))throw Error('Invalid browser asset chunk');
+   }catch(e){transferMetrics.failedReads++;failed=true;throw e;}
+   finally{
+    elapsedMs??=performance.now()-began;
+    transferMetrics.readElapsedMs+=elapsedMs;
+    const metric={requestedBytes,returnedBytes:failed?0:b?.length??0,elapsedMs,done:r?.done===true,...(failed?{failed:true}:{})};
+    if(transferMetrics.readSamples.length<1000)transferMetrics.readSamples.push(metric);else transferMetrics.omittedReadSamples++;
+   }
+   if(r.done){transferMetrics.endOfStreamObserved=true;break;}
+   transferMetrics.returnedBytes+=b.length;
+   transferMetrics.maxReturnedChunkBytes=Math.max(transferMetrics.maxReturnedChunkBytes,b.length);
+   if(b.length<requestedBytes)transferMetrics.shortReads++;
+   if(config.adaptiveChunks&&b.length===requestedBytes&&elapsedMs>=50)currentChunk=Math.min(requestedBytes*2,config.maxChunkBytes);
+   yield b;
+  }
+ }
+ return {...opened,resourceKey:createHash('sha256').update(u.href).digest('hex'),internalFinalURL:u.href,body:body(),close,handle,transferMetrics};
+}
+export const browserAssetMethods={
+ async downloadMediaAsset(tabId,options={}){
+  if(!this.leases.has(tabId))throw Error('Claim required');const {transport='browser',...o}=options;
+  this.warn('NEW MEDIA GET / LOCAL STORAGE: complete selected response may be large; cookies stay in the browser for browser transport. No automatic replay/fallback.');
+  if(transport==='node')return acquireAsset({...o,transport});
+  if(transport!=='browser')throw Error('Unknown asset transport');
+  const chunk=chunkOptions(o),guard=originalClaimGuard083(this,tabId);
+ const source=await this.identity(tabId);
+ guard.check();
+ const requestContext=createHash('sha256').update(JSON.stringify([guard.connection,guard.generation??null,source.document,new URL(source.url).origin])).digest('hex');
+ return acquireAsset({...o,allowedOrigins:o.allowedOrigins||[new URL(source.url).origin],transport,requestContext,
+  openResponse:(url,args)=>openBrowserAsset(this,tabId,url,{...args,...chunk},{guard,source})});
+ },
+ async closeAssetReader(handle){if(handle?.kind!=='asset-reader'||handle.session!==this.session||this.leases.get(handle.tabId)?.connectionDocument!==handle.connectionDocument)throw Error('Original same-session reader handle required');return this.run(await this.targetCode(handle.tabId,`return target.evaluate(${browserAssetRuntime.toString()},${JSON.stringify({op:'close',id:handle.id,source:{document:handle.source.document}})});`),{sensitiveCode:true});}
+};

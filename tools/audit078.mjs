@@ -1,0 +1,47 @@
+import {createRequire} from 'node:module';
+import {inspectData066} from './data-boundary066.mjs';
+import {schemaFailure082} from './schema-feedback082.mjs';
+import {workflowSchemas} from './browser-workflow.mjs';
+const selector={type:'string',minLength:1,maxLength:4096,pattern:'\\S'};
+const text={type:'string',minLength:1,maxLength:4096};
+const integer=maximum=>({type:'integer',minimum:1,maximum});
+const target={type:'object',additionalProperties:false,properties:{selector,role:selector,name:selector,label:selector,text:selector,within:selector,nth:{type:'integer',minimum:0,maximum:10000}},oneOf:['selector','role','label','text'].map(k=>({required:[k]})),allOf:[{if:{required:['name']},then:{required:['role']}}]};
+const locator={
+ selector:{...selector,description:'Fallback when target is omitted. If both are supplied, target selects the locator.'},
+ target:{...target,description:'Takes precedence over the separate selector when both are supplied.'}
+};
+const attribute={type:'object',additionalProperties:false,required:['name','value'],properties:{name:{type:'string',pattern:'^[a-zA-Z_:][a-zA-Z0-9_.:-]{0,127}$'},value:{type:'string',maxLength:4096}}};
+const assertionProperties={selector,text,attribute,value:{type:'string',maxLength:4096},count:{type:'integer',minimum:0,maximum:10000}};
+const assertionRules=[{if:{anyOf:[{required:['text']},{required:['attribute']},{required:['value']},{required:['count']}]},then:{required:['selector']}},{if:{required:['count']},then:{not:{anyOf:[{required:['text']},{required:['attribute']},{required:['value']}]}}}];
+const post={type:'object',additionalProperties:false,minProperties:1,properties:{...assertionProperties,url:{type:'string',minLength:1,maxLength:8192}},allOf:assertionRules};
+const readProperties={exclude:{type:'array',maxItems:50,items:selector},includeFormValues:{type:'boolean'},collectControls:{type:'boolean'},maxNodes:integer(100000),maxChars:integer(100000),maxItems:integer(1000)};
+const observeAfter={type:'object',additionalProperties:false,properties:{selector,exclude:{type:'array',maxItems:30,items:text},maxNodes:integer(100000),maxChars:integer(100000),maxItems:integer(1000),collectControls:{type:'boolean'},full:{type:'boolean'},acknowledgeCost:{type:'boolean'}},allOf:[{if:{required:['full'],properties:{full:{const:true}}},then:{required:['acknowledgeCost'],properties:{acknowledgeCost:{const:true}}}}]};
+export const audit078Schemas={
+ readPage:{type:'object',additionalProperties:false,properties:{...locator,...readProperties,independentBudgets:{type:"boolean"},visibility:{enum:["dom","css-visible"]},frameOwnerHint:{type:"boolean"},visualContentHint:{type:"boolean"},relatedContext:{type:"boolean"},maxContextNodes:integer(10000),maxContextChars:integer(100000),urlMode:{enum:['raw','path'],description:'Path projection drops query, fragments and userinfo from structured URL fields. Page text is unchanged.'}}},
+ preflight:{type:'object',additionalProperties:false,properties:{...locator,maxCandidates:integer(100),describe:{type:'boolean'}},anyOf:[{required:['selector']},{required:['target']}]},
+ waitForState:{type:'object',additionalProperties:false,properties:{...assertionProperties,expectedURL:{type:'string',minLength:1,maxLength:8192},ready:selector,empty:selector,error:selector,login:selector,challenge:selector,loading:selector,timeoutMs:integer(30000),pollMs:integer(5000)},anyOf:['selector','expectedURL','ready','empty','error','login','challenge','loading'].map(k=>({required:[k]})),allOf:assertionRules},
+ actOn:{type:'object',additionalProperties:false,required:['kind','postcondition'],properties:{...locator,id:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,96}$'},kind:{enum:['click','fill','select','check','scroll']},value:{anyOf:[{type:'string',maxLength:100000},{type:'integer',minimum:0,maximum:100000}]},by:{enum:['valueOrLabel','value','label','index']},postcondition:post,postconditionMode:{enum:['state','transition']},
+  requireUnsatisfiedBaseline:workflowSchemas.actOn.properties.requireUnsatisfiedBaseline,
+  timeoutMs:integer(30000),postconditionTimeoutMs:integer(30000),observeAfter,focusTarget:{type:'boolean'},acknowledgeFocusChange:{type:'boolean'}},anyOf:[{required:['selector']},{required:['target']}],allOf:[
+  {if:{properties:{kind:{const:'fill'}}},then:{required:['value'],properties:{value:{type:'string'}},not:{required:['by']}}},
+  {if:{properties:{kind:{const:'select'}}},then:{required:['value'],allOf:[{if:{required:['by'],properties:{by:{const:'index'}}},then:{properties:{value:{type:'integer',minimum:0,maximum:100000}}},else:{properties:{value:{type:'string',maxLength:100000}}}}]}},
+  {if:{properties:{kind:{enum:['click','check','scroll']}}},then:{not:{anyOf:[{required:['value']},{required:['by']}]}}},
+  {if:{required:['focusTarget'],properties:{focusTarget:{const:true}}},then:{required:['acknowledgeFocusChange'],properties:{acknowledgeFocusChange:{const:true}}}}
+ ]},
+ findScrollContainers078:{type:'object',additionalProperties:false,properties:{selector,maxNodes:integer(10000),limit:integer(100),includeAncestors:{type:'boolean'}}},
+ closeOwnBrowserJobs:{type:'object',additionalProperties:false,properties:{maxItems:integer(100),cursor:{type:'integer',minimum:0,maximum:1000000}}}
+};
+
+// Pure pre-dispatch validation only. Other registered methods retain their own contracts.
+const validated=new Set(Object.keys(audit078Schemas));
+const requireRuntime=createRequire(new URL('../runtime/package.json',import.meta.url));
+let ajv;const compiled=new Map();
+export function validateAudit078(name,options){
+ if(!validated.has(name))return options;
+ try{inspectData066(options,{phase:'input'});}catch(e){e.dispatch='not-attempted';e.effectUnknown=false;throw e;}
+ if(!ajv){const Ajv=requireRuntime('ajv');ajv=new Ajv({strict:false,allErrors:true});}
+ let check=compiled.get(name);if(!check){check=ajv.compile(audit078Schemas[name]);compiled.set(name,check);}
+ if(!check(options))throw schemaFailure082(check.errors,{method:name,code:'INVALID_AUDIT078_INPUT'});
+ return options;
+}
+export {scroll078Methods as audit078Methods,scrollContainerRuntime078} from './scroll078.mjs';

@@ -1,0 +1,104 @@
+import {assessNavigation072,downloadHandoff072,receiptAssessment} from './navigation-assessment072.mjs';
+import {readBoundedJSON} from './bounded-json.mjs';
+import path from 'node:path';
+import {createHash} from 'node:crypto';
+import {inspectData066} from './data-boundary066.mjs';
+import {originalClaimGuard083} from './claim-guard083.mjs';
+export const navigationStatus072Schema={type:'object',additionalProperties:false,properties:{requestedUrl:{type:['string','null'],maxLength:8192},includePage:{type:'boolean'},full:{type:'boolean'},maxBytes:{type:'integer',minimum:1024,maximum:16777216},receipt:{type:['object','null'],description:'Caller-supplied assertion; omitted loads current local receipt'}}};
+const same=(a,b)=>a?.url===b?.url&&a?.document===b?.document;
+const identityAvailable=value=>typeof value?.url==='string'&&typeof value?.document==='string'&&value.document.length>0;
+const frameAvailable=value=>typeof value?.id==='string'&&typeof value?.loaderId==='string'&&typeof value?.url==='string';
+export const navigation072Methods={
+ async navigationStatus072(tabId,options={}){
+  inspectData066(options,{maxBytes:16777216,maxNodes:200000,maxDepth:64});
+  if(!Number.isSafeInteger(tabId)||tabId<0||!options||typeof options!=='object'||Array.isArray(options))throw Error('Invalid navigation request');
+  for(const k of Object.keys(options))if(!['requestedUrl','includePage','full','maxBytes','receipt'].includes(k))throw Error('Unknown navigation option: '+k);
+  const {requestedUrl=null,includePage=false,full=false,maxBytes=1048576}=options;
+  if(requestedUrl!==null&&(typeof requestedUrl!=='string'||requestedUrl.length>8192||requestedUrl.length===0))throw Error('Invalid requestedUrl');
+  if(typeof includePage!=='boolean'||typeof full!=='boolean')throw Error('Invalid navigation option');
+  if(!Number.isSafeInteger(maxBytes)||maxBytes<1024||maxBytes>16777216)throw Error('Invalid maxBytes');
+  if(full)this.warn('Navigation full output includes original URLs and native metadata, which may contain sensitive information; no network trace will be started.');
+  const lease=this.leases?.get(tabId),session=this.session;if(!lease?.connectionDocument||typeof session!=='string')throw Error('Active claimed tab and session required');
+  const guard=originalClaimGuard083(this,tabId);
+  let receipt=null,receiptSource='local-navigation-receipt',receiptRead='not-available';
+  if(Object.hasOwn(options,'receipt')){receipt=options.receipt;receiptSource='caller-supplied';if(receipt!==null&&(typeof receipt!=='object'||Array.isArray(receipt)))throw Error('Invalid receipt option');if(receipt!==null)inspectData066(receipt,{maxBytes:1048576,maxNodes:200000,maxDepth:64});receiptRead=receipt===null?'not-provided':'provided';}
+  else if(typeof this.dir==='string'){try{receipt=await readBoundedJSON(path.join(this.dir,'navigation-'+tabId+'.json'),{maxBytes:1048576});receiptRead='read';}catch(e){receiptRead=e?.code==='ENOENT'?'not-available':'unreadable-or-invalid';}}
+  const context={session,tabId,connectionDocument:guard.connection,attemptId:lease.creationId};
+  const sourceChanged=(stage,message)=>{
+   guard.check();
+   throw Object.assign(Error(message),{code:'NAVIGATION_SOURCE_CHANGED',tabId,dispatch:'not-attempted',effectUnknown:false,
+    navigationSourceChange:{state:'source-changed',stage,attempt:receiptAssessment(receipt,context,null,null,requestedUrl,receiptSource)}});
+  };
+  const fallback=(identity,sensor)=>{
+   guard.check();
+   const attempt=receiptAssessment(receipt,context,identity,null,requestedUrl,receiptSource);
+   const download=downloadHandoff072(attempt,receipt);
+   const result={kind:'navigation-assessment072',version:1,
+    navigationOutcome:{state:identity?(identity.url==='about:blank'?'blank-document':'document-observed'):'current-document-unavailable',
+     source:identity?'scoped-playwright-page':sensor?'current-observation-unavailable':'saved-navigation-attempt',attempt,download,
+     transport:{state:'unknown',status:null,source:'native-observation-unavailable'}},
+    contentGate:{state:'unknown',hints:[]},taskPostcondition:{state:'not-checked'},
+    next:[...(download?[download.next]:[]),'Inspect the current scoped page on the same tab if available; the receipt describes only the original attempt.'],
+    coverage:{receiptRead,nativeUI:'not-observed',httpStatus:'not-observed',navigationAttempt:attempt.state,networkErrors:'not-consulted',
+     pageSample:includePage?(sensor?'unavailable':'not-collected-on-scoped-route'):'not-requested',...(sensor?{currentObservation:{state:'unavailable',sensor}}:{}),effectsDispatched:false},
+    source:{tabId,session,connectionDocument:guard.connection,document:identity?.document??null,frameId:null,loaderId:null}};
+   if(full){inspectData066({identity,receipt,requestedUrl},{maxBytes,maxNodes:200000,maxDepth:64,phase:'output'});result.raw={identity,receipt,requestedUrl};}
+   return result;
+  };
+  let binding;
+  try{binding=await this.pageProviderBinding092?.();}catch{return fallback(null,'provider-binding');}
+  guard.check();
+  if(binding===guard.connection){
+   let identity=null;
+   try{const observed=await this.identity(tabId);if(identityAvailable(observed))identity=observed;}catch{}
+   return fallback(identity,identity?null:'initial-identity');
+  }
+  let before,tab,tree;
+  try{before=await this.identity(tabId);}catch{return fallback(null,'initial-identity');}
+  if(!identityAvailable(before))return fallback(null,'initial-identity');
+  guard.check();
+  try{tab=await this.nativeCall('tabs.get',[tabId],{mode:'promise',expectedConnectionDocument:guard.connection});}catch{return fallback(null,'native-tab');}
+  if(tab?.id!==tabId)sourceChanged('native-tab-identity','Native tab identity mismatch');
+  guard.check();
+  try{tree=await this.cdp(tabId,'Page.getFrameTree');}catch{return fallback(null,'initial-frame-tree');}
+  const frame=tree?.frameTree?.frame;
+  if(!frameAvailable(frame))return fallback(null,'initial-frame-tree');
+  let currentResponse={state:'unavailable',reason:'isolated-navigation-timing-unavailable'},timingRaw=null;
+  try{
+   const world=await this.cdp(tabId,'Page.createIsolatedWorld',{frameId:frame.id,worldName:'devaiaye-navigation072-'+createHash('sha256').update(session).digest('hex').slice(0,16),grantUniveralAccess:false});
+   inspectData066(world,{maxBytes:8192,maxNodes:100,maxDepth:8});
+   if(!Number.isSafeInteger(world?.executionContextId))throw Error('Isolated world unavailable');
+   const timing=await this.cdp(tabId,'Runtime.evaluate',{contextId:world.executionContextId,returnByValue:true,expression:"(()=>{const n=performance.getEntriesByType('navigation')[0];return {document:String(performance.timeOrigin),url:location.href,navigation:n?{name:n.name,responseStatus:typeof n.responseStatus==='number'?n.responseStatus:null}:null};})()"});
+   inspectData066(timing,{maxBytes:32768,maxNodes:100,maxDepth:12});
+   const value=timing?.result?.value;
+   if(timing?.exceptionDetails||!value||typeof value.document!=='string'||typeof value.url!=='string'||value.document.length>1024||value.url.length>8192||!(value.navigation===null||value.navigation&&typeof value.navigation==='object'&&!Array.isArray(value.navigation)&&typeof value.navigation.name==='string'&&value.navigation.name.length<=8192&&(value.navigation.responseStatus===null||Number.isInteger(value.navigation.responseStatus))))throw Error('Invalid isolated timing result');
+   timingRaw=value;
+   currentResponse={state:'observed',document:value.document,url:value.url,navigation:value.navigation};
+  }catch{currentResponse={state:'unavailable',reason:'isolated-navigation-timing-unavailable'};}
+  guard.check();
+  if(currentResponse.state==='observed'&&(currentResponse.document!==before.document||currentResponse.url!==before.url))sourceChanged('isolated-navigation-timing','Navigation source changed during isolated timing observation');
+  let page=null;
+  if(includePage){
+   try{page=await this.run(await this.targetCode(tabId,`return target.evaluate(()=>{const w=document.createTreeWalker(document.body||document.documentElement,NodeFilter.SHOW_TEXT);let n=0,text=0,x;while(n<100&&(x=w.nextNode())){n++;text+=Math.min(x.nodeValue?.length||0,4096);}return {document:String(performance.timeOrigin),passwordInputs:document.querySelector('input[type="password"]')?1:0,frameElements:document.querySelector('frame,iframe')?1:0,bodyTextLength:text,textSampleComplete:!x};});`));}catch{return fallback(null,'page-sample');}
+   if(typeof page?.document!=='string')return fallback(null,'page-sample');
+   if(page.document!==before.document)sourceChanged('page-sample','Document changed during page observation');
+  }
+  guard.check();
+  let treeAfter,after;
+  try{treeAfter=await this.cdp(tabId,'Page.getFrameTree');}catch{return fallback(null,'final-frame-tree');}
+  const f=treeAfter?.frameTree?.frame;
+  if(!frameAvailable(f))return fallback(null,'final-frame-tree');
+  guard.check();
+  try{after=await this.identity(tabId);}catch{return fallback(null,'final-identity');}
+  if(!identityAvailable(after))return fallback(null,'final-identity');
+  guard.check();
+  if(!same(before,after)||f.id!==frame.id||f.loaderId!==frame.loaderId||f.url!==frame.url)sourceChanged('final-identity','Navigation source changed during observation');
+  const result=assessNavigation072({identity:before,tab,frame,page,requestedUrl,receipt,receiptSource,currentResponse,context});
+  const download=downloadHandoff072(result.navigationOutcome.attempt,receipt);
+  if(download){result.navigationOutcome.download=download;result.next.unshift(download.next);}
+  result.coverage.receiptRead=receiptRead;
+  result.source={tabId,session,connectionDocument:lease.connectionDocument,document:before.document,frameId:frame.id,loaderId:frame.loaderId};
+  if(full){inspectData066({identity:before,tab,frameTree:tree,page,requestedUrl,receipt,timing:timingRaw},{maxBytes,maxNodes:200000,maxDepth:64,phase:'output'});result.raw={identity:before,tab,frameTree:tree,page,requestedUrl,receipt,timing:timingRaw};}
+  return result;
+ }
+};

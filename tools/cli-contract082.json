@@ -1,0 +1,326 @@
+{
+  "dev": [
+    "request-file"
+  ],
+  "catalog": [
+    "provider",
+    "family",
+    "full",
+    "limit",
+    "method",
+    "offset",
+    "output",
+    "query",
+    "recipe",
+    "runtime",
+    "surface",
+    "minimal"
+  ],
+  "schema": [
+    "full"
+  ],
+  "parity": [
+    "request-file"
+  ],
+  "ai": [
+    "request-file"
+  ],
+  "asset": [
+    "request-file"
+  ],
+  "numeric": [
+    "request-file"
+  ],
+  "host": [
+    "request-file"
+  ],
+  "profile": [
+    "max-input-bytes",
+    "path",
+    "request-file"
+  ],
+  "source-map": [
+    "request-file"
+  ],
+  "styles": [
+    "request-file"
+  ],
+  "benchmark": [
+    "request-file"
+  ],
+  "provider": [
+    "method"
+  ],
+  "methods": [
+    "detail",
+    "family",
+    "full",
+    "method"
+  ],
+  "session": [
+    "max-items",
+    "request-file",
+    "state-root"
+  ],
+  "advise": [
+    "request-file"
+  ],
+  "network": [
+    "request-file"
+  ],
+  "structure": [
+    "path",
+    "request-file"
+  ],
+  "trace": [
+    "ack-cost",
+    "after",
+    "handle",
+    "max-items",
+    "path",
+    "request-file"
+  ],
+  "dom-watch": [
+    "handle",
+    "request-file"
+  ],
+  "scope": [
+    "ack-cost",
+    "handle",
+    "max-bytes",
+    "max-groups",
+    "max-items",
+    "request-file"
+  ],
+  "doctor": [
+    "request-file",
+    "session"
+  ],
+  "artifact": [
+    "after",
+    "before",
+    "include-moves",
+    "key",
+    "max-bytes",
+    "max-output-chars",
+    "path",
+    "request-file",
+    "full"
+  ],
+  "file": [
+    "path",
+    "request-file"
+  ],
+  "manifest": [
+    "format",
+    "path",
+    "url"
+  ],
+  "ocr": [
+    "request-file"
+  ],
+  "compare": [
+    "request-file"
+  ],
+  "recipe": [
+    "id",
+    "output",
+    "registry",
+    "request-file"
+  ],
+  "work": [
+    "request-file"
+  ],
+  "attach": [
+    "interactive-consent",
+    "timeout-ms"
+  ],
+  "capabilities": [
+    "refresh"
+  ],
+  "tabs": [],
+  "open": [
+    "background",
+    "operation",
+    "timeout-ms",
+    "wait-until",
+    "progressive",
+    "request-file",
+    "dispatch-budget-ms"
+  ],
+  "observe": [
+    "artifact",
+    "max-items",
+    "mode",
+    "previous",
+    "retain-original",
+    "selector",
+    "source"
+  ],
+  "fetch": [
+    "max-bytes",
+    "timeout-ms"
+  ],
+  "resource": [
+    "ack-cost",
+    "chunk-bytes",
+    "max-bytes"
+  ],
+  "response": [
+    "ack-cost",
+    "ack-diagnostic-details",
+    "buffer-bytes",
+    "diagnostic-detail",
+    "max-bytes",
+    "mode",
+    "timeout-ms"
+  ],
+  "capture": [
+    "chunk-bytes",
+    "max-bytes",
+    "mode"
+  ],
+  "blob": [
+    "chunk-bytes",
+    "code-file",
+    "max-bytes"
+  ],
+  "extract": [
+    "max-bytes",
+    "max-chars",
+    "max-ms",
+    "max-rows",
+    "max-visited",
+    "recipe"
+  ],
+  "batch": [
+    "max-bytes",
+    "max-chars",
+    "max-ms",
+    "max-rows",
+    "max-visited",
+    "request-file"
+  ],
+  "discover": [
+    "max-bytes",
+    "max-chars",
+    "max-ms",
+    "max-rows",
+    "max-visited"
+  ],
+  "reader": [
+    "max-bytes",
+    "max-chars",
+    "max-ms",
+    "max-rows",
+    "max-visited",
+    "selector"
+  ],
+  "observed": [
+    "ack-cost",
+    "handle",
+    "max-bytes",
+    "method",
+    "output",
+    "response-id",
+    "url",
+    "after",
+    "max-items",
+    "ack-file"
+  ],
+  "realtime": [
+    "handle",
+    "after",
+    "max-items",
+    "mode"
+  ],
+  "traverse": [
+    "budgets",
+    "checkpoint",
+    "continuity",
+    "recipe",
+    "resume"
+  ],
+  "resources": [
+    "max-items",
+    "mode",
+    "output"
+  ],
+  "loaded-resource": [
+    "ack-resource-load",
+    "request-file",
+    "max-bytes"
+  ],
+  "resource-search": [
+    "ack-resource-load",
+    "request-file"
+  ],
+  "inspect": [
+    "html",
+    "max-chars",
+    "parts",
+    "query",
+    "x",
+    "y"
+  ],
+  "isolated": [
+    "code-file",
+    "frame-id",
+    "max-chars",
+    "timeout-ms"
+  ],
+  "performance": [
+    "manage-domain"
+  ],
+  "diagnostics": [
+    "ack-cursor",
+    "ack-page-id",
+    "handle",
+    "measure",
+    "mode",
+    "sources"
+  ],
+  "native": [
+    "ack-impact",
+    "request-file"
+  ],
+  "cdp": [
+    "ack-warnings",
+    "request-file"
+  ],
+  "watch": [
+    "events",
+    "handle",
+    "request-file",
+    "ack-cursor",
+    "ack-page-id"
+  ],
+  "download": [
+    "handle",
+    "max-batches",
+    "operation",
+    "timeout-ms",
+    "url"
+  ],
+  "act": [
+    "code-file",
+    "diagnostic-max-bytes",
+    "diagnostic-output",
+    "diagnostic-reason",
+    "operation",
+    "summary"
+  ],
+  "operation": [
+    "operation"
+  ],
+  "reconcile": [
+    "code-file",
+    "operation"
+  ],
+  "close": [
+    "verify-absent"
+  ],
+  "release": [],
+  "detach": [],
+  "version": []
+}

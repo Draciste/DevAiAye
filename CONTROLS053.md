@@ -1,0 +1,11 @@
+# Controls — 0.4.13 implementation checks
+
+- `input[type=image]` maps to button; its alt precedes title in the bounded DOM-name approximation. Input button/submit/reset values are also candidates. Names are not computed accessible names.
+- Semantic references use a random per-registry prefix and monotonic counter, so expiry or eviction cannot reuse a reference within that registry lifetime. They remain subject to five-minute expiry, connection/document changes and the existing 500-reference bound. The page-owned registry is not a security boundary against a hostile page.
+- `semanticAction` retrieves the retained element, revalidates exact object identity and document/expiry, and uses that ElementHandle with Playwright actionability. It never reconstructs a name locator or retargets a replacement node. It uses the existing effect journal; completed input reports `applicationPostcondition: not-checked`. An unknown effect requires reconciliation, never automatic replay. Navigation and DOM changes can make a reference stale. Main document only.
+- `controlCandidates({includeFormFields:true})` adds input, textarea, contenteditable and common form roles within its existing bounded source-tree walk and optional open-shadow traversal. Default remains unchanged. Input and textarea values are omitted; existing aria-valuenow collection remains. Hidden fields can occur; this is source DOM, not an actionable-only list or a full accessibility tree.
+- Automated synthetic tests: `node --test tests/controls053.test.mjs tests/semantic050.test.mjs tests/browser-subtrees.test.mjs tests/audit021-subtree.test.mjs`: 32 passed. Tests use simulated DOM/transport, not live Chrome, ARIA parity or server-side verification.
+
+- `semanticControls({includeContext:true})` adds up to three nearest ancestors (tag, id, role, aria-label, each bounded by `maxValueChars`) and `sameNameReturned`. That count compares exact strings of approximate names only within returned controls, including the control itself; null names have null count. Truncation can omit additional matches. No text traversal or computed accessible-name claim is added.
+
+Since 0.4.16, select actions accept explicit value/label/index selection with compatibility receipts; see selection057.md (local project material).

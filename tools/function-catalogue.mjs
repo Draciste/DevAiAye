@@ -1,0 +1,366 @@
+import {browserMcpInvocation085} from './browser-entry-contract085.mjs';
+import {runtimeIdentity083} from './runtime-identity083.mjs';
+import {inspectData066} from './data-boundary066.mjs';
+import {withinCodePoints} from './utf16-slice.mjs';
+import {browserActionForMethod, libraryMethodForAction} from './browser-entry-contract085.mjs';
+import {peer074Schemas,peer074OfflineSchemas,peer074Families} from './peer074.mjs';
+import {opencli073Schemas,opencli073OfflineSchemas,opencli073Families} from './opencli073.mjs';
+import {googleChrome071OfflineSchemas} from './googlechrome071.mjs';
+import {fieldRecipes069,fieldResultHints069,fieldResultContracts079} from './field-recipes069.mjs';
+import {fieldEvidence069Schemas} from './field-evidence069.mjs';
+import {lighthouse064Dispatch} from './lighthouse-provider064.mjs';
+import {expansion062Schemas,expansion062OfflineSchemas} from './evidence-expansion062.mjs';
+import {expansionWorkflow062Schemas,expansionWorkflow062OfflineSchemas} from './workflow-expansion062.mjs';
+import {expansionMedia062Schemas,expansionMedia062OfflineSchemas} from './media-expansion062.mjs';
+import {pageTools062Schemas} from './page-tools062.mjs';
+import {BrowserAccess} from './browser-access.mjs';
+import {developerRegistry} from './developer-features.mjs';
+import {localArtifactDispatch} from './local-dispatch.mjs';
+import {describeParityContract} from './parity-contract.mjs';
+import {cliHelp,cliCommandSyntax} from './cli-help.mjs';
+import {scopedTargetDiscovery100} from './scoped-control-capability100.mjs';
+
+// Navigation metadata, not a second dispatcher or a claim of runtime support.
+const families={
+ read:{purpose:'Read, extract and compare selected content',guide:'MINING_WORKFLOWS.md',small:['browser.readPage','browser.extract','browser.readBatch'],expanded:['browser.observe','browser.extractSubtree','browser.captureDOM'],boundary:'Compact observe can acquire the full representation before trimming. Prefer source-bounded extract for small output; full is still selected-source coverage.'},
+ interact:{purpose:'Targets, input, forms, dialogs and foreground',guide:'PARITY045_WORKFLOWS.md',small:['browser.preflight','browser.actOn','browser.controlCandidates'],expanded:['browser.fillForm','browser.guardedRoutineAction','browser.uploadFiles'],boundary:'Actions change state; focus checks and command completion do not make a server transaction atomic.'},
+ workflow:{purpose:'Batches, progress, recovery and evidence',guide:'BATCH047_WORKFLOWS.md',small:['browser.batchPreflight','browser.runWorkflow','parity.batchStatus'],expanded:['parity.batchInvalidate','parity.batchReconcile','browser.createTaskCapsule'],boundary:'Compact state versus full local evidence; unresolved effects need reconciliation, never blind replay.'},
+ network:{purpose:'Network summaries, traces and passive routes',guide:'NETWORK_SCOPE.md',small:['browser.networkSummary','browser.discoverRoutes','browser.diagnoseRoutes'],expanded:['browser.openNetworkTrace','browser.readNetworkTrace','browser.networkDetails'],boundary:'HIGH COST / SENSITIVE: full traces may contain URLs, headers and bodies; explicit capture scope and acknowledgement remain required.'},
+ assets:{purpose:'Downloads, resources, archives and media files',guide:'ACCESS_WORKFLOWS.md',small:['browser.loadedResources','browser.downloadStatus','browser.readResponses','local.inspectAssetManifestFile'],expanded:['browser.exportObservedResponse','browser.downloadMediaAsset','browser.collectMediaAssets','browser.retrieveResource','cli.asset'],boundary:'HIGH COST: retrieveResource can make a new GET and buffer the entire resource in Chrome. Not an automatic fallback. Download completion is not file verification.'},
+ media:{purpose:'Audio/video, GIS, 3D and rich application models',guide:'RICH040_WORKFLOWS.md',small:['browser.mediaInfo','browser.mediaCapabilities','browser.richAppSnapshot'],expanded:['browser.sampleMedia','browser.captureMediaFrames','browser.openRichAppObserver'],boundary:'Richer sampling/collection can be expensive. Loaded models and reported codec support do not prove complete server data or physical output.'},
+ diagnostics:{purpose:'Browser, runtime, environment and debugging',guide:'DIAGNOSTICS_AND_DISCOVERY.md',small:['browser.doctor','browser.pageHealth','browser.performanceSnapshot'],expanded:['browser.layeredDiagnostics','browser.deepDiagnosticBundle','browser.startCPUProfile','browser.captureParityHeap'],boundary:'HIGH COST / POSSIBLE SHARED SCOPE: profiling, heap and full diagnostics require supported providers and explicit scope; metadata is not runtime proof.'},
+ addons:{purpose:'Extensions, sign-in and interference',guide:'SERVICE046_WORKFLOWS.md',small:['browser.addonInventory','browser.loginSurface','browser.sessionAuth'],expanded:['browser.addonInterference','browser.addonOperation'],boundary:'Inventory can be self-only; authentication UI is a hint. Add-on changes require actual management permissions and normal confirmation.'},
+ local:{purpose:'Local artifacts, validation and comparisons',guide:'PARITY045_WORKFLOWS.md',small:['local.validateExtracted','local.compareVisual'],expanded:['local.writeRunManifest','local.openLocalTraceViewer'],boundary:'Offline analysis is not browser observation. Some operations write files or launch explicitly selected tools; inspect the exact contract.'},
+ gateway:{purpose:'Session lifecycle and advanced native/CDP/library access',guide:'ACCESS_WORKFLOWS.md',small:['browser.info','browser.capabilities','browser.nativeDescribe'],expanded:['browser.nativeCall','browser.cdp','browser.evaluateIsolated'],boundary:'ADVANCED: no universal read-only guarantee. Native permissions, CDP limits and trusted-caller code gates still apply; library routes are not automatically MCP tools.'}
+};
+const adoption061Browser=new Set(['readCompactBundle','startupStatus','auditPages','resolveMappedLogpoint','setMappedLogpoint','runSiteAdapter','saveValidatedPlan','runValidatedPlan','processAcquisitionQueue']);
+const googleChrome071Families={summarizePerformanceBaseline071:'diagnostics',analyzeOffline071:'network',diagnoseExtensionLifecycle071:'addons'};
+const lighthouse064Local=new Set(Object.keys(lighthouse064Dispatch));
+const matchingCliCommands = {
+ reader:'reader', extract:'extract', discoverRepresentations:'discover', readBatch:'batch',
+ authenticatedFetch:'fetch', retrieveResource:'resource', streamResponse:'response',
+ attach:'attach', open:'open', closeOwned:'close', discover:'tabs', detach:'detach',
+ doctor:'doctor', pageHealth:'work', performanceSnapshot:'performance', observe:'observe',
+ release:'release', effect:'act', reconcileOperation:'reconcile',
+ runSourceRecipe:'recipe',
+ nativeDescribe:'native', nativeCall:'native', cdp:'cdp', capabilities:'capabilities',
+};
+const lighthouse064Active=new Set(['runLighthouseFlow','collectLighthouseArtifacts']);
+const activeDiagnostic061=new Set(['runLighthouseAudit','captureProviderHeap',...lighthouse064Active]);
+const diagnostic061Local=new Set(['analyzePerformanceTrace','analyzeHeapSnapshot',...activeDiagnostic061]);
+const adoption061Local=new Set(['browserQuickStart','compareSiteAudits','saveSiteAdapter','loadSiteAdapter','listSiteAdapters','exportWorkflow061','bindWorkflow061','resolveQueue061','readQueue061','analyzePerformanceTrace','analyzeHeapSnapshot','runLighthouseAudit','captureProviderHeap']);
+const expansion062Browser=new Set([...Object.keys(expansion062Schemas),...Object.keys(expansionWorkflow062Schemas),...Object.keys(expansionMedia062Schemas),...Object.keys(pageTools062Schemas)]);
+const expansion062Local=new Set([...Object.keys(expansion062OfflineSchemas),...Object.keys(expansionWorkflow062OfflineSchemas),...Object.keys(expansionMedia062OfflineSchemas)]);
+const expansion062Family=name=>/Asset|Bundle/.test(name)?'assets':/Spatial|spatial/.test(name)?'media':/pageTool|PageTool|observeAfter/.test(name)?'interact':/discoverCapabilities|Search|Snippets|Lens|Views/.test(name)?'read':'workflow';
+const classify=name=>name==='inspectAccessSurface081'?'diagnostics':name==='observeElement079'?'diagnostics':name==='visualSourceBundle079'?'read':name==='findScrollContainers078'?'interact':name==='pointerGesture'?'interact':peer074Families[name]??opencli073Families[name]??(['startVitals071','readVitals071','closeVitals071','probeCompute071','probeComputeAdapters071','navigationStatus072'].includes(name)?'diagnostics':name==='offlineSnapshot071'?'network':name==='verifyOwnedTabClosure070'?'workflow':expansion062Browser.has(name)?expansion062Family(name): /^(readCompactBundle|runSiteAdapter)$/.test(name)?'read':/^(saveValidatedPlan|runValidatedPlan|processAcquisitionQueue)$/.test(name)?'workflow':/^(startupStatus|auditPages|resolveMappedLogpoint|setMappedLogpoint)$/.test(name)?'diagnostics': /^(inspectPageMechanics|inspectCaptureConstraints|inspectEventInterference|inspectPageState|observePageTransition|prepareCapture|comparePrintMedia|releasePrintMedia)$/.test(name)?'diagnostics'
+ :/Readiness|ContentObservation|^observeContent$|^continueContent$|^openProgressive$|^delayedRead$|^timedObservations$|^runTimedCommands$|batch|workflow|handoff|capsule|observeFormOutcome|recovery|reconcile|evidence|BrowserJob|Measurement|Metrics|^metrics$/i.test(name)?'workflow'
+ :/addon|login|sessionAuth|Interference/i.test(name)?'addons'
+ :/network|routes|realtime|trace/i.test(name)?'network'
+ :/download|asset|response|resource|captureArchive|capturePDF|exportBlob|authenticatedFetch/i.test(name)?'assets'
+ :/media|Audio|rtc|timeline|richApp|map053|virtual|Numeric/i.test(name)?'media'
+ :/captureBrowserWindow|DisplayProfile|displayProfiles|testResponsive|diagnos|doctor|health|performance|profile|sourceMap|scriptSource|logpoint|css|style|heap|environment|qualify|visual|accessibility|testMock|testState|testStorage|testClipboard/i.test(name)?'diagnostics'
+ :/actOn|routineAction|fillForm|preflight|Target|focus|dialog|popup|upload|dropFiles|editor|compose|waitForState|controlCandidates|semanticControls|semanticOptions|semanticResolve|semanticAction|formSummary|scrollPage/i.test(name)?'interact'
+ :/readPage|reader|readArticle|readingSession|verifyText|inspectSections|readSections|readBatch|extract|observe$|captureDOM|discoverRepresentations|imageSources|ImageManifest|SourceRecipe|sourceRecon|subtree|frames|frameSummary|traverse/i.test(name)?'read':'gateway');
+const guidance={read:'MINING_WORKFLOWS.md',interact:'PARITY045_WORKFLOWS.md',workflow:'BATCH047_WORKFLOWS.md',network:'NETWORK_SCOPE.md',assets:'ACCESS_WORKFLOWS.md',media:'RICH040_WORKFLOWS.md',diagnostics:'DIAGNOSTICS_AND_DISCOVERY.md',addons:'SERVICE046_WORKFLOWS.md',local:'PARITY045_WORKFLOWS.md',gateway:'ACCESS_WORKFLOWS.md'};
+const internals=new Set(['executorInitialize073','executorOperation073','executorStatus073','siteRelease073','call','run','warn','bridgeCall','persistLeases','pageProviderBinding092','pageProviderCall092','loadPersistedLeases','targetCode','responseCall','observedCall','developerFeature','parityTraceDetachStatus','ensureSessionOrigin']);
+
+// Search vocabulary describes existing methods, never new executable names.
+const aliases={
+ 'local.inspectAssetManifestFile':'HLS m3u8 DASH MPD GLB glTF asset manifest declaration variant language variantIds representationKeys manifestSha256 inspect offline',
+ 'browser.collectMediaAssets':'HLS m3u8 DASH MPD GLB glTF asset manifest collection variantIds representationKeys manifestSha256 audio subtitle languages dependencies',
+ 'cli.asset':'HLS DASH MPD m3u8 GLB glTF asset manifest collect inspect derive ffprobe ffmpeg streamIndices decode remux transcode',
+ 'browser.openCDPTools074':'WebMCP CDP tool discovery registration',
+ 'browser.readCDPTools074':'WebMCP CDP registered tools',
+ 'browser.invokeCDPTool074':'invoke WebMCP CDP tool exact registration operation',
+ 'browser.readCDPInvocation074':'read WebMCP CDP invocation terminal result reconcile operation',
+ 'browser.cancelCDPInvocation074':'cancel WebMCP CDP tool invocation operation',
+ 'browser.resolveMappedLogpoint':'source map original typescript tsx generated breakpoint resolution logpoint child session',
+ 'browser.setMappedLogpoint':'source mapped logpoint exact script binding child session',
+ 'browser.readLogpoint':'logpoint child session retained samples',
+ 'browser.closeLogpoint':'logpoint child session cleanup',
+ 'browser.stopCPUProfile':'CPU trace cleanup finish export finishExportId profiler stream recovery',
+ 'browser.scriptSources':'CDP child session script inventory',
+ 'browser.sourceMapInfo':'CDP child session source map',
+ 'browser.detach':'Chrome group cleanup saved tab group',
+ 'browser.discover':'browser.tabs tabs list session',
+ 'browser.developerFeature':'browser.dev dispatch developer method',
+ 'browser.openProgressive':'delayed navigation slow server precommit redirect human verification pending intermediate same tab no replay',
+ 'browser.pageReadiness':'delayed content readiness pending loading challenge busy refresh interstitial provisional diagnostics',
+ 'browser.observeContent':'delayed content wait goal human verification grace same tab continuation no reload',
+ 'browser.continueContent':'continue pending live current tab after redirect without reload repeated action',
+ 'browser.delayedRead':'wait delay milliseconds seconds read later single command',
+ 'browser.timedObservations':'timed delayed reads schedule offsets after previous multiple snapshots',
+ 'browser.runTimedCommands':'wait read steps timed batch pause delay sequential',
+ 'browser.observeElement079':'temporal stability moving geometry rAF timeout background focus animation',
+ 'browser.visualSourceBundle079':'image original download permalink canvas backing CSS bundle',
+ 'browser.findScrollContainers078':'scroll container geometry overflow viewport virtual grid read only discovery',
+ 'local.analyzeEndpoints073':'AST JavaScript static request endpoint discovery GraphQL method syntax source worker',
+ 'local.indexResponseStructure073':'response JSON nested structure schema fields exact selection continuation',
+ 'local.validateOutputContract073':'business data contract validation identity units timestamp count completeness contamination',
+ 'local.auditConformance073':'schema CLI MCP projection options silent loss advisory lint',
+ 'local.saveEvidenceHandoff073':'retained evidence durable artifact checkpoint quality estimate heuristic uncertainty',
+ 'local.loadEvidenceHandoff073':'retained evidence recovery restore identity integrity age no recollection',
+ 'browser.compoundControls073':'native form input constraints date time file select metadata',
+ 'browser.frameAccessibility073':'AX accessibility frame exact backend node association reference',
+ 'browser.annotatedCapture073':'screenshot annotated labels references PNG visual source geometry',
+ 'browser.targetDiagnostics073':'target stale remount recovery candidates occlusion sample points heuristic',
+ 'browser.waitForDOMQuiet073':'mutation observer quiet window cleanup not task completion',
+ 'browser.readiness073':'connection ready profile claim transport diagnosis monotonic deadline',
+ 'browser.runExecutorOperation073':'executor command journal identity same ID lost result deduplicate',
+ 'browser.siteAcquire073':'cowork shared site account cooperative lease queue coordination',
+ 'browser.navigationStatus072':'navigation outcome interstitial HTTPS First TLS DNS browser error chrome-error access gate blank frameset SPA login challenge HTTP429 Retry-After download receipt',
+ 'browser.startVitals071':'web-vitals web vitals attributed event INP CLS LCP candidates raw observer lifecycle bfcache recent buffer',
+ 'browser.readVitals071':'web vitals observation records pagination retention sequence stop',
+ 'browser.closeVitals071':'web vitals observer cleanup dispose own session',
+ 'browser.offlineSnapshot071':'workbox offline service worker cache background sync registration waiting worker',
+ 'browser.probeCompute071':'GPU WebGPU CPU Wasm actual dispatch readback warmup bounded compute probe power preference adapter',
+ 'browser.probeComputeAdapters071':'GPU multiple multi adapters power preference low-power high-performance sequential compute selection',
+ 'local.summarizePerformanceBaseline071':'lhci lighthouse repeated performance baseline warmup outlier MAD budget eligibility',
+ 'local.analyzeOffline071':'offline background sync queue replay observations anomalies',
+ 'local.diagnoseExtensionLifecycle071':'extension addon MV3 MV2 manifest background service worker lifecycle',
+ 'local.assessHostileSignals067':'hostile attack disruption frozen hang DoS deadline crash debugger symptoms evidence defenses resources',
+ 'browser.valueEnvironment066':'locale timezone time zone calendar clock epoch timestamp CSS pixels units metadata',
+ 'local.inspectValueContext066':'date time timezone DST epoch seconds milliseconds metric imperial SI US units decimal ambiguity invalid',
+ 'browser.observeResponses':'observe passive response GraphQL API learn discovery future network',
+ 'browser.readResponses':'response observer records cursor gaps body handle requests network sit pozadavky odpovedi udalosti',
+ 'browser.exportObservedResponse':'response retained body save artifact no replay full data JSON',
+ 'browser.prepareDownload':'download prepare observer native file GUID',
+ 'browser.downloadStatus':'download status progress GUID waiting artifact',
+ 'browser.waitDownload':'download wait completion interruption timeout',
+ 'browser.openNetworkTrace':'raw full network diagnostics headers payload all Network events diagnostic data',
+ 'browser.readNetworkTrace':'raw full network diagnostics headers payload unfiltered original',
+ 'browser.prepareFieldDownload069':'download export new tab blank popup prepare GUID observer',
+ 'browser.activateFieldDownload069':'download export click once operation journal',
+ 'browser.inspectFieldDownload069':'download file without GUID local artifact reconcile expired popup',
+ 'browser.diagnoseFieldAction069':'context focus syntax selector failure diagnose read only',
+ 'browser.richAppSnapshot':'sparse array holes declared length sampled own indices model collection cardinality',
+ 'browser.freezeObservedRead069':'form multipart urlencoded FormData immutable observed GraphQL request template capture shape',
+ 'browser.executeObservedRead069':'form multipart urlencoded FormData source echo positive control explicit observed read acquisition template variables response identity',
+ 'local.inspectFieldArtifact069':'artifact JSON durable local hash query summary restore full data',
+ 'local.assessFieldCoverage069':'coverage identity sets namespace duplicates missing IDs sections completeness',
+ 'local.summarizeFieldRoutes069':'object representation routes access outcomes context time list detail',
+ 'local.summarizeFieldImages069':'image photo variants dimensions placeholder 1x1 duplicate hash original preview',
+ 'browser.probePopupOptions':'popup custom dropdown select options portal aria controls roleless loading read only',
+ 'browser.waitAndRead068':'wait read anchored semantic object SPA hydration source continuity scoped content',
+ 'browser.applicationState':'selected frame model maplibre openseadragon openlayers readiness rendered persisted version predicates',
+ 'browser.waitApplicationState':'wait selected frame model maplibre openseadragon openlayers readiness rendered persisted version predicates',
+ 'browser.virtualViewSummary':'virtual grid table rendered window rows declared total header index gaps duplicates',
+ 'local.assessRepresentations065':'original preview image manifest quality resolution region dimensions provenance compare',
+ 'browser.readCompactBundle':'low roundtrip bounded selected text values fields batch',
+ 'browser.runSiteAdapter':'versioned website recipe adapter structured data',
+ 'browser.saveValidatedPlan':'validated reusable action plan checkpoint guard source record',
+ 'browser.runValidatedPlan':'cached validated workflow plan record auth invalidation',
+ 'browser.processAcquisitionQueue':'origin paced queue resumable deduplication retry after',
+ 'browser.auditPages':'site multi page audit screenshots compare sitemap',
+ 'browser.startupStatus':'onboarding first use doctor connection status',
+ 'local.browserQuickStart':'onboarding small task recipes first use',
+ 'local.analyzePerformanceTrace':'trace long tasks layout loading thread insights',
+ 'local.analyzeHeapSnapshot':'heap dominators retainers retaining path comparison',
+ 'local.runLighthouseAudit':'lighthouse audit performance accessibility seo',
+ 'local.captureProviderHeap':'authorized local direct cdp heap capture',
+ 'local.compareSiteAudits':'site audit compare text screenshots',
+ 'local.saveSiteAdapter':'save versioned site adapter registry',
+ 'local.loadSiteAdapter':'load site adapter exact revision',
+ 'local.listSiteAdapters':'list discover site adapter registry origin pagination',
+ 'local.bindWorkflow061':'bind exported workflow placeholders recipe',
+ 'local.resolveQueue061':'reconcile acquisition queue uncertain blocked outcome',
+ 'local.readQueue061':'read paginated acquisition queue results',
+ 'local.exportWorkflow061':'export reproducible recipe test workflow',
+ 'browser.comparePrintMedia':'print media emulation compare styles reset tisk',
+ 'browser.releasePrintMedia':'print media explicit reset recovery',
+ 'local.assessBrowserEvidence':'fidelity freshness outcome pagination progress risks cache prompt injection locale evidence',
+ 'local.inspectBrowserArtifact':'offline html script font pdf static metadata',
+ 'browser.inspectPageState':'page state selection viewport cache lifecycle',
+ 'browser.observePageTransition':'bounded page state transition samples',
+ 'browser.prepareCapture':'bounded scroll capture restoration',
+ 'browser.inspectPageMechanics':'dirty tricks hidden overlay occlusion inert honeypot pseudo content selection clipboard visibility iframe sandbox navigation link mismatch hydration diagnostic triky prekryv',
+ 'browser.inspectCaptureConstraints':'copy print save screenshot constraints user-select media capture policy kopirovani tisk stahovani snimek',
+ 'browser.inspectEventInterference':'event listeners copy contextmenu selectstart pointer interception delegated metadata handler blokovani posluchace',
+ 'browser.inspectDOMHazards':'DOM clobbering duplicate IDs label target collision named form hidden attributes hydration diagnostika kolize',
+ 'local.analyzeEncodedArtifact':'obfuscation deobfuscation decode base64 gzip brotli javascript AST literals unicode source map kodovani rozbalit obfuskace',
+ 'local.assessAccessOutcome':'entity record ID access login paywall membership upsell representation redirect pristup zaznam',
+ 'local.assessExtractionCoverage':'datamining records completeness duplicates pagination virtualized coverage count pocet uplnost',
+ 'local.compareImageEvidence':'image preview original pixels dimensions quality rozliseni nahled',
+ 'browser.checkTargetSyntax':'syntax generated wrapper lexical scope raw body compile',
+ 'browser.reconcileMediaDownload':'image download file original preview dimensions reconciliation',
+ 'browser.acquireFocusEmulation057':'hidden renderer background focus emulation visibility rAF diagnostics',
+ 'browser.releaseFocusEmulation057':'restore reset cleanup focus emulation lease',
+ 'browser.reconcileFocusEmulation057':'SPA same document URL hash history route focus emulation cleanup original handle',
+ 'browser.verifyOwnedTabClosure070':'closed tab absent absence verification original creation cleanup no replay',
+ 'browser.verifyText':'verify long text hash local file artifact field value postcondition raw readback compare dlouhy text shoda overit obsah',
+ 'browser.observeFormOutcome':'form submit result challenge returned validation handoff navigation wait cekani odeslani formular vysledek consent cookie banner captcha human verification challenge expired verification partial success ambiguous result error outcome visible hidden souhlas overeni',
+ 'browser.formSummary':'form summary fields select options textarea password checkbox preflight formular souhrn moznosti',
+ 'browser.inspectSections':'scope landmark detail records tree breadcrumb archive oblasti archiv strom navigace',
+ 'browser.readSections':'selected record breadcrumb parent children archive detail strom metadata archiv',
+ 'local.checkRawSyntax':'raw syntax parse JavaScript effect validate syntaxe kontrola kod',
+ 'local.summarizeWorkflowEvents':'receipt event prepared dispatch observed verified history current historie stav udalosti',
+ 'browser.extractSubtree':'subtree shadow frame iframe selected source detail podstrom',
+ 'browser.inspectFrames':'frames iframe shadow frame tree source owner ramce',
+ 'browser.controlCandidates':'shadow form placeholder visibility locatorPath input type formular viditelnost pole',
+ 'browser.observeRetained082':'original snapshot same source immutable retain compact full reading cache',
+ 'browser.readObservation082':'original snapshot same source immutable retained paging query full cache',
+ 'local.writeArtifact':'CSV spreadsheet safe derived exact artifact export',
+ 'browser.readingSession':'suppress UI representation filtering noise view TTL reset cteni potlaceni komentare',
+ 'browser.verifyDownloadArtifact':'export download GLB actual file hash checksum size verify local soubor stazeni',
+ 'browser.map053State':'map panorama streetview historical aerial capture date daylight mapa datum snimku',
+ 'browser.map053Action':'map panorama layer scene rotate zoom hash query URL transition guard mapa vrstva otoceni',
+ 'browser.semanticAction':'exact reference button image fill select ovladac presna reference',
+ 'browser.routineAction':'pointer mouse mys kurzor hover drag pretahnout prave kliknuti dvojklik',
+ 'browser.inspectNode':'coordinate coordinates point souradnice bod pointer mouse mys',
+
+ 'browser.findTargets':'pointer mouse mys cil tlacitko najit ovladac',
+ 'browser.waitForState':'readiness app-ready marker ready login challenge error empty loading consent cookie banner captcha human verification expired verification partial success prihlaseni vyzva chyba prazdny nacitani souhlas overeni',
+ 'browser.preflight':'hit test center overlap overlay actionable consent cookie banner captcha human verification control visibility bod prekryv kontrola souhlas overeni',
+ 'browser.diagnoseAction':'overlap clipping center hit diagnostika prekazka',
+ 'browser.captureVisual':'canvas screenshot image snimek',
+ 'browser.addonInterference':'extension addon interference blocked by client chrome-extension consent cookie banner captcha human verification diagnostics ruseni rozsireni',
+ 'browser.setDisplayProfile':'viewport resolution rozliseni velikost mobil desktop tablet 4k 8k orientation orientace',
+ 'browser.displayProfiles':'presets sizes viewport rozliseni mobil tablet 4k 8k',
+ 'browser.testResponsive':'responsive responsivni responzivni breakpoint overflow layout pretekani',
+ 'browser.captureParityVisual':'screenshot snimek viewport fullPage cela stranka vyrez clip 8k visual input receipt',
+ 'browser.captureBrowserWindow':'screenshot window browser chrome UI okno lista zalozky snimek',
+ 'browser.actOn':'click consent cookie banner caller selected choice explicit postcondition captcha human verification observation klik kliknout stisknout tlacitko ovladat souhlas',
+ 'browser.readPage':'read cist precist stranka text scope role accessible name label aria-labelledby semantic locator',
+ 'browser.pointerGesture':'coordinate coordinates point souradnice bod pointer mouse gesture canvas draw kreslit tah drag path screenshot-bound visual input',
+ 'local.readWorkflowRun084':'checkpoint durable status progress recover revision poll wait batch run',
+ 'local.exportWorkflowReplay084':'export independent evidence replay timeline checkpoint bundle batch',
+ 'local.listDisposableScenarios084':'offline fixture synthetic oracle scenarios kanban canvas booking',
+ 'local.runDisposableScenario084':'isolated browser fixture outcome oracle verification cleanup stop kanban canvas booking' ,
+ 'browser.extract':'extract extrakce vybrat ziskat text data',
+ 'browser.readRealtime':'realtime udalosti stream websocket',
+ 'browser.semanticControls':'control controls ovladac ovladace formular slider hodnota',
+ 'browser.semanticResolve':'reference ref resolve ovladac reference detail',
+ 'browser.scrollPage':'scroll scrolling wheel viewport container DOM-scrollBy rolovat posun kontejner',
+ 'browser.frameSummary':'frames iframe consent cookie banner captcha human verification provider top site execution frame ramce souhrn',
+ 'browser.releaseDirectoryUpload':'upload directory lifetime copies cleanup release uvolnit kopie adresar',
+ 'browser.directoryUploadStatus':'upload directory retained copies cleanup stav kopie',
+ 'browser.semanticOptions':'options select moznosti vyber fondy',
+ 'browser.inspectAccessSurface081':'access surface consent cookie banner CMP captcha recaptcha hcaptcha turnstile human verification expired verification provider controls frames exact heuristic souhlas overeni',
+ 'browser.sessionAuth':'consent captcha human verification expired verification session login expiry indicators prihlaseni overeni vyprseni',
+ 'browser.recoverySummary':'cancellation cancel stop scopes recovery operation journal already dispatched effect unknown interruption reconcile zruseni zastaveni obnova',
+ 'browser.readBrowserJob':'cancellation cancel stop scopes job status requested acknowledged stopped already dispatched effect unknown zruseni zastaveni',
+ 'browser.cancelBrowserJob':'cancellation cancel stop scopes owned job cooperative requested acknowledged stopped effect unknown zruseni zastaveni',
+ 'browser.closeBrowserJob':'cancellation cancel stop scopes owned job cleanup listener lifetime zruseni zastaveni',
+ 'browser.closeOwnBrowserJobs':'cancellation cancel stop scopes owned jobs cleanup cursor continuation historical handles zruseni zastaveni',
+ 'browser.openDiagnostics':'consent cookie banner captcha human verification raw full original diagnostic observer console exceptions network',
+ 'browser.readDiagnostics':'consent cookie banner captcha human verification raw full original diagnostics compact observer console exceptions network',
+};
+function providerRoute(row,provider){
+ if(!provider)return {};
+ if(row.name==='findTargets')return {providerFit:{provider,state:'native-route-unavailable',...scopedTargetDiscovery100()}};
+ const read={action:'dev',request:{method:'readPage',options:{}},requires:['session','tabId']};
+ const navigation={action:'open',waitUntil:'commit',requires:['session','url']};
+ const variants={
+  open:{condition:'progressive:true',fallback:navigation},openProgressive:{fallback:navigation},
+  pageReadiness:{fallback:read},observeContent:{fallback:read},
+  scriptSources:{},sourceWindow074:{},openCDPTools074:{}
+ };
+ if(!Object.hasOwn(variants,row.name))return {providerFit:{provider,state:'not-qualified'}};
+ return {providerFit:{provider,state:'native-route-unavailable',...variants[row.name],meaning:'Based on declared provider. A DOM read observes the current document only; completion and native diagnostics require separate evidence.'}};
+}
+function methodWarning(row) {
+ if(row.name==='retrieveResource') return 'HIGH COST: Network.loadNetworkResource starts a new GET. Chrome can buffer the full response before the local byte limit applies.';
+ if(row.name==='pointerGesture') return families.interact.boundary;
+ if(row.name==='exportObservedResponse') return 'Reads the observed response body; Chrome may allocate the whole body. A lost body cannot be recovered by this operation.';
+ if(row.name==='indexResponseStructure073') return 'Indexes caller-supplied response data locally within its input budget.';
+ return row.limits;
+}
+const normalize=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const matchesQuery=(query,value)=>normalize(query).trim().split(/\s+/).every(t=>normalize(value).includes(t));
+const fields=(o,ks)=>{if(!o||typeof o!=='object'||Array.isArray(o)||Object.keys(o).some(k=>!ks.includes(k)))throw Error('Invalid catalogue request');};
+let cached;
+function registry(){
+ if(cached)return cached;
+ const typed=new Map(describeParityContract().methods.filter(x=>x.id.startsWith('local.')).map(x=>[x.method,describeParityContract(x.id)]));
+ const rows=Object.getOwnPropertyNames(BrowserAccess.prototype).filter(n=>n!=='constructor'&&typeof BrowserAccess.prototype[n]==='function').map(name=>{
+   const action=browserActionForMethod(name);
+   const contract=action?describeParityContract('browser.'+action):null;
+   const d=developerRegistry[name],family=['valueEnvironment066','applicationState','waitApplicationState','virtualViewSummary','auditAgentReadiness','auditDiagnosticWindow'].includes(name)?'diagnostics':classify(name),schema=d?.inputSchema??contract?.inputSchema;
+   const mcp=d?browserMcpInvocation085('dev',{method:name,kind:d.kind}):action?browserMcpInvocation085(action):null;
+   return {id:'browser.'+name,name,family,surface:d?'dev':'library',guide:name==='captureParityVisual'?'CUA_INSPIRED084.md':['scriptSources','sourceMapInfo'].includes(name)?d.guide:['attach','detach'].includes(name)?'CONNECTION077.md':name==='valueEnvironment066'?'HARDENING066.md':['applicationState','waitApplicationState','virtualViewSummary'].includes(name)?'PEER065.md':['auditAgentReadiness','auditDiagnosticWindow'].includes(name)?'LIGHTHOUSE064.md':expansion062Browser.has(name)?'EXPANSION062.md':adoption061Browser.has(name)?'ADOPTION061.md':d?.guide??(name==='readingSession'?'READING053.md':guidance[family]),schemaAvailable:!!schema,role:internals.has(name)?'internal-low-level':'operation',scope:d?.kind??'method-specific',inputSchema:schema,...(schema?{schemaArgument:d?.schemaArgument??contract?.schemaArgument??'options'}:{}),
+    invoke:d?{library:`BrowserAccess.${name}`,cli:d.kind==='global'?'dev --request-file JSON':'dev TAB_ID --request-file JSON',request:{method:name,...(d.kind==='handle'?{handle:'consult method contract',options:'consult method contract; required fields are in inputSchema when schemaArgument is options'}:{options:'consult method contract'})},mcp}:{library:`BrowserAccess.${name}`,mcp},
+    limits:d?(d.kind==='global'?'Global session operation; no tab claim required. MCP still requires an explicitly attached session. Registration is not runtime availability.':'Registration is conditional; underlying method validates actual rights, inputs and target.'):(action?'MCP wrapper available; registration is not live availability.':'Library entry only unless a separate CLI wrapper is listed. Inspect implementation/guide signature; no generated input contract or runtime guarantee.'),implementation:'tools/browser-access.mjs (prototype composed from browser modules)',...(fieldResultHints069['browser.'+name]?{resultHint:fieldResultHints069['browser.'+name]}:{}),...(fieldResultContracts079['browser.'+name]?{resultContract:fieldResultContracts079['browser.'+name]}:{})};
+ });
+ for(const name of Object.keys(localArtifactDispatch)){
+  const c=typed.get(name),workflowEvidence=['listDisposableScenarios084','runDisposableScenario084','readWorkflowRun084','exportWorkflowReplay084'].includes(name);rows.push({id:'local.'+name,name,family:workflowEvidence?'workflow':peer074Families[name]??opencli073Families[name]??(googleChrome071Families[name]?googleChrome071Families[name]:lighthouse064Local.has(name)?'diagnostics':expansion062Local.has(name)?expansion062Family(name):diagnostic061Local.has(name)?'diagnostics':name.startsWith('batch')||/^(saveSiteAdapter|loadSiteAdapter|listSiteAdapters)$/.test(name)?'workflow':/Addon/.test(name)?'addons':'local'),surface:'parity',role:'operation',guide:workflowEvidence?'CUA_INSPIRED084.md':name==='writeArtifact'?'MEDIA083.md':peer074OfflineSchemas[name]?'PEER074.md':opencli073OfflineSchemas[name]?'OPENCLI073.md':googleChrome071OfflineSchemas[name]?'GOOGLECHROME071.md':fieldEvidence069Schemas[name]?'FIELD069.md':name==='assessHostileSignals067'?'ATTACK067.md':name==='inspectValueContext066'?'HARDENING066.md':name==='assessRepresentations065'?'PEER065.md':lighthouse064Local.has(name)?'LIGHTHOUSE064.md':expansion062Local.has(name)?'EXPANSION062.md':adoption061Local.has(name)?'ADOPTION061.md':name==='inspectBrowserArtifact'?'ARTIFACT059.md':name==='assessBrowserEvidence'?'EVIDENCE059.md':['analyzeEncodedArtifact','assessAccessOutcome','compareImageEvidence','assessExtractionCoverage'].includes(name)?'DATAMINING057.md':['checkRawSyntax','summarizeWorkflowEvents'].includes(name)?'WORKFLOWS056.md':name.startsWith('batch')?'BATCH047_WORKFLOWS.md':/Addon/.test(name)?'SERVICE046_WORKFLOWS.md':'PARITY045_WORKFLOWS.md',schemaAvailable:!!c?.inputSchema,inputSchema:c?.inputSchema??null,...(c?.inputSchema?{schemaArgument:'request'}:{}),scope:activeDiagnostic061.has(name)?'authorized-local-browser-provider':'local',...(c?.activity?{activity:c.activity}:{}),invoke:{cli:`parity ${name} --request-file JSON`,mcp:{tool:'devaiaye_artifact',method:name}},limits:activeDiagnostic061.has(name)?(name==='runLighthouseAudit'||lighthouse064Active.has(name)?'HIGH COST: connects to an explicitly authorized local browser provider and navigates/reloads the selected URL; requests and state changes can occur. Sensitive report is written to a fresh artifact.':'HIGH COST: connects to an explicitly authorized local browser provider and captures a heap snapshot; target pauses and sensitive data and memory overhead are possible.'):c?.description??'Local operation; may write artifacts or invoke explicitly selected tools. Inspect exact input contract.',implementation:'tools/local-dispatch.mjs',...(fieldResultHints069['local.'+name]?{resultHint:fieldResultHints069['local.'+name]}:{})});
+ }
+ const manifest=rows.find(row=>row.id==='local.inspectAssetManifestFile');
+ Object.assign(manifest,{
+  family:'assets',guide:'RICH040_WORKFLOWS.md',
+  limits:'Reads only a bounded local manifest. Resolves declarations against the supplied URL without network requests. Sensitive URLs require acknowledgement.',
+  activity:{browserContact:'none',network:'none',localWrite:'none'}
+ });
+ manifest.invoke.relatedCli={id:'cli.asset',syntax:['asset manifest --request-file ABS_JSON'],meaning:'Same local manifest inspection. Inspect before selecting declared variants and dependencies.'};
+ const collector=rows.find(row=>row.id==='browser.collectMediaAssets');
+ Object.assign(collector,{
+  guide:'RICH040_WORKFLOWS.md',
+  limits:'New requests and local storage for selected declared dependencies. Requires acknowledgeCost:true and a current claimed target. Select browser or node transport explicitly when scope differs.'
+ });
+ collector.invoke.relatedCli={id:'cli.asset',syntax:['asset collect --request-file ABS_JSON'],meaning:'CLI asset collect uses direct Node acquisition. Browser claim and cookie context are specific to the browser route.'};
+ for (const row of rows) {
+  if (!row.id.startsWith('browser.')) continue;
+  const command = matchingCliCommands[row.name];
+  if (command) {
+   const syntax=cliCommandSyntax(command);
+   row.invoke.relatedCli={id:'cli.'+command,
+    syntax:row.name==='runSourceRecipe'?syntax.filter(line=>line.startsWith('recipe run ')):syntax,
+    meaning:row.name==='runSourceRecipe'?'Runs the active revision from an explicit registry on a claimed tab in --session OWN. See FIELD_ENGINE.md.':'Related CLI route; inspect its own options and scope.'};
+  }
+ }
+ const commands=new Map();for(const line of cliHelp.commands)for(const segment of line.split(' | ')){const m=/^([a-z][a-z-]*)\b/.exec(segment);if(m)commands.set(m[1],[...(commands.get(m[1])??[]),line]);}
+ commands.set('version',['--version | version']);
+ for(const [name,syntax] of commands)rows.push({id:'cli.'+name,name,family:['catalog','schema','methods','advise','provider','version'].includes(name)?'gateway':classify(name),surface:'cli',role:'command-family',scope:'command-specific',schemaAvailable:false,guide:'CATALOG.md',invoke:{cli:[...new Set(syntax)],mcp:null},limits:'CLI command family; this description does not expose it as an MCP action. Inspect subcommand and options.',implementation:'tools/devaiaye.mjs'});
+ const cliAsset=rows.find(row=>row.id==='cli.asset');
+ cliAsset.guide='RICH040_WORKFLOWS.md';
+ cliAsset.workflow=[
+  {command:'asset manifest',meaning:'Read a local declaration first. Select observed variantIds, or static DASH representationKeys with the manifestSha256.'},
+  {command:'asset collect',meaning:'Acquire chosen dependencies to an explicitly fresh directory using direct Node transport.'},
+  {command:'asset inspect',meaning:'Inspect a local artifact. Use the returned stream indices to choose streamIndices for optional full decode.'},
+  {command:'asset derive',meaning:'Create a fresh derivative from explicit streamIndices and inspect the resulting artifact independently.'}
+ ];
+ // Navigation aliases remain one source of descriptive metadata; validate against real entries.
+ for(const f of Object.values(families))for(const k of ['small','expanded'])f[k]=f[k].map(id=>id.replace(/^parity\./,'local.'));
+ cached=rows.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);return cached;
+}
+export function catalogueCoverage(){const rows=registry();const local=rows.filter(x=>x.surface==='parity');const provider=local.filter(x=>x.activity?.browserContact==='local-authorized').length;const localProcess=local.filter(x=>x.activity?.browserContact==='may-launch-local').length;return {total:rows.length,developer:Object.keys(developerRegistry).length,local:local.length,offline:local.length-provider-localProcess,localProcess,provider,library:rows.filter(x=>x.id.startsWith('browser.')).length,cli:rows.filter(x=>x.surface==='cli').length,typed:rows.filter(x=>x.schemaAvailable).length};}
+function depthRoutes080(depth,rows,surface){
+ const route=id=>{const row=rows.find(x=>x.id===id);return row?{id,via:row.surface,typed:row.schemaAvailable,invoke:structuredClone(row.invoke),availability:'registered-not-runtime-probed',detail:'catalog --method '+id}:{id,via:'unavailable',availability:'not-in-current-catalogue'};};
+ const compatible = ids => surface ? ids.filter(id => rows.some(row => row.id === id && row.surface === surface)) : [...ids];
+ const small = compatible(depth.small);
+ if (surface === 'dev' && depth === families.diagnostics) small.push('browser.valueEnvironment066');
+ const expanded = compatible(depth.expanded);
+ return {...structuredClone(depth),small,expanded,routeHints:{small:small.map(route),expanded:expanded.map(route)},routeMeaning:'Examples for this function family' + (surface?' on the selected surface; an empty tier leaves the matching list available.':'; routeHints includes actual invocation surfaces.')};
+}
+const noCatalogueFields = (...fields) => ({not:{anyOf:fields.map(field => ({required:[field]}))}});
+const catalogueModeRules = [
+ {if:{required:['provider']},then:{required:['id']}},
+ {if:{required:['id']},then:{...noCatalogueFields('query','family','surface','offset','limit','recipe'),properties:{full:{const:false}}}},
+ {if:{required:['recipe']},then:{...noCatalogueFields('query','family','surface','offset','limit','id'),properties:{full:{const:false},minimal:{const:false}}}},
+ {if:{required:['full'],properties:{full:{const:true}}},then:noCatalogueFields('offset','limit')},
+ {if:{required:['minimal'],properties:{minimal:{const:true}}},then:{required:['id']}},
+];
+function describeCatalogueCore083(o={}){
+ fields(o,['query','family','surface','id','offset','limit','full','recipe','minimal','provider']);
+ if(o.provider!==undefined && (o.provider!=='playwright-extension-pages'||!o.id))throw Error('Provider comparison requires an exact method and a known provider');
+ for(const key of ['query','family','surface','id'])if(o[key]!==undefined&&(typeof o[key]!=='string'||!o[key].trim()||!withinCodePoints(o[key],256)))
+  throw Object.assign(new TypeError('Invalid catalogue filter'),{code:'INVALID_CATALOGUE_INPUT',dispatch:'not-attempted',effectUnknown:false});
+ if(o.minimal!==undefined&&typeof o.minimal!=='boolean')throw Error('Invalid minimal flag');
+ if(o.minimal===true&&!o.id)throw Error('Minimal detail requires an exact method ID');
+ if(o.full!==undefined&&typeof o.full!=='boolean')throw Error('Invalid full flag');
+ if(o.full===true&&(o.id!==undefined||o.offset!==undefined||o.limit!==undefined))throw Error('Choose full listing, exact method, or pagination');
+ if(o.family!==undefined&&!Object.hasOwn(families,o.family))throw Error('Unknown catalogue family');if(o.surface!==undefined&&!['dev','parity','library','cli'].includes(o.surface))throw Error('Unknown catalogue surface');
+ for(const [k,max] of [['offset',100000],['limit',40]])if(o[k]!==undefined&&(!Number.isSafeInteger(o[k])||o[k]<(k==='limit'?1:0)||o[k]>max))throw Error('Invalid catalogue page');
+ const all=registry(),coverage=catalogueCoverage();
+ if(o.recipe!==undefined){if(typeof o.recipe!=='string'||!Object.hasOwn(fieldRecipes069,o.recipe)||['query','family','surface','id','offset','limit'].some(k=>o[k]!==undefined)||o.full===true)throw Error('Select one known recipe without other filters');const recipe=structuredClone(fieldRecipes069[o.recipe]);return {kind:'task-recipe069',id:o.recipe,guide:'FIELD069.md',...recipe,steps:recipe.steps.map(step=>{if(!step.method)return step;const row=all.find(x=>x.id===step.method);return {...step,availableInCatalogue:!!row,...(row?{via:row.surface,typed:row.schemaAvailable,...(row.inputSchema?{schemaArgument:row.schemaArgument,inputFields:Object.keys(row.inputSchema.properties??{}),requiredFields:[...(row.inputSchema.required??[])]}:{}),detail:'catalog --method '+row.id,invoke:structuredClone(row.invoke),...(row.resultHint?{resultHint:row.resultHint}:{}),...(row.resultContract?{resultContract:row.resultContract}:{})}:{})};}),availability:'Recipes are navigation, not provider qualification or mandatory execution.'};}
+ if(o.id){if(o.query||o.family||o.surface||o.offset!==undefined||o.limit!==undefined)throw Error('Select exact ID or filters, not both');const requested=o.id.replace(/^browser\./,'');const alias=libraryMethodForAction(requested);let matches=all.filter(x=>x.id===(alias!==requested?'browser.'+alias:o.id));if(!matches.length)matches=all.filter(x=>x.name===o.id);if(matches.length!==1)throw Error(matches.length?'Ambiguous method; use exact catalogue ID':'Unknown catalogue ID');const item=matches[0];return {kind:'function-detail',item:{...structuredClone(item),...providerRoute(item,o.provider)},...(alias!==requested?{requestedId:o.id}:{}),...(o.minimal?{}:{depth:depthRoutes080(families[item.family],all)}),schema:item.schemaAvailable?'included':'not-available; method implementation/guide authoritative',availability:'not-probed',warning:methodWarning(item),familyBoundary:families[item.family].boundary};}
+ const filtered=all.filter(x=>(!o.family||x.family===o.family)&&(!o.surface||x.surface===o.surface)&&(!o.query||matchesQuery(o.query,`${x.id} ${x.family} ${x.guide} ${families[x.family].purpose} ${aliases[x.id]??''}`)));
+ const suggestions=o.query&&!filtered.length?all.map(x=>({x,score:o.query.toLowerCase().split(/\s+/).filter(t=>t.length>2&&(`${x.id} ${aliases[x.id]??''}`).toLowerCase().includes(t)).length})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,5).map(({x})=>({id:x.id,detail:'catalog --method '+x.id,meaning:'Partial-word suggestion only; not an exact query match or automatic execution'})):[];
+ const relatedRecipes=o.query?Object.entries(fieldRecipes069).filter(([id,r])=>matchesQuery(o.query,`${id} ${r.purpose} ${r.tags??''}`)).map(([id])=>({id,detail:'catalog --recipe '+id})):[];
+ const brief=x=>({id:x.id,via:x.surface,typed:x.schemaAvailable,...(x.role==='internal-low-level'?{advanced:true}:{}),...(o.query&&aliases[x.id]?{invoke:structuredClone(x.invoke),boundary:methodWarning(x),familyBoundary:families[x.family].boundary}:{} )});
+ if(o.full)return {kind:'full-function-manifest',warning:'HIGH CONTEXT OUTPUT: entire selected registry with scope/route metadata; input schemas are still fetched one method at a time.',coverage,matched:filtered.length,items:filtered.map(({inputSchema,...x})=>structuredClone(x)),depth:Object.fromEntries(Object.entries(families).map(([id,depth])=>[id,depthRoutes080(depth,all,o.surface)])),availability:'registration only; no execution or probing'};
+ if(o.query||o.family||o.surface||o.offset!==undefined||o.limit!==undefined){const offset=o.offset??0,limit=o.limit??20;return {kind:'function-page',matched:filtered.length,offset,returned:filtered.slice(offset,offset+limit).length,nextOffset:offset+limit<filtered.length?offset+limit:null,items:filtered.slice(offset,offset+limit).map(brief),detail:'catalog --method EXACT_ID',...(suggestions.length?{suggestions}:{}),...(o.query?{relatedRecipes:{matched:relatedRecipes.length,items:relatedRecipes.slice(0,5),limits:'At most five task recipes matching query words; independent of method family/surface filters.'}}:{}),...(o.family?{depth:depthRoutes080(families[o.family],all,o.surface)}:{}),limits:'Filtered page, not complete catalogue; registration is not runtime availability.'};}
+ return {kind:'function-index',coverage,recipes:{ids:Object.keys(fieldRecipes069),detail:'catalog --recipe NAME; optional task routes over existing methods'},families:Object.entries(families).map(([id,f])=>({id,purpose:f.purpose,count:all.filter(x=>x.family===id).length})),next:'catalog --family NAME | --query WORDS | --method EXACT_ID; --full for complete metadata (HIGH OUTPUT)',guidance:'CATALOG.md',limits:'Discovery only. Full/complex routes remain available; compact output does not imply cheap acquisition or complete data.'};
+}
+export function describeCatalogue(o={}){inspectData066(o,{maxBytes:262144,phase:'input'});if(o.runtime!==undefined&&typeof o.runtime!=='boolean')throw Error('Invalid runtime flag');const {runtime,...request}=o;const result=describeCatalogueCore083(request);return runtime?{...result,runtimeIdentity:runtimeIdentity083()}:result;}
+const catalogueText={type:'string',minLength:1,maxLength:256,pattern:'\\S'};
+export const catalogueInputSchema={allOf:catalogueModeRules,type:'object',additionalProperties:false,properties:{provider:{enum:['playwright-extension-pages'],description:'Opt-in compatibility guidance for an exact method and caller-identified provider; no live probe.'},minimal:{type:'boolean',description:'Exact method detail without redundant family-depth routes; method schema and boundaries remain.'},runtime:{type:'boolean',description:'Opt-in running version/source identity and current disk selector; may disclose local installation path. No browser contact.'},query:catalogueText,family:{enum:Object.keys(families)},surface:{enum:['dev','parity','library','cli']},id:catalogueText,recipe:{enum:Object.keys(fieldRecipes069)},offset:{type:'integer',minimum:0,maximum:100000},limit:{type:'integer',minimum:1,maximum:40},full:{type:'boolean'}}};

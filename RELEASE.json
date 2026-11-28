@@ -1,0 +1,20 @@
+{
+  "name": "DevAiAye",
+  "version": "0.4.84",
+  "state": "qualified-scoped",
+  "date": "2026-11-24",
+  "entry": "tools/devaiaye.mjs",
+  "library": "tools/browser-access.mjs",
+  "vendorPins": "runtime/package-lock.json",
+  "scope": "Disposable test fixtures, workflow observation and evidence export, screenshot-bound pointer input",
+  "verification": "REPOSITORY_CHECKS.md",
+  "sessionOriginsVersion": 1,
+  "changes": "CUA_INSPIRED084.md",
+  "localDependencyRefresh": {
+    "date": "2026-11-28",
+    "name": "@axe-core/playwright",
+    "version": "4.14.1",
+    "priorVersion": "4.14.0",
+    "qualification": "Isolated Windows headless Chrome accessibility probe and local artifacts/doctor regressions"
+  }
+}

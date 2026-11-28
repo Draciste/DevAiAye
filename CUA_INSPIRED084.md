@@ -1,0 +1,60 @@
+# Disposable tests and recoverable workflow evidence
+
+The new routes are opt-in and use the existing CLI and MCP entry points.
+Inspect their exact inputs with `devaiaye schema local.METHOD` or
+`devaiaye_schema`. Invoke a local method with
+`devaiaye parity METHOD --request-file ABS_JSON` or `devaiaye_artifact`.
+
+## Independent test outcomes and Stop
+
+`local.listDisposableScenarios084` lists the fixed Kanban, canvas and booking
+fixtures. `local.runDisposableScenario084` requires `disposable: true` and runs
+the selected fixture in its own local headless browser and worker. The page
+uses fixture data and blocks page network requests. Install the selected
+engine's Playwright browser first. `deceptive` mode exercises a success label
+with a missing effect. The receipt reports observed state, the label and cleanup
+separately.
+
+For an interruptible programmatic run import `startDisposableScenario084` from
+`tools/portable-provider.mjs`. It returns `status()`, `wait()` and an idempotent
+`stop()`. Stop addresses only the worker and browser launched for that run.
+The portable CLI also accepts Ctrl+C during an owned scenario:
+
+```text
+node tools/portable-launch.mjs scenario booking chromium deceptive
+```
+
+Launch and execution have separate time allowances. A cleanup timeout is visible
+in the result. For a normal attached browser use the existing cooperative batch
+controls instead.
+
+## Reading and exporting a run
+
+Pass an absolute batch checkpoint directory to `local.readWorkflowRun084`.
+Use the response's `revision` and `nextOffset` to page a stable view. If the
+checkpoint changed, restart at offset zero using the new revision. Pass a
+revision and optional `waitMs` at offset zero to wait for a newer checkpoint
+without refreshing the page or replaying previous actions. Terminal runs return
+without waiting for a new state. The view represents persisted checkpoint
+milestones and can omit intermediate events. The reader briefly retries a
+checkpoint replaced during its read. Persistent contention is reported as
+`LOCAL_JSON_CHANGED`.
+
+`local.exportWorkflowReplay084` copies only explicitly supplied files into a
+fresh evidence-bundle directory. Each entry specifies `id`, absolute `path`,
+`kind` and a checkpoint `stepId`. The manifest records the run identity,
+revision, reconstructed timeline and caller-provided step association. Use the
+existing `local.verifyEvidenceBundle` method to check the copied content.
+Opening a bundle does not execute its files or issue browser commands.
+
+## Screenshot-bound pointer input
+
+`browser.captureParityVisual` can return a `visualInput` receipt for a supported
+viewport PNG or viewport clip. Pass it unchanged with `browser.pointerGesture`
+and specify the points in PNG pixels. DevAiAye maps them to CSS coordinates and
+checks the same tab, document, scroll, viewport, zoom and device scale before
+dispatch. If the receipt is absent or the capture changed, capture again or
+choose a semantic locator. Full-page, browser-window, rotated and pinch-zoom
+captures do not provide this mapping. Geometry matching is not evidence that a
+control or its underlying application state stayed the same. When available,
+use an explicit hit selector and a postcondition appropriate to the operation.

@@ -1,0 +1,15 @@
+import {peerData074Methods,peerData074Schemas,peerData074TabNames,peerData074OfflineSchemas,peerData074OfflineDispatch,reconstructRevision074} from './peer-data074.mjs';
+import {peerDebug074Methods,peerDebug074Schemas,peerDebug074TabMethods} from './peer-debug074.mjs';
+import {peerLifecycle074Methods,peerLifecycle074Schemas,peerLifecycle074TabNames,peerLifecycle074GlobalNames} from './peer-lifecycle074.mjs';
+import {peerCapture074Methods,peerCapture074Schemas,peerCapture074TabNames,peerCapture074GlobalNames,peerCapture074HandleNames} from './peer-lifecycle-runtime074.mjs';
+import {peerWebMCP074Methods,peerWebMCP074Schemas,peerWebMCP074TabNames,peerWebMCP074HandleNames} from './peer-webmcp074.mjs';
+import {peerFault074Methods,peerFault074Schemas} from './peer-fault074.mjs';
+import {inspectData066} from './data-boundary066.mjs';
+export const peer074Methods={...peerData074Methods,...peerDebug074Methods,...peerLifecycle074Methods,...peerCapture074Methods,...peerWebMCP074Methods,...peerFault074Methods};
+export const peer074Schemas={...peerData074Schemas,...peerDebug074Schemas,...peerLifecycle074Schemas,...peerCapture074Schemas,...peerWebMCP074Schemas,...peerFault074Schemas};
+export const peer074TabNames=[...peerData074TabNames,...peerDebug074TabMethods,...peerLifecycle074TabNames,...peerCapture074TabNames,...peerWebMCP074TabNames];
+export const peer074HandleNames=['readPause074','resumePause074','closePause074',...peerCapture074HandleNames,...peerWebMCP074HandleNames];
+export const peer074GlobalNames=[...peerLifecycle074GlobalNames,...peerCapture074GlobalNames,'taskFaults074'];
+export const peer074OfflineSchemas={...peerData074OfflineSchemas,reconstructSnapshot074:{type:'object',additionalProperties:false,required:['envelope'],properties:{base:{type:['object','null']},envelope:{type:'object'}}}};
+export const peer074OfflineDispatch={...peerData074OfflineDispatch,reconstructSnapshot074:o=>{inspectData066(o,{maxBytes:6293504,maxNodes:200201,maxDepth:67});if(!o||typeof o!=='object'||Array.isArray(o)||Object.keys(o).some(k=>!['base','envelope'].includes(k)))throw Error('Exact base and envelope options required');return reconstructRevision074(o.base,o.envelope);}};
+export const peer074Families=Object.fromEntries([...peer074TabNames,...peer074HandleNames,...peer074GlobalNames,...Object.keys(peer074OfflineSchemas)].map(name=>[name,/snapshot|Snapshot/.test(name)?'read':/Capture/.test(name)?'media':/CDPTool|CDPInvocation|nestedActionability/.test(name)?'interact':/Recovery|recovery|dispatchExecutor/.test(name)?'workflow':'diagnostics']));

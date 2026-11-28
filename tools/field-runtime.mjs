@@ -1,0 +1,164 @@
+export function projectFieldPathURL(value,base=value){
+ if(value.length>8192||base.length>8192)return null;
+ try{
+  const url=new URL(value,base);
+  return ['http:','https:'].includes(url.protocol)?url.origin+url.pathname:url.protocol;
+ }catch{return '';}
+}
+
+export const fieldRuntimeSource=`((request,root)=>(${fieldRuntime.toString()})(request,root,${projectFieldPathURL.toString()}))`;
+
+// Runs in the page: never builds whole-region text before applying bounds.
+export function fieldRuntime(request,suppliedRoot,projectPath) {
+ const {selector,exclude,maxNodes,maxChars,maxItems,includeFormValues,collectControls=true,independentBudgets=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw'}=request;
+ let root; try { root=suppliedRoot||document.querySelector(selector); for(const s of exclude) document.querySelector(s); } catch { return {error:'invalid_selector'}; }
+ if(suppliedRoot&&(suppliedRoot.ownerDocument!==document||suppliedRoot.isConnected===false))return {error:'source_changed'};
+ if(!root)return {error:'scope_not_found'};
+ const start=String(performance.timeOrigin), items=[], textParts=[]; let visited=0, chars=0, textChars=0, controlChars=0, truncated=false, endReason='end-of-scope', controlsOmitted=false, textOmitted=false, frameOwners=0, visibleFrameOwners=0;
+ const visualElements={canvas:0,svg:0,video:0,embed:0,object:0};
+ const urlValue=(value,base=location.href)=>{
+  if(urlMode==='raw')return value;
+  const projected=(projectPath??projectFieldPathURL)(value,base);
+  if(projected===null){truncated=true;return '';}
+  return projected;
+ };
+ const identity=()=>({url:urlValue(location.href),document:start});
+ const urlCoverage=urlMode==='path'?{urlProjection:'HTTP(S) origin and path; query, fragment and userinfo omitted. Other schemes retain scheme only. Page text and labels are unchanged.'}:{};
+ const clip=(value,isText=false)=>{value=String(value??'');const room=Math.max(0,maxChars-(independentBudgets?(isText?textChars:controlChars):chars));let part='',used=0;for(const ch of value){if(used===room){truncated=true;if(isText)textOmitted=true;else controlsOmitted=true;break;}part+=ch;used++;}chars+=used;if(isText)textChars+=used;else controlChars+=used;return part;};
+ const skip=node=>node.nodeType===1&&(exclude.some(s=>node.matches(s))||/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(node.tagName));
+ const parent=n=>n.assignedSlot||n.parentElement||n.getRootNode?.().host||null;
+ const rendered=e=>{if(!e)return false;for(let n=e;n;n=parent(n)){const s=getComputedStyle(n);if(s.display==='none'||s.contentVisibility==='hidden')return false;if(s.display!=='contents'&&typeof n.checkVisibility==='function'&&!n.checkVisibility({contentVisibilityAuto:true,visibilityProperty:false,opacityProperty:false}))return false;if(n!==e&&n.tagName==='DETAILS'&&!n.open){let child=e;while(child&&parent(child)!==n)child=parent(child);if(!child||child!==Array.from(n.children||[]).find(c=>c.tagName==='SUMMARY'))return false;}}return true;};
+ const layoutVisible=el=>{if(!el||!rendered(el))return false;const style=getComputedStyle(el),r=el.getBoundingClientRect();return style.visibility!=='hidden'&&style.visibility!=='collapse'&&(style.display==='contents'||r.width>0&&r.height>0);};
+ const excludedAncestor=start=>{let n=start;const seen=new Set();while(n&&!seen.has(n)){seen.add(n);if(n.nodeType===1&&exclude.some(s=>n.matches(s)))return true;n=n.assignedSlot||n.parentNode||(n.getRootNode?.().host)||null;}return false;};
+ if(excludedAncestor(root))return {identity:identity(),text:'',items:[],coverage:{visited:0,chars:0,truncated:false,endReason:'scope-excluded',omissions:['scope excluded'],formValues:'omitted',...urlCoverage}};
+ let node=root;
+ while(node){
+  if(visited>=maxNodes){truncated=true;endReason='maxNodes';break;}visited++;
+  const omitted=skip(node)||(visibility==='css-visible'&&node.nodeType===1&&!rendered(node));
+  if(visualContentHint&&!omitted&&node.nodeType===1){const tag=node.tagName.toLowerCase();if(Object.hasOwn(visualElements,tag)&&(visibility==='dom'||layoutVisible(node)))visualElements[tag]++;}
+  if(frameOwnerHint&&!omitted&&node.nodeType===1&&/^(IFRAME|FRAME)$/.test(node.tagName)){frameOwners++;if(layoutVisible(node))visibleFrameOwners++;}
+  if(!omitted&&node.nodeType===3){const p=node.parentElement;let visible=visibility==='dom'||layoutVisible(p);if(visible&&visibility==='css-visible'&&typeof document.createRange==='function'){const range=document.createRange();range.selectNodeContents(node);visible=Array.from(range.getClientRects()).some(r=>r.width>0&&r.height>0);range.detach?.();}if(!p?.closest('input,textarea,select,option')&&visible){const v=clip(node.nodeValue,true);if(v)textParts.push(v);}}
+  if(collectControls&&!omitted&&node.nodeType===1&&/^(A|INPUT|TEXTAREA|SELECT|BUTTON)$/.test(node.tagName)&&(visibility==='dom'||layoutVisible(node))){
+   if(items.length>=maxItems){truncated=true;controlsOmitted=true;if(!independentBudgets){endReason='maxItems';break;}}else{
+   const o={tag:node.tagName.toLowerCase()};
+   for(const key of ['id','name','type','role','aria-label','href','title']){const v=node.getAttribute(key);if(v!==null)o[key]=clip(key==='href'?urlValue(v,document.baseURI||location.href):v);}
+   if(node.tagName==='A'&&node.href)o.resolvedHref=clip(urlValue(node.href));
+   if(includeFormValues&&/^(INPUT|TEXTAREA|SELECT)$/.test(node.tagName)&&String(node.getAttribute('type')||'').toLowerCase()!=='password')o.value=clip(node.value);
+   items.push(o);}
+  }
+  if(!independentBudgets&&chars>=maxChars){truncated=true;endReason='maxChars';break;}
+  if(!omitted&&node.firstChild){node=node.firstChild;continue;}
+  while(node&&node!==root&&!node.nextSibling)node=node.parentNode;
+  if(node===root)break;node=node?.nextSibling;
+ }
+ let context;
+ if(relatedContext){
+  let contextNodes=0,contextChars=0,contextTruncated=false;
+  const bounded=value=>{let out='';for(const ch of String(value??'')){if(contextChars>=maxContextChars){contextTruncated=true;break;}out+=ch;contextChars++;}return out;};
+  const title=root.nodeType===1?root.getAttribute('title'):null;
+  const titleText=title===null?null:bounded(title);
+  const rawIds=root.nodeType===1?root.getAttribute('aria-describedby'):null;
+  let rawPrefix=rawIds?.slice(0,4096)||'';
+  if(rawIds&&rawIds.length>4096){contextTruncated=true;rawPrefix=rawPrefix.replace(/\S+$/, '');}
+  const ids=rawPrefix.trim()?rawPrefix.trim().split(/\s+/):[];
+  if(ids.length>32)contextTruncated=true;
+  const descriptions=[];
+  for(const id of ids.slice(0,32)){
+   if(contextNodes>=maxContextNodes||contextChars>=maxContextChars){contextTruncated=true;break;}
+   const tree=root.getRootNode?.()??document;
+   const ref=tree.getElementById?.(id);
+   if(!ref){descriptions.push({id,state:'not-found'});continue;}
+   let ancestor=ref,blocked=false;
+   while(ancestor){if(contextNodes>=maxContextNodes){contextTruncated=true;break;}contextNodes++;if(skip(ancestor)){blocked=true;break;}ancestor=ancestor.parentNode;}
+   if(ancestor&&!blocked){descriptions.push({id,state:'ancestor-check-incomplete'});break;}
+   if(blocked){descriptions.push({id,state:'excluded'});continue;}
+   let n=ref,parts=[],complete=true;
+   while(n){
+    if(contextNodes>=maxContextNodes){contextTruncated=true;complete=false;break;}contextNodes++;
+    const omitted=skip(n);
+    if(!omitted&&n.nodeType===3&&!n.parentElement?.closest('input,textarea,select,option')){
+     const part=bounded(n.nodeValue);if(part)parts.push(part);
+     if(contextTruncated&&contextChars===maxContextChars){complete=false;break;}
+    }
+    if(!omitted&&n.firstChild){n=n.firstChild;continue;}
+    while(n&&n!==ref&&!n.nextSibling)n=n.parentNode;
+    if(n===ref)break;n=n?.nextSibling;
+   }
+   descriptions.push({id,state:'found',text:parts.join(''),complete});
+  }
+  context={relation:'selected root only',title:titleText,descriptions,coverage:{visited:contextNodes,chars:contextChars,truncated:contextTruncated,maxNodes:maxContextNodes,maxChars:maxContextChars,maxReferences:32,referenceAttributeChars:4096,policy:'Direct aria-describedby ID references in the selected root tree (document or its open shadow tree), including outside the selected element and hidden text. Excluded and script/style/template subtrees are skipped. Other trees and child frames are not followed. ID lookup uses the browser first matching ID; uniqueness is not established. Visibility and product ownership are not inferred.'}};
+ }
+ const end=String(performance.timeOrigin);
+ if(start!==end)return {error:'document_changed'};
+ const visualHint=visualContentHint?{visualContentHint:{counts:visualElements,count:Object.values(visualElements).reduce((a,b)=>a+b,0),complete:endReason==='end-of-scope',scope:'visited selected light DOM under current exclusion and visibility policy only',limits:'Element presence does not establish visible pixels, text poverty, loaded media, application state or full visual coverage. No extra traversal, screenshot or model probe was performed.',nextMethods:[{method:'captureVisual',surface:'library and developer feature'},{method:'visualSourceBundle079',surface:'library and developer feature'},{method:'applicationState',surface:'library and developer feature',reason:'Select a known application/model adapter only when useful.'}]}}:{};
+ return {identity:identity(),text:textParts.join(''),items,...(relatedContext?{relatedContext:context}:{}),coverage:{visited,chars,truncated,omissions:['excluded nodes','script/style/template','password values','child frames','shadow roots'],formValues:includeFormValues?'included except passwords':'omitted',endReason,...urlCoverage, ...(independentBudgets?{textChars,controlChars,controlsOmitted,textOmitted,budgetPolicy:'independent text and control character budgets; maxItems applies to controls only'}:{}),textPolicy:visibility==='dom'?'DOM text, including hidden text':'CSS layout-visible approximation including selected-root ancestors and closed details; aria-hidden and inert do not establish visual hiding; viewport intersection, occlusion, opacity, content-visibility:auto and accessibility are not established',...visualHint,...(frameOwnerHint?{frameOwnerHint:{count:frameOwners,layoutVisibleCount:visibleFrameOwners,scope:'visited selected DOM under current exclusion and visibility policy only',complete:endReason==='end-of-scope',nextMethods:[{method:'frameSummary',surface:'library and developer feature'},{method:'targetGraph',surface:'library and developer feature'},{method:'inspectFrames',surface:'library and developer feature'}],limits:'Counts do not bind owners to frames or establish frame content, accessibility, viewport intersection or OOPIF coverage.'}}:{})}};
+}
+
+// Serialized into the page. Conservative rendered-text policy, not an accessibility tree.
+export function visibleTextPredicate(root,needle){
+ // A structured request samples every selected-element assertion synchronously.
+ // Playwright's strict Locator.evaluate resolves one current element for this
+ // callback; no element handle is retained across polls or assertion reads.
+ if(needle&&typeof needle==='object'){
+  const request=needle,identity=()=>({url:location.href,document:String(performance.timeOrigin)}),before=identity();
+  const connected=()=>root.isConnected!==false&&(!root.ownerDocument||root.ownerDocument===document);
+  const changed=()=>{const after=identity();return !connected()||before.url!==after.url||before.document!==after.document||(request.source&&(request.source.url!==after.url||request.source.document!==after.document));};
+  if(changed())return {matched:null,incomplete:true,visible:false,reason:'source-changed',identity:before};
+  const text=visibleTextPredicate(root,request.text);
+  const attribute=request.attribute===undefined?true:root.getAttribute(request.attribute.name)===request.attribute.value;
+  const value=request.value===undefined?true:('value' in root?String(root.value):null)===request.value;
+  if(changed())return {matched:null,incomplete:true,visible:false,reason:'source-changed',identity:before};
+  const matched=text.incomplete?null:(request.text===undefined?text.visible:text.matched)&&attribute&&value;
+  const reason=matched!==false?text.reason:!text.visible?'not-visible':request.text!==undefined&&!text.matched?'text-not-matched':!attribute?'attribute-not-matched':'value-not-matched';
+  return {...text,matched,...(reason?{reason}:{}),identity:before};
+ }
+ const parent=n=>n.assignedSlot||n.parentElement||(n.getRootNode?.().host)||null;
+ const unhidden=e=>{
+  if(!e)return false;
+  for(let n=e;n;n=parent(n)){
+   if(n.nodeType!==1)continue;
+   const style=getComputedStyle(n);
+   if(/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(n.tagName)||style.display==='none'||style.contentVisibility==='hidden')return false;
+   if(style.display!=='contents'&&typeof n.checkVisibility==='function'&&!n.checkVisibility({contentVisibilityAuto:true,visibilityProperty:false,opacityProperty:false}))return false;
+   if(n!==e&&n.tagName==='DETAILS'&&!n.open){let child=e;while(child&&parent(child)!==n)child=parent(child);if(!child||child.tagName!=='SUMMARY'||child!==Array.from(n.children||[]).find(x=>x.tagName==='SUMMARY'))return false;}
+  }
+  return true;
+ };
+ if(!unhidden(root))return {matched:false,incomplete:false,visible:false};
+ const visibilityOnly=needle===undefined;
+ if(visibilityOnly){const r=root.getBoundingClientRect?.(),s=getComputedStyle(root);if(s.display!=='contents'){const visible=s.visibility!=='hidden'&&s.visibility!=='collapse'&&(!r||!!(r.width&&r.height));return {matched:visible,incomplete:false,visible};}needle='';}
+ let visited=0,chars=0,tail='',uncertain=false;
+ const block=e=>e.nodeType===1&&/^(block|flow-root|flex|grid|table|table-row|table-cell|list-item)/.test(getComputedStyle(e).display);
+ // Traverse the rendered open-shadow/slot tree once. Closed roots cannot be
+ // inspected here; limits below describe this selected accessible tree only.
+ const children=n=>{
+  if(n.nodeType===1&&n.shadowRoot)return {first:n.shadowRoot.firstChild,slot:false};
+  if(n.nodeType===1&&n.tagName==='SLOT'&&typeof n.assignedNodes==='function'){
+   try{const assigned=n.assignedNodes({flatten:true});if(assigned.length)return {assigned};}catch{uncertain=true;}
+  }
+  return {first:n.firstChild};
+ };
+ const stack=[{node:root,exit:false}],seen=new Set();
+ while(stack.length&&visited<10000&&chars<100000){
+  const entry=stack.pop(),node=entry.node;
+  if(entry.exit){tail='';continue;}
+  if(seen.has(node)){uncertain=true;continue;}seen.add(node);visited++;
+  const skip=node.nodeType===1&&!unhidden(node),isBlock=node.nodeType===1&&block(node);
+  if(skip||isBlock||node.nodeType===1&&node.tagName==='BR')tail='';
+  if(!skip&&node.nodeType===3){
+   const style=getComputedStyle(node.assignedSlot||node.parentElement||node.parentNode?.host||root);let rendered=style.visibility!=='hidden'&&style.visibility!=='collapse';
+   if(rendered&&style.contentVisibility==='auto'){rendered=false;uncertain=true;}
+   if(typeof document.createRange==='function'){const range=document.createRange();range.selectNodeContents(node);rendered=rendered&&Array.from(range.getClientRects()).some(r=>r.width>0&&r.height>0);range.detach?.();}
+   if(!rendered)tail='';
+   if(rendered){const raw=String(node.nodeValue||''),part=raw.slice(0,100000-chars);chars+=part.length;const sample=tail+part;if(sample.includes(needle))return {matched:true,incomplete:false,visible:true};tail=sample.slice(-Math.min(needle.length,4096));if(part.length<raw.length)return {matched:false,incomplete:true,visible:true};}
+  }
+  if(!skip){
+   if(isBlock)stack.push({node,exit:true});
+   const c=children(node);
+   const room=Math.max(0,10000-visited-stack.length);
+   if(c.assigned){if(c.assigned.length>room)uncertain=true;for(let i=Math.min(c.assigned.length,room)-1;i>=0;i--)stack.push({node:c.assigned[i],exit:false});}
+   else {const list=[];for(let n=c.first;n;n=n.nextSibling){if(list.length>=room){uncertain=true;break;}list.push(n);}for(let i=list.length-1;i>=0;i--)stack.push({node:list[i],exit:false});}
+  }
+ }
+ return {matched:false,incomplete:stack.some(x=>!x.exit)||uncertain,visible:!visibilityOnly};
+}

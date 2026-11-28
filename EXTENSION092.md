@@ -1,0 +1,55 @@
+# Playwright Extension without a persistent connection page
+
+Playwright Extension 0.6.0 closes its connection page or turns it into an
+ordinary blank tab after accepting a connection. DevAiAye keeps the ordinary
+Playwright connection and uses the pages it already exposes. A legacy provider
+with its connection page still uses the legacy adapter.
+
+## Working with tabs
+
+- Automatic token attachment creates or connects the initial page according to
+  the extension's own rules. For a tab the user already has open, use
+  `attach --interactive-consent` (MCP `interactiveConsent: true`) and select
+  the tab or group in the official picker. You can also move a tab into the
+  existing extension group in Chrome, subject to its ownership rules.
+- Run `tabs` in that connection and use the returned handle with the same
+  session. Handles with `idScope: "playwright-session"` are local numeric
+  identifiers for exact Page objects, and differ from Chrome native tab IDs.
+  Equal titles and URLs do not make two tabs interchangeable.
+- Ordinary open, claim, read, observe, and Playwright page actions use the
+  assigned pages. A released page stays open. Release prevents reuse within
+  DevAiAye. Disconnect the session or change the extension assignment to revoke
+  its underlying browser access. Closing with `closeOwned` requires a recorded
+  creation in this session. A Playwright Page close receipt describes the
+  Playwright object. It does not verify native Chrome tab absence.
+- Some clicks in background tabs need `focusTarget: true` and
+  `acknowledgeFocusChange: true` on the chosen action. Reconcile an uncertain
+  earlier action before repeating it.
+
+## Available methods
+
+Ask `capabilities` or `doctor` to determine the current route. The official
+0.6.0 relay no longer supplies the old extension-page authority for generic
+`chrome.*`, raw independent CDP attachment, native watches, or legacy helpers
+built on those routes. These methods report that the provider does not offer
+the requested capability. Chrome and the extension still enforce permission
+and tab assignment.
+
+For ordinary navigation that needs an early observation, use `open` with
+`waitUntil: "commit"`, then read or wait in the same page. The legacy
+progressive navigation event route and exact background creation are separate
+capabilities.
+
+Automatic attachment can enroll its initial blank Page for cleanup before
+detaching. The detach receipt's `bootstrap` field reports what happened,
+including a preserved page or uncertain cleanup. Enrollment uses the exact
+initial Page of a fresh token-backed connection. The manual picker and an
+initial Page that navigates stay outside automatic closing. The receipt checks
+Playwright Page closure. Other Playwright clients manage their own tabs.
+
+Playwright CLI may create a blank tab when a command needs a current Page and
+none remains. Use the detach receipt for the automatic connection tab and avoid
+issuing a page command solely to verify an already empty connection.
+
+Sources: [Extension connection and tab assignment](https://github.com/microsoft/playwright/blob/51d5cd20bb1654713353bf40c674533227d7e22b/packages/extension/README.md)
+· [Extension CDP policy](https://github.com/microsoft/playwright/blob/51d5cd20bb1654713353bf40c674533227d7e22b/packages/extension/src/cdpPolicy.ts).

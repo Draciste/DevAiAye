@@ -1,0 +1,7 @@
+import {parseJSON066,inspectData066,dataError066} from './data-boundary066.mjs';
+import {open,lstat,stat} from 'node:fs/promises';
+import {constants} from 'node:fs';
+export async function readBoundedJSON(file,input={}){inspectData066(input,{maxBytes:1024,maxDepth:2,maxNodes:20});const {maxBytes=16777216,maxNodes=200000,maxDepth=64}=input;
+ if(typeof file!=='string'||!file||!Number.isSafeInteger(maxBytes)||maxBytes<1||maxBytes>134217728)throw Error('Invalid local JSON input/budget');
+ const pre=await lstat(file),target=pre.isSymbolicLink()?await stat(file):pre;if(!target.isFile())throw dataError066('regular-file-required',{phase:'input'});const f=await open(file,constants.O_RDONLY|(constants.O_NONBLOCK??0));try{const start=await f.stat();if(!start.isFile()||start.size>maxBytes)throw Error('Local JSON exceeds input budget or is not a file');const chunks=[];let total=0;while(true){const b=Buffer.alloc(Math.min(65536,maxBytes+1-total));const {bytesRead}=await f.read(b,0,b.length,null);if(!bytesRead)break;total+=bytesRead;if(total>maxBytes)throw Error('Local JSON exceeds input budget');chunks.push(b.subarray(0,bytesRead));}const end=await f.stat();if(total!==start.size||end.size!==start.size||end.mtimeMs!==start.mtimeMs||end.ctimeMs!==start.ctimeMs)throw Object.assign(Error('Local JSON changed while reading'),{code:'LOCAL_JSON_CHANGED'});return parseJSON066(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks,total)),{maxBytes,maxNodes,maxDepth,phase:'input'});}finally{await f.close();}
+}

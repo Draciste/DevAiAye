@@ -1,0 +1,138 @@
+import {inputDiscovery087Schemas} from './input-discovery087-schema.mjs';
+import {advancedRead086Schemas} from './advanced-read086-schema.mjs';
+import {readiness084Schemas,readiness084TabNames,readiness084HandleNames} from './browser-readiness084.mjs';
+import {temporal084Schemas} from './browser-temporal084.mjs';
+import {progressive084Schemas} from './browser-open084.mjs';
+import {lifecycle083Schemas} from './lifecycle083-schema.mjs';
+import {observation082Schemas} from './observation082.mjs';
+import {accessSurface081Schemas} from './access-surface081.mjs';
+import {field079Schemas,field079MethodNames} from './field079.mjs';
+import {audit078Schemas,validateAudit078} from './audit078.mjs';
+import {peer074Schemas,peer074TabNames,peer074HandleNames,peer074GlobalNames} from './peer074.mjs';
+import {opencli073Schemas,opencli073TabNames,opencli073GlobalNames} from './opencli073.mjs';
+import {navigationStatus072Schema} from './browser-navigation072.mjs';
+import {googleChrome071Schemas,googleChrome071HandleNames,googleChrome071TabNames} from './googlechrome071.mjs';
+import {ownedLifecycle070Schemas} from './owned-lifecycle070.mjs';
+import {fieldPrimitive069Schemas,fieldPrimitive069HandleNames,fieldPrimitive069TabNames,validateFieldPrimitive069} from './field-primitives069.mjs';
+import {fieldDownload069Schemas} from './browser-field-download069.mjs';
+import {request069Schemas} from './browser-request069.mjs';
+const feature069Schemas={...fieldPrimitive069Schemas,...fieldDownload069Schemas,...request069Schemas};
+import {browserPopup068Schemas} from './browser-popup068.mjs';
+import {browserSource068Schemas} from './browser-source068.mjs';
+const feature068Schemas={...browserPopup068Schemas,...browserSource068Schemas};
+import {valueEnvironment066Schemas} from './browser-value-context066.mjs';
+import {inspectData066} from './data-boundary066.mjs';
+import {browserApplication065Schemas} from './browser-application065.mjs';
+import {virtualView065Schemas} from './browser-virtual065.mjs';
+const feature065Schemas={...valueEnvironment066Schemas,...browserApplication065Schemas,...virtualView065Schemas};
+import {browserAudit064Schemas} from './browser-audit064.mjs';
+import {expansion062Schemas} from './evidence-expansion062.mjs';
+import {expansionWorkflow062Schemas} from './workflow-expansion062.mjs';
+import {expansionMedia062Schemas} from './media-expansion062.mjs';
+import {pageTools062Schemas} from './page-tools062.mjs';
+const feature062Schemas={...feature068Schemas,...feature065Schemas,...browserAudit064Schemas,...expansion062Schemas,...expansionWorkflow062Schemas,...expansionMedia062Schemas,...pageTools062Schemas};
+import {adoption061Schemas} from './browser-adoption061.mjs';
+import {workflow061Schemas} from './workflow-adoption061.mjs';
+import {validateIdentity061Options,identity061Schemas} from './identity061-schema.mjs';
+const feature061Schemas={...adoption061Schemas,...workflow061Schemas,...identity061Schemas};
+import {browserPrint059Schemas} from './browser-print059.mjs';
+import {browserObservation059Schemas} from './browser-observation059.mjs';
+import {browserMechanics058Schemas} from './browser-mechanics058.mjs';
+import {browserCapture058Schemas} from './browser-capture058.mjs';
+import {browserEventHints058Schemas} from './browser-event-hints058.mjs';
+const feature058Schemas={...browserMechanics058Schemas,...browserEventHints058Schemas,...browserCapture058Schemas};
+import {domHazards057Schemas} from './dom-hazards057.mjs';
+import {mining057Schemas} from './datamining057.mjs';
+import {focusEmulation057Schemas} from './focus-emulation057.mjs';
+const feature057Schemas={...domHazards057Schemas,...mining057Schemas,...focusEmulation057Schemas};
+import {text056Schemas} from './browser-text056.mjs';
+import {outcome056Schemas} from './browser-outcome056.mjs';
+import {reading056Schemas} from './browser-reading056.mjs';
+const feature056Schemas={...text056Schemas,...outcome056Schemas,...reading056Schemas};
+import {export053Schemas} from './browser-export053.mjs';
+import {map053Schemas} from './browser-map053.mjs';
+import {window051Schemas} from './browser-window051.mjs';
+import {display051Schemas} from './browser-display051.mjs';
+import {responsive051Schemas} from './browser-responsive051.mjs';
+import {frameSummarySchemas} from './browser-frame-summary050.mjs';
+import {workflowSchemas} from './browser-workflow.mjs';
+import {semanticSchemas} from './browser-semantic.mjs';
+import {addon046Schemas} from './browser-addons046.mjs';
+import {batch047Schemas} from './browser-batch047.mjs';
+import {session046Schemas} from './browser-session046.mjs';
+import {routes046InputSchema} from './browser-routes046.mjs';
+const feature046Schemas={...addon046Schemas,...session046Schemas,diagnoseRoutes:routes046InputSchema};
+import {routineSchemas} from './browser-routine.mjs';
+import {parityBrowserSchemas} from './browser-parity-artifacts.mjs';
+import {virtualTraversalSchema} from './browser-rich-apps.mjs';
+import {collectMediaAssetsSchema124} from './media-contracts124.mjs';
+import {browserTestStateSchemas} from './browser-test-state.mjs';
+const audit050Schemas={...frameSummarySchemas,...workflowSchemas,...semanticSchemas};
+const visual051Schemas={...window051Schemas,...display051Schemas,...responsive051Schemas};
+const upload052Schemas={releaseDirectoryUpload:{type:'object',properties:{acknowledge:{const:true}},required:['acknowledge'],additionalProperties:false},directoryUploadStatus:{type:'object',properties:{},additionalProperties:false}};
+const paritySchemas={...inputDiscovery087Schemas,...advancedRead086Schemas,...progressive084Schemas,...temporal084Schemas,...readiness084Schemas,...lifecycle083Schemas,...observation082Schemas,...accessSurface081Schemas,...field079Schemas,...audit078Schemas,...peer074Schemas,...opencli073Schemas,navigationStatus072:navigationStatus072Schema,...googleChrome071Schemas,...ownedLifecycle070Schemas,...feature069Schemas,...feature062Schemas,...feature061Schemas,...browserPrint059Schemas,...browserObservation059Schemas,...feature058Schemas,...feature057Schemas,...feature056Schemas,...export053Schemas,...map053Schemas,...upload052Schemas,...visual051Schemas,...audit050Schemas,...semanticSchemas,...batch047Schemas,...feature046Schemas,...routineSchemas,...parityBrowserSchemas,...browserTestStateSchemas,traverseVirtualList:virtualTraversalSchema,collectMediaAssets:collectMediaAssetsSchema124};
+const tabMethods=['extractSubtree','inspectFrames','controlCandidates','diagnoseAction','extractTargets','representationInfo','captureVisual','cssCascade','targetGraph','pickerInfo','uploadFiles','dropFiles','editorText','composeText','webTools','invokeWebTool','environmentScenario','authDiagnostics','resourceUsage','startCPUProfile','scriptSources','sourceMapInfo','setLogpoint','startBrowserJob','createHandoff','focusInfo'];
+const handleMethods=['verifyDownloadArtifact','releaseDirectoryUpload','readTargetReference','actOnTargetReference','restoreEnvironment','stopCPUProfile','readLogpoint','closeLogpoint','readBrowserJob','cancelBrowserJob','closeBrowserJob','verifyBrowserJob','resumeHandoff'];
+tabMethods.push('observeRetained082');
+tabMethods.push(...field079MethodNames,...Object.keys(accessSurface081Schemas));
+tabMethods.push('findScrollContainers078');
+tabMethods.push('observeEvidence','explainProgress','qualifyEnvironment','createTaskCapsule');
+handleMethods.push('resumeTaskCapsule');
+tabMethods.push('mediaInfo','sampleMedia','startMediaObserver','mediaCapabilities','rtcStats','timelineState','timelineChange','openWebAudioGraph','webAudioRealtime','captureMediaFrames','richAppSnapshot','richAppAction','waitRichAppState','traverseVirtualList','layeredDiagnostics','deepDiagnosticBundle','downloadMediaAsset','collectMediaAssets');
+handleMethods.push('readMediaObserver','closeMediaObserver','readWebAudioGraph','closeWebAudioGraph','closeAssetReader');
+tabMethods.push('openRichAppObserver');handleMethods.push('readRichAppObserver','closeRichAppObserver');
+handleMethods.push('reconcileDebugStart','abandonDebugStart');
+tabMethods.push('routineAction','fillForm','armDialog','findTargets','armPopups','routineSnapshot','captureParityVisual','auditParityAccessibility','captureParityHeap','startParityActionTrace','testStorage','testClipboard','testStateCapabilities','startTestMock','listTestMocks','removeTestMock');
+handleMethods.push('dialogStatus','resolveDialog','closeDialogWatch','popupStatus','claimPopup','closePopupWatch','stopParityActionTrace');
+tabMethods.push('loginSurface','addonInventory','addonOperation','addonInterference','sessionAuth','acquireFocusLease','diagnoseRoutes');
+tabMethods.push('captureBrowserWindow','setDisplayProfile','testResponsive');
+tabMethods.push('comparePrintMedia');
+handleMethods.push('releasePrintMedia');
+tabMethods.push('inspectPageState','observePageTransition','prepareCapture');
+tabMethods.push('inspectCaptureConstraints','inspectPageMechanics','inspectEventInterference','inspectDOMHazards','inspectCSSMedia','checkTargetSyntax','acquireFocusEmulation057');
+handleMethods.push('releaseFocusEmulation057','reconcileFocusEmulation057','reconcileMediaDownload');
+export const originalHandleRecovery = new Set(['releaseFocusLease','releaseFocusEmulation057','releaseDirectoryUpload']);
+tabMethods.push('verifyText','observeFormOutcome','formSummary','inspectSections','readSections','map053State','map053Action','readPage','preflight','actOn','waitForState','semanticAction','batchPreflight','runWorkflow','semanticControls','semanticOptions','semanticResolve','scrollPage','pointerGesture','frameSummary');
+handleMethods.push('checkFocusLease','guardedRoutineAction','releaseFocusLease');
+// One dispatch/description registry. Method-specific validation stays with its
+// implementation, rather than duplicating subtly different option schemas.
+tabMethods.push(...peer074TabNames,...opencli073TabNames);handleMethods.push(...peer074HandleNames);
+tabMethods.push('navigationStatus072');tabMethods.push(...googleChrome071TabNames);handleMethods.push(...googleChrome071HandleNames);
+tabMethods.push(...fieldPrimitive069TabNames,...Object.keys(fieldDownload069Schemas),...Object.keys(request069Schemas));
+handleMethods.push(...fieldPrimitive069HandleNames);
+tabMethods.push(...Object.keys(feature062Schemas),...Object.keys(feature061Schemas));
+tabMethods.push(...readiness084TabNames,...Object.keys(temporal084Schemas));handleMethods.push(...readiness084HandleNames);
+const guideOverrides085={editorText:'COMMUNITY030_WORKFLOWS.md',uploadFiles:'DIRECTORY_UPLOAD_LIFETIME.md',downloadMediaAsset:'MEDIA040_NOTES.md',mediaInfo:'MEDIA040_NOTES.md',extractSubtree:'FIELD_ENGINE.md',inspectFrames:'FIELD_ENGINE.md',controlCandidates:'FIELD_ENGINE.md',captureVisual:'COMMUNITY030_WORKFLOWS.md',"authDiagnostics":"COMMUNITY030_WORKFLOWS.md","sampleMedia":"MEDIA040_NOTES.md","startMediaObserver":"MEDIA040_NOTES.md","readMediaObserver":"MEDIA040_NOTES.md","closeMediaObserver":"MEDIA040_NOTES.md","captureMediaFrames":"MEDIA040_NOTES.md","deepDiagnosticBundle":"DIAGNOSTICS040_NOTES.md","reconcileDebugStart":"CONTROL041_NOTES.md","abandonDebugStart":"CONTROL041_NOTES.md",stopCPUProfile:'COMMUNITY030_WORKFLOWS.md'};
+export const developerRegistry=Object.freeze(Object.fromEntries([...[...peer074GlobalNames,...opencli073GlobalNames,...Object.keys(progressive084Schemas)].map(name=>[name,'global']),...tabMethods.map(name=>[name,'tab']),...handleMethods.map(name=>[name,'handle']),['readObservation082','global'],['closeAllOwnBrowserJobs','global'],['closeOwnBrowserJobs','global'],['directoryUploadStatus','global'],['displayProfiles','global'],['recoverySummary','global'],['verifyOwnedTabClosure070','global']].map(([name,kind])=>[name,Object.freeze({name,kind,implemented:true,availability:'conditional-on-current-provider-and-target',provider:'playwright-chrome-extension',optionsValidation:'implementation-authoritative',...(paritySchemas[name]?{inputSchema:paritySchemas[name],schemaArgument:['dialogStatus','closeDialogWatch','popupStatus','closePopupWatch','checkFocusLease','releaseFocusLease'].includes(name)?'handle':'options'}:{}),guide:(['scriptSources','sourceMapInfo'].includes(name)?'COMMUNITY030_WORKFLOWS.md':guideOverrides085[name])??(progressive084Schemas[name]||readiness084Schemas[name]?'READINESS084.md':temporal084Schemas[name]?'TEMPORAL084.md':lifecycle083Schemas[name]?'LIFECYCLE083.md':observation082Schemas[name]?'OBSERVATION082.md':accessSurface081Schemas[name]?'SURFACES081.md':name==='readPage'?'FIELD080.md':field079Schemas[name]?'FIELD079.md':audit078Schemas[name]?'UPDATES078.md':name==='pointerGesture'?'UPDATES075.md':peer074Schemas[name]?'PEER074.md':opencli073Schemas[name]?'OPENCLI073.md':name==='navigationStatus072'?'NAVIGATION072.md':googleChrome071Schemas[name]?'GOOGLECHROME071.md':ownedLifecycle070Schemas[name]||name==='reconcileFocusEmulation057'?'PEER070.md':feature069Schemas[name]?'FIELD069.md':feature068Schemas[name]?'PEER068.md':valueEnvironment066Schemas[name]?'HARDENING066.md':feature065Schemas[name]?'PEER065.md':browserAudit064Schemas[name]?'LIGHTHOUSE064.md':feature062Schemas[name]?'EXPANSION062.md':feature061Schemas[name]?'ADOPTION061.md':browserPrint059Schemas[name]?'PRINT059.md':browserObservation059Schemas[name]?'OBSERVATION059.md':browserCapture058Schemas[name]?'CAPTURE058.md':browserMechanics058Schemas[name]?'MECHANICS058.md':browserEventHints058Schemas[name]?'EVENT_HINTS058.md':domHazards057Schemas[name]?'DOM_HARDENING057.md':feature057Schemas[name]?'DATAMINING057.md':text056Schemas[name]?'TEXT056.md':outcome056Schemas[name]?'OUTCOME056.md':reading056Schemas[name]||name==='formSummary'?'READING056.md':export053Schemas[name]?'REPAIRS053.md':map053Schemas[name]?'MAP053.md':name==='semanticAction'?'CONTROLS053.md':upload052Schemas[name]?'DIRECTORY_UPLOAD_LIFETIME.md':(visual051Schemas[name]||name==='captureParityVisual')?'VISUAL051.md':audit050Schemas[name]?'REPAIRS050.md':batch047Schemas[name]?'BATCH047_WORKFLOWS.md':feature046Schemas[name]?'SERVICE046_WORKFLOWS.md':paritySchemas[name]?'PARITY045_WORKFLOWS.md':/^(observeEvidence|explainProgress|qualifyEnvironment|createTaskCapsule|resumeTaskCapsule)$/.test(name)?'AI044_WORKFLOWS.md':/media|Audio|rtc|timeline|richApp|RichApp|Virtual|MediaAsset|Diagnostics/.test(name)?'RICH040_WORKFLOWS.md':'COMMUNITY030_WORKFLOWS.md'),qualification:'method/platform/version evidence, not registration',cost:'selected method/options; no automatic expensive fallback'})])));
+export const developerMethodNames=Object.freeze(Object.keys(developerRegistry));
+export function describeDeveloperMethod(name){if(!Object.hasOwn(developerRegistry,name))throw Error('Unknown developer method');return structuredClone(developerRegistry[name]);}
+import {validateReadPageOptions} from './browser-workflow.mjs';
+const object=v=>v&&typeof v==='object'&&!Array.isArray(v);
+const invalid078=(message,code='INVALID_DEVELOPER_REQUEST')=>Object.assign(Error(message),{code,dispatch:'not-attempted',effectUnknown:false});
+export function validateDeveloperRequest(request){
+ inspectData066(request,{phase:'input'});
+ if(!object(request)||Object.keys(request).some(k=>!['method','options','handle'].includes(k))||!developerMethodNames.includes(request.method)||!object(request.options??{}))throw invalid078('Invalid developer feature request');
+ const {method,options={},handle}=request;
+ validateFieldPrimitive069(method,options);
+ validateAudit078(method,options);
+ validateIdentity061Options(method,options);
+ if(method==='readPage')validateReadPageOptions(options);
+ return {method,options,handle};
+}
+async function dispatchDeveloperCore066(client,tabId,{method,options,handle},context){
+ if(typeof client[method]!=='function')throw invalid078('Developer method not installed');
+ if(developerRegistry[method].kind==='global'){if(handle!==undefined)throw invalid078('Unexpected handle');return client[method](options);}
+ if(method==='releaseDirectoryUpload'){if(!object(handle)||handle.tabId!==tabId)throw invalid078('Same-target upload handle required');const result=await client[method](handle,options);return ['downloadStatus','waitDownload','closeDownload'].includes(method)?{...result,handle}:result;}
+ if(method==='releaseFocusLease'||method==='releaseFocusEmulation057'){if(!Number.isSafeInteger(tabId)||!object(handle)||handle.tabId!==tabId)throw invalid078('Same-target cleanup handle required');return client[method](handle);}
+ if(!Number.isSafeInteger(tabId)||tabId<0||!client.leases.has(tabId))throw invalid078('Explicit claimed developer target required');
+ if(developerRegistry[method].kind==='handle'){if(!object(handle)||handle.tabId!==tabId)throw invalid078('Same-target handle/reference required');const result=await client[method](handle,options);return ['downloadStatus','waitDownload','closeDownload'].includes(method)?{...result,handle}:result;}
+ if(handle!==undefined)throw invalid078('Unexpected handle');
+ return method==='runWorkflow'?client[method](tabId,options,context):client[method](tabId,options);
+}
+export async function dispatchDeveloperFeature(client,tabId,request,context){
+ let validated;
+ try{validated=validateDeveloperRequest(request);}catch(e){e.dispatch='not-attempted';e.effectUnknown=false;throw e;}
+ const result=await dispatchDeveloperCore066(client,tabId,validated,context);
+ try{inspectData066(result??null,{maxBytes:100663296,maxNodes:1000000,phase:'output'});}catch(e){e.dispatch='attempted-result-unusable';e.effectUnknown=true;throw e;}return result;
+}
+export const developerMethods={async developerFeature(tabId,request,context){return dispatchDeveloperFeature(this,tabId,request,context);}};

@@ -1,0 +1,53 @@
+import {createHash} from 'node:crypto';
+import {writeFile} from 'node:fs/promises';
+import path from 'node:path';
+import {projectCommandObservation072} from './command-observation072.mjs';
+import {dataProperty066} from './data-boundary066.mjs';
+const digest=s=>{try{if(typeof s!=='string')return null;return createHash('sha256').update(new URL(s).href).digest('hex');}catch{return null;}};
+const origin=s=>{try{return new URL(s).origin;}catch{return null;}};
+const responseWarnings=['status','url','fromServiceWorker','headers'].flatMap(field=>['failed','unavailable'].map(state=>`response-${field}-${state}`));
+const receiptWarnings=[...responseWarnings,'post-navigation-snapshot-unavailable','unusable-navigation-snapshot-url',
+ 'unusable-response-url; response cannot be correlated','response-url-differs-from-later-document; fragment or subsequent navigation requires separate assessment'];
+export function projectNavigationWarnings072(value){
+ const length=dataProperty066(value,'length'),warnings=[];
+ for(let i=0;Number.isSafeInteger(length)&&i<Math.min(length,16);i++){
+  const warning=dataProperty066(value,i);
+  if(receiptWarnings.includes(warning)&&!warnings.includes(warning))warnings.push(warning);
+ }
+ return warnings;
+}
+export function makeNavigationReceipt072({session,lease,requestedUrl,startedAtUTC,finishedAtUTC=new Date().toISOString(),result=null,error=null}){
+ const commandObservation=error?projectCommandObservation072(error.commandObservation):null;
+ const doc=result?.navigationSnapshot;
+ const response=result?.mainResponse;
+ const status=Number.isInteger(response?.status)&&response.status>=100&&response.status<=599?response.status:null;
+ const committedHash=digest(doc?.url),responseHash=digest(response?.url),metadataWarnings=projectNavigationWarnings072(result?.metadataWarnings);
+ if(result?.snapshotUnavailable===true)metadataWarnings.push('post-navigation-snapshot-unavailable');
+ if(doc&&!committedHash)metadataWarnings.push('unusable-navigation-snapshot-url');
+ if(response&&!responseHash)metadataWarnings.push('unusable-response-url; response cannot be correlated');
+ if(committedHash&&responseHash&&committedHash!==responseHash)metadataWarnings.push('response-url-differs-from-later-document; fragment or subsequent navigation requires separate assessment');
+ const retryAfter=typeof response?.retryAfter==='string'?response.retryAfter.slice(0,256):null;
+ return {kind:'navigation-receipt072',version:1,attemptId:lease.creationId,session,tabId:lease.tabId,connectionDocument:lease.connectionDocument,requestedOrigin:origin(requestedUrl),requestedUrlHash:digest(requestedUrl),startedAtUTC,finishedAtUTC,commandOutcome:error?(commandObservation?.commandErrorObserved===true?'reported-error':'unknown'):'completed',committedDocument:typeof doc?.document==='string'&&doc.document.length<=128?doc.document:null,committedUrlHash:committedHash,response:!response?null:{status,fromServiceWorker:typeof response.fromServiceWorker==='boolean'?response.fromServiceWorker:null,urlOrigin:origin(response.url),urlHash:responseHash,retryAfter,retryAfterTruncated:typeof response.retryAfter==='string'&&response.retryAfter.length>256},commandObservation:commandObservation??null,...(result?.snapshotUnavailable===true?{snapshotState:'unavailable'}:{}),metadataWarnings,responseBinding:'Response returned by goto and a later document snapshot; no loader/document binding is asserted.'};
+}
+export async function saveNavigationReceipt072(client,receipt){
+ const filename=path.join(client.dir,'navigation-'+receipt.tabId+'.json');
+ try{await writeFile(filename,JSON.stringify(receipt),{flag:'wx',mode:0o600});return {state:'saved',path:filename};}
+ catch(e){return {state:'not-saved',path:filename,code:typeof e.code==='string'&&/^[A-Z0-9_]{1,64}$/.test(e.code)?e.code:null,meaning:'Navigation may already have completed; use returned receipt, do not repeat navigation to repair local persistence.'};}
+}
+// Preserve only this producer's bounded contract through CLI/MCP errors, not arbitrary objects.
+export function projectNavigationReceipt072(value){
+ const get=k=>dataProperty066(value,k);if(get('kind')!=='navigation-receipt072'||get('version')!==1)return undefined;
+ const out={kind:'navigation-receipt072',version:1};
+ for(const k of ['attemptId','session','connectionDocument','committedDocument']){const v=get(k);if(typeof v==='string'&&v.length<=128)out[k]=v;else if(k==='committedDocument'&&v===null)out[k]=null;}
+ for(const k of ['requestedUrlHash','committedUrlHash']){const v=get(k);if(typeof v==='string'&&/^[a-f0-9]{64}$/.test(v))out[k]=v;else if(k==='committedUrlHash'&&v===null)out[k]=null;}
+ for(const k of ['startedAtUTC','finishedAtUTC']){const v=get(k);if(typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(v))out[k]=v;}
+ const tab=get('tabId');if(Number.isSafeInteger(tab)&&tab>=0)out.tabId=tab;
+ const outcome=get('commandOutcome');if(['completed','reported-error','unknown'].includes(outcome))out.commandOutcome=outcome;
+ if(get('snapshotState')==='unavailable')out.snapshotState='unavailable';
+ const warnings=projectNavigationWarnings072(get('metadataWarnings'));if(warnings.length)out.metadataWarnings=warnings;
+ const o=get('requestedOrigin');if(typeof o==='string'&&o.length<=8192)out.requestedOrigin=origin(o);
+ const observation=get('commandObservation');out.commandObservation=observation===null?null:projectCommandObservation072(observation)??null;
+ const response=get('response'),p=k=>dataProperty066(response,k),status=p('status');out.response=null;
+ if(status===null||Number.isInteger(status)&&status>=100&&status<=599){const h=p('urlHash'),u=p('urlOrigin'),sw=p('fromServiceWorker'),ra=p('retryAfter'),rt=p('retryAfterTruncated');out.response={status,fromServiceWorker:typeof sw==='boolean'?sw:null,urlOrigin:typeof u==='string'&&u.length<=8192?origin(u):null,urlHash:typeof h==='string'&&/^[a-f0-9]{64}$/.test(h)?h:null,retryAfter:typeof ra==='string'&&ra.length<=256?ra:null,retryAfterTruncated:rt===true};}
+ return out;
+}

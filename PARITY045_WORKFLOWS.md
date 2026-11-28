@@ -1,0 +1,59 @@
+# DevAiAye 0.4.5: everyday browser work and optional test tooling
+
+Use the existing authorized Chrome profile for normal work. All new browser methods are already mixed into `BrowserAccess` and registered in the `dev` dispatcher. No extra Chrome extension, account, global MCP registration or cloud service is required. Current evidence: PARITY045_VERIFICATION.json (local project material). Proposal mapping: IMPLEMENTED.json (local project material).
+
+## Discover and use
+
+Run `node tools/devaiaye.mjs schema` for a compact list, or `schema fillForm` for one input schema. The same schemas validate the new direct methods; identity, data-size and cross-field checks remain authoritative. These are input contracts, not a promise that every provider supports every method or a complete output-schema catalogue.
+
+For the explicit native text fill option and field readback, see Form writes and recovery (local project material).
+
+Browser requests use the existing explicit session and claimed target:
+
+```json
+{"method":"routineAction","options":{"kind":"hover","target":{"role":"button","name":"Details"}}}
+```
+
+Pass this as `node tools/devaiaye.mjs --session OWN dev TABID --request-file request.json`. Use `options` for tab methods and a saved `handle` plus `options` for lifecycle methods; inspect the selected contract. The existing operation journal records uncertain effects: reconcile before replay. A delivered input is not proof of application/server success.
+
+For an ordinary click, use `kind:"click"` with an explicit target. Its receipt
+reports the input command and `applicationPostcondition:"not-checked"`; inspect
+the resulting state when the task requires it. An uncertain effect must be
+reconciled before any retry.
+
+For offline PNG comparison, extracted-record validation or run manifests use `parity METHOD --request-file request.json`. No browser attaches. Output artifacts are local and exclusively created.
+
+Optional stdio MCP: `node tools/devaiaye-mcp.mjs`. See [CATALOG.md](CATALOG.md) for the current facade tools and bounded result retrieval. Nothing registers itself globally. Browser attachment and target claiming are explicit; normal server shutdown detaches its owned connections. An operation may already have completed even when its result cannot be delivered, so inspect its receipts rather than replaying it.
+
+## Implemented scope
+
+- P01 routine pointer/keyboard/history actions: `routineAction`.
+- P02 deliberate JavaScript-dialog disposition and bounded dialog/popup observation with explicit claims. Native OS/security dialogs are outside this interface.
+- P03 ordered form stages with per-field outcomes and no automatic submission.
+- P04 bounded target finding, scope/depth/role/name/box filters and existing source-bound references. `routineSnapshot` reuses `observe`; it still collects before truncation. DOM role/name approximation is not the full accessibility tree.
+- P05 lazily discoverable shared input schemas, CLI/library and optional official-SDK MCP adapter.
+- P06 viewport/element/full-page PNG capture, masks, animation/caret controls and local pixel comparison with environment checks.
+- P07 deterministic JSON Schema validation that preserves raw extracted values and provenance; no invented repairs.
+- P08 scoped expiring request mocks; bounded closed-world GET/HEAD HAR replay in an explicitly disposable provider, without live fallback.
+- P09 linked local run manifests, owned Playwright action trace and explicit local Trace Viewer. Trace ownership survives separate CLI client processes; uncertain stop/export requires reconciliation.
+- P10 maintained axe accessibility audit and bounded heap capture with shallow summaries. Existing extension Chrome does not expose HeapProfiler; use the separately selected caller-owned Chromium adapter in an isolated test context. There is no automatic second browser or retainer/dominator analysis.
+- P11 selected-origin/key storage and explicit text clipboard operations. Storage cleanup restores only the still-matching owned value; no user cookies/authentication exports or implicit account copies.
+- P12 private local package/launchers and an explicit disposable Playwright provider for supported Chromium/Firefox/WebKit installations. This is a smaller testing interface, not a full interchangeable BrowserAccess backend. WebKit is not Safari.
+
+Detailed contracts and limits: ROUTINE045.md (local project material), ARTIFACTS045.md (local project material), STATE045.md (local project material).
+
+## Welcome lifecycle
+
+`attach` records its newly created extension welcome page by tab ID, document ID, session and nonce. Normal `detach` schedules closure only for that exact owned document after its connection disappears. Another connection or a replaced/reused tab is never inferred to be ours. The receipt says scheduled, not independently verified closed. If ownership/status is unavailable, no tab is closed.
+
+Use `detach` in a library `finally` block. A CLI command ending is not the end of its persistent browser session: run the explicit `detach` command when the task ends. Raw upstream CLI callers do not acquire this lifecycle automatically. Abrupt process/browser termination or a missed detach may leave a welcome requiring evidence-based reconciliation; do not sweep all welcome URLs. Existing unrelated tabs and other agents' connections are preserved.
+
+## Installation and costly paths
+
+This directory now has a private package manifest and `bin/` launchers. In a separately unpacked authorized local copy, run `npm run setup` to install lockfile-pinned runtime dependencies; create `bridge.config.json` from `bridge.example.json` only if absent, then configure the authorized existing extension using README. The package deliberately excludes local session state, credentials and installed node_modules. Selected public research/verification material is included; source-checkout-only history and tests are labeled accordingly. No publication or global installation was performed.
+
+The portable test provider is opt-in. See `node tools/portable-launch.mjs help` and STATE045.md. Installed executable paths alone do not prove usability; no managed browser is downloaded implicitly. Full captures, axe, action traces and heap snapshots can be expensive or contain private data. They require explicit selection/acknowledgement and are never a silent fallback. A byte bound is not a guarantee of bounded renderer peak memory.
+
+The present release adds Windows Chrome evidence only. Prior Linux/macOS receipts remain version-specific; new features are not retroactively qualified on those platforms. Clipboard permission behavior, beforeunload/popup races, broad site coverage, Firefox/WebKit and deep retained-object diagnosis retain their documented limits.
+
+Same-name attach must refuse an existing upstream registry entry rather than silently replacing another connection. An uncertain registry or stale record requires reconciliation/new unique session, not automatic stop or deletion. Raw upstream clients do not participate in the cooperative attach lock.

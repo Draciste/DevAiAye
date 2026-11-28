@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { browserRuntime } from '../tools/browser-runtime.mjs';
+
+
+const event = () => { const listeners = new Set(); return {addListener: f => listeners.add(f), removeListener: f => listeners.delete(f), emit: (...a) => { for (const f of [...listeners]) f(...a); }, get size() { return listeners.size; }}; };
+function setup() {
+  delete globalThis.__devaiayeV2;
+  const onEvent = event(), onDetach = event(), onUpdated = event();
+  const calls = [];
+  globalThis.chrome = {
+    tabs: {getCurrent: async () => ({id: 1}), onUpdated, get: async id => ({id}), query: async () => [], update: async (id, options) => ({id, ...options})},
+    runtime: {getContexts: async () => [{documentId:'doc',tabId:1}], sendMessage: async () => ({connections:[{connectedTabIds:[1,2]}]}), getManifest: () => ({permissions:['tabs']}), lastError: null},
+    permissions: {getAll: async () => ({permissions:['tabs']})},
+    debugger: {onEvent, onDetach, sendCommand: async (...args) => { calls.push(args); return {sent:true}; }},
+    sample: {once: (...args) => { calls.push(args); args.at(-1)('done'); }, promise: async (...args) => { calls.push(args); return 'done'; }}
+  };
+  const run = params => browserRuntime({protocol:2,connectionDocument:'doc',...params});
+  return {run,onEvent,onDetach,onUpdated,calls};
+}
+
+test('context, connection target, safe resolution, availability', async () => {
+  const {run} = setup();
+  assert.equal((await browserRuntime({protocol:2,connectionDocument:'wrong',action:'runtime.close'})).error.code,'CONTEXT_MISMATCH');
+  assert.equal((await run({action:'cdp.send',tabId:3,method:'Page.enable'})).error.code,'TARGET_DENIED');
+  assert.equal((await run({action:'cdp.send',tabId:1,method:'Page.enable'})).error.code,'TARGET_DENIED');
+  assert.equal((await run({action:'native.call',method:'tabs.__proto__',args:[]})).error.code,'INVALID_METHOD');
+  assert.equal((await run({action:'native.call',method:'tabs.notHere',args:[]})).error.code,'API_UNAVAILABLE');
+  const d = await run({action:'native.describe',method:'tabs.notHere'}); assert.equal(d.result.present,false); assert.deepEqual(d.result.granted.permissions,['tabs']);
+});
+
+test('warning guard occurs before dispatch and callback/promise each run once', async () => {
+  const {run,calls} = setup();
+  const denied = await run({action:'cdp.send',tabId:2,method:'Fetch.enable'});
+  assert.equal(denied.error.code,'WARNING_ACK_REQUIRED'); assert.equal(calls.length,0);
+  const accepted = await run({action:'cdp.send',tabId:2,method:'Fetch.enable',acknowledgeWarnings:true});
+  assert.equal(accepted.ok,true); assert.equal(accepted.warnings.length,1); assert.equal(calls.length,1);
+  assert.equal((await run({action:'native.call',method:'sample.once',mode:'callback',args:[9]})).result,'done');
+  assert.equal((await run({action:'native.call',method:'sample.promise',mode:'promise',args:[9]})).result,'done');
+  assert.equal(calls.length,3);
+  assert.equal((await run({action:'native.call',method:'sample.promise',args:[]})).error.code,'MODE_REQUIRED'); assert.equal(calls.length,3);
+});
+
+test('ring loss, cursor, detach, stale generation and cleanup', async () => {
+  const {run,onEvent,onDetach,onUpdated} = setup();
+  const opened = await run({action:'watch.open',tabId:2,cdpEvents:['Page.downloadProgress'],capacity:2,ttlMs:10000});
+  const handle = opened.result.handle;
+  onEvent.emit({tabId:3},'Page.downloadProgress',{n:0});
+  for (let n=1;n<=3;n++) onEvent.emit({tabId:2},'Page.downloadProgress',{n});
+  const read = await run({action:'watch.read',handle,limit:1});
+  assert.equal(read.result.tabId,2); assert.equal(read.result.dropped,1); assert.equal(read.result.entries[0].seq,2); assert.equal(read.result.next,true);
+  onDetach.emit({tabId:2}); assert.equal(globalThis.__devaiayeV2.watches.get(handle.id).bytes,0); assert.equal(globalThis.__devaiayeV2.watches.get(handle.id).entries.length,0); assert.equal(onEvent.size,0); assert.equal((await run({action:'watch.read',handle})).result.closed,true);
+  assert.equal((await run({action:'watch.open',nativeEvent:'tabs.onUpdated'})).error.code,'SCOPE_REQUIRED');
+  const native = await run({action:'watch.open',nativeEvent:'tabs.onUpdated',tabId:2});
+  onUpdated.emit(3,{status:'x'}); onUpdated.emit(2,{status:'y'});
+  assert.equal((await run({action:'watch.read',handle:native.result.handle})).result.entries.length,1);
+  await run({action:'runtime.close'}); assert.equal(onUpdated.size,0);
+  assert.equal((await run({action:'watch.read',handle})).result.reset,true);
+});
+
+test('Chrome error text is redacted even when error has a string code', async () => {
+  const {run} = setup(); chrome.sample.promise = async () => { const e = new Error('sensitive value'); e.code = 'SENSITIVE'; throw e; };
+  const out = await run({action:'native.call',method:'sample.promise',mode:'promise'});
+  assert.equal(out.error.code,'CHROME_ERROR'); assert.equal(JSON.stringify(out).includes('sensitive value'),false);
+});
+
+test('curly apostrophe is valid UTF8 and classifies missing command without exposing text',async()=>{
+ const {run}=setup();chrome.debugger.sendCommand=async()=>{throw Error('Command wasn’t found')};
+ const r=await run({action:'cdp.send',tabId:2,method:'Example.test',diagnosticDetail:true,acknowledgeDiagnosticDetails:true});assert.equal(r.error.diagnostic.category,'method-not-found');
+ const {readFile}=await import('node:fs/promises');
+ const bytes=await readFile(new URL('../tools/browser-runtime.mjs',import.meta.url));new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+});
+
+test('historical creation cap is explicit and cleanup never resurrects old creation IDs',async()=>{
+ const {run}=setup();let next=2,ids=[1];const tabs=new Map([[1,{id:1,groupId:7,windowId:1}]]);
+ Object.assign(chrome.tabs,{getCurrent:async()=>tabs.get(1),get:async id=>tabs.get(id),create:async()=>{const t={id:next++,groupId:-1};tabs.set(t.id,t);return t;},group:async({tabIds})=>{for(const id of tabIds){tabs.get(id).groupId=7;ids.push(id);}},remove:async id=>{tabs.delete(id);ids=ids.filter(x=>x!==id);}});
+ chrome.runtime.sendMessage=async()=>({connections:[{connectedTabIds:ids}]});
+ for(let i=0;i<128;i++){const created=await run({action:'tab.create',creationId:'c'+i});assert.equal(created.ok,true);assert.equal((await run({action:'tab.closeCreated',creationId:'c'+i,tabId:created.result.tabId})).ok,true);}
+ assert.equal(tabs.size,1);await run({action:'runtime.close'});
+ const extra=await run({action:'tab.create',creationId:'extra'});assert.equal(extra.error.code,'CREATION_LIMIT');assert.match(extra.error.message,/no new tab dispatched/);
+ const old=await run({action:'tab.create',creationId:'c0'});assert.equal(old.result.reused,true);assert.equal(old.result.state,'closed');assert.equal(tabs.size,1);
+});
+

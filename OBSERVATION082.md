@@ -1,0 +1,29 @@
+# Reuse the original acquired observation
+
+`observeRetained082(tabId, options)` is the typed developer route to the existing
+ARIA/DOM observation with explicit retention of its full acquired representation.
+Normal compact output remains available. Ordinary `observe` also accepts
+`retainOriginal:true`; the CLI uses `observe TAB --artifact PATH` for durable retention. `--retain-original` requires that explicit path when invoked from the CLI.
+The default remains no retention. Full acquisition cost is unchanged.
+
+The compact response includes `retainedOriginal`: handle, bytes/hash, expiry and
+availability. `readObservation082({handle,action})` is a global client operation:
+no active tab is needed to read this immutable, already acquired value. Actions:
+`metadata` (default), `read` (bounded JSON-text chunks), `query` (existing retained
+JSON query contract), `export` (fresh explicit output), `release`, and `full`
+(`acknowledgeCost:true`, HIGH OUTPUT). No action recollects or replays browser work.
+Source time/document/content hashes remain those of the acquired observation.
+They do not claim the live page is still identical.
+
+Ownership is this BrowserAccess instance/MCP session. Storage uses the existing
+result-delivery engine: process-local, ten-minute expiry checked on access, standard
+16 MiB/item and 32 MiB pool. `retention` accepts its existing explicit larger-budget
+policy with cost acknowledgement. Expiry/release/restart loses the handle; use an
+explicit artifact for durable evidence. A budget refusal is returned as unavailable
+retention, never as a promise that a compact prefix is the full source.
+
+Retaining adds serialization/memory overhead and may keep sensitive page content.
+Choose it when likely useful. Query only relevant portions, or read/export the full
+original deliberately. Existing selected `readPage`, `readSections`, semantic
+candidate and node/reference routes remain useful for task-focused acquisition;
+there is no automatic guess of relevance or replacement control.

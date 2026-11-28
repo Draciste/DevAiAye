@@ -1,0 +1,9 @@
+{
+  "url": "https://publicsuffix.org/list/public_suffix_list.dat",
+  "downloadedAt": "2026-11-11T22:21:58.179Z",
+  "sha256": "c0c17430faf1d0edb352e165dd3e5e6dfe890b1305cf548e20a572e8c46ff399",
+  "version": "2026-11-11_17-18-20_UTC",
+  "commit": "529030148729033bc6c30dbb05753b805a7d2155",
+  "license": "MPL-2.0",
+  "ruleCount": 10419
+}

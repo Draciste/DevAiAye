@@ -1,0 +1,7 @@
+[mcp_servers.devaiaye]
+command = "node"
+args = ["/absolute/path/to/DevAiAye/bin/devaiaye-mcp.mjs"]
+env_vars = ["PLAYWRIGHT_MCP_EXTENSION_TOKEN"]
+
+# Use your absolute local path. Forward slashes work in Windows paths too.
+# Keep an authorized token in the local process environment.

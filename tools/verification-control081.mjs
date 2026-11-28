@@ -1,0 +1,63 @@
+// Serialized into the selected document's observation code. Only a label
+// heuristic, with no current field values, widget internals or page actions.
+export function verificationControl081(node,{maxChars=128,deadline=Infinity}={}){
+ const tag=String(node.tagName||'').toLowerCase();
+ const role=(node.getAttribute('role')||'').slice(0,32).trim().toLowerCase();
+ const type=tag==='input'?(node.getAttribute('type')||'').slice(0,16).toLowerCase():'';
+ const inputButton=tag==='input'&&['button','submit','reset'].includes(type);
+ if(tag==='input'&&!inputButton&&type!=='checkbox')return null;
+ if(tag!=='button'&&tag!=='input'&&!['button','checkbox'].includes(role))return null;
+ const normalize=text=>text.replace(/\s+/g,' ').trim();
+ const limit=(value,source)=>({text:normalize(value.slice(0,maxChars)),source,truncated:value.length>maxChars});
+ let visited=0;
+ const textFrom=(root,includeHidden=false)=>{
+  let text='';
+  const work=root?[root]:[];
+  while(work.length){
+   if(visited++>=64||performance.now()>=deadline)return {text,truncated:true};
+   const item=work.pop();
+   if(item!==root&&item.nextSibling)work.push(item.nextSibling);
+   if(item.nodeType===3){
+    const value=item.nodeValue||'',room=maxChars-text.length;
+    if(value.length>room)return {text:text+value.slice(0,room),truncated:true};
+    text+=value;
+   }else if(item.nodeType===1){
+    if(/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(item.tagName))continue;
+    if(!includeHidden){
+     const style=getComputedStyle(item);
+     if(style.display==='none'||style.visibility==='hidden'||style.visibility==='collapse'||style.contentVisibility==='hidden'||Number(style.opacity)===0)continue;
+    }
+    if(item.firstChild)work.push(item.firstChild);
+   }
+  }
+  return {text,truncated:false};
+ };
+ const combine=(count,rootAt,source,includeHidden)=>{
+  let text='';
+  for(let i=0;i<Math.min(count,4);i++){
+   const part=textFrom(rootAt(i),includeHidden);
+   if(part.text)text+=(text?' ':'')+part.text;
+   const label=limit(text,source);
+   if(part.truncated||label.truncated)return {...label,truncated:true};
+  }
+  return {...limit(text,source),truncated:count>4};
+ };
+ const suppliedIds=node.getAttribute('aria-labelledby');
+ let label;
+ if(suppliedIds){
+  if(suppliedIds.length>256)label={text:'',source:'aria-labelledby',truncated:true};
+  else{
+   const ids=suppliedIds.trim().split(/\s+/).filter(Boolean);
+   label=combine(ids.length,i=>node.ownerDocument?.getElementById?.(ids[i]),'aria-labelledby',true);
+  }
+ }
+ if(!label?.text&&!label?.truncated)label=limit(node.getAttribute('aria-label')||'','aria-label');
+ if(!label.text&&!label.truncated&&inputButton)label=limit(node.getAttribute('value')||'','button-value-attribute');
+ if(!label.text&&!label.truncated&&node.labels?.length)label=combine(node.labels.length,i=>node.labels[i],'associated-label',false);
+ if(!label.text&&!label.truncated&&tag!=='input'){
+  const part=textFrom(node);
+  label={text:normalize(part.text),source:'visible-control-text',truncated:part.truncated};
+ }
+ const matched=!label.truncated&&/^(verify you are human|i am human|i['’]m not a robot|nejsem robot|jsem člověk)$/i.test(label.text.normalize('NFKC'));
+ return {...label,matched};
+}
