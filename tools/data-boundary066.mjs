@@ -1,6 +1,5 @@
-import {open,lstat,stat} from 'node:fs/promises';
-import {constants} from 'node:fs';
 import {types} from 'node:util';
+import {readBounded061} from './read061-diagnostic.mjs';
 // Structural bounds for inert JSON data. No page getter, toJSON or implicit cast.
 // Node Proxy values are rejected before reflection; this is not a native/OS sandbox.
 const defaults={maxDepth:64,maxNodes:200000,maxBytes:16777216,phase:'input'};
@@ -55,4 +54,15 @@ export function checkJSONText066(text,input={}){const o=options(input,'parse');i
 }
 export function parseJSON066(text,input={}){const o=options(input,'parse');checkJSONText066(text,o);let result;try{result=JSON.parse(text);}catch{throw dataError066('invalid-json',o);}inspectData066(result,o);return result;
 }
-export async function readText066(file,input={}){const {maxBytes}=options(input);if(typeof file!=='string'||!file||file.includes('\0'))throw dataError066('invalid-file-path');const pre=await lstat(file),target=pre.isSymbolicLink()?await stat(file):pre;if(!target.isFile())throw dataError066('regular-file-required',{phase:'artifact'});const f=await open(file,constants.O_RDONLY|(constants.O_NONBLOCK??0));try{const before=await f.stat();if(!before.isFile()||before.size>maxBytes)throw dataError066('bytes-budget',{phase:'artifact',limit:maxBytes});const parts=[];let total=0;for(;;){const buf=Buffer.alloc(Math.min(65536,maxBytes+1-total)),r=await f.read(buf,0,buf.length,null);if(!r.bytesRead)break;total+=r.bytesRead;if(total>maxBytes)throw dataError066('bytes-budget',{phase:'artifact',limit:maxBytes,observed:total});parts.push(buf.subarray(0,r.bytesRead));}const after=await f.stat();if(total!==before.size||after.size!==before.size||after.mtimeMs!==before.mtimeMs||after.ctimeMs!==before.ctimeMs)throw dataError066('file-changed',{phase:'artifact'});try{return new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(parts,total));}catch{throw dataError066('invalid-utf8',{phase:'artifact'});}}finally{await f.close();}}
+export async function readText066(file,input={}){
+ const {maxBytes}=options(input);
+ let bytes;
+ try{bytes=await readBounded061(file,maxBytes);}
+ catch(e){
+  if(e.code==='LOCAL_INPUT_REJECTED'||e.code==='ELOOP')
+   throw dataError066(e.reason??'regular-file-required',{phase:'artifact',...(e.reason==='bytes-budget'?{limit:maxBytes}:{})});
+  throw e;
+ }
+ try{return new TextDecoder('utf-8',{fatal:true}).decode(bytes);}
+ catch{throw dataError066('invalid-utf8',{phase:'artifact'});}
+}

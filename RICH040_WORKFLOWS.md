@@ -202,13 +202,16 @@ bounded body signatures, and previously observed manifest or range digests.
 Manifest files, recognizable documents and images incompatible with the
 declared streaming role produce rejected ledger entries. Received bytes remain
 under `retainedFile` and count toward the byte budget. `roleEvidence` records
-recognized signatures, conflicts and unverified fragments. A valid byte-range
-response can count as acquired even if the available bytes leave its format
-unverified. The collector recognizes standalone TTML in UTF-8 and both UTF-16
-byte orders. Acquired WebVTT initialization can identify headerless WebVTT
-segments containing cue, NOTE, STYLE or REGION blocks, including segments
-with no cues. Use `asset inspect` with decoding enabled to check selected
-audio or video.
+recognized signatures, conflicts and unverified fragments. For subtitles, a
+transfer alone cannot establish completeness. Standalone WebVTT and TTML must
+match their declared format. Acquired WebVTT initialization can identify
+headerless segments containing cue, NOTE, STYLE or REGION blocks, including
+segments with no cues. For ISO BMFF, a bounded inspection checks `wvtt` or
+`stpp` text-track descriptors and links fragments to the initialization track
+ID. When the available prefix or range cannot establish a subtitle role, the
+collector retains the bytes and reports `subtitle-role-unverified`. These
+checks do not decode the track or verify playback. Use `asset inspect` with
+decoding enabled to check selected audio or video.
 
 Live capture checks declaration continuity across the observed snapshots.
 The receipt keeps the requested and final manifest source, capture epoch,

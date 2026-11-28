@@ -10,7 +10,7 @@ import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {collectMediaAssets,inspectAssetManifestFile} from '../tools/media-collection.mjs';
 import {collectMediaAssetsSchema124} from '../tools/media-contracts124.mjs';
-import {parseHLS} from '../tools/media-manifests.mjs';
+import {parseDASH,parseHLS} from '../tools/media-manifests.mjs';
 
 const require=createRequire(new URL('../runtime/package.json',import.meta.url));
 const exec=promisify(execFile);
@@ -21,6 +21,25 @@ const data=(body,mime)=>({body,mime});
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l3QAAAAASUVORK5CYII=','base64');
 // Container-header fixture only. The audit probe separately replays its decodable MPEG-TS sample.
 const fragment=Buffer.from('0000000c6d6f6f6600000000','hex');
+const transportStream=Buffer.alloc(188,0);transportStream[0]=0x47;
+
+function bmffBox(type,...parts){
+ const body=Buffer.concat(parts),header=Buffer.alloc(8);
+ header.writeUInt32BE(8+body.length);header.write(type,4,'ascii');
+ return Buffer.concat([header,body]);
+}
+
+test('DASH projects shared declarations once per adaptation and honors explicit fields',()=>{
+ const mpd=(components,reps,adapt='')=>'<MPD mediaPresentationDuration="PT2S"><Period><AdaptationSet '+adapt+'>'+components+reps+
+  '</AdaptationSet></Period></MPD>';
+ const representations='<Representation id="a"><BaseURL>/a</BaseURL></Representation><Representation id="b"><BaseURL>/b</BaseURL></Representation>';
+ const components='<ContentComponent lang="cs" contentType="text"/><ContentComponent lang="cs" contentType="text"/>';
+ const origin='https://fixture.invalid/manifest.mpd';
+ assert.deepEqual(parseDASH(mpd(components,representations),origin).representations.map(r=>[r.language,r.contentType]),[['cs','text'],['cs','text']]);
+ const mixed=components+'<ContentComponent lang="en" contentType="audio"/>';
+ assert.deepEqual(parseDASH(mpd(mixed,representations,'lang="en"'),origin).representations.map(r=>[r.language,r.contentType]),[['en',null],['en',null]]);
+ assert.throws(()=>parseDASH(mpd(components,representations),origin,{maxEntries:1}),{code:'DATA_LIMIT_EXCEEDED'});
+});
 
 async function fixture(t,routes){
  const dir=await mkdtemp(path.join(tmpdir(),'devaiaye085-media-'));
@@ -132,13 +151,14 @@ test('mapped WebVTT handles blocks, CRLF and ranges with evidence from its acqui
  const mapped='NOTE topic\r\nComment\r\n\r\nREGION\r\nid:main\r\nwidth:40%\r\n\r\nSTYLE\r\n::cue { color: lime }\r\n\r\n'+cue;
  const header='WEBVTT\r\n\r\n';
  const lines=['#EXT-X-MAP:URI="/header"','#EXTINF:1,',`#EXT-X-BYTERANGE:${Buffer.byteLength(mapped)}@4`,'/mapped',
-  '#EXTINF:1,','/no-cues','#EXTINF:1,','/empty','#EXTINF:1,','/long-note','#EXTINF:1,','/wrong','#EXTINF:1,','/html'];
+  '#EXTINF:1,','/no-cues','#EXTINF:1,','/empty','#EXTINF:1,','/long-note','#EXTINF:1,','/wrong','#EXTINF:1,','/html','#EXTINF:1,','/video-in-subtitles'];
  const f=await fixture(t,{'/master':'#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100,SUBTITLES="s"\n/v\n'+
   '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="Example",URI="/s"\n',
   '/v':hls(['#EXTINF:1,','/segment']),'/segment':fragment,'/s':hls(lines,6),'/header':data(header,'text/vtt'),
   '/mapped':data('skip'+mapped,'text/vtt'),'/no-cues':data('NOTE no cues\nOnly a comment\n','text/vtt'),'/empty':data('','text/vtt'),
   '/long-note':data('NOTE long\n'+'a'.repeat(9000),'text/vtt'),'/wrong':data('Plain text document','text/vtt'),
   '/html':data('<html>unexpected</html>','text/vtt'),
+  '/video-in-subtitles':data(transportStream,'video/mp2t'),
   '/invalid-map':hls(['#EXT-X-MAP:URI="/bad-header"','#EXTINF:1,','/no-cues'],6),'/bad-header':data('no WebVTT header','text/vtt')});
  const result=await f.collect('mapped','/master');
  const item=name=>result.ledger.find(x=>new URL(x.resource.url).pathname===name);
@@ -148,8 +168,42 @@ test('mapped WebVTT handles blocks, CRLF and ranges with evidence from its acqui
  assert.equal(item('/long-note').roleEvidence.state,'unverified');
  assert.equal(item('/wrong').state,'rejected');
  assert.equal(item('/html').state,'rejected');
+ assert.equal(item('/video-in-subtitles').roleEvidence.proof,'container-for-standalone-subtitles');
+ assert.equal(result.state,'partial');
  assert(f.requests.some(x=>x.url==='/mapped'&&x.range===`bytes=4-${Buffer.byteLength(mapped)+3}`));
  assert.equal((await f.collect('invalid-map','/invalid-map')).coverage.media.mediaResources,0);
+});
+
+test('DASH distinguishes standalone subtitles and ISO BMFF text tracks from other resources',async t=>{
+ const start='<MPD mediaPresentationDuration="PT1S"><Period>';
+ const embedded=(codec,media)=>start+'<AdaptationSet mimeType="application/mp4" contentType="text" codecs="'+codec+'">'+
+  '<Representation id="subtitle"><SegmentList duration="1"><Initialization sourceURL="/init"/><SegmentURL media="'+media+'"/>'+
+  '</SegmentList></Representation></AdaptationSet></Period></MPD>';
+ const standalone=start+'<AdaptationSet mimeType="application/ttml+xml"><Representation id="ttml"><BaseURL>/video</BaseURL></Representation></AdaptationSet></Period></MPD>';
+ const trackHeader=Buffer.alloc(20);trackHeader.writeUInt32BE(7,12);
+ const handler=Buffer.alloc(12);handler.write('text',8,'ascii');
+ const entries=Buffer.alloc(8);entries.writeUInt32BE(1,4);
+ const table=bmffBox('stbl',bmffBox('stsd',entries,bmffBox('wvtt',Buffer.alloc(8))));
+ const init=bmffBox('moov',bmffBox('trak',bmffBox('tkhd',trackHeader),bmffBox('mdia',bmffBox('hdlr',handler),bmffBox('minf',table))));
+ const segment=track=>{const reference=Buffer.alloc(8);reference.writeUInt32BE(track,4);
+  return Buffer.concat([bmffBox('moof',bmffBox('traf',bmffBox('tfhd',reference))),bmffBox('mdat',bmffBox('vtte'))]);};
+ const f=await fixture(t,{'/standalone':standalone,'/video':data(transportStream,'video/mp2t'),'/init':init,
+  '/good':embedded('wvtt','/match'),'/wrong-track':embedded('wvtt','/other'),'/wrong-codec':embedded('stpp','/match'),
+  '/init-as-media':embedded('wvtt','/init'),
+  '/match':segment(7),'/other':segment(8)});
+ const proved=await f.collect('good','/good');
+ assert.equal(proved.state,'complete-listed-selection');
+ assert.equal(proved.ledger.find(x=>x.resource.role==='media').roleEvidence.proof,'iso-bmff-subtitle-initialization-and-track-id');
+ for(const route of ['wrong-track','wrong-codec','init-as-media']){
+  const result=await f.collect(route,'/'+route);
+  assert.equal(result.state,'partial');
+  assert.ok(result.gaps.some(gap=>gap.kind==='subtitle-role-unverified'));
+  assert.ok(result.ledger.some(item=>item.resource.role==='media'&&item.state==='acquired'));
+  assert.equal(result.checks.transfer,'all-listed-acquired');
+ }
+ const wrong=await f.collect('standalone','/standalone');
+ assert.equal(wrong.state,'partial');
+ assert.equal(wrong.ledger.find(x=>x.state==='rejected').roleEvidence.proof,'container-for-standalone-subtitles');
 });
 
 test('stand-alone DASH TTML classifies UTF-8 and both UTF-16 byte orders and retains the original bytes',async t=>{

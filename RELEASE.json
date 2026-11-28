@@ -1,15 +1,15 @@
 {
   "name": "DevAiAye",
-  "version": "0.4.85",
+  "version": "0.4.86",
   "state": "qualified-scoped",
   "date": "2026-11-28",
   "entry": "tools/devaiaye.mjs",
   "library": "tools/browser-access.mjs",
   "vendorPins": "runtime/package-lock.json",
-  "scope": "Security hardening, browser source binding, workflow receipts, and media collection accuracy",
+  "scope": "Authenticated source binding, bounded local processing, subtitle evidence, and safe traversal recovery",
   "verification": "REPOSITORY_CHECKS.md",
   "sessionOriginsVersion": 1,
-  "changes": "RELEASE_0.4.85.md",
+  "changes": "RELEASE_0.4.86.md",
   "localDependencyRefresh": {
     "date": "2026-11-28",
     "name": "@axe-core/playwright",

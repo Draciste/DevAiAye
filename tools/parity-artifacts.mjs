@@ -1,37 +1,48 @@
 import {inspectData066,stringifyData066,dataProperty066} from './data-boundary066.mjs';
 import {summarizeWorkflowEvents,workflowLocal056Schemas} from './workflow-local056.mjs';
-import {open,stat,lstat} from 'node:fs/promises';
-import {constants} from 'node:fs';
+import {stat} from 'node:fs/promises';
+import {Worker} from 'node:worker_threads';
 import {createHash} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {withArtifact,writeAll} from './browser-exports.mjs';
-import {preflightPNG067} from './png-defense067.mjs';
 import {validateExtractedRecords062} from './schema-validation062.mjs';
 const require=createRequire(new URL('../runtime/package.json',import.meta.url));
 const Ajv=require('ajv');
-const {PNG}=require('pngjs');
-const pixelmatch=(await import('../runtime/node_modules/pixelmatch/index.js')).default;
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const obj=x=>x&&typeof x==='object'&&!Array.isArray(x);
 const canonical=v=>Array.isArray(v)?Array.from({length:v.length},(_,i)=>canonical(dataProperty066(v,String(i)))):obj(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(dataProperty066(v,k))])):v;
 const stable=x=>stringifyData066(canonical(x),{maxBytes:65536,maxDepth:16,maxNodes:10000});
 const bound=(n,max,name)=>{if(!Number.isSafeInteger(n)||n<1||n>max)throw Error('Invalid '+name)};
-async function load(p,max){if(typeof p!=='string'||!p)throw Error('Input path required');const pre=await lstat(p),target=pre.isSymbolicLink()?await stat(p):pre;if(!target.isFile())throw Error('Regular input file required');const f=await open(p,constants.O_RDONLY|(constants.O_NONBLOCK||0));try{const before=await f.stat();if(!before.isFile()||before.size>max)throw Error('Input exceeds limit or is not a file');const parts=[];let total=0;for(;;){const b=Buffer.alloc(Math.min(65536,max+1-total)),r=await f.read(b,0,b.length,null);if(!r.bytesRead)break;total+=r.bytesRead;if(total>max)throw Error('Input changed or exceeds limit');parts.push(b.subarray(0,r.bytesRead));}const after=await f.stat();if(total!==before.size||after.size!==before.size||after.mtimeMs!==before.mtimeMs||after.ctimeMs!==before.ctimeMs||after.dev!==before.dev||after.ino!==before.ino)throw Error('Input changed or exceeds limit');return Buffer.concat(parts,total);}finally{await f.close();}}
+let visualQueue=Promise.resolve(),visualJobs=0;
+async function runVisualComparison(options){
+ if(visualJobs>=4)throw Object.assign(Error('Visual comparison queue is full; retry after a pending comparison completes'),{code:'VISUAL_COMPARISON_BUSY'});
+ visualJobs++;
+ const run=visualQueue.then(async()=>{
+  const worker=new Worker(new URL('./visual-comparison-worker.mjs',import.meta.url),{
+   workerData:options,resourceLimits:{maxOldGenerationSizeMb:96,maxYoungGenerationSizeMb:16,stackSizeMb:4},execArgv:[]
+  });
+  let timer;
+  try{return await new Promise((resolve,reject)=>{
+   const fail=(message,code)=>reject(Object.assign(Error(message),{code}));
+   timer=setTimeout(()=>fail('Visual comparison exceeded its processing deadline','VISUAL_COMPARISON_DEADLINE'),45000);
+   worker.once('message',value=>value.ok?resolve(value.result):reject(Object.assign(Error(value.message),value.details)));
+   worker.once('error',()=>fail('Visual comparison worker failed','VISUAL_COMPARISON_WORKER_FAILED'));
+   worker.once('exit',()=>fail('Visual comparison worker exited without a result','VISUAL_COMPARISON_WORKER_FAILED'));
+  });}finally{clearTimeout(timer);await worker.terminate();}
+ });
+ visualQueue=run.catch(()=>{});
+ try{return await run;}finally{visualJobs--;}
+}
 export async function compareVisual({baseline,current,baselineEnvironment,currentEnvironment,output,threshold=0.1,includeAA=false,exactRGBA=false,baselineEvidence,currentEvidence,maxPixels=16000000,maxBytes=33554432}={}){
  inspectData066({baselineEnvironment,currentEnvironment},{maxBytes:65536,maxDepth:16,maxNodes:10000});
  if(!obj(baselineEnvironment)||!obj(currentEnvironment)||!['dpr','viewport','userAgent','fonts','mode'].every(k=>Object.hasOwn(baselineEnvironment,k)&&Object.hasOwn(currentEnvironment,k)))throw Error('Complete explicit capture environments required');
  if(stable(baselineEnvironment)!==stable(currentEnvironment))return {state:'environment-mismatch',baselineEnvironment,currentEnvironment};
  bound(maxPixels,64000000,'maxPixels');bound(maxBytes,67108864,'maxBytes');if(!Number.isFinite(threshold)||threshold<0||threshold>1||typeof includeAA!=='boolean'||typeof exactRGBA!=='boolean')throw Error('Invalid comparison options');
- const [a,b]=await Promise.all([load(baseline,maxBytes),load(current,maxBytes)]);
-
- for(const [capture,bytes] of [[baselineEvidence,a],[currentEvidence,b]]){
-  if(capture&&(capture.bytes!==bytes.length||capture.sha256!==hash(bytes)))throw Error('Capture bytes do not match the audit receipt');
- }
- // Bound each actual IDAT expansion before invoking pngjs, including Adam7.
- const defenseA=await preflightPNG067(a,{maxPixels,maxBytes}),defenseB=await preflightPNG067(b,{maxPixels,maxBytes});
- const {width:w,height:h}=defenseA,{width:cw,height:ch}=defenseB;if(w!==cw||h!==ch)return {state:'dimension-mismatch',baseline:{width:w,height:h},current:{width:cw,height:ch},pngPreflight:{baseline:defenseA,current:defenseB}};
- const pa=PNG.sync.read(a),pb=PNG.sync.read(b),diff=new PNG({width:w,height:h});const changed=pixelmatch(pa.data,pb.data,diff.data,w,h,{threshold,includeAA});let exactChangedPixels=null;if(exactRGBA){exactChangedPixels=0;for(let i=0;i<pa.data.length;i+=4)if(pa.data[i]!==pb.data[i]||pa.data[i+1]!==pb.data[i+1]||pa.data[i+2]!==pb.data[i+2]||pa.data[i+3]!==pb.data[i+3])exactChangedPixels++;}const bytes=PNG.sync.write(diff);if(bytes.length>maxBytes)throw Error('Diff exceeds maxBytes');
- const artifact=await withArtifact(output,async fh=>{await writeAll(fh,bytes);return {bytes:bytes.length,sha256:hash(bytes)};});return {state:'compared',width:w,height:h,pixels:w*h,changedPixels:changed,changedFraction:changed/(w*h),threshold,includeAA,measurement:includeAA?'pixelmatch threshold, anti-aliased pixels included':'pixelmatch threshold, anti-aliased pixels excluded',...(exactRGBA?{exactChangedPixels,exactComparison:'any RGBA channel differs'}:{}),artifact,pngPreflight:{baseline:defenseA,current:defenseB},warnings:['Pixel differences do not establish semantic correctness or saved state.','Environment metadata is caller supplied and cannot establish exact font/rendering equivalence.']};
+ const job=await runVisualComparison({baseline,current,baselineEvidence,currentEvidence,maxPixels,maxBytes,threshold,includeAA,exactRGBA});
+ if(job.state==='dimension-mismatch')return job;
+ const {width:w,height:h,changedPixels:changed,exactChangedPixels,pngPreflight}=job;
+ const bytes=Buffer.from(job.bytes.buffer,job.bytes.byteOffset,job.bytes.byteLength);
+ const artifact=await withArtifact(output,async fh=>{await writeAll(fh,bytes);return {bytes:bytes.length,sha256:hash(bytes)};});return {state:'compared',width:w,height:h,pixels:w*h,changedPixels:changed,changedFraction:changed/(w*h),threshold,includeAA,measurement:includeAA?'pixelmatch threshold, anti-aliased pixels included':'pixelmatch threshold, anti-aliased pixels excluded',...(exactRGBA?{exactChangedPixels,exactComparison:'any RGBA channel differs'}:{}),artifact,pngPreflight,warnings:['Pixel differences do not establish semantic correctness or saved state.','Environment metadata is caller supplied and cannot establish exact font/rendering equivalence.']};
 }
 const extractionSchemaContract='Strict Ajv JSON Schema draft 7. Omit $schema or use http://json-schema.org/draft-07/schema or its Ajv alias http://json-schema.org/schema, with optional # at the root. Named formats are unsupported. Use pattern, type and other supported draft 7 keywords. Caller-provided schema compilation and validation run in a bounded worker.';
 export async function validateExtracted({schema,records,source,truncated=false}={}){

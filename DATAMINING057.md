@@ -84,8 +84,10 @@ method `analyzeEncodedArtifact`, or library export in `tools/artifact-analysis05
 }
 ```
 
-Input is an existing absolute local regular file; no URL fetch or source-map path
-resolution occurs. Maximum eight explicitly selected layers; codecs are base64,
+Input is an existing absolute local regular file. Symbolic links and junctions
+in the input path are rejected. Select a trusted direct path to the file.
+No URL fetch or source-map path resolution occurs. Up to eight explicitly
+selected layers are supported. Codecs are base64,
 base64url, hex, url-component, html-text, html-attribute, json-string, js-string,
 gzip, zlib, deflate-raw, brotli and rot13. Base64 alphabet/padding/trailing bits are
 validated, not permissively accepted. HTML text/attribute contexts are separate.

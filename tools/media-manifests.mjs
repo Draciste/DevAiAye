@@ -781,19 +781,24 @@ export function parseDASH(text,base,{maxEntries=10000,maxTimelineRepeats=10000,a
    timing:startKnown&&pd!==null?'bounded':'unverified',
    state:pd?.ticks===0n?'zero-duration':p.ImportedMPD!==undefined?'imported':hasRepresentations?'listed':'empty'});
   if(pd?.ticks===0n)addGap({kind:'zero-duration-dash-period',period:pi});
-  for(const [ai,adapt]of arr(p.AdaptationSet).entries())for(const [ri,rep]of arr(adapt.Representation).entries()){
+  for(const [ai,adapt]of arr(p.AdaptationSet).entries()){
+   const reps=arr(adapt.Representation);
+   if(reps.length>maxEntries-representations.length)throw inventoryLimit('DASH representation limit',maxEntries);
+   if(!reps.length)continue;
+   const components=arr(adapt.ContentComponent);
    const componentValue=field=>{
-    const values=new Set(arr(adapt.ContentComponent).map(component=>a(component,field,null)));
-    return values.size===1?[...values][0]:null;
+    const first=a(components[0],field,null);
+    return first!==null&&components.every(component=>a(component,field,null)===first)?first:null;
    };
+   const language=a(adapt,'lang')??componentValue('lang'),contentType=a(adapt,'contentType')??componentValue('contentType');
+   for(const [ri,rep]of reps.entries()){
    const declaredId=a(rep,'id'),id=String(a(rep,'id',`${pi}-${ai}-${ri}`));
    const common={representationKey:JSON.stringify([pi,ai,ri]),periodIndex:pi,adaptationIndex:ai,representationIndex:ri,
-    period:String(a(p,'id',pi)),adaptation:String(a(adapt,'id',ai)),representation:id,language:a(adapt,'lang',componentValue('lang')),
-    mimeType:a(rep,'mimeType',a(adapt,'mimeType',null)),contentType:a(adapt,'contentType',componentValue('contentType')),
+    period:String(a(p,'id',pi)),adaptation:String(a(adapt,'id',ai)),representation:id,language,
+    mimeType:a(rep,'mimeType',a(adapt,'mimeType',null)),contentType,
     codecs:a(rep,'codecs',a(adapt,'codecs',null)),bandwidth:a(rep,'bandwidth',null),
     declaredTrackIds:[a(p,'id',null),a(adapt,'id',null),declaredId??null],periodStart:periodStartSeconds};
    const values={RepresentationID:declaredId,Bandwidth:a(rep,'bandwidth')};
-   if(representations.length>=maxEntries)throw inventoryLimit('DASH representation limit',maxEntries);
    const entry={...common,baseURL:null,baseURLChoices:[],dependencyIds:(a(rep,'dependencyId','').match(/\S+/g)??[]),
     periodStartIdentity:startKnown?dashDurationIdentity(periodStart):null,
     baseURLChoiceMeaning:'Declared alternatives resolved against the selected parent only; no cross-product or fallback attempted.'};
@@ -989,6 +994,7 @@ export function parseDASH(text,base,{maxEntries=10000,maxTimelineRepeats=10000,a
     resources.length=initialResources;
     gap('invalid-dash-representation-addressing',{stage,...(error.field?{field:error.field}:{})});
    }
+  }
   }
   nextStartKnown=startKnown&&pd!==null;
   if(pd!==null){

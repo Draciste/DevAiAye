@@ -767,28 +767,41 @@ export class BrowserAccess {
   if(artifact)snapshot.artifact=await writeSnapshotArtifact(full,path.resolve(artifact));
   return snapshot;
  }
- async authenticatedFetch(tabId,url,{method='GET',headers={},maxBytes=16*1024*1024,output,timeoutMs=25000}={}){
+ async authenticatedFetch(tabId,url,{method='GET',headers={},maxBytes=16*1024*1024,output,timeoutMs=25000}={},selection){
   if(!output)throw new Error('Explicit local output path required; response body is not sent to the model');
   if(!['GET','HEAD'].includes(method)||!Number.isSafeInteger(maxBytes)||maxBytes<0||maxBytes>64*1024*1024)throw new Error('Unsupported fetch method/body bound');
   if(!Number.isSafeInteger(timeoutMs)||timeoutMs<1||timeoutMs>30000)throw new Error('Invalid fetch deadline');
-  const requestUrl=new URL(url);if(requestUrl.username||requestUrl.password)throw new Error('Embedded credentials forbidden');
+  const requestUrl=new URL(url);if(!['http:','https:'].includes(requestUrl.protocol)||requestUrl.username||requestUrl.password)throw new Error('HTTP(S) URL without embedded credentials required');
   for(const key of Object.keys(headers))if(!['accept','if-none-match','if-modified-since'].includes(key.toLowerCase()))throw new Error('Unsupported explicit header');
-  const guard=originalClaimGuard083(this,tabId);
+  const guard=selection?.guard??originalClaimGuard083(this,tabId);
+  const changed=()=>Object.assign(Error('Authorized fetch document or route changed'),{code:'FETCH_SOURCE_CHANGED'});
   let fetchAttempted=false,responseReceived=false;
-  try{const saved=await withArtifact(output,async file=>{
-  const code=await this.targetCode(tabId,`return target.evaluate(async opts=>{
-   const u=new URL(opts.url,location.href);if(!['http:','https:'].includes(u.protocol)||u.origin!==location.origin)throw new Error('Same-origin browser Fetch required');
+  try{
+  const same=(a,b)=>a.document===b.document&&a.url===b.url;
+  const before=await this.effectIdentity(tabId,guard);
+  guard.check();
+  if(selection&&!same(before,selection.source))throw changed();
+  if(new URL(before.url).origin!==requestUrl.origin)throw Object.assign(Error('Authorized browser fetch requires same-origin HTTP(S)'),{code:'FETCH_ORIGIN_MISMATCH'});
+  const expected=json(before);
+  const saved=await withArtifact(output,async file=>{
+  const code=await this.targetCode(tabId,`const source=await readTrustedTarget(),expected=${expected};
+   if(source.document!==expected.document||source.url!==expected.url)return {sourceChanged:true};
+   return target.evaluate(async opts=>{
+   if(location.href!==opts.sourceURL||location.origin!==opts.origin)return {sourceChanged:true};
    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),opts.timeoutMs);
    try{
-    const r=await fetch(u.href,{method:opts.method,headers:opts.headers,credentials:'include',redirect:'error',signal:controller.signal,cache:'no-store'});
+    const r=await fetch(opts.url,{method:opts.method,headers:opts.headers,mode:'same-origin',credentials:'same-origin',redirect:'error',signal:controller.signal,cache:'no-store'});
     const meta={status:r.status,ok:r.ok,contentType:r.headers.get('content-type'),finalURL:r.url,headers:{contentLength:r.headers.get('content-length'),retryAfter:r.headers.get('retry-after'),contentDisposition:r.headers.get('content-disposition')}};
     const chunks=[];let size=0;
     if(r.body){const reader=r.body.getReader();while(true){const x=await reader.read();if(x.done)break;size+=x.value.length;if(size>opts.maxBytes){controller.abort();return {...meta,limitExceeded:true,bytes:size};}chunks.push(x.value);}}
     const b=new Uint8Array(size);let offset=0;for(const c of chunks){b.set(c,offset);offset+=c.length;}
     let binary='';for(let n=0;n<b.length;n+=16384)binary+=String.fromCharCode(...b.subarray(n,n+16384));return {...meta,bytes:size,bodyBase64:btoa(binary)};
    }finally{clearTimeout(timer);}
-  },${json({url,method,headers,maxBytes,timeoutMs})});`);
-  guard.check();fetchAttempted=true;const data=await this.run(code,{timeoutMs:timeoutMs+10000,admissionGuard:guard.check});responseReceived=true;guard.check();
+  },${json({url:requestUrl.href,sourceURL:before.url,origin:requestUrl.origin,method,headers,maxBytes,timeoutMs})});`,{trustedDocument:true});
+  guard.check();fetchAttempted=true;const data=await this.run(code,{timeoutMs:timeoutMs+10000,admissionGuard:guard.check,sensitiveCode:true});
+  if(data?.sourceChanged===true){fetchAttempted=false;throw changed();}
+  responseReceived=true;guard.check();
+  if(!same(before,await this.effectIdentity(tabId,guard)))throw changed();
   if(data.limitExceeded){const e=new Error('Response exceeds explicit maxBytes; no partial success');e.code='RESPONSE_LIMIT';e.acquisition={status:data.status,headers:data.headers,finalURL:data.finalURL,observedBytes:data.bytes};throw e;}
   const bytes=Buffer.from(data.bodyBase64,'base64');if(bytes.length!==data.bytes)throw new Error('Transfer size mismatch');
   await file.writeFile(bytes);

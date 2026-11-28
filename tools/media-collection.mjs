@@ -434,7 +434,7 @@ export async function collectMediaAssets(options={}){
   events.push(event);
   map.set(key,events);
  }
- async function streamingEvidence(resource,asset,key,{reused=false,hasWebVttMap=false}={}){
+ async function streamingEvidence(resource,asset,key,{reused=false,hasWebVttMap=false,subtitleTracks}={}){
   const identity=resourceIdentity(resource,asset),snapshot=latestManifests.get(identity);
   const knownKind=manifestHashes.get(manifestFingerprint(asset));
   let kind=knownKind,proof=knownKind?(snapshot?.sha256===asset.sha256?'same-final-resource-and-digest':'manifest-digest-match'):null;
@@ -444,7 +444,9 @@ export async function collectMediaAssets(options={}){
    if(sha(slice)===asset.sha256){kind=snapshot.kind;proof='same-final-resource-and-range-digest';}
   }
   const evidence=kind?{state:'rejected',reason:'manifest-used-as-media',proof,manifestKind:kind}:
-   classifyStreamingRole(await readAssetBytes(asset.output,0,Math.min(asset.bytes,8192)),asset,resource,{hasWebVttMap});
+   classifyStreamingRole(await readAssetBytes(asset.output,0,Math.min(asset.bytes,8192)),asset,resource,{hasWebVttMap,subtitleTracks});
+  if(evidence.state==='unverified'&&evidence.requiredRole==='subtitle')
+   gaps.push({kind:'subtitle-role-unverified',resource:{...resource,url:safeURL(resource.url)},proof:evidence.proof});
   if(evidence.state!=='rejected')return evidence;
   const {reason,state,...details}=evidence;
   const safeResource={...resource,url:safeURL(resource.url)};
@@ -462,17 +464,17 @@ export async function collectMediaAssets(options={}){
   gaps.push({kind,manifest,scope,unprocessed:count});
   return true;
  }
- async function acquire(resource,{manifest=false,fresh=false,context=null,verifyRole=false,hasWebVttMap=false}={}){
+ async function acquire(resource,{manifest=false,fresh=false,context=null,verifyRole=false,hasWebVttMap=false,subtitleTracks}={}){
   const stopped=interruption();
   if(stopped&&stopped!=='live-window-ended')throw Error('Collection deadline or cancellation');
   if(references>=maxReferences){referenceLimit=true;throw dataError066('collection-reference-budget',{phase:'transport',limit:maxReferences});}
   references++;
   const key=resourceKey(resource,context);
   const priorManifest=verifyRole&&!resource.range?latestManifests.get(resourceIdentity(resource,{})):null;
-  if(priorManifest&&(await streamingEvidence(resource,priorManifest,key,{reused:true,hasWebVttMap})).state==='rejected')return null;
+  if(priorManifest&&(await streamingEvidence(resource,priorManifest,key,{reused:true,hasWebVttMap,subtitleTracks})).state==='rejected')return null;
   if(!fresh&&memo.has(key)){
    const reused=memo.get(key),expect=resource.expected||{};
-   const roleEvidence=verifyRole?await streamingEvidence(resource,reused,key,{reused:true,hasWebVttMap}):undefined;
+   const roleEvidence=verifyRole?await streamingEvidence(resource,reused,key,{reused:true,hasWebVttMap,subtitleTracks}):undefined;
    if(roleEvidence?.state==='rejected')return null;
    if(expect.bytes!==undefined&&expect.bytes!==reused.bytes||expect.sha256!==undefined&&expect.sha256.toLowerCase()!==reused.sha256?.toLowerCase()||expect.mimeType!==undefined&&expect.mimeType.toLowerCase()!==String(reused.contentType||'').split(';')[0].trim().toLowerCase())throw Error('Reused resource expectation mismatch or unavailable');
    ledger.push({resource:{...resource,url:safeURL(resource.url)},state:'reused',output:reused.output,bytes:reused.bytes,key,roleEvidence,freshness:context?'same manifest sequence context; source immutability unverified':'source immutability unverified'});
@@ -496,7 +498,7 @@ export async function collectMediaAssets(options={}){
     }});
   }catch(e){recordRetryAfter(e);let retained=0;try{const st=await lstat(output+'.part');if(st.isFile())retained=st.size;}catch{}bytes+=retained;if(retained)ledger.push({resource:{...resource,url:safeURL(resource.url)},state:'partial',output:output+'.part',bytes:retained,key});throw e;}
   bytes+=result.bytes;
-  const roleEvidence=verifyRole?await streamingEvidence(resource,result,key,{hasWebVttMap}):undefined;
+  const roleEvidence=verifyRole?await streamingEvidence(resource,result,key,{hasWebVttMap,subtitleTracks}):undefined;
   const rejected=roleEvidence?.state==='rejected';
   if(!rejected)memo.set(key,result);
   if(!rejected)ledger.push({resource:{...resource,url:safeURL(resource.url)},state:'acquired',output:result.output,bytes:result.bytes,sha256:result.sha256,representation:result.representation,key,roleEvidence});
@@ -692,7 +694,7 @@ export async function collectMediaAssets(options={}){
       ...(languageSelection?{languageSelection}:{})});
     }
 
-    const webVttMaps=new Set();
+    const subtitleInitializations=new Map();
     const mapKey=entry=>JSON.stringify([entry.url,entry.range??null,entry.keyContextSha256??null]);
     for(const [i,resource] of resources.entries()){
      if(stopBeforeSelectedItem(ordinal,'resources',resources.length-i))break;
@@ -705,12 +707,15 @@ export async function collectMediaAssets(options={}){
      const key=resourceKey(resource,context);
      try{
       const nominalAvailability=m.kind==='dash'?nominalDashAvailability(m.revision,resource):undefined;
-      const hasWebVttMap=m.kind==='hls-media'&&resource.initialization&&webVttMaps.has(mapKey(resource.initialization));
+      const initialization=m.kind==='dash'?subtitleInitializations.get(resource.representationKey):
+       resource.initialization&&subtitleInitializations.get(mapKey(resource.initialization));
       const trackType=child?.type??(m.iframeOnly?'IFRAME':undefined);
-      const asset=await acquire({...resource,trackType,nominalAvailability,manifest:ordinal,epoch:snapshot?.epoch},{context,hasWebVttMap,
+      const asset=await acquire({...resource,trackType,nominalAvailability,manifest:ordinal,epoch:snapshot?.epoch},{context,
+       hasWebVttMap:initialization?.format==='webvtt',subtitleTracks:initialization?.subtitleTracks,
        verifyRole:streaming&&streamingDependency(resource.role)});
       if(asset){
-       if(m.kind==='hls-media'&&resource.role==='initialization'&&asset.roleEvidence?.format==='webvtt')webVttMaps.add(mapKey(resource));
+       if(resource.role==='initialization'&&asset.roleEvidence?.state==='recognized')
+        subtitleInitializations.set(m.kind==='dash'?resource.representationKey:mapKey(resource),asset.roleEvidence);
        settle(pendingFailures,key,ordinal);
        if(m.kind==='hls-media'&&resource.role==='media')settle(pendingParts,JSON.stringify([identity,snapshot.epoch,resource.sequence]),ordinal);
       }
@@ -761,12 +766,14 @@ export async function collectMediaAssets(options={}){
  const acquired=ledger.flatMap((x,i)=>['acquired','reused'].includes(x.state)&&x.resource.role!=='manifest'?[{ledgerIndex:i,state:x.state,...x.resource}]:[]);
  const mediaResources=new Set(acquired.filter(x=>['media','partial-segment'].includes(x.role)).map(x=>ledger[x.ledgerIndex].key)).size;
  const noResources=manifests.some(x=>['dash','hls-master','hls-media','hls-mixed'].includes(x.kind))?mediaResources===0:acquired.length===0,emptyIntersection=resolvedSelection.some(x=>x.state==='empty-intersection');
- const incompleteAcquisition=unresolved.some(x=>!['language-unverified','insufficient-hls-version'].includes(x.kind)&&!isHlsTargetDurationGap(x));
+ const acquisitionGaps=unresolved.filter(x=>!['language-unverified','insufficient-hls-version'].includes(x.kind)&&!isHlsTargetDurationGap(x));
+ const incompleteAcquisition=acquisitionGaps.length>0;
+ const incompleteTransfer=acquisitionGaps.some(x=>x.kind!=='subtitle-role-unverified');
  const ambiguousSelection=resolvedSelection.some(x=>x.state==='ambiguous-selection');
  const acquisitionState=noResources?'no-media-acquired':incompleteAcquisition?'partial':'listed-resources-acquired',acquisitionReason=noResources?(ambiguousSelection?'ambiguous-dash-representation-id':emptyIntersection?'empty-intersection':resolvedSelection.some(x=>x.state==='empty-selection')?'manifest-lists-no-selected-resources':'no-selected-media-resource-transfer-succeeded'):null;
  const languageSelection=resolvedSelection.find(entry=>entry.languageSelection)?.languageSelection;
  const selectionReceipt={requested:selection,resolved:resolvedSelection,acquired:{resources:acquired,mediaResources,nonManifestResources:acquired.length},state:noResources&&emptyIntersection?'empty-intersection':languageSelection?.state??acquisitionState,reason:languageSelection?.reason??acquisitionReason,...(languageSelection?{languageSelection}:{}),playableProgram:'unverified'};
- const result=publicMetadata({kind:'media-asset-collection',state:unresolved.length?'partial':noResources?'no-media-acquired':nonTerminal?'window-captured':'complete-listed-selection',directory,selection,selectionReceipt,coverage:{selection:selectionReceipt.state,media:{state:acquisitionState,reason:acquisitionReason,mediaResources,nonManifestResources:acquired.length},playableProgram:'unverified'},files:ledger.filter(x=>x.state==='acquired').length,attemptedFiles:index,bytes,budgets:{maxFiles,maxManifestEntries,maxBytes,maxReferences,references,referenceLimit,networkAttempts,manifestObservations:manifests.length},startedAt:new Date(started).toISOString(),endedAt:new Date().toISOString(),manifests,ledger,gaps,recoveryHistory,checks:{transfer:noResources?'no-media-acquired':incompleteAcquisition?'incomplete':'all-listed-acquired',reuseFreshness:ledger.some(x=>x.state==='reused'&&!x.resource.url.startsWith('data:'))?'unverified for reused network resources':'no reused network resources',selection:selectionReceipt.state,playableProgram:'unverified',decode:'not-checked',publisherIntent:'not-established'},meaning:'The receipt separates requested filters, resolved identities/groups and acquired resource ledger entries. Empty selections can be valid; no-media-acquired never establishes media completeness. Reused network resource freshness is unverified. Listed selection completeness is not proof of a playable program, undisclosed source, publisher intent, encryption keys, all historical live content or decoder validity.'});await writeFile(path.join(directory,'collection.json'),JSON.stringify(result,null,2),{flag:'wx',mode:0o600});return result;
+ const result=publicMetadata({kind:'media-asset-collection',state:unresolved.length?'partial':noResources?'no-media-acquired':nonTerminal?'window-captured':'complete-listed-selection',directory,selection,selectionReceipt,coverage:{selection:selectionReceipt.state,media:{state:acquisitionState,reason:acquisitionReason,mediaResources,nonManifestResources:acquired.length},playableProgram:'unverified'},files:ledger.filter(x=>x.state==='acquired').length,attemptedFiles:index,bytes,budgets:{maxFiles,maxManifestEntries,maxBytes,maxReferences,references,referenceLimit,networkAttempts,manifestObservations:manifests.length},startedAt:new Date(started).toISOString(),endedAt:new Date().toISOString(),manifests,ledger,gaps,recoveryHistory,checks:{transfer:noResources?'no-media-acquired':incompleteTransfer?'incomplete':'all-listed-acquired',reuseFreshness:ledger.some(x=>x.state==='reused'&&!x.resource.url.startsWith('data:'))?'unverified for reused network resources':'no reused network resources',selection:selectionReceipt.state,playableProgram:'unverified',decode:'not-checked',publisherIntent:'not-established'},meaning:'The receipt separates requested filters, resolved identities/groups and acquired resource ledger entries. Empty selections can be valid; no-media-acquired never establishes media completeness. Reused network resource freshness is unverified. Listed selection completeness is not proof of a playable program, undisclosed source, publisher intent, encryption keys, all historical live content or decoder validity.'});await writeFile(path.join(directory,'collection.json'),JSON.stringify(result,null,2),{flag:'wx',mode:0o600});return result;
 }
 export async function inspectAssetManifestFile({file,url,includeSensitiveURLs=false,acknowledgeSensitive=false,...options}={}){
  if(typeof includeSensitiveURLs!=='boolean'||includeSensitiveURLs&&acknowledgeSensitive!==true)throw Error('Sensitive URL output requires explicit acknowledgement');

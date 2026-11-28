@@ -167,7 +167,7 @@ for(const withEvidence of [false,true]){
   test(`a cursor and terminal marker cannot prove rendering, evidence configured: ${withEvidence}`, async t=>{
     const root=await fixture(t), checkpointPath=path.join(root,'checkpoint.json');
     const f=traversalFixture(withEvidence);
-    const run=resume=>traversalMethods.traverse.call(f.client,1,{recipe:f.recipe,checkpointPath,resume,
+    const run=(resume,recipe=f.recipe)=>traversalMethods.traverse.call(f.client,1,{recipe,checkpointPath,resume,
       budgets:{maxPages:8,maxRecords:8,maxTimeMs:3000,waitMs:40,pollMs:2}});
     const waiting=await run(false);
     assert.equal(waiting.status,'no-progress');
@@ -179,6 +179,15 @@ for(const withEvidence of [false,true]){
     assert.equal(resumed.status,withEvidence?'exhausted':'no-progress');
     assert.equal(resumed.records,withEvidence?2:1);
     assert.equal(f.dispatches(),1);
+    if(!withEvidence){
+      const snapshot=await readFile(checkpointPath,'utf8');
+      await assert.rejects(run(true,{...f.recipe,renderedCursorRecipe:{}}),{
+        code:'TRAVERSAL_RECIPE_CHANGED',diagnostic:{reason:'checkpoint-recipe-mismatch',checkpointPreserved:true,
+          next:'Resume with the original recipe. Resolve any pending advance independently before starting a new checkpoint with a changed recipe.'}
+      });
+      assert.equal(await readFile(checkpointPath,'utf8'),snapshot);
+      assert.equal(f.dispatches(),1);
+    }
   });
 }
 

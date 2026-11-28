@@ -46,7 +46,9 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
    if(includeFormValues&&/^(INPUT|TEXTAREA|SELECT)$/.test(node.tagName)&&String(node.getAttribute('type')||'').toLowerCase()!=='password')o.value=clip(node.value);
    items.push(o);}
   }
-  if(!independentBudgets&&chars>=maxChars){truncated=true;endReason='maxChars';break;}
+  // At exact exhaustion, scan within maxNodes until an eligible value actually
+  // has to be omitted. Trailing empty, excluded or hidden nodes do not prove loss.
+  if(!independentBudgets&&(textOmitted||controlsOmitted)){endReason='maxChars';break;}
   if(!omitted&&node.firstChild){node=node.firstChild;continue;}
   while(node&&node!==root&&!node.nextSibling)node=node.parentNode;
   if(node===root)break;node=node?.nextSibling;

@@ -59,7 +59,7 @@ Use the provider reported by the session. See [EXTENSION092.md](EXTENSION092.md)
 | Page archive including supported frames/shadow content | captureArchive | MHTML; potentially sensitive, browser buffers before local size check |
 | Printable document | capturePDF | Page.printToPDF stream; renderer/platform support varies |
 | Trusted known page Blob | exportBlob | IO.resolveBlob is deprecated; explicit expression may have side effects |
-| Ordinary authenticated GET/HEAD | authenticatedFetch | Same-origin, no redirects; browser cookies remain in browser; buffers up to explicit limit |
+| Ordinary authenticated GET/HEAD | authenticatedFetch | Bound to the selected browser document and URL before dispatch. Same-origin credentials, no redirects. Response bounded by the selected limit |
 | CDP body representation from one explicit GET | streamResponse | Event-time capture, bounded queue, local sequential file; explicit representation metadata, random correlation header; no replay or wire-byte guarantee |
 | Body of one explicit new fetch | streamResponse mode buffered | **HIGH MEMORY:** one new GET, no second replay GET; explicit acknowledgeCost; non-base64 text re-encoded UTF-8 |
 | Separate advanced resource loader | retrieveResource | **HIGH MEMORY / NEW GET: Chrome may buffer the entire response before IO.read. Local maxBytes does not bound browser memory.** |

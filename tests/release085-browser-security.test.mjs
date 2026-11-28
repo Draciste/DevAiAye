@@ -9,6 +9,7 @@ import {createRequire} from 'node:module';
 import {BrowserAccess} from '../tools/browser-access.mjs';
 import {browserAssetMethods,openBrowserAsset} from '../tools/browser-asset-transfer.mjs';
 import {exportMethods} from '../tools/browser-exports.mjs';
+import {responseMethods} from '../tools/browser-response.mjs';
 import {createOperation,readOperation,updateOperation} from '../tools/operation-journal.mjs';
 
 const binding='a'.repeat(64),url='https://fixture.test/page';
@@ -204,6 +205,24 @@ async function listen(t,handler){
  return 'http://127.0.0.1:'+server.address().port;
 }
 
+test('response observation preserves the claimed source and closes a refused dispatch',async t=>{
+ const dir=await temp(t),output=path.join(dir,'refused-fetch');
+ const calls=[];
+ const client={leases:new Map([[2,lease]]),session:'fixture',warn(){},
+  effectIdentity:async()=>({url,document:'provider-document'}),
+  async responseCall(action){calls.push(action);return action==='response.open'?{handle:'watch'}:{ready:true};},
+  async targetCode(tab,code,options){assert.equal(tab,2);assert.equal(options.trustedDocument,true);return code;},
+  async run(body,options){
+   options.admissionGuard();assert.match(body,/mode:'same-origin',credentials:'same-origin'/);
+   assert.match(body,/location.href!==sourceURL/);return {started:false};
+  }
+ };
+ await assert.rejects(responseMethods.streamResponse.call(client,2,'/asset',{output}),
+  {code:'FETCH_SOURCE_CHANGED',dispatch:'not-dispatched'});
+ assert.deepEqual(calls,['response.open','response.check','response.close']);
+ await assert.rejects(access(output),{code:'ENOENT'});
+});
+
 test('disposable Chrome requests the initial resource and leaves a different-origin redirect target untouched',
  {skip:process.env.DEVAIAYE_TEST_DISPOSABLE_CHROME!=='1'},async t=>{
   let outsideHits=0;
@@ -243,7 +262,7 @@ test('disposable Chrome requests the initial resource and leaves a different-ori
   const accessClient=new BrowserAccess('disposable',{root:dir,stateRoot:path.join(dir,'state'),env:{}});
   accessClient.leases.set(2,{...lease});
   accessClient.pageProviderBinding092=async()=>binding;
-  accessClient.run=async (code,config)=>{
+  accessClient.run=async (code,config={})=>{
    config.admissionGuard?.();
    return (new Function('return ('+code+')'))()(page);
   };
@@ -281,4 +300,27 @@ test('disposable Chrome requests the initial resource and leaves a different-ori
   assert.equal(refused.status,'not-attempted');
   assert.equal(refused.stopCode,'ACTION_PREFLIGHT_SOURCE_CHANGED');
   assert.equal(await page.locator('#field').inputValue(),'');
+  const exact=await accessClient.readPage(2,{selector:'#result',maxChars:5,collectControls:false});
+  assert.equal(exact.text,'Ready');
+  assert.equal(exact.coverage.truncated,false);
+  assert.equal(exact.coverage.nextSteps,undefined);
+
+  const fetched=path.join(dir,'authenticated');
+  const response=await accessClient.authenticatedFetch(2,source+'/direct',{output:fetched,maxBytes:11});
+  assert.equal(response.httpOK,true);
+  assert.equal(await readFile(fetched,'utf8'),'owned bytes');
+  const head=await accessClient.authenticatedFetch(2,source+'/direct',{method:'HEAD',output:path.join(dir,'head'),maxBytes:0});
+  assert.equal(head.artifact.bytes,0);
+  const notSaved=path.join(dir,'not-saved');
+  await assert.rejects(accessClient.authenticatedFetch(2,outside+'/destination',{output:notSaved}),
+   {code:'FETCH_ORIGIN_MISMATCH',dispatch:'not-dispatched'});
+  assert.equal(outsideHits,0);
+  const runPage=accessClient.run.bind(accessClient);
+  accessClient.run=async(code,config)=>{
+   if(code.includes("mode:'same-origin',credentials:'same-origin'"))await page.reload();
+   return runPage(code,config);
+  };
+  await assert.rejects(accessClient.authenticatedFetch(2,source+'/direct',{output:notSaved}),
+   {code:'FETCH_SOURCE_CHANGED',dispatch:'not-dispatched'});
+  await assert.rejects(access(notSaved),{code:'ENOENT'});
  });

@@ -1,4 +1,3 @@
-import {createReadStream} from 'node:fs';
 import {open} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {createOriginPacer,createReuseCache} from './acquisition-policy.mjs';
@@ -9,6 +8,8 @@ import {dataProperty066,inspectData066} from './data-boundary066.mjs';
 import {projectFieldPathURL} from './field-runtime.mjs';
 import {projectedReadSources} from './browser-workflow.mjs';
 import {extractionSources,trackExtractionSource} from './browser-extraction.mjs';
+import {originalClaimGuard083} from './claim-guard083.mjs';
+import {readBounded061} from './read061-diagnostic.mjs';
 
 const kinds=new Set(['read','article','reader','records','preflight','wait','act','controls','frames','subtree','images','manifest','recon','routes','doctor','health','network','capabilities','tabs','developer']);
 function object(v){if(!v||typeof v!=='object'||Array.isArray(v))throw Error('Request must be an object');}
@@ -75,7 +76,7 @@ export function imageRuntime({selector,maxNodes,maxItems,maxChars,maxBytes},anch
    const item={tag,url:clip(tag==='a'?anchorHref(node):node.currentSrc||node.src||''),srcset:clip(node.getAttribute('srcset')),alt:clip(node.getAttribute('alt')),width:node.naturalWidth||null,height:node.naturalHeight||null,declaredWidth:clip(node.getAttribute('width')),declaredHeight:clip(node.getAttribute('height')),representation:tag==='img'?'currently selected image; not necessarily full-resolution original':'candidate declaration'};
    if(new TextEncoder().encode(JSON.stringify(items.concat(item))).length>maxBytes-2048){truncated=true;break;}items.push(item);
   }}
-  if(chars>=maxChars){truncated=true;break;}if(node.firstChild){node=node.firstChild;continue;}while(node&&node!==root&&!node.nextSibling)node=node.parentNode;if(node===root){node=null;break;}node=node?.nextSibling;
+  if(chars>=maxChars&&truncated)break;if(node.firstChild){node=node.firstChild;continue;}while(node&&node!==root&&!node.nextSibling)node=node.parentNode;if(node===root){node=null;break;}node=node?.nextSibling;
  }
  truncated=truncated||!!node;return {items,identity:{url:location.href,document:String(performance.timeOrigin)},coverage:{visited,chars,truncated,complete:false,omissions:['child frames','shadow roots','canvas-only data','unloaded or undisclosed resources'],meaning:'Observed declarations, not verified original availability'}};
 }
@@ -95,14 +96,17 @@ export const pipelineMethods={
  async readImageManifest(tabId,options={}){
   const {url,output,format,maxBytes,minIntervalMs,timeoutMs,signal}=manifestOptions(options);
   if(signal?.aborted)throw Object.assign(Error('Acquisition stopped before dispatch'),{name:'AbortError'});if(signal)throw Error('Manifest fetch cannot cancel after dispatch; AbortSignal is unsupported');
-  const started=Date.now();const before=await this.identity(tabId),target=new URL(url,before.url);if(target.origin!==new URL(before.url).origin)throw Error('Manifest fetch must use the current same origin; no automatic cross-origin fallback');
+  const started=Date.now(),guard=originalClaimGuard083(this,tabId);
+  const source=await this.effectIdentity(tabId,guard,{includeObservation:true}),before=source.observation,target=new URL(url,source.url);
+  if(target.origin!==new URL(source.url).origin)throw Error('Manifest fetch must use the current same origin; no automatic cross-origin fallback');
   if(!this.sourcePacer){this.sourcePacerInterval=minIntervalMs??0;this.sourcePacer=createOriginPacer({minIntervalMs:this.sourcePacerInterval});}else if(minIntervalMs!==undefined&&minIntervalMs!==this.sourcePacerInterval)throw Error('Conflicting source pacing interval for this session');const remaining=()=>Math.max(0,timeoutMs-(Date.now()-started));const pacing=await this.sourcePacer.beforeRequest(target.href,{timeoutMs:remaining()});
-  if(remaining()<1)throw Object.assign(Error('Acquisition timeout before dispatch'),{code:'PACING_TIMEOUT'});let acquisition;try{acquisition=await this.authenticatedFetch(tabId,target.href,{output,maxBytes,timeoutMs:remaining()});}catch(e){if(e.acquisition?.status)this.sourcePacer.afterResponse(target.href,{status:e.acquisition.status,retryAfter:e.acquisition.headers?.retryAfter});throw e;}
+  if(remaining()<1)throw Object.assign(Error('Acquisition timeout before dispatch'),{code:'PACING_TIMEOUT'});let acquisition;try{acquisition=await this.authenticatedFetch(tabId,target.href,{output,maxBytes,timeoutMs:remaining()},{source,guard});}catch(e){if(e.acquisition?.status)this.sourcePacer.afterResponse(target.href,{status:e.acquisition.status,retryAfter:e.acquisition.headers?.retryAfter});throw e;}
   const backoff=this.sourcePacer.afterResponse(target.href,{status:acquisition.status,retryAfter:acquisition.headers?.retryAfter});
   if(!acquisition.httpOK)return {kind:'image-manifest',state:'http-error',acquisition,pacing,backoff,parsed:null};
-  const after=await this.identity(tabId);if(identityKey(before)!==identityKey(after))throw Error('Manifest source changed; output retained for reconciliation');
-  let size=0;const chunks=[],hash=createHash('sha256');for await(const chunk of createReadStream(output,{highWaterMark:65536})){size+=chunk.length;if(size>maxBytes)throw Error('Manifest exceeds parse budget');hash.update(chunk);chunks.push(chunk);}if(size!==acquisition.artifact?.bytes||hash.digest('hex')!==acquisition.artifact?.sha256)throw Error('Manifest differs from acquisition receipt');
-  const text=new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks,size));
+  const after=await this.effectIdentity(tabId,guard);if(identityKey(source)!==identityKey(after))throw Error('Manifest source changed; output retained for reconciliation');
+  const bytes=await readBounded061(output,maxBytes);
+  if(bytes.length!==acquisition.artifact?.bytes||createHash('sha256').update(bytes).digest('hex')!==acquisition.artifact?.sha256)throw Error('Manifest differs from acquisition receipt');
+  const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
   return {kind:'image-manifest',state:'available',identity:before,acquisition,pacing,parsed:parseImageManifest(text,{url:target.href,format}),representation:{type:'fetched manifest interpreted as UTF-8',wireBytes:false},backoff};
  },
  async sourceRecon(tabId,{observed=[],scriptText='',responseHandle,scriptResource,discover=true,maxCandidates=50,maxScriptChars=200000}={}){

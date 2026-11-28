@@ -175,6 +175,11 @@ rows. The browser adapter waits for the rendered cursor to agree before acceptin
 the next batch. Without that evidence it returns `no-progress` with
 `rendered-cursor-unverified` and keeps the pending operation in the checkpoint.
 Resuming a pending operation observes the new state without clicking again.
+The checkpoint binds the original recipe, including whether it had a
+`renderedCursorRecipe`. Adding or changing that rule during resume returns
+`TRAVERSAL_RECIPE_CHANGED` and preserves the old checkpoint. Resolve any pending
+advance against its original evidence before starting a new checkpoint with the
+updated recipe.
 When the cursor stays the same, a different set of stable row keys can show
 progress, for example in a virtual scrolling window. An unchanged batch alone
 cannot establish that a pending browser advance exhausted the source.

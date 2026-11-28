@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
-import {mkdir,readFile,realpath,writeFile} from 'node:fs/promises';
+import {mkdir,realpath,writeFile} from 'node:fs/promises';
+import {readBounded061} from './read061-diagnostic.mjs';
 import path from 'node:path';
 import {parseSafeXML087} from './safe-xml087.mjs';
 import {domNative057} from './dom-native057.mjs';
@@ -141,9 +142,12 @@ export const adoption061Methods={
     if(!Array.isArray(urls)||urls.length>20||!integer(maxPages,1,20)||!integer(maxChars,1,10000)||!integer(timeoutMs,1000,60000)||typeof capture!=='boolean'||capture&&!outputDirectory)throw Error('Invalid audit options');
     let list=urls.map(url),sitemapCoverage=null;
     if(outputDirectory){if(!path.isAbsolute(outputDirectory))throw Error('Absolute fresh output directory required');await mkdir(outputDirectory,{recursive:false,mode:0o700});}
-    if(sitemap){if(!outputDirectory||!sitemap.url)throw Error('Sitemap requires URL and fresh output directory');const before=await this.identity(tabId),u=url(sitemap.url);if(new URL(u).origin!==new URL(before.url).origin)throw Error('Sitemap fetch must be same origin as owned page');
-      const output=path.join(outputDirectory,'sitemap.xml'),r=await this.authenticatedFetch(tabId,u,{output,maxBytes:2*1024*1024,timeoutMs:Math.min(timeoutMs,30000)});if(!r.httpOK)throw Error('Sitemap HTTP failure; artifact retained');
-      const bytes=await readFile(output);if(bytes.length!==r.artifact.bytes||hash(bytes)!==r.artifact.sha256)throw Error('Sitemap artifact changed');const xml=new TextDecoder('utf-8',{fatal:true}).decode(bytes);if(/<!DOCTYPE|<!ENTITY/i.test(xml))throw Error('Sitemap declarations unsupported');
+    if(sitemap){if(!outputDirectory||!sitemap.url)throw Error('Sitemap requires URL and fresh output directory');
+      const guard=originalClaimGuard083(this,tabId,{requireOwned:true}),source=await this.effectIdentity(tabId,guard),u=url(sitemap.url);
+      if(new URL(u).origin!==new URL(source.url).origin)throw Error('Sitemap fetch must be same origin as owned page');
+      const output=path.join(outputDirectory,'sitemap.xml'),maxBytes=2*1024*1024;
+      const r=await this.authenticatedFetch(tabId,u,{output,maxBytes,timeoutMs:Math.min(timeoutMs,30000)},{source,guard});if(!r.httpOK)throw Error('Sitemap HTTP failure; artifact retained');
+      const bytes=await readBounded061(output,maxBytes);if(bytes.length!==r.artifact.bytes||hash(bytes)!==r.artifact.sha256)throw Error('Sitemap artifact changed');const xml=new TextDecoder('utf-8',{fatal:true}).decode(bytes);if(/<!DOCTYPE|<!ENTITY/i.test(xml))throw Error('Sitemap declarations unsupported');
       const d=parseSafeXML087(xml,{ignoreAttributes:true});const entries=d.urlset?.url;const rows=entries===undefined?[]:Array.isArray(entries)?entries:[entries];
       const from=rows.slice(0,1000).map(x=>url(x.loc));if(from.some(x=>new URL(x).origin!==new URL(u).origin))throw Error('Cross-origin sitemap entries require explicit URL list');list.push(...from);sitemapCoverage={entries:rows.length,truncated:rows.length>1000,indexUnsupported:!!d.sitemapindex};
     }

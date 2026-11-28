@@ -21,9 +21,13 @@ function traversalRowKey(value, keyField) {
 }
 
 function validateCheckpoint(state,recipe,identity){
-  if (!state || state.version !== 1 || state.recipeIdentity !== identity || canonical(state.recipe) !== identity ||
+  if (!state || state.version !== 1 || typeof state.recipeIdentity !== 'string' || canonical(state.recipe) !== state.recipeIdentity ||
       !Array.isArray(state.rows) || !Array.isArray(state.seen) || !Number.isSafeInteger(state.pages))
     throw new Error('incompatible or invalid checkpoint');
+  if(state.recipeIdentity!==identity)throw Object.assign(Error('incompatible or invalid checkpoint: recipe differs from the saved traversal'),{
+    code:'TRAVERSAL_RECIPE_CHANGED',diagnostic:{reason:'checkpoint-recipe-mismatch',checkpointPreserved:true,
+      next:'Resume with the original recipe. Resolve any pending advance independently before starting a new checkpoint with a changed recipe.'}
+  });
   const binding=Object.hasOwn(state,'sourceBinding') ? state.sourceBinding : {mode:'unbound'}, dataset=state.dataset;
   if(!binding||typeof binding!=='object'||Array.isArray(binding)||
       !['unbound','required'].includes(binding.mode)||

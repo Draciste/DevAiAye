@@ -1,14 +1,13 @@
-import {constants} from 'node:fs';
 import {Worker} from 'node:worker_threads';
-import {open} from 'node:fs/promises';
 import {isAbsolute,resolve} from 'node:path';
 import {createHash} from 'node:crypto';
 import {withArtifact,writeAll} from './browser-exports.mjs';
+import {readBounded061} from './read061-diagnostic.mjs';
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const integer=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
 async function input(path,max){
  if(typeof path!=='string'||!isAbsolute(path)||process.platform==='win32'&&/^[\\/]{2}/.test(path))throw Error('Absolute local artifact path required');
- const f=await open(path,constants.O_RDONLY|(constants.O_NONBLOCK||0));try{const a=await f.stat();if(!a.isFile()||a.size>max)throw Error('Regular artifact exceeds input bound');const b=Buffer.alloc(a.size+1);let n=0;while(n<b.length){const r=await f.read(b,n,b.length-n,n);if(!r.bytesRead)break;n+=r.bytesRead;}const z=await f.stat();if(n!==a.size||z.size!==a.size||z.mtimeMs!==a.mtimeMs||z.ctimeMs!==a.ctimeMs)throw Error('Artifact changed during read');return b.subarray(0,n);}finally{await f.close();}
+ return readBounded061(path,max);
 }
 const codecs=['base64','base64url','hex','url-component','html-text','html-attribute','json-string','js-string','gzip','zlib','deflate-raw','brotli','rot13'];
 export async function analyzeEncodedArtifact({path,steps=[],analyze='text',sourceType='script',sourceIndex,includePreviews=false,output,maxInputBytes=2097152,maxOutputBytes=8388608,maxReportBytes=1048576,maxItems=100,timeoutMs=5000}={}){

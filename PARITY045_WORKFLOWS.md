@@ -23,6 +23,12 @@ reconciled before any retry.
 
 For offline PNG comparison, extracted-record validation or run manifests use `parity METHOD --request-file request.json`. No browser attaches. Output artifacts are local and exclusively created.
 
+PNG comparison runs in a bounded worker. It accepts regular files reached by
+local paths without symbolic links or junctions. `maxPixels` and `maxBytes` are
+input/output limits. An independent estimate of working memory can reject a
+comparison before decoding, even within those limits. Compare smaller captures
+or regions when `VISUAL_COMPARISON_MEMORY_LIMIT` is returned.
+
 Optional stdio MCP: `node tools/devaiaye-mcp.mjs`. See [CATALOG.md](CATALOG.md) for the current facade tools and bounded result retrieval. Nothing registers itself globally. Browser attachment and target claiming are explicit; normal server shutdown detaches its owned connections. An operation may already have completed even when its result cannot be delivered, so inspect its receipts rather than replaying it.
 
 ## Implemented scope

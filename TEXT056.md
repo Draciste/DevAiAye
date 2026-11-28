@@ -14,6 +14,9 @@ const result = await browser.verifyText(tabId, {
 
 For a digest instead of a file, use `expected: {sha256, chars, bytes}` of the **already normalized** expected text. Characters count Unicode code points (not UTF-16 code units or grapheme clusters); bytes are UTF-8. The default is exact line endings and preserved final newline. `lineEndings:'lf'` converts CRLF and lone CR to LF; `trailingNewline:'ignore-one'` removes at most one terminal CRLF, LF or CR from each side after line-ending normalization. No other whitespace, Unicode or diacritics are normalized.
 
+An expected file must be a regular local file. Select a trusted path without
+symbolic links or junctions in its components.
+
 The host opens the absolute file path itself; neither the path nor expected file text is sent to the page. Files must be strict UTF-8 and within `maxBytes`, whose default is 2,000,000 and upper limit 16,000,000. The observed raw page text has the same byte limit; a limit violation fails the operation instead of matching a prefix. Extraction materializes the DOM property in page memory before the bound is checked. Native selectors, `textContent` and `innerText` can be costly. An element must match uniquely in the main document; shadow roots and frames are outside this method. Unpaired UTF-16 surrogates in a DOM string are rejected as `source_invalid_unicode` before UTF-8 encoding; they are not silently replaced with U+FFFD.
 
 When available, page Web Crypto computes the normalized digest, returning only a small summary. If Web Crypto is unavailable or rejects, the bounded complete raw text is transferred to the host for hashing; this fallback is identified by `coverage.hashMethod` and `fullTextTransferred`. Explicit full output or difference also transfers it. Do not equate reduced tool output with measured billed token savings. The page runtime and its APIs are not an independent trust anchor for adversarial content.
