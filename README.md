@@ -12,7 +12,8 @@ without asking you to approve the connection each time.
 testing, and browser diagnostics.
 
 **First Public Release** — The software works and the documentation is still
-in progress. The current release supports Chrome on Windows, Linux, and macOS.
+in progress. DevAiAye supports desktop Chrome on Windows, Linux, and macOS,
+including standard Chrome and compatible Chrome for Testing builds.
 
 More than just another browser Dev Tool. Built for AI agents to browse websites, use online services, and conduct research, OSINT, and data mining across sources such as archives, map services, GIS portals, and satellite imagery platforms.
 
@@ -59,7 +60,11 @@ For an existing Chrome profile, install the official [Playwright Extension](http
 - [Diagnostics](DIAGNOSTICS_AND_DISCOVERY.md), [batch workflows](BATCH047_WORKFLOWS.md), and [portability](PORTABILITY.md).
 - [Release metadata](RELEASE.json) and [initial repository validation](REPOSITORY_CHECKS.md).
 
-DevAiAye targets desktop Chrome on Windows, Linux, and macOS. Availability varies with the browser connection, granted permissions, OS, and installed dependencies. Some operations require a distinct portable Playwright provider or additional tools. Use the generated catalogue and scoped diagnostics to check what is available in the current environment.
+Browser capabilities vary with the Chrome build, connection, granted permissions,
+OS, and installed dependencies. Connecting to an existing Chrome session requires
+the Playwright Extension in the selected profile. A separate disposable test mode
+uses installed Playwright builds of Chromium, Firefox, or WebKit. Use the generated
+catalogue and scoped diagnostics to check what is available in your environment.
 
 ## Upstream credits
 
