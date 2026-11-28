@@ -1,6 +1,6 @@
 # DevAiAye
 
-More than just another dev tool. Built for AI agents to browse websites, online services and conduct research, OSINT, and data mining across sources such as archives, map services, GIS portals, and satellite imagery platforms.
+More than just another browser Dev Tool. Built for AI agents to browse websites, use online services, and conduct research, OSINT, and data mining across sources such as archives, map services, GIS portals, and satellite imagery platforms.
 
 **DevAiAye capabilities** — Browser control, scoped content extraction, archive and document workflows, map and GIS inspection, media and downloads, screenshots, batch operations, and browser and runtime diagnostics.
 
