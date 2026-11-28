@@ -1,6 +1,6 @@
 # DevAiAye
 
-*“He who treads the web and brings its hidden workings to light.”*
+*“He who treads the web and brings its hidden workings to light for AI.”*
 
 More than just another browser Dev Tool. Built for AI agents to browse websites, use online services, and conduct research, OSINT, and data mining across sources such as archives, map services, GIS portals, and satellite imagery platforms.
 
