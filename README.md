@@ -43,3 +43,21 @@ DevAiAye targets desktop Chrome on Windows, Linux, and macOS. Availability varie
 ## Upstream credits
 
 DevAiAye uses [Microsoft Playwright CLI](https://github.com/microsoft/playwright-cli) and [Playwright MCP and Extension](https://github.com/microsoft/playwright-mcp). The bundled [Public Suffix List](assets/public-suffix-list.dat) retains its MPL 2.0 notice. Installed dependencies carry their respective licenses.
+
+## License and contributions
+
+DevAiAye's original code and documentation are released under the [MIT License](LICENSE). Third-party components retain their respective licenses, as described above.
+
+Even a small voluntary contribution is appreciated. AI tokens aren't cheap. 🤷🏻
+[Buy me a coffee](https://buymeacoffee.com/draciste)
+
+## Disclaimer
+
+DevAiAye is offered on an **“as is”** basis under the [MIT License](LICENSE). Anyone using it assumes the risks of their deployment. MIT permits commercial use, forking, and redistribution. Support is voluntary.
+
+- **Liability.** The MIT License's warranty and liability provisions apply to DevAiAye, including its use to control browser sessions, interact with websites and online services, and collect or process data.
+- **Support and maintenance.** Responses to questions, bug and security fixes, maintenance, and future releases are at the maintainer's discretion. Users should plan for those services to be unavailable.
+- **Production use.** Evaluate DevAiAye in your own environment before relying on it. Verify the selected browser profile, session, and permissions. Protect credentials and collected data, keep needed backups, test automation before using it on live services, and observe site terms, organizational rules, and applicable law.
+- **Independent project.** DevAiAye is developed independently of Microsoft, Google, and other vendors whose browsers, services, or tools it works with. Product and company names identify compatibility and remain the property of their respective owners. Contact the DevAiAye maintainer for project-specific issues.
+- **Published test results.** Tests and compatibility notes apply to the versions, platforms, and browser configurations they document. Evaluate suitability for your own environment before relying on those results.
+- **Forks and redistribution.** You may redistribute or fork DevAiAye, including commercially, under the MIT terms. Preserve the applicable third-party notices and license terms. The people distributing modified versions are responsible for their changes and any support they choose to offer.
