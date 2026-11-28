@@ -2,7 +2,14 @@
 
 More than just another browser Dev Tool. Built for AI agents to browse websites, use online services, and conduct research, OSINT, and data mining across sources such as archives, map services, GIS portals, and satellite imagery platforms.
 
-**DevAiAye capabilities** — Browser control, scoped content extraction, archive and document workflows, map and GIS inspection, media and downloads, screenshots, batch operations, and browser and runtime diagnostics.
+## DevAiAye capabilities
+
+- **Browser control and navigation.** Find navigation elements, icon-only buttons, forms, and other hard-to-identify controls using labels, layout, nearby context, and visual evidence. Work with tabs, frames, dialogs, and popups. [Control discovery](FIELDWORK090.md)
+- **Web research and data extraction.** Read and compare pages, tables, and documents. Inspect archives, map and GIS portals, satellite imagery viewers, and media-rich applications. Track downloads and capture screenshots or source artifacts for later analysis. [Extraction](MINING_WORKFLOWS.md) · [Maps and GIS](MAP053.md) · [Downloads and resources](ACCESS_WORKFLOWS.md)
+- **Unusual site behavior.** Investigate redirects, delayed content, expired sessions, overlays, hidden or duplicate elements, and differences between screen and print rendering. Recheck the same tab on a schedule when its content is still changing. [Page behavior](MECHANICS058.md) · [Timed observations](TEMPORAL084.md) · [Print comparison](PRINT059.md)
+- **Threat indicators and diagnostics.** Surface signs of suspicious or disruptive behavior for review. Inspect console errors, network traces, extension interference, and browser or runtime configuration. Reports show the evidence, uncertainty, and scope of each observation. [Diagnostics](DIAGNOSTICS_AND_DISCOVERY.md) · [Disruption signals](ATTACK067.md)
+- **Deobfuscation assistance.** Decode common encoding and compression layers, inspect source maps, and analyze JavaScript strings and simple expressions without executing the decoded script. [Static analysis](DATAMINING057.md#bounded-decoding-and-static-javascript-analysis)
+- **Batch workflows and recovery.** Run repeatable tasks, save checkpoints, and reconcile uncertain outcomes before retrying. Choose targeted reads for routine work or fuller diagnostics and original artifacts when the evidence calls for them. [Batch workflows](BATCH047_WORKFLOWS.md) · [Function catalogue](CATALOG.md)
 
 ## Project purpose
 
