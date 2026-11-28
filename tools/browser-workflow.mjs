@@ -1,3 +1,4 @@
+import {projectFailedPreflight} from './error-redaction.mjs';
 import {mapVisualInput084,visualGeometry084,visualInput084Schema} from './visual-input084.mjs';
 import {requireCodePointText,withinCodePoints} from './utf16-slice.mjs';
 import {interactionHints063} from './interaction-hints063.mjs';
@@ -251,7 +252,7 @@ return {kind:'state',state:last?.textIncomplete?'incomplete':'timeout',...(last?
   const candidate=diagnosis.candidates?.[0];
   const original=diagnosis.source;
   if(diagnosis.sourceChanged||typeof original?.document!=='string'||typeof original.url!=='string'||diagnosis.count!==1||!candidate||!candidate.visible||(kind!=='scroll'&&!candidate.enabled)||(kind==='fill'&&!candidate.editable)){
-   const e=new Error('Action preflight did not identify one actionable control; no operation was dispatched.');e.code='ACTION_PREFLIGHT_FAILED';e.dispatch='not-attempted';e.effectUnknown=false;const {source,...diagnostic}=diagnosis;e.preflight=source?diagnostic:diagnosis;throw e;
+   const e=new Error('Action preflight did not identify one actionable control; no operation was dispatched.');e.code='ACTION_PREFLIGHT_FAILED';e.dispatch='not-attempted';e.effectUnknown=false;e.preflight=projectFailedPreflight(diagnosis);throw e;
   }
   const operation=kind==='click'?`await loc.click({timeout:${timeoutMs}})` :kind==='fill'?`await loc.fill(${j(value)},{timeout:${timeoutMs}})`:kind==='select'?`await loc.selectOption(${j(selection.argument)},{timeout:${timeoutMs}})`:kind==='check'?`await loc.check({timeout:${timeoutMs}})`:`await loc.scrollIntoViewIfNeeded({timeout:${timeoutMs}})`;
   // Only a returned receipt for this call can establish command completion.

@@ -45,7 +45,6 @@ export function mcpErrorResult(raw){
   }
  }
  for(const key of ['preflight','pointerProgress','release','validationErrors','reporting','setupEffects','targetNavigationDispatch','allowedSources'])if(details[key]!==undefined)out[key]=details[key];
- if(out.preflight?.url)out.preflight.url=redactError(out.preflight.url);
  const readerCleanup=fields(get(raw,'readerCleanup'),['state','reason'],64);
  if(['not-opened','close-returned','registry-entry-removed','unverified'].includes(readerCleanup.state))out.readerCleanup=readerCleanup;
  if(details.retryAfter)out.retryAfter=details.retryAfter;

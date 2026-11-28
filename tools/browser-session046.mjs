@@ -19,7 +19,7 @@ function sameAuthSelectors(previous,selectors,key){
   order=>hash(Object.fromEntries(order.filter(k=>Object.hasOwn(selectors,k)).map(k=>[k,selectors[k]])))===previous.selectorKey);
 }
 const focusOK=(f,id)=>f?.tabId===id&&f.targetActive===true&&f.activeTabId===id&&f.windowFocused===true&&!f.discarded&&f.frozen!==true;
-const validHandle=(c,h,allowExpired=false)=>{if(h?.kind!=='focus-lease046'||h.session!==c.session||!Number.isSafeInteger(h.tabId)||!h.watches||!Number.isSafeInteger(h.expiresAt))throw err('FOCUS_LEASE_INVALID','Invalid focus lease');const l=claim(c,h.tabId);if(hash(l.connectionDocument)!==h.connectionKey||(!allowExpired&&Date.now()>=h.expiresAt))throw err('FOCUS_LEASE_STALE','Focus lease expired or claim changed');return l;};
+const validHandle=(c,h,allowExpired=false)=>{if(h?.kind!=='focus-lease046'||h.session!==c.session||!Number.isSafeInteger(h.tabId)||!h.watches||!Number.isSafeInteger(h.expiresAt))throw err('FOCUS_LEASE_INVALID','Invalid focus lease');const l=claim(c,h.tabId);if(hash(l.connectionDocument)!==h.connectionKey||typeof l.claimGeneration!=='string'||h.claimGeneration!==l.claimGeneration||(!allowExpired&&Date.now()>=h.expiresAt))throw err('FOCUS_LEASE_STALE','Focus lease expired or claim changed');return l;};
 async function focusCheck(c,h){const lease=validHandle(c,h);const a=await c.readWatch(h.watches.tabs,{after:0,limit:1});const b=await c.readWatch(h.watches.windows,{after:0,limit:1});const f=await c.focusInfo(h.tabId);const i=await c.identity(h.tabId);validHandle(c,h);if(c.leases.get(h.tabId)!==lease||!same(i,h.identity))throw err('FOCUS_LEASE_STALE','Document or claim changed');for(const x of [a,b])if(x.closed||x.reset||x.dropped||x.next||x.entries?.length||!Array.isArray(x.entries))throw err('FOCUS_CHANGED','Focus event or incomplete focus history observed');if(!focusOK(f,h.tabId))throw err('FOCUS_CHANGED','Intended tab and window are not both focused');return {focus:f,identity:i};}
 
 const focusEvents={tabs:'tabs.onActivated',windows:'windows.onFocusChanged'};
@@ -94,14 +94,14 @@ export const session046Methods={
   return {kind:'session-auth-observation046',source:s,document:before.document,selectorKey,selectorKeyVersion:2,state,indicators:{loggedIn:selected.loggedIn,login:selected.login,expired:selected.expired},comparison:{comparable:!!comparable,transition,previousTrust:'caller-supplied observation, not independently authenticated'},network,meaning:'Caller-selected visible UI indicators only; no credentials, server session truth, expiry time, or successful future login inferred.'};
  },
  async acquireFocusLease(tabId,{ttlMs=60000}={}){
-  const lease=claim(this,tabId),opened={};
+  const {lease,check}=originalClaimGuard083(this,tabId),opened={};
   let stage='watch-open';
   try{
    for(const [key,nativeEvent] of Object.entries(focusEvents)){
-    opened[key]=await this.bridgeCall('watch.open',{scope:'profile',nativeEvent,ttlMs,capacity:64,maxBytes:32768,expectedConnectionDocument:lease.connectionDocument});
+    opened[key]=await this.bridgeCall('watch.open',{scope:'profile',watchClaimTabId:tabId,nativeEvent,ttlMs,capacity:64,maxBytes:32768,expectedConnectionDocument:lease.connectionDocument},{admissionGuard:check});
    }
    stage='watch-verification';
-   const h={kind:'focus-lease046',session:this.session,tabId,connectionKey:hash(lease.connectionDocument),identity:await this.identity(tabId),
+   const h={kind:'focus-lease046',session:this.session,tabId,claimGeneration:lease.claimGeneration,connectionKey:hash(lease.connectionDocument),identity:await this.identity(tabId),
     watches:{tabs:opened.tabs.handle,windows:opened.windows.handle},expiresAt:Math.min(opened.tabs.expiresAt,opened.windows.expiresAt)};
    await focusCheck(this,h);
    return h;

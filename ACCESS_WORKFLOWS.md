@@ -19,6 +19,14 @@ reconcile it. A read reporting closure or reset carries no new page ID. An
 already delivered page can still be explicitly acknowledged after close.
 Reset, loss and TTL limits still apply. See MERGED086.md (local project material).
 
+Tab-scoped watch handles are bound to the claim that created them. Re-arm
+after a claim changes or when an older tab-scoped handle lacks its original
+claim identity. A stale raw event watch reports a reset with no new events.
+A reset does not establish closure of the original listener. Profile-wide
+watches opened without a tab association keep their connection scope.
+Passive response watches and their child body handles also bind to the
+original claim.
+
 
 Token-aware selection, bounded collection, observed-response reuse, local queries
 and recoverable result traversal: [MINING_WORKFLOWS.md](MINING_WORKFLOWS.md).

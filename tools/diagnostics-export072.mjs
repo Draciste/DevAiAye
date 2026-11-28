@@ -1,3 +1,4 @@
+import {projectWatchIdentity} from './watch-identity.mjs';
 import {open, realpath, rename, stat, unlink} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {stringifyData066} from './data-boundary066.mjs';
@@ -24,7 +25,7 @@ function validateHandle(handle,handlePath,mode='compact'){
   throw fail('DIAGNOSTICS_HANDLE_INVALID','Invalid diagnostics handle, cursor, mode or closure receipt.',handlePath);
 }
 function closeReceipt(handle,handlePath,closure,{replayed=false,persistence='saved'}={}){
- const observer=Object.fromEntries(['id','generation','connectionDocument'].filter(key=>handle.watch[key]!==undefined).map(key=>[key,handle.watch[key]]));
+ const observer=projectWatchIdentity(handle.watch);
  return {kind:'diagnostics-close',state:closure.reset?'reset-unverified':'closed',tabId:handle.tabId,observer,handlePath,
   handlePersistence:persistence,closed:true,reset:closure.reset,dispatch:replayed||closure.reset?'not-attempted':'command-completed',...(replayed?{replayed:true}:{})};
 }

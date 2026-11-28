@@ -45,6 +45,12 @@ Optional stdio MCP: `node tools/devaiaye-mcp.mjs`. See [CATALOG.md](CATALOG.md) 
   `EXTRACTION_VALIDATION_LIMIT` means the validation result is unavailable.
 - P08 scoped expiring request mocks; bounded closed-world GET/HEAD HAR replay in an explicitly disposable provider, without live fallback.
 - P09 linked local run manifests, owned Playwright action trace and explicit local Trace Viewer. Trace ownership survives separate CLI client processes; uncertain stop/export requires reconciliation.
+  `openLocalTraceViewer` returns a local URL for one selected Playwright ZIP.
+  The caller opens that URL while the invoking process is still alive. The CLI
+  stays in the foreground until expiry or interruption. Use
+  `closeLocalTraceViewer` with the returned viewer ID in the same MCP or library
+  process to end it earlier. The default lifetime is five minutes and the
+  default archive limit is 256 MiB. Keep the URL local.
 - P10 maintained axe accessibility audit and bounded heap capture with shallow summaries. Existing extension Chrome does not expose HeapProfiler; use the separately selected caller-owned Chromium adapter in an isolated test context. There is no automatic second browser or retainer/dominator analysis.
 - P11 selected-origin/key storage and explicit text clipboard operations. Storage cleanup restores only the still-matching owned value; no user cookies/authentication exports or implicit account copies.
 - P12 private local package/launchers and an explicit disposable Playwright provider for supported Chromium/Firefox/WebKit installations. This is a smaller testing interface, not a full interchangeable BrowserAccess backend. WebKit is not Safari.

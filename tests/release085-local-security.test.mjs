@@ -180,6 +180,13 @@ test('native media toolchain permits a normal single-file probe, full decode and
  assert.equal(derivative.state,'complete');
  assert.equal(derivative.source.sha256,probe.sha256);
  assert.equal((await inspectMediaArtifact({file:output,ffprobe:tools.ffprobe})).structure.state,'parsed');
+ const limited=path.join(directory,'limited.wav');
+ await assert.rejects(deriveMediaArtifact({file,output:limited,ffmpeg:tools.ffmpeg,streamIndices:[0],
+  acknowledgeTransform:true,maxDerivativeBytes:100}),{code:'MEDIA_DERIVATIVE_LIMIT'});
+ await assert.rejects(lstat(limited),{code:'ENOENT'});
+ const failed=JSON.parse(await readFile(limited+'.derivative.json','utf8'));
+ assert.equal(failed.outputState,'absent');assert.equal(failed.state,'unverified');
+ await assert.rejects(inspectMediaArtifact({file,ffprobe:tools.ffprobe,maxInputBytes:1600}),{code:'MEDIA_INPUT_LIMIT'});
 });
 
 test('native probe and derivation reject a playlist format with no external references',async t=>{

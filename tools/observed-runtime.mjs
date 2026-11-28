@@ -9,11 +9,15 @@ export async function observedRuntime(req){
   if(matches.length!==1)fail('CONNECTION_CLOSED','Own connection unavailable');const allowed=id=>id!==self.id&&matches[0].connectedTabIds.includes(id);
   let state=globalThis.__devaiayeObservedV1;if(!state){state=globalThis.__devaiayeObservedV1={generation:crypto.randomUUID(),watches:new Map()};}
   const close=w=>{if(w.closed)return;w.closed=true;clearTimeout(w.timer);chrome.debugger.onEvent.removeListener(w.listener);chrome.debugger.onDetach.removeListener(w.detach);w.records.clear();w.byRequest.clear();w.bySocket?.clear();w.delivered?.clear();};
-  for(const w of state.watches.values())if(!w.closed&&(!allowed(w.tabId)||Date.now()>w.expires)){w.reason='expired-or-target-lost';close(w);}
-  const resolve=h=>{if(!h||h.connectionDocument!==req.connectionDocument||h.generation!==state.generation)return null;const w=state.watches.get(h.watchId);if(!w||w.tabId!==h.tabId)return null;return w;};
+  if(req.action!=='runtime.close'&&(!allowed(req.tabId)||typeof req.claimGeneration!=='string'||!req.claimGeneration))fail('TARGET_DENIED','Active observer tab claim required');
+  state.claims??=new Map();
+  if(req.tabId!==undefined)state.claims.set(req.tabId,req.claimGeneration);
+  for(const id of state.claims.keys())if(!allowed(id))state.claims.delete(id);
+  for(const w of state.watches.values())if(!w.closed&&(!allowed(w.tabId)||Date.now()>w.expires||req.tabId===w.tabId&&w.claimGeneration!==req.claimGeneration)){w.reason='expired-or-target-lost';close(w);}
+  const resolve=h=>{if(!h||h.tabId!==req.tabId||h.claimGeneration!==req.claimGeneration||h.connectionDocument!==req.connectionDocument||h.generation!==state.generation)return null;const w=state.watches.get(h.watchId);if(!w||w.tabId!==h.tabId||w.claimGeneration!==req.claimGeneration)return null;return w;};
   const publicURL=value=>{try{if(typeof value!=='string'||value.length>8192)return '<unknown>';const u=new URL(value);u.username='';u.password='';u.search='';u.hash='';return u.protocol==='data:'?'data:<omitted>':u.href;}catch{return '<unknown>';}};
   const originURL=value=>{try{const u=new URL(value);return ['http:','https:','ws:','wss:'].includes(u.protocol)?u.origin:'<unknown>';}catch{return '<unknown>';}};
-  const safe=w=>({handle:{watchId:w.id,tabId:w.tabId,generation:state.generation,connectionDocument:req.connectionDocument},expiresAt:w.expires});
+  const safe=w=>({handle:{watchId:w.id,tabId:w.tabId,generation:state.generation,connectionDocument:req.connectionDocument,claimGeneration:w.claimGeneration},expiresAt:w.expires});
   let result;
   if(req.action==='observed.open'){
    if(!allowed(req.tabId))fail('TARGET_DENIED','Target outside own connection');
@@ -29,9 +33,10 @@ export async function observedRuntime(req){
    if(req.includeSubframes!==undefined&&typeof req.includeSubframes!=='boolean')fail('INVALID_FILTER','includeSubframes must be boolean');
    const generation=state.generation;
    const tree=await chrome.debugger.sendCommand({tabId:req.tabId},'Page.getFrameTree',{}),root=tree.frameTree?.frame;if(!root)fail('TARGET_UNAVAILABLE','Main document unavailable');
-   if(generation!==state.generation||!allowed(req.tabId))fail('TARGET_UNAVAILABLE','Observer target or generation changed during setup');
+   if(generation!==state.generation||!allowed(req.tabId)||state.claims.get(req.tabId)!==req.claimGeneration)fail('TARGET_UNAVAILABLE','Observer target or generation changed during setup');
    if(state.watches.size>=4)fail('WATCH_LIMIT','At most four observed-response watches');
    const w={id:crypto.randomUUID(),tabId:req.tabId,frameId:root.id,loaderId:root.loaderId,maxRequests,networkOnly:req.networkOnly===true,ignoredNonNetwork:0,urlDetail:req.urlDetail??'full',acknowledgedTotal:0,includeSubframes:req.includeSubframes===true,includeWebSockets:req.includeWebSockets===true,filters:{url:req.url?publicURL(req.url):null,urlPrefix:req.urlPrefix?publicURL(req.urlPrefix):null,method:req.method??null,resourceTypes:req.resourceTypes?[...req.resourceTypes]:null},started:Date.now(),expires:Date.now()+ttlMs,records:new Map(),byRequest:new Map(),bySocket:new Map(),delivered:new Map(),seq:0,dropped:0,closed:false,reason:null};
+   w.claimGeneration=req.claimGeneration;
    const bump=r=>r.sequence=++w.seq;
    const enumValue=(v,allowed)=>allowed.includes(v)?v:null;
    const timestamp=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0?v:null;
@@ -105,7 +110,7 @@ export async function observedRuntime(req){
      }
     }
    }
-  }else if(req.action==='runtime.close'){for(const w of state.watches.values())close(w);state.watches.clear();state.generation=crypto.randomUUID();result={closed:true};}
+  }else if(req.action==='runtime.close'){for(const w of state.watches.values())close(w);state.watches.clear();state.claims.clear();state.generation=crypto.randomUUID();result={closed:true};}
   else fail('INVALID_ACTION','Unknown observed-response operation');
   return {ok:true,result};
  }catch(e){return {ok:false,error:{code:e[marker]?e.code:'CHROME_ERROR',message:e[marker]?e.message:'Observed-response operation rejected; no request replayed.'}};}

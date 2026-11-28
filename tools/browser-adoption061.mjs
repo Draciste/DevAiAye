@@ -7,8 +7,9 @@ import {domNative057} from './dom-native057.mjs';
 import {withArtifact} from './browser-exports.mjs';
 import {compareVisual} from './parity-artifacts.mjs';
 import {readBoundedJSON} from './bounded-json.mjs';
-import {dataError066,dataProperty066} from './data-boundary066.mjs';
+import {dataError066,dataProperty066,stringifyData066} from './data-boundary066.mjs';
 import {originalClaimGuard083} from './claim-guard083.mjs';
+import {sliceUTF16,splitsSurrogatePair} from './utf16-slice.mjs';
 
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const integer=(n,a,b)=>Number.isSafeInteger(n)&&n>=a&&n<=b;
@@ -18,7 +19,7 @@ const safeURL=s=>{try{const u=new URL(s);u.username='';u.password='';u.search=''
 
 // One synchronous page task; collection bounds are separate from selector matching.
 export function compactBundle061(o,access){
-  const clip=s=>{let out='',truncated=false;for(const c of String(s??'')){if(out.length+c.length>o.maxChars){truncated=true;break;}out+=c;}return {text:out,truncated};};
+  const clip=s=>{let out='',truncated=false;for(const c of String(s??'')){if(out.length+c.length>o.maxChars){truncated=true;break;}out+=c;}return /[\uD800-\uDFFF]/u.test(out)?{status:'invalid-unicode',truncated:true,reason:'unpaired-surrogate'}:{value:out,truncated};};
   const items=[];let bytes=0,outputTruncated=false;
   for(const r of o.reads){
     let matches,row;
@@ -30,21 +31,27 @@ export function compactBundle061(o,access){
     if(!row)row={id:r.id,status:matches.length===1?'observed':matches.length?'ambiguous':'missing',matches:matches.length};
     if(matches?.length===1){const e=matches[0];
       if(r.kind==='text'){
-        let n=access.prop(e,'firstChild'),seen=0,text='',cut=false;const stack=[];
-        while(n&&seen<o.maxNodes&&text.length<o.maxChars){seen++;const next=access.prop(n,'nextSibling'),skip=access.prop(n,'nodeType')===1&&['SCRIPT','STYLE'].includes(access.prop(n,'tagName'));const child=skip?null:access.prop(n,'firstChild');
-          if(access.prop(n,'nodeType')===3){const length=Object.getOwnPropertyDescriptor(CharacterData.prototype,'length').get.call(n),take=Math.min(length,o.maxChars-text.length);text+=CharacterData.prototype.substringData.call(n,0,take);cut ||=take<length;}
+        let n=access.prop(e,'firstChild'),seen=0,text='',reason=null;const stack=[];
+        while(n&&seen<o.maxNodes){seen++;const next=access.prop(n,'nextSibling'),skip=access.prop(n,'nodeType')===1&&['SCRIPT','STYLE'].includes(access.prop(n,'tagName'));const child=skip?null:access.prop(n,'firstChild');
+          if(access.prop(n,'nodeType')===3){
+            const length=Object.getOwnPropertyDescriptor(CharacterData.prototype,'length').get.call(n),take=Math.min(length,o.maxChars-text.length);
+            text+=CharacterData.prototype.substringData.call(n,0,take);
+            if(take<length){reason='text-budget';break;}
+          }
           if(child){if(next)stack.push(next);n=child;}else n=next||stack.pop()||null;
         }
-        if(text.length&&/[\uD800-\uDBFF]$/.test(text)){text=text.slice(0,-1);cut=true;}
-        row={...row,value:text,visited:seen,truncated:cut||!!n};
-      }else if(r.kind==='attribute'){const v=access.attr(e,r.attribute);row={...row,value:v===null?null:clip(v).text,truncated:v!==null&&clip(v).truncated};}
+        if(!reason&&n)reason='node-budget';
+        if(reason&&/[\uD800-\uDBFF]$/.test(text))text=text.slice(0,-1);
+        if(/[\uD800-\uDFFF]/u.test(text))row={...row,status:'invalid-unicode',visited:seen,truncated:true,reason:'unpaired-surrogate'};
+        else row={...row,value:text,visited:seen,truncated:reason!==null,...(reason?{reason}:{})};
+      }else if(r.kind==='attribute'){const v=access.attr(e,r.attribute);row={...row,...(v===null?{value:null,truncated:false}:clip(v))};}
       else if(r.kind==='box'){const b=access.boxOf(e);row.value={x:b.x,y:b.y,width:b.width,height:b.height};}
       else if(r.kind==='value'){
         let v=null;
         if(e instanceof HTMLInputElement){const t=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'type').get.call(e);if(['password','hidden'].includes(t))row.status='sensitive-type-excluded';else v=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').get.call(e);}
         else if(e instanceof HTMLTextAreaElement)v=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').get.call(e);
         else row.status='unsupported-element';
-        if(v!==null)row={...row,value:clip(v).text,truncated:clip(v).truncated};
+        if(v!==null)row={...row,...clip(v)};
       }
     }
     const size=new TextEncoder().encode(JSON.stringify(row)).length;
@@ -137,13 +144,13 @@ export const adoption061Methods={
     return {kind:'startup-status',...browserQuickStart({task:'read'}),status,meaning:'On-demand diagnosis; does not attach, navigate, change permissions or prove another method works.'};
   },
   async auditPages(tabId,{urls=[],sitemap,outputDirectory,capture=false,maxPages=5,maxChars=1000,timeoutMs=20000,acknowledgeNavigation=false}={}){
-    const lease=this.leases?.get(tabId),session=this.session,connection=lease?.connectionDocument;
-    if(!lease?.owned||acknowledgeNavigation!==true)throw Error('Task-owned tab and acknowledgeNavigation:true required');
+    if(!this.leases?.get(tabId)?.owned||acknowledgeNavigation!==true)throw Error('Task-owned tab and acknowledgeNavigation:true required');
+    const guard=originalClaimGuard083(this,tabId,{requireOwned:true});
     if(!Array.isArray(urls)||urls.length>20||!integer(maxPages,1,20)||!integer(maxChars,1,10000)||!integer(timeoutMs,1000,60000)||typeof capture!=='boolean'||capture&&!outputDirectory)throw Error('Invalid audit options');
     let list=urls.map(url),sitemapCoverage=null;
     if(outputDirectory){if(!path.isAbsolute(outputDirectory))throw Error('Absolute fresh output directory required');await mkdir(outputDirectory,{recursive:false,mode:0o700});}
     if(sitemap){if(!outputDirectory||!sitemap.url)throw Error('Sitemap requires URL and fresh output directory');
-      const guard=originalClaimGuard083(this,tabId,{requireOwned:true}),source=await this.effectIdentity(tabId,guard),u=url(sitemap.url);
+      const source=await this.effectIdentity(tabId,guard),u=url(sitemap.url);
       if(new URL(u).origin!==new URL(source.url).origin)throw Error('Sitemap fetch must be same origin as owned page');
       const output=path.join(outputDirectory,'sitemap.xml'),maxBytes=2*1024*1024;
       const r=await this.authenticatedFetch(tabId,u,{output,maxBytes,timeoutMs:Math.min(timeoutMs,30000)},{source,guard});if(!r.httpOK)throw Error('Sitemap HTTP failure; artifact retained');
@@ -154,24 +161,25 @@ export const adoption061Methods={
     list=[...new Set(list)];if(!list.length)throw Error('At least one explicit URL or urlset entry required');
     const pages=[];let stop='complete';
     for(const [index,u] of list.slice(0,maxPages).entries()){
-      if(this.leases.get(tabId)!==lease||this.session!==session||lease.connectionDocument!==connection){stop='lease-changed';break;}
-      const code=`const events=[];const safe=s=>{try{const u=new URL(s);u.username='';u.password='';u.search='';u.hash='';return u.href;}catch{return '[unavailable]'}};const push=x=>{if(events.length<100)events.push(x)};const onConsole=m=>{if(['error','warning'].includes(m.type()))push({kind:'console',type:m.type()})};const onFail=r=>push({kind:'request-failed',url:safe(r.url())});const onResponse=r=>{if(r.status()>=400)push({kind:'http-error',status:r.status(),url:safe(r.url())})};target.on('console',onConsole);target.on('requestfailed',onFail);target.on('response',onResponse);try{const response=await target.goto(${JSON.stringify(u)},{waitUntil:'domcontentloaded',timeout:${timeoutMs}});const state=await target.evaluate(o=>{const text=String(document.body?.innerText??'');return {identity:{url:location.href,document:String(performance.timeOrigin)},title:document.title,text:text.slice(0,o.maxChars),textTruncated:text.length>o.maxChars,viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio}};},${JSON.stringify({maxChars})});return {state,status:response?.status()??null,events,coverage:{eventLimit:100,eventsAtLimit:events.length===100,scope:'Events delivered to this Page through domcontentloaded and selected state read; later or other-target events may be absent'}};}finally{target.off('console',onConsole);target.off('requestfailed',onFail);target.off('response',onResponse);}`;
-      try{const r=await this.run(await this.targetCode(tabId,code),{timeoutMs:timeoutMs+10000}),after=await this.identity(tabId);if(!same(after,r?.state?.identity)||this.leases.get(tabId)!==lease||this.session!==session||lease.connectionDocument!==connection)throw Error('Audit document or lease changed');
-        const text=r.state.text;const p={index,requestedURL:safeURL(u),observedURL:safeURL(after.url),state:'observed',status:r.status,title:r.state.title.slice(0,512),titleTruncated:r.state.title.length>512,textSha256:hash(text),textChars:text.length,textTruncated:r.state.textTruncated,viewport:r.state.viewport,events:r.events,coverage:r.coverage};
+      try{guard.check();}catch{stop='lease-changed';break;}
+      const code=`const events=[];const safe=s=>{try{const u=new URL(s);u.username='';u.password='';u.search='';u.hash='';return u.href;}catch{return '[unavailable]'}};const push=x=>{if(events.length<100)events.push(x)};const onConsole=m=>{if(['error','warning'].includes(m.type()))push({kind:'console',type:m.type()})};const onFail=r=>push({kind:'request-failed',url:safe(r.url())});const onResponse=r=>{if(r.status()>=400)push({kind:'http-error',status:r.status(),url:safe(r.url())})};target.on('console',onConsole);target.on('requestfailed',onFail);target.on('response',onResponse);try{const response=await target.goto(${JSON.stringify(u)},{waitUntil:'domcontentloaded',timeout:${timeoutMs}});const state=await target.evaluate(o=>{const splitsSurrogatePair=${splitsSurrogatePair.toString()};const clip=${sliceUTF16.toString()};const text=String(document.body?.innerText??'');const prefix=clip(text,0,o.maxChars);return {identity:{url:location.href,document:String(performance.timeOrigin)},title:document.title,text:prefix,textTruncated:prefix.length<text.length,viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio}};},${JSON.stringify({maxChars})});return {state,status:response?.status()??null,events,coverage:{eventLimit:100,eventsAtLimit:events.length===100,scope:'Events delivered to this Page through domcontentloaded and selected state read; later or other-target events may be absent'}};}finally{target.off('console',onConsole);target.off('requestfailed',onFail);target.off('response',onResponse);}`;
+      try{const r=await this.run(await this.targetCode(tabId,code),{timeoutMs:timeoutMs+10000,admissionGuard:guard.check,sensitiveCode:true}),after=await this.identity(tabId);guard.check();if(!same(after,r?.state?.identity))throw Error('Audit document changed');
+        const text=r.state.text,title=sliceUTF16(r.state.title,0,512);if(!text.isWellFormed()||!title.isWellFormed())throw Error('Audit text contains an unpaired Unicode surrogate');const p={index,requestedURL:safeURL(u),observedURL:safeURL(after.url),state:'observed',status:r.status,title,titleTruncated:r.state.title.length>title.length,textSha256:hash(text),textChars:text.length,textTruncated:r.state.textTruncated,textPrefixBoundary:'unicode-code-point-in-utf16',viewport:r.state.viewport,events:r.events,coverage:r.coverage};
         if(capture){
-          if(this.leases.get(tabId)!==lease||this.session!==session||lease.connectionDocument!==connection)throw Error('Audit lease changed before capture');
+          guard.check();
           const output=path.join(outputDirectory,`page-${index}.png`);
           const result=await this.captureParityVisual(tabId,{output,mode:'viewport',acknowledgeCost:true});
           const {identity,kind,environment,coverage,clip,startedAt,finishedAt,clockDomain,dimensions,bytes,sha256,warnings}=result;
           p.capture={kind,output,identity:identity?{document:identity.document,url:safeURL(identity.url)}:null,environment,coverage,clip,startedAt,finishedAt,clockDomain,dimensions,bytes,sha256,warnings};
-          if(!same(identity,after)||this.leases.get(tabId)!==lease||this.session!==session||lease.connectionDocument!==connection){p.state='partial';p.captureAssociation='source-changed';stop='capture-source-changed';pages.push(p);break;}
+          let claimCurrent=true;try{guard.check();}catch{claimCurrent=false;}
+          if(!same(identity,after)||!claimCurrent){p.state='partial';p.captureAssociation='source-changed';stop='capture-source-changed';pages.push(p);break;}
           p.captureAssociation='same-observed-document';
         }
         pages.push(p);
       }catch{pages.push({index,requestedURL:safeURL(u),state:'unverified',navigationEffectUnknown:true});stop='operation-unknown';break;}
     }
-    const report={kind:'site-audit061',pages,coverage:{requested:list.length,observed:pages.filter(x=>x.state==='observed').length,truncated:stop!=='complete'||pages.some(x=>x.state!=='observed'||x.textTruncated||x.coverage?.eventsAtLimit)||pages.length<list.length||!!sitemapCoverage?.truncated||!!sitemapCoverage?.indexUnsupported,stop,sitemap:sitemapCoverage},limits:'Selected pages only; no whole-site guarantee or native printer/clipboard verification. Navigation may execute site code and alter state. URLs omit query/fragment; source index retains list mapping. Text digests cover bounded prefixes. Redirects, dynamic data, fonts and timings constrain comparison.'};
-    if(outputDirectory){report.reportPath=path.join(outputDirectory,'audit.json');await writeFile(report.reportPath,JSON.stringify(report,null,2),{flag:'wx',mode:0o600});}return report;
+    const report={kind:'site-audit061',pages,coverage:{requested:list.length,observed:pages.filter(x=>x.state==='observed').length,truncated:stop!=='complete'||pages.some(x=>x.state!=='observed'||x.titleTruncated||x.textTruncated||x.coverage?.eventsAtLimit)||pages.length<list.length||!!sitemapCoverage?.truncated||!!sitemapCoverage?.indexUnsupported,stop,sitemap:sitemapCoverage},limits:'Selected pages only; no whole-site guarantee or native printer/clipboard verification. Navigation may execute site code and alter state. URLs omit query/fragment; source index retains list mapping. Text digests cover bounded prefixes. Redirects, dynamic data, fonts and timings constrain comparison.'};
+    if(outputDirectory){report.reportPath=path.join(outputDirectory,'audit.json');await writeFile(report.reportPath,stringifyData066(report,{maxBytes:2*1024*1024,phase:'output'}),{flag:'wx',mode:0o600});}return report;
   }
 };
 
@@ -208,7 +216,9 @@ async function scopedCapture(capture,source,root){
 }
 
 export async function compareSiteAudits({baseline,current,baselineArtifactRoot,currentArtifactRoot,visualOutputDirectory}={}){
-  const a=typeof baseline==='string'?await readBoundedJSON(baseline,{maxBytes:2*1024*1024}):baseline,b=typeof current==='string'?await readBoundedJSON(current,{maxBytes:2*1024*1024}):current;
+  const read=source=>typeof source==='string'?readBoundedJSON(source,{maxBytes:2*1024*1024}):
+    JSON.parse(stringifyData066(source,{maxBytes:2*1024*1024,phase:'input'}));
+  const a=await read(baseline),b=await read(current);
   if(!a||!b||a.kind!=='site-audit061'||b.kind!=='site-audit061'||!Array.isArray(a.pages)||!Array.isArray(b.pages)||a.pages.length>20||b.pages.length>20)throw Error('Bounded site audit reports required');
   checkAuditPageIndices(a);checkAuditPageIndices(b);
   if(visualOutputDirectory){if(!path.isAbsolute(visualOutputDirectory))throw Error('Absolute fresh visual directory required');await mkdir(visualOutputDirectory,{mode:0o700});}
@@ -219,7 +229,7 @@ export async function compareSiteAudits({baseline,current,baselineArtifactRoot,c
     const observed=p.state==='observed'&&q.state==='observed';
     const prefixOnly=p.textTruncated===true||q.textTruncated===true;
     const comparableText=observed&&typeof p.textSha256==='string'&&typeof q.textSha256==='string'&&
-      (prefixOnly?Number.isSafeInteger(p.textChars)&&p.textChars===q.textChars:p.textTruncated===false&&q.textTruncated===false);
+      (prefixOnly?p.textPrefixBoundary==='unicode-code-point-in-utf16'&&q.textPrefixBoundary===p.textPrefixBoundary&&Number.isSafeInteger(p.textChars)&&p.textChars===q.textChars:p.textTruncated===false&&q.textTruncated===false);
     const measuredTitle=page=>typeof page.title==='string'&&(page.titleTruncated===false||page.titleTruncated===undefined&&page.title.length<512);
     const pair={index:p.index,state:observed?'compared':'unverified',baselineURL:p.requestedURL,currentURL:q.requestedURL,
       matching:'Explicit list index; caller must align equivalent pages',

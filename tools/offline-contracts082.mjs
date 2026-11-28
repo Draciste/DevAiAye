@@ -40,7 +40,8 @@ const active={
  runLighthouseAudit:lighthouseActivity,
  runLighthouseFlow:lighthouseActivity,
  collectLighthouseArtifacts:lighthouseActivity,
- openLocalTraceViewer:{browserContact:'may-launch-local',network:'local-listener',subprocess:'yes',localWrite:'possible'}
+ openLocalTraceViewer:{browserContact:'none',network:'bounded-loopback-listener',subprocess:'no',localWrite:'none'},
+ closeLocalTraceViewer:{browserContact:'none',network:'closes-owned-loopback-listener',subprocess:'no',localWrite:'none'}
 };
 // 'offline' is the legacy dispatch class. Consult activity for execution effects.
 export const offlineContracts082=Object.freeze(Object.fromEntries(Object.entries({...artifact082Schemas,...peer074OfflineSchemas,...opencli073OfflineSchemas,...googleChrome071OfflineSchemas,...fieldEvidence069Schemas,...expansion062OfflineSchemas,...expansionWorkflow062OfflineSchemas,...expansionMedia062OfflineSchemas,...adoption061OfflineSchemas,...workflow061OfflineSchemas,...diagnosticProvider061Schemas,...lighthouse064Schemas,...hostileSignals067OfflineSchemas,...representationAdvice065OfflineSchemas,inspectValueContext066:VALUE_CONTEXT_066_SCHEMA,inspectAssetManifestFile:inspectAssetManifestSchema124,...artifact059Schemas,...assessment059Schemas,...artifact057Schemas,...mining057OfflineSchemas,...workflowLocal056Schemas,...parityArtifactSchemas,...addonOfflineSchemas,...disposableScenarios084Schemas,...runEvidence084Schemas,...batchOfflineSchemas}).map(([k,v])=>[k,{kind:'offline',...(Object.hasOwn(active,k)?{kindMeaning:'Legacy dispatch class. Consult activity for browser, process and listener effects.'}:{}),entry:'parity',inputSchema:v,description:workflowEvidenceDescriptions[k]??parityArtifactDescriptions[k],...(Object.hasOwn(active,k)?{activity:active[k]}:{})}])));

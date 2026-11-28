@@ -1,12 +1,23 @@
 import {observedRuntime} from './observed-runtime.mjs';
 import {withArtifact,writeAll} from './browser-exports.mjs';
+import {sliceUTF16} from './utf16-slice.mjs';
 import {createHash} from 'node:crypto';
 import {watchSetupFailure} from './browser-diagnostics.mjs';
+import {originalClaimGuard083} from './claim-guard083.mjs';
 export const observedMethods={
  async observedCall(action,payload={}){
-  const lease=this.leases.get(payload.tabId??payload.handle?.tabId);if(!lease&&action!=='runtime.close')throw new Error('Explicit tab claim required');
-  const req={...payload,action,protocol:2,connectionDocument:lease?.connectionDocument||(await this.info()).connectionDocument};
-  const r=await this.run(`async page=>{const w=page.context().pages().filter(p=>p.url().startsWith('chrome-extension://mmlmfjhmonkocbjadbfplnigmagldckm/connect.html'));if(w.length!==1)throw new Error('Ambiguous connection page');return w[0].evaluate(${observedRuntime.toString()},${JSON.stringify(req)});}`);
+  const tabId=payload.tabId??payload.handle?.tabId;
+  const guard=action==='runtime.close'?null:originalClaimGuard083(this,tabId);
+  if(guard&&(typeof guard.generation!=='string'||action!=='observed.open'&&
+   (payload.handle?.claimGeneration!==guard.generation||payload.handle?.connectionDocument!==guard.connection)))
+   return {state:'unavailable',reason:'stale-claim',records:[],dispatch:'none'};
+  if(guard)await this.verifyOriginalWatchClaim?.(guard);
+  const req={...payload,tabId,claimGeneration:guard?.generation,action,protocol:2,connectionDocument:guard?.connection||(await this.info()).connectionDocument};
+  const r=await this.run(`async page=>{const w=page.context().pages().filter(p=>p.url().startsWith('chrome-extension://mmlmfjhmonkocbjadbfplnigmagldckm/connect.html'));if(w.length!==1)throw new Error('Ambiguous connection page');return w[0].evaluate(${observedRuntime.toString()},${JSON.stringify(req)});}`,guard?{admissionGuard:guard.check,sensitiveCode:true}:undefined);
+  if(guard){
+   guard.check();
+   await this.verifyOriginalWatchClaim?.(guard);
+  }
   if(!r?.ok){const e=new Error(r?.error?.message||'Observed response unavailable');e.code=r?.error?.code;throw e;}return r.result;
  },
  async observeResponses(tabId,options={}){return this.observedCall('observed.open',{...options,tabId});},
@@ -25,8 +36,9 @@ export const observedMethods={
  },
  async openRealtime(tabId,{capacity=128,maxBytes=1048576,ttlMs=300000}={}){
   this.warn(['REALTIME CAPTURE: bounded future SSE/WebSocket events on the claimed tab; payloads can contain private data. No history recovery, binary protocol decoding or new connection is performed.']);
+  const guard=originalClaimGuard083(this,tabId);
   const watch=await this.watch(tabId,['Network.eventSourceMessageReceived','Network.webSocketFrameReceived','Network.webSocketFrameSent','Network.webSocketClosed','Network.webSocketFrameError'],{capacity,maxBytes,ttlMs});
-  try{await this.cdp(tabId,'Network.enable');}
+  try{guard.check();await this.cdp(tabId,'Network.enable',{},{admissionGuard:guard.check});guard.check();}
   catch(e){
    throw await watchSetupFailure(e,{observer:'openRealtime',tabId,watch:watch.handle,expiresAt:watch.expiresAt},()=>this.closeWatch(watch.handle));
   }
@@ -35,7 +47,7 @@ export const observedMethods={
  async readRealtime(handle,{after=0,limit=100,mode='compact',maxChars=512}={}){
   if(handle?.kind!=='realtime'||!['compact','full'].includes(mode)||!Number.isSafeInteger(maxChars)||maxChars<1||maxChars>100000)throw new Error('Invalid realtime observation');
   const r=await this.readWatch(handle.handle,{after,limit});if(mode==='full')return {...r,mode,privacy:'Raw payloads may contain private data; frame/message completeness is not guaranteed.'};
-  return {...r,mode,entries:r.entries.map(e=>{const p=e.params||{},frame=p.response||{},text=String(p.data??frame.payloadData??p.errorMessage??'');return {seq:e.seq,at:e.at,method:e.method,requestId:p.requestId,eventName:p.eventName,eventId:p.eventId,opcode:frame.opcode,text:text.slice(0,maxChars),truncated:text.length>maxChars};}),coverage:'Observed events, not a complete decoded application conversation.'};
+  return {...r,mode,entries:r.entries.map(e=>{const p=e.params||{},frame=p.response||{},text=String(p.data??frame.payloadData??p.errorMessage??'');return {seq:e.seq,at:e.at,method:e.method,requestId:p.requestId,eventName:p.eventName,eventId:p.eventId,opcode:frame.opcode,text:sliceUTF16(text,0,maxChars),truncated:text.length>maxChars};}),coverage:'Observed events, not a complete decoded application conversation.'};
  },
  async closeRealtime(handle){if(handle?.kind!=='realtime')throw new Error('Realtime handle required');return this.closeWatch(handle.handle);}
 };

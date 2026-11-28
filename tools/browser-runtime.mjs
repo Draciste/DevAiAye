@@ -20,7 +20,18 @@ export async function browserRuntime(req) {
       state = globalThis.__devaiayeV2 = {connectionDocument: req.connectionDocument, generation: crypto.randomUUID(), watches: new Map()};
     }
     const close = w => { if (!w.closed) { w.closed = true; w.dispose(); w.entries = []; w.bytes = 0; } };
-    for (const w of state.watches.values()) if (!w.closed && (Date.now() >= w.expires || (w.tabId !== undefined && !allowed(w.tabId)))) close(w);
+    const watchTarget=req.watchClaimTabId;
+    if(req.action==='watch.open'&&req.tabId!==undefined&&req.tabId!==watchTarget)
+      fail('INVALID_REQUEST','Tab-scoped watch requires the same active claim.');
+    if(watchTarget!==undefined){
+      target(watchTarget);
+      if(typeof req.claimGeneration!=='string'||!req.claimGeneration)fail('INVALID_REQUEST','Watch claim generation required.');
+    }
+    for (const w of state.watches.values()) {
+      const original=w.claimTabId??w.tabId;
+      if(!w.closed&&(Date.now()>=w.expires||original!==undefined&&(!allowed(original)||
+        original===watchTarget&&w.claimGeneration!==req.claimGeneration)))close(w);
+    }
     const resolve = (path, event = false) => {
       if (typeof path !== 'string' || !/^[A-Za-z_$][\w$]*\.[A-Za-z_$][\w$]*$/.test(path) || path.split('.').some(x => ['constructor','prototype','__proto__','toString','valueOf','hasOwnProperty','isPrototypeOf','propertyIsEnumerable','toLocaleString','__defineGetter__','__defineSetter__','__lookupGetter__','__lookupSetter__'].includes(x))) fail('INVALID_METHOD', 'Expected a safe two-part Chrome API name.');
       const [ns, member] = path.split('.');
@@ -38,6 +49,10 @@ export async function browserRuntime(req) {
       if (!h || h.connectionDocument !== req.connectionDocument || h.generation !== state.generation) return null;
       const w = state.watches.get(h.id);
       if (!w) fail('UNKNOWN_HANDLE', 'The watch handle is unknown.');
+      const original=w.claimTabId??w.tabId;
+      if(original!==undefined&&(original!==watchTarget||original!==h.claimTabId||
+        !w.claimGeneration||w.claimGeneration!==req.claimGeneration||w.claimGeneration!==h.claimGeneration))
+        fail('STALE_WATCH_HANDLE','Watch belongs to a previous or unverified tab claim.');
       return w;
     };
     state.createdTabs??=new Map();
@@ -135,7 +150,7 @@ export async function browserRuntime(req) {
       let source, listener;
       const eventBounds = {nodes:maxEventNodes,depth:maxEventDepth,bytes:maxBytes,stringEncoding:'unicode-scalars',scope:'Per-event inert copy, well-formed UTF-16 strings and UTF-8 serialized size; Chrome delivery/allocation is outside these limits.'};
       const overhead = maxEventNodes > 10000 || maxEventDepth > 32 ? 'HIGH OVERHEAD: larger event bounds may increase processing time and memory.' : null;
-      const id = crypto.randomUUID(), w = {id, tabId: req.tabId, maxBytes, eventBounds, overhead, entries: [], bytes: 0, seq: 0, dropped: 0, closed: false, expires: Date.now()+ttlMs, dispose: () => { clearTimeout(w.timer); source.removeListener(listener); if (w.detach) chrome.debugger.onDetach.removeListener(w.detach); }};
+      const id = crypto.randomUUID(), w = {id, tabId: req.tabId, claimTabId:watchTarget, claimGeneration:req.claimGeneration, maxBytes, eventBounds, overhead, entries: [], bytes: 0, seq: 0, dropped: 0, closed: false, expires: Date.now()+ttlMs, dispose: () => { clearTimeout(w.timer); source.removeListener(listener); if (w.detach) chrome.debugger.onDetach.removeListener(w.detach); }};
       // Copy only bounded inert event data before serialization. Chrome has already
       // delivered the event; these limits cannot bound Chrome's own allocations.
       const copyEvent = value => {
@@ -198,7 +213,7 @@ export async function browserRuntime(req) {
         listener = (...args) => { const eventTab = typeof mapping === 'number' ? args[mapping] : args[0]?.[mapping]; if (req.tabId === undefined || eventTab === req.tabId || (req.nativeEvent === 'tabs.onReplaced' && args[1] === req.tabId)) push(req.nativeEvent, args); };
       }
       try { source.addListener(listener); } catch (e) { if (w.detach) chrome.debugger.onDetach.removeListener(w.detach); throw e; } w.timer = setTimeout(() => close(w), ttlMs); state.watches.set(id, w);
-      result = {handle: {id, generation: state.generation, connectionDocument: req.connectionDocument}, expiresAt: w.expires, capacity, maxBytes, eventBounds, ...(overhead ? {warning:overhead} : {})};
+      result = {handle: {id, generation: state.generation, connectionDocument: req.connectionDocument,...(watchTarget===undefined?{}:{claimTabId:watchTarget,claimGeneration:w.claimGeneration})}, expiresAt: w.expires, capacity, maxBytes, eventBounds, ...(overhead ? {warning:overhead} : {})};
     } else if (req.action === 'watch.read' || req.action === 'watch.close') {
       const w = handle();
       if (!w) result = {closed: true, reset: true, entries: [], dropped: 0};

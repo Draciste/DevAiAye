@@ -1,3 +1,4 @@
+import {projectWatchIdentity} from './watch-identity.mjs';
 import {realpath} from 'node:fs/promises';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
@@ -10,7 +11,7 @@ const isCursor=value=>Number.isSafeInteger(value)&&value>=0;
 const isPage=(page,cursor)=>isCursor(page?.cursor)&&page.cursor===cursor&&typeof page.id==='string'&&
  /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(page.id);
 const failure=(code,message,recovery)=>Object.assign(Error(message),{code,recovery});
-const observerIdentity=handle=>Object.fromEntries(['id','generation','connectionDocument'].map(key=>[key,handle?.[key]]));
+const observerIdentity=projectWatchIdentity;
 const closeConfirmed=result=>result?.closed===true&&typeof result.reset==='boolean';
 const validClosure=closure=>closure?.state==='closing'||closure?.state==='closed'&&closeConfirmed(closure)&&
  (closure.dropped===undefined||isCursor(closure.dropped));

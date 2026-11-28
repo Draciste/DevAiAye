@@ -18,6 +18,7 @@ import {describeParityContract,parityQuerySchema} from './parity-contract.mjs';
 import {sharedShutdown077} from './connection077.mjs';
 import {observationUsage082} from './observation082.mjs';
 import {localArtifactDispatch as parityArtifactDispatch} from './local-dispatch.mjs';
+import {closeAllTraceViewers} from './local-trace-viewer.mjs';
 const req=createRequire(new URL('../runtime/package.json',import.meta.url));
 const {Server}=await import(pathToFileURL(req.resolve('@modelcontextprotocol/sdk/server/index.js')).href);
 const {StdioServerTransport}=await import(pathToFileURL(req.resolve('@modelcontextprotocol/sdk/server/stdio.js')).href);
@@ -124,6 +125,10 @@ server.setRequestHandler(CallToolRequestSchema,async({params},{signal})=>{
 });
 const finishCleanup=sharedShutdown077(async()=>{
  await Promise.allSettled(activeRequests);
+ await closeAllTraceViewers().catch(()=>{
+  process.stderr.write(JSON.stringify({event:'mcp-trace-viewer-cleanup-unverified'})+'\n');
+  process.exitCode??=1;
+ });
  let unverified=0;
  for(const c of clients.values()){
   try{

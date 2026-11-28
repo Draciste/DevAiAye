@@ -1,3 +1,5 @@
+import {projectWatchIdentity,watchIdentityFields} from './watch-identity.mjs';
+import {projectFailedPreflight} from './error-redaction.mjs';
 import {stringifyData066,dataError066} from './data-boundary066.mjs';
 import {types} from 'node:util';
 import {open,lstat,unlink} from 'node:fs/promises';
@@ -107,7 +109,7 @@ export function projectRecovery075(raw){
    result.watchCleanup.reason=get(watchCleanup,'reason')==='watch-reset'?'watch-reset':'close-unconfirmed';
    const watch=get(get(watchCleanup,'recovery'),'handle'),id=get(watch,'id'),generation=get(watch,'generation'),connectionDocument=get(watch,'connectionDocument');
    if(uuid(id)&&uuid(generation)&&claimToken(connectionDocument))
-    result.watchCleanup.recovery={method:'closeWatch',handle:{id,generation,connectionDocument}};
+    result.watchCleanup.recovery={method:'closeWatch',handle:projectWatchIdentity(watch)};
   }
  }
  const partial=get(raw,'partial');if(partial!==null&&partial!==undefined){const output=text(get(partial,'output')),metadata=text(get(partial,'metadata')),bytes=get(partial,'bytes');if(output&&metadata&&Number.isSafeInteger(bytes)&&bytes>=0)result.partial={output,metadata,bytes};}else if(partial===null)result.partial=null;
@@ -138,7 +140,7 @@ export function cleanCliError(raw){
  }
  const e=Object.create(null);try{e.message=safeCopy(message??'Operation failed; error details unavailable. Reconcile any potentially completed effect before retry.',budget);}catch{e.message='Operation failed; error details unavailable. Reconcile any potentially completed effect before retry.';partial=true;}
  for(const key of errorFields){const p=property(raw,key);if(p.unsafe){partial=true;continue;}if(p.value===undefined)continue;
-  try{e[key]=safeCopy(p.value,budget);}catch{partial=true;}
+  try{const copy=safeCopy(p.value,budget);e[key]=key==='preflight'?projectFailedPreflight(copy):copy;}catch{partial=true;}
  }
  for(const key of ['diagnosticsReceipt','watchReceipt','recoveryCleanup','operationVerification','batchLockCleanup']){
   const p=property(raw,key);if(p.unsafe){partial=true;continue;}if(p.value===undefined)continue;
@@ -179,7 +181,7 @@ export function cliEffectReceipt(result,watchReceipt){
   const observer=get(closeDiagnostics,'observer');
   if(observer){
    diagnostics.observer={};
-   for(const key of ['id','generation','connectionDocument'])copy(key,get(observer,key),diagnostics.observer);
+   for(const key of watchIdentityFields)copy(key,get(observer,key),diagnostics.observer);
   }
   receipt.diagnostics=diagnostics;
  }
@@ -194,7 +196,7 @@ export function cliEffectReceipt(result,watchReceipt){
   const observer=get(watchEffect,'observer');
   if(observer){
    watch.observer={};
-   for(const key of ['id','generation','connectionDocument'])copy(key,get(observer,key),watch.observer);
+   for(const key of watchIdentityFields)copy(key,get(observer,key),watch.observer);
   }
   receipt.watch=watch;
  }

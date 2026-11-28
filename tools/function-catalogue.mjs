@@ -30,7 +30,7 @@ const families={
  media:{purpose:'Audio/video, GIS, 3D and rich application models',guide:'RICH040_WORKFLOWS.md',small:['browser.mediaInfo','browser.mediaCapabilities','browser.richAppSnapshot'],expanded:['browser.sampleMedia','browser.captureMediaFrames','browser.openRichAppObserver'],boundary:'Richer sampling/collection can be expensive. Loaded models and reported codec support do not prove complete server data or physical output.'},
  diagnostics:{purpose:'Browser, runtime, environment and debugging',guide:'DIAGNOSTICS_AND_DISCOVERY.md',small:['browser.doctor','browser.pageHealth','browser.performanceSnapshot'],expanded:['browser.layeredDiagnostics','browser.deepDiagnosticBundle','browser.startCPUProfile','browser.captureParityHeap'],boundary:'HIGH COST / POSSIBLE SHARED SCOPE: profiling, heap and full diagnostics require supported providers and explicit scope; metadata is not runtime proof.'},
  addons:{purpose:'Extensions, sign-in and interference',guide:'SERVICE046_WORKFLOWS.md',small:['browser.addonInventory','browser.loginSurface','browser.sessionAuth'],expanded:['browser.addonInterference','browser.addonOperation'],boundary:'Inventory can be self-only; authentication UI is a hint. Add-on changes require actual management permissions and normal confirmation.'},
- local:{purpose:'Local artifacts, validation and comparisons',guide:'PARITY045_WORKFLOWS.md',small:['local.validateExtracted','local.compareVisual'],expanded:['local.writeRunManifest','local.openLocalTraceViewer'],boundary:'Offline analysis is not browser observation. Some operations write files or launch explicitly selected tools; inspect the exact contract.'},
+ local:{purpose:'Local artifacts, validation and comparisons',guide:'PARITY045_WORKFLOWS.md',small:['local.validateExtracted','local.compareVisual'],expanded:['local.writeRunManifest','local.openLocalTraceViewer','local.closeLocalTraceViewer'],boundary:'Offline analysis is not browser observation. Check the exact contract for file writes, tool launches or temporary loopback listeners.'},
  gateway:{purpose:'Session lifecycle and advanced native/CDP/library access',guide:'ACCESS_WORKFLOWS.md',small:['browser.info','browser.capabilities','browser.nativeDescribe'],expanded:['browser.nativeCall','browser.cdp','browser.evaluateIsolated'],boundary:'ADVANCED: no universal read-only guarantee. Native permissions, CDP limits and trusted-caller code gates still apply; library routes are not automatically MCP tools.'}
 };
 const adoption061Browser=new Set(['readCompactBundle','startupStatus','auditPages','resolveMappedLogpoint','setMappedLogpoint','runSiteAdapter','saveValidatedPlan','runValidatedPlan','processAcquisitionQueue']);
@@ -315,8 +315,8 @@ function registry(){
  cliAsset.workflow=[
   {command:'asset manifest',meaning:'Read a local declaration first. Select observed variantIds, or static DASH representationKeys with the manifestSha256.'},
   {command:'asset collect',meaning:'Acquire chosen dependencies to an explicitly fresh directory using direct Node transport.'},
-  {command:'asset inspect',meaning:'Inspect a local artifact. Use the returned stream indices to choose streamIndices for optional full decode.'},
-  {command:'asset derive',meaning:'Create a fresh derivative from explicit streamIndices and inspect the resulting artifact independently.'}
+  {command:'asset inspect',meaning:'Inspect a local artifact under maxInputBytes and one timeoutMs deadline. Use returned stream indices for optional full decode.'},
+  {command:'asset derive',meaning:'Stage a fresh single-file derivative under maxDerivativeBytes and one timeoutMs deadline. Inspect the published file independently.'}
  ];
  // Navigation aliases remain one source of descriptive metadata; validate against real entries.
  for(const f of Object.values(families))for(const k of ['small','expanded'])f[k]=f[k].map(id=>id.replace(/^parity\./,'local.'));

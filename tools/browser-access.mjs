@@ -80,6 +80,7 @@ import {createOperation, readOperation, updateOperation,validateOperationSummary
 import {extensionPageProvider092,extensionPageTarget092,unavailablePageCapability092} from './extension-page-provider092.mjs';
 import {openBootstrapCloseWitness} from './bootstrap-close-witness.mjs';
 import {originalClaimGuard083} from './claim-guard083.mjs';
+import {projectWatchIdentity} from './watch-identity.mjs';
 import {browserRuntime} from './browser-runtime.mjs';
 import {exportMethods,withArtifact,writeAll} from './browser-exports.mjs';
 import {downloadMethods} from './browser-downloads.mjs';
@@ -451,6 +452,17 @@ export class BrowserAccess {
   let binding;
   if(prior!==undefined&&typeof prior!=='function')throw Error('Invalid admission guard');
   if(payload.tabId!==undefined)guards.push(originalClaimGuard083(this,payload.tabId));
+  const watchClaimTabId=action==='watch.open'?(payload.watchClaimTabId??payload.tabId):
+   ['watch.read','watch.close'].includes(action)?payload.handle?.claimTabId:undefined;
+  let watchClaim;
+  if(watchClaimTabId!==undefined){
+   watchClaim=guards.find(g=>g.lease.tabId===watchClaimTabId)??originalClaimGuard083(this,watchClaimTabId);
+   if(!guards.includes(watchClaim))guards.push(watchClaim);
+   if(typeof watchClaim.generation!=='string'||action!=='watch.open'&&
+      (payload.handle.claimGeneration!==watchClaim.generation||payload.handle.connectionDocument!==watchClaim.connection))
+    throw Object.assign(Error('Watch belongs to a previous tab claim'),{code:'STALE_WATCH_HANDLE',dispatch:'not-attempted',effectUnknown:false});
+   await this.verifyOriginalWatchClaim(watchClaim);
+  }
   // Claim checks cover the tab references understood by the native gateway;
   // generic Chrome APIs remain an explicitly authorized low-level escape route.
   if(action==='native.call'){
@@ -487,10 +499,11 @@ export class BrowserAccess {
    if((lease&&lease.connectionDocument!==binding)||(payload.expectedConnectionDocument!==undefined&&payload.expectedConnectionDocument!==binding))throw Object.assign(Error('Target claim belongs to a different connection'),{code:'CLAIM_CHANGED',dispatch:'not-attempted',effectUnknown:false});
    return this.pageProviderCall092(action,binding,{tabId:payload.tabId,creationId:payload.creationId,background:payload.background,verifyAbsent:payload.verifyAbsent},transportOptions);
   }
-  const connectionDocument=lease?.connectionDocument||payload.expectedConnectionDocument||(await this.info()).connectionDocument;
-  const req={...payload,protocol:2,connectionDocument,action};
+  const connectionDocument=watchClaim?.connection||lease?.connectionDocument||payload.expectedConnectionDocument||(await this.info()).connectionDocument;
+  const req={...payload,watchClaimTabId,claimGeneration:watchClaim?.generation,protocol:2,connectionDocument,action};
   const r=await this.run(`async page=>{${WELCOME}return welcome.evaluate(${browserRuntime.toString()},${json(req)});}`,transportOptions);
   if(!r?.ok){this.cache=null;await unlink(path.join(this.dir,'capabilities.json')).catch(()=>{});const e=new Error(r?.error?.message||'Browser runtime unavailable');e.code=r?.error?.code||'RUNTIME_UNAVAILABLE';e.warnings=r?.error?.warnings;if(action==='cdp.send'&&payload.diagnosticDetail===true&&payload.acknowledgeDiagnosticDetails===true&&r?.error?.diagnostic)e.diagnostic=r.error.diagnostic;if(e.warnings)this.warn(e.warnings);throw e;}
+  if(watchClaim)await this.verifyOriginalWatchClaim(watchClaim);
   return r.result;
  }
  async nativeDescribe(method,options={}){return this.bridgeCall('native.describe',{...options,method});}
@@ -508,8 +521,16 @@ export class BrowserAccess {
  }
  async watch(tabId,cdpEvents,options={}){return this.bridgeCall('watch.open',{...options,tabId,cdpEvents});}
  async nativeWatch(nativeEvent,options={}){return this.bridgeCall('watch.open',{...options,nativeEvent});}
- async readWatch(handle,options={}){if(!handle||typeof handle!=='object'||Array.isArray(handle)||!['id','generation','connectionDocument'].every(k=>typeof handle[k]==='string'&&handle[k].length>0&&handle[k].length<=512))throw Object.assign(Error('Exact watch handle required; a tab ID is not a handle'),{code:'INVALID_WATCH_HANDLE',dispatch:'not-attempted',effectUnknown:false});return this.bridgeCall('watch.read',{...options,handle});}
- async closeWatch(handle){return this.bridgeCall('watch.close',{handle});}
+ async readWatch(handle,options={}){return this.#useWatch('watch.read',handle,options);}
+ async closeWatch(handle){return this.#useWatch('watch.close',handle);}
+ async #useWatch(action,handle,options){
+  if(!projectWatchIdentity(handle))throw Object.assign(Error('Exact watch handle required; a tab ID is not a handle'),{code:'INVALID_WATCH_HANDLE',dispatch:'not-attempted',effectUnknown:false});
+  try{return await this.bridgeCall(action,{...options,handle});}
+  catch(error){
+   if(['STALE_WATCH_HANDLE','CLAIM_CHANGED'].includes(error.code))return {closed:true,reset:true,entries:[],dropped:0,reason:'stale-claim'};
+   throw error;
+  }
+ }
  async capabilities({refresh=false}={}){
   const info=await this.info();
   if(info.provider==='playwright-extension-pages')return {
@@ -542,15 +563,25 @@ export class BrowserAccess {
   return {...this.cache,creationCapacity:info.creationCapacity};
  }
  async discover(){const binding=await this.pageProviderBinding092();if(binding)return this.pageProviderCall092('tabs',binding);return this.run(`async page=>{${WELCOME}return welcome.evaluate(async()=>{const i=await (${INFO})();return {connectionDocument:i.connectionDocument,tabs:await Promise.all(i.tabIds.filter(id=>id!==i.welcomeId).map(async id=>{const t=await chrome.tabs.get(id);const u=new URL(t.url);return {id,title:t.title,url:u.origin+u.pathname};}))};});}`);}
- async claim(tabId,{owned=false}={}){
+ async claim(tabId,{owned=false}={},admissionGuard){
   if(!Number.isSafeInteger(tabId))throw new Error('Numeric tab handle from this session required');
   const i=await this.info();if(tabId===i.welcomeId||!i.tabIds.includes(tabId))throw new Error('Tab outside this connection');
+  admissionGuard?.();
   const existing=this.leases.get(tabId);
   if(existing?.owned===true&&existing.creationId&&existing.connectionDocument===i.connectionDocument)return existing;
   const lease={tabId,owned,...(owned?{ownershipBasis:'caller-asserted'}:{}),connectionDocument:i.connectionDocument,claimedAt:now(),claimGeneration:randomUUID()};
   this.leases.set(tabId,lease);return lease;
  }
  #persistedLeases=new Map();
+ async verifyOriginalWatchClaim(guard){
+  guard.check();
+  if(this.#persistedLeases.has(guard.lease.tabId)){
+   const current=(await this.#readLeaseFile()).get(guard.lease.tabId);
+   if(current?.claimGeneration!==guard.generation||current?.connectionDocument!==guard.connection)
+    throw Object.assign(Error('Persisted watch claim changed in another client'),{code:'STALE_WATCH_HANDLE',dispatch:'not-attempted',effectUnknown:false});
+  }
+  guard.check();
+ }
  async #readLeaseFile(){
   try{return new Map((await readBoundedJSON(path.join(this.dir,'claims.json'))).map(lease=>[lease.tabId,lease]));}
   catch(e){if(e.code==='ENOENT')return new Map();throw e;}

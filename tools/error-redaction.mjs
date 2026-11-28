@@ -8,3 +8,19 @@ export function redactError(text,secret=''){
  if(secret)s=s.split(secret).join('<redacted>');
  return s.slice(0,2500);
 }
+
+export function projectFailedPreflight(value){
+ const {url,origin:priorOrigin,candidates,...metadata}=value??{};
+ let origin;
+ if(typeof(url??priorOrigin)==='string'){
+  try{const target=new URL(url??priorOrigin);if(['http:','https:'].includes(target.protocol))origin=target.origin;}catch{}
+ }
+ const rows=Array.isArray(candidates)?candidates.slice(0,20).map(candidate=>{
+  if(!candidate||typeof candidate!=='object')return {};
+  return Object.fromEntries(['index','visible','enabled','disabled','editable','inViewport','centerHit']
+   .filter(k=>typeof candidate[k]==='boolean'||Number.isSafeInteger(candidate[k])).map(k=>[k,candidate[k]]));
+ }):[];
+ return {kind:'preflight',...(Number.isSafeInteger(metadata.count)?{count:metadata.count}:{}),
+  ...(typeof metadata.truncated==='boolean'?{truncated:metadata.truncated}:{}),
+  ...(typeof metadata.sourceChanged==='boolean'?{sourceChanged:metadata.sourceChanged}:{}),candidates:rows,...(origin?{origin}:{})};
+}

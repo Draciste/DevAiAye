@@ -43,19 +43,44 @@ test('warning guard occurs before dispatch and callback/promise each run once', 
 
 test('ring loss, cursor, detach, stale generation and cleanup', async () => {
   const {run,onEvent,onDetach,onUpdated} = setup();
-  const opened = await run({action:'watch.open',tabId:2,cdpEvents:['Page.downloadProgress'],capacity:2,ttlMs:10000});
+  const claim={watchClaimTabId:2,claimGeneration:'fixture'};
+  const opened = await run({action:'watch.open',tabId:2,...claim,cdpEvents:['Page.downloadProgress'],capacity:2,ttlMs:10000});
   const handle = opened.result.handle;
   onEvent.emit({tabId:3},'Page.downloadProgress',{n:0});
   for (let n=1;n<=3;n++) onEvent.emit({tabId:2},'Page.downloadProgress',{n});
-  const read = await run({action:'watch.read',handle,limit:1});
+  const read = await run({action:'watch.read',handle,...claim,limit:1});
   assert.equal(read.result.tabId,2); assert.equal(read.result.dropped,1); assert.equal(read.result.entries[0].seq,2); assert.equal(read.result.next,true);
-  onDetach.emit({tabId:2}); assert.equal(globalThis.__devaiayeV2.watches.get(handle.id).bytes,0); assert.equal(globalThis.__devaiayeV2.watches.get(handle.id).entries.length,0); assert.equal(onEvent.size,0); assert.equal((await run({action:'watch.read',handle})).result.closed,true);
+  onDetach.emit({tabId:2}); assert.equal(globalThis.__devaiayeV2.watches.get(handle.id).bytes,0); assert.equal(globalThis.__devaiayeV2.watches.get(handle.id).entries.length,0); assert.equal(onEvent.size,0); assert.equal((await run({action:'watch.read',handle,...claim})).result.closed,true);
   assert.equal((await run({action:'watch.open',nativeEvent:'tabs.onUpdated'})).error.code,'SCOPE_REQUIRED');
-  const native = await run({action:'watch.open',nativeEvent:'tabs.onUpdated',tabId:2});
+  const native = await run({action:'watch.open',nativeEvent:'tabs.onUpdated',tabId:2,...claim});
   onUpdated.emit(3,{status:'x'}); onUpdated.emit(2,{status:'y'});
-  assert.equal((await run({action:'watch.read',handle:native.result.handle})).result.entries.length,1);
+  assert.equal((await run({action:'watch.read',handle:native.result.handle,...claim})).result.entries.length,1);
   await run({action:'runtime.close'}); assert.equal(onUpdated.size,0);
   assert.equal((await run({action:'watch.read',handle})).result.reset,true);
+});
+
+test('claim rotation retires CDP and claim-scoped profile watches; independent profile watch survives',async()=>{
+ const {run,onEvent,onUpdated}=setup();
+ const original={watchClaimTabId:2,claimGeneration:'first'}, current={...original,claimGeneration:'second'};
+ const arm=async request=>(await run({action:'watch.open',...request,ttlMs:2000})).result.handle;
+ const old=await arm({...original,tabId:2,cdpEvents:['Page.loadEventFired']});
+ const scoped=await arm({...original,scope:'profile',nativeEvent:'tabs.onUpdated'});
+ const profile=await arm({scope:'profile',nativeEvent:'tabs.onUpdated'});
+ try{
+  onEvent.emit({tabId:2},'Page.loadEventFired',{timestamp:1});
+  assert.equal((await run({action:'watch.read',...original,handle:old})).result.entries.length,1);
+  const newWatch=await arm({...current,tabId:2,cdpEvents:['Page.loadEventFired']});
+  for(const handle of [old,scoped]){
+   const copied={...handle,claimGeneration:current.claimGeneration};
+   assert.equal((await run({action:'watch.read',...current,handle:copied})).error.code,'STALE_WATCH_HANDLE');
+   assert.equal((await run({action:'watch.close',handle})).error.code,'STALE_WATCH_HANDLE');
+  }
+  assert.equal(onEvent.size,1);assert.equal(onUpdated.size,1);
+  onEvent.emit({tabId:2},'Page.loadEventFired',{timestamp:2});
+  onUpdated.emit(2,{status:'complete'});
+  assert.equal((await run({action:'watch.read',...current,handle:newWatch})).result.entries.length,1);
+  assert.equal((await run({action:'watch.read',handle:profile})).result.entries.length,1);
+ }finally{await run({action:'runtime.close'});}
 });
 
 test('Chrome error text is redacted even when error has a string code', async () => {

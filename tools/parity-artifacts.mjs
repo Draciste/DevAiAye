@@ -1,6 +1,7 @@
 import {inspectData066,stringifyData066,dataProperty066} from './data-boundary066.mjs';
 import {summarizeWorkflowEvents,workflowLocal056Schemas} from './workflow-local056.mjs';
 import {stat} from 'node:fs/promises';
+import {openLocalTraceViewer,closeLocalTraceViewer} from './local-trace-viewer.mjs';
 import {Worker} from 'node:worker_threads';
 import {createHash} from 'node:crypto';
 import {createRequire} from 'node:module';
@@ -72,12 +73,11 @@ export const parityArtifactSchemas={
  writeRunManifest:{type:'object',required:['output','runId','operations','artifacts','clockDomains'],properties:{output:{type:'string'},runId:{type:'string',minLength:1},operations:{type:'array',maxItems:10000},artifacts:{type:'array',maxItems:10000},clockDomains:{type:'array'},events:workflowLocal056Schemas.summarizeWorkflowEvents.properties.events,maxBytes:{type:'integer',minimum:1,maximum:8388608}},additionalProperties:false}
 };
 
-export async function openLocalTraceViewer({path:tracePath,acknowledgeCost=false}={}){
- if(acknowledgeCost!==true)throw Error('Trace viewer requires acknowledgeCost:true; it launches a local server and browser tab.');if(typeof tracePath!=='string'||!tracePath)throw Error('Local trace path required');const info=await stat(tracePath);if(!info.isFile())throw Error('Trace must be a regular local file');const {spawn}=await import('node:child_process');const {resolve}=await import('node:path');const cli=require.resolve('playwright/cli');const child=spawn(process.execPath,[cli,'show-trace','--host','127.0.0.1','--port','0',resolve(tracePath)],{windowsHide:true,stdio:'ignore',detached:true});await new Promise((ok,fail)=>{child.once('spawn',ok);child.once('error',fail)});child.unref();return {kind:'local-trace-viewer',pid:child.pid,state:'launched',warnings:['Process launch does not prove that the viewer opened successfully.','The viewer serves trace content on a local loopback port; the trace may contain private data.']};
-}
-parityArtifactDispatch.openLocalTraceViewer=openLocalTraceViewer;
-parityArtifactDescriptions.openLocalTraceViewer='Launch installed Playwright trace viewer on loopback for a local trace; requires explicit cost acknowledgement.';
-parityArtifactSchemas.openLocalTraceViewer={type:'object',required:['path','acknowledgeCost'],properties:{path:{type:'string',minLength:1},acknowledgeCost:{const:true}}};
+export {openLocalTraceViewer,closeLocalTraceViewer};
+parityArtifactDescriptions.openLocalTraceViewer='Serve one selected local Playwright ZIP with the installed viewer on a loopback URL. Explicit cost acknowledgement and finite lifetime. CLI stays in the foreground; MCP and library keep the viewer in the current process.';
+parityArtifactDescriptions.closeLocalTraceViewer='Close a viewer owned by the current process, using the viewer ID returned by openLocalTraceViewer.';
+parityArtifactSchemas.openLocalTraceViewer={type:'object',required:['path','acknowledgeCost'],properties:{path:{type:'string',minLength:1},acknowledgeCost:{const:true},ttlMs:{type:'integer',minimum:100,maximum:3600000},maxBytes:{type:'integer',minimum:1,maximum:4294967296}},additionalProperties:false};
+parityArtifactSchemas.closeLocalTraceViewer={type:'object',required:['viewerId'],properties:{viewerId:{type:'string',pattern:'^[a-f0-9]{48}$'}},additionalProperties:false};
 
 // Compile the same request schemas used by the dispatcher; implementations then
 // enforce bounds which require observing data, files, page state or other fields.
@@ -95,8 +95,8 @@ const wrapArtifact=(name,fn)=>function(request){parityArtifactValidate(name,requ
 compareVisual=wrapArtifact('compareVisual',compareVisual);
 validateExtracted=wrapArtifact('validateExtracted',validateExtracted);
 writeRunManifest=wrapArtifact('writeRunManifest',writeRunManifest);
-openLocalTraceViewer=wrapArtifact('openLocalTraceViewer',openLocalTraceViewer);
-Object.assign(parityArtifactDispatch,{compareVisual,validateExtracted,writeRunManifest,openLocalTraceViewer});
+
+Object.assign(parityArtifactDispatch,{compareVisual,validateExtracted,writeRunManifest,openLocalTraceViewer:wrapArtifact('openLocalTraceViewer',openLocalTraceViewer),closeLocalTraceViewer:wrapArtifact('closeLocalTraceViewer',closeLocalTraceViewer)});
 
 // Caller supplies an already-authorized Playwright Chromium page. This does not
 // connect to, discover, or copy data from the user's existing browser profile.

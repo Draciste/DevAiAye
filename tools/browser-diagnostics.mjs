@@ -1,3 +1,4 @@
+import {projectWatchIdentity} from './watch-identity.mjs';
 import {sliceUTF16} from './utf16-slice.mjs';
 import {types} from 'node:util';
 import {originalClaimGuard083} from './claim-guard083.mjs';
@@ -47,10 +48,10 @@ function validateHandle(handle) {
  const {kind,tabId,watch,sources}=handle??{};
  if(kind!=='diagnostics'||!Number.isSafeInteger(tabId)||tabId<0||!watch||typeof watch!=='object'||
    Array.isArray(watch)||!validSources(sources))throw new Error('Invalid diagnostics handle');
- const {id,generation,connectionDocument}=watch;
- if(![id,generation,connectionDocument].every(value=>typeof value==='string'&&value.length>0&&value.length<=512))
+ const identity=projectWatchIdentity(watch);
+ if(!identity||identity.claimTabId!==undefined&&identity.claimTabId!==tabId)
   throw new Error('Invalid diagnostics watch identity');
- return {tabId,watch:{id,generation,connectionDocument},sources:[...sources]};
+ return {tabId,watch:identity,sources:[...sources]};
 }
 function checkWatchPage(page,{tabId,sources}) {
  if(page?.closed===true&&page.reset===true&&page.tabId===undefined&&Array.isArray(page.entries)&&page.entries.length===0)
@@ -73,11 +74,6 @@ const observerEnableCommands={
 };
 const focusWatchKeys=['tabs','windows'];
 const watchCleanupStates=['closed','reset-unverified','unconfirmed'];
-
-function projectWatchIdentity(raw) {
- const id=dataProperty066(raw,'id'),generation=dataProperty066(raw,'generation'),connectionDocument=dataProperty066(raw,'connectionDocument');
- if([id,generation,connectionDocument].every(identityToken))return {id,generation,connectionDocument};
-}
 
 function projectWatchRecovery(raw) {
  const get=dataProperty066;

@@ -275,9 +275,15 @@ executables must support `fd:` and `format_whitelist`. Timeout/unsupported decod
 not automatically corrupt. A valid complete wrong asset still fails independent
 expectations; editorial intent and perceptual quality require external evidence.
 
-`derive`: explicit selected streams and acknowledged remux/transcode to a fresh
-output, preserving source and recording separate hashes and transformation.
-A remux is still a derivative and can change metadata. `evidence` composes supplied
+`inspect` and `derive` use `timeoutMs` as one deadline for hashing and native
+tool work. `maxInputBytes` defaults to 4 GiB. For inspection, `maxOutputBytes`
+bounds combined native stdout and stderr. This is separate from input file size.
+`derive` selects explicit streams for remux or transcode to a fresh single-file
+output. `maxDerivativeBytes` defaults to 1 GiB. A derivative at or beyond
+the limit stays unpublished. FFmpeg may briefly exceed the threshold while
+writing a packet or trailer in staging. The destination filesystem needs
+hard-link support for exclusive publication. A remux can change metadata.
+`evidence` composes supplied
 task/source/application/render/acquisition/inspection/diagnostic receipts and checks
 artifact hashes; missing layers stay missing and it does not infer causation.
 
