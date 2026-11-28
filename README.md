@@ -11,6 +11,14 @@ without asking you to approve the connection each time.
 **Secondary** — Use DevAiAye as an AI helper for web research, data extraction,
 testing, and browser diagnostics.
 
+**Unexpected bonus** — When a website says “Done,” your AI can check whether
+that message agrees with what changed in the browser and what the server
+returned. It can also trace what’s on screen to the resources behind it,
+such as an archive viewer’s image manifest, a map’s layers, or the video
+segments the browser loaded. With saved page snapshots, network traces, and
+extracted records, it can continue investigating offline without loading the
+site again.
+
 **First Public Release** — The software works and the documentation is still
 in progress. DevAiAye supports desktop Chrome on Windows, Linux, and macOS,
 including standard Chrome and compatible Chrome for Testing builds.
