@@ -1,7 +1,7 @@
 # DevAiAye 0.4.10 — audit repairs and selective results
 
 Integration of AnArcheolog's 2026-11-13 audit of 0.4.9. The independent report and
-its evidence remain unchanged. Current verification: `AUDIT050_VERIFICATION.json`.
+its evidence remain unchanged. Historical verification: `AUDIT050_VERIFICATION.json`.
 
 ## Correctness and recovery
 

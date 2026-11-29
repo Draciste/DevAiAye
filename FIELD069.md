@@ -195,7 +195,7 @@ Originals remain unchanged; a small response is not proof of cheap acquisition.
 
 ## Qualification
 
-Use AUDIT069_VERIFICATION.json for actual synthetic/SDK/Chrome scope and limits.
+Use AUDIT069_VERIFICATION.json (local archive material) for actual synthetic/SDK/Chrome scope and limits.
 Presence in the catalogue is not runtime proof. Prior MyHeritage counts, photos,
 948 artifact checks and 576 native calls are attributed peer field evidence, not
 new product tests or billed token measurements. The peer files remain read-only.

@@ -2,7 +2,7 @@
 
 DevAiAye 0.4.27 incorporates the independent AnArcheolog 0.4.26 audit. The original
 peer evidence remains read-only and local; signed-in receipts are not automatically
-copied into a distributable package. Current qualification: AUDIT068_VERIFICATION.json.
+copied into a distributable package. Historical qualification: AUDIT068_VERIFICATION.json.
 
 ## Confirmed repairs
 
@@ -173,7 +173,7 @@ membership over a partial acquisition. Raw individual controls remain available.
 
 ## Qualification and sources
 
-AUDIT068_VERIFICATION.json distinguishes synthetic, actual SDK/MCP subprocess,
+AUDIT068_VERIFICATION.json (local archive material) distinguishes synthetic, actual SDK/MCP subprocess,
 owned local Chrome and any live extension-route checks. The original peer's ten
 site tests are historical attributed evidence, not fresh qualification of these
 changes. No account/profile permissions, dependencies or automatic retries added.

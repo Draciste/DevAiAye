@@ -4,7 +4,7 @@ On-demand extensions to the existing official Playwright Chrome bridge. No new
 browser profile, companion extension, service or package was installed for this
 release. Existing scopes/claims, permissions and Stop still apply. These are
 portable Node implementations; new runtime qualification is Windows Chrome only.
-Qualification and C01–C18 coverage: `COMMUNITY030_VERIFICATION.json` and
+Qualification and C01–C18 coverage: `COMMUNITY030_VERIFICATION.json` (local archive material) and
 `research/2026-11-12-community-needs/IMPLEMENTED030.json`. The original research
 backlog is a historical snapshot, not current deployment status.
 

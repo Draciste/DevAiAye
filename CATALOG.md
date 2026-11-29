@@ -13,6 +13,8 @@ node bin/devaiaye.mjs schema browser.readPage
 
 Use `devaiaye_catalog` and `devaiaye_schema` for the same discovery over MCP. The catalogue indicates which operations are callable from CLI, MCP, or the Node library. It can be queried before attaching Chrome. Use `doctor` and scoped capability checks after configuration to establish actual availability.
 
+For the scoped Playwright Extension provider, try `catalog --method browser.loadedResources --provider playwright-extension-pages --minimal` or the MCP catalogue with `id`, `provider` and `minimal: true`. A listed `requiredCapability` describes a prerequisite. Provider-specific results can offer a separate bounded observation with its own scope. See [connection capabilities](EXTENSION092.md#available-methods).
+
 Start with queries such as `archive`, `map`, `GIS`, `media`, `network`, or `batch`. The selected operation describes whether it reads existing evidence, repeats a request, or changes browser state. Use the compact path when it preserves what the task needs and ask for fuller evidence when required.
 
-The individual guides retain their original version context. Historical reports and machine-specific verification receipts are maintained in the local release archive.
+Versioned guides describe their original scope. Historical receipts marked as local archive material belong to the managed archive. See [repository checks](REPOSITORY_CHECKS.md) for the standalone suite.

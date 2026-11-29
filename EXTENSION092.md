@@ -35,6 +35,15 @@ built on those routes. These methods report that the provider does not offer
 the requested capability. Chrome and the extension still enforce permission
 and tab assignment.
 
+With `playwright-extension-pages`, resource inventory, resource body search/export
+and native DOM, MHTML and PDF capture require a separate CDP-capable connection.
+The `response` command requires the legacy connection-page CDP observer.
+For page text and controls use `browser.readPage`. For main-document declarations
+and buffered Resource Timing use `browser.diagnoseRoutes` with
+`includePerformance: true`. These reads have their own coverage and return no
+native snapshot, CDP frame/resource IDs or resource bodies. Review the exact
+[catalogue entry](CATALOG.md) using the provider qualifier.
+
 For ordinary navigation that needs an early observation, use `open` with
 `waitUntil: "commit"`, then read or wait in the same page. The legacy
 progressive navigation event route and exact background creation are separate

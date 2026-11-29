@@ -4,7 +4,7 @@ DevAiAye0.4.32. Source study: research/opencli-20261115/REPORT.md; adoption
 mapping: ADOPTION_PLAN.md in that directory. No dependency on OpenCLI, new browser,
 daemon, extension installation or permission expansion. Existing current runtime
 already directly declares pinned Acorn, AJV and sharp. Features remain on demand.
-Qualification is scoped in AUDIT073_VERIFICATION.json, not implied by registration.
+Qualification is scoped in AUDIT073_VERIFICATION.json (local archive material), not implied by registration.
 
 ## Discovery and exact retained data
 

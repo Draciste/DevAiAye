@@ -1,6 +1,6 @@
 # DevAiAye 0.4.37 — merged independent audit repairs
 
-Current scoped qualification: `AUDIT078_VERIFICATION.json`. The three original
+Historical scoped qualification: `AUDIT078_VERIFICATION.json`. The three original
 0.4.36 reports remain unchanged under their owning projects. Merge decisions and
 implementation evidence (development checkout only): `audits/2026-11-16-v0437-merged-repairs/`.
 

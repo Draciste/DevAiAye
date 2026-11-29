@@ -2,7 +2,7 @@
 
 Current purpose: README.md; current release/qualification: RELEASE.json and current
 operation discovery: CATALOG.md. Original field-engine acceptance:
-SCOPE022_VERIFICATION.json; 0.2.1 repairs: AUDIT021_VERIFICATION.json; prior 0.2.0: VNEXT_VERIFICATION.json.
+SCOPE022_VERIFICATION.json (local archive material); 0.2.1 repairs: AUDIT021_VERIFICATION.json (local archive material); prior 0.2.0: VNEXT_VERIFICATION.json.
 The same authorized Chrome extension/profile/token and vendor packages remain;
 no new extension, daemon, model service or global dependency was installed.
 
@@ -310,7 +310,7 @@ existing traversal; B08–B09 image/file; B10 source-state predicates; B11 regis
 B12 recon; B13 semantic exact read/overview; B14 batch/tab roles; B15 article/
 reader/OCR handoff; B16 pacing/reuse; B17 operation probes; B18 equal-quality
 comparison. Conditional adapters and retained existing primitives are deliberate,
-not claims of universal coverage. See VNEXT_VERIFICATION.json for receipts.
+not claims of universal coverage. See VNEXT_VERIFICATION.json (local archive material) for receipts.
 
 ## DevAiAye 0.3.0 additions
 
@@ -319,7 +319,7 @@ emulation/reset, selected CSS provenance, profile/source-map/logpoint and accept
 outcome measurement routes: [COMMUNITY030_WORKFLOWS.md](COMMUNITY030_WORKFLOWS.md).
 Use `dev` or `work {kind:"developer",options:{method,options,handle?}}` on demand;
 existing short `work` kinds remain valid. Qualification/conditional limits are
-recorded in COMMUNITY030_VERIFICATION.json; previous platform evidence is unchanged.
+recorded in COMMUNITY030_VERIFICATION.json (local archive material); previous platform evidence is unchanged.
 
 ## DevAiAye 0.2.3 additions
 

@@ -98,11 +98,8 @@ execution; it does not claim a page job can invoke Playwright mouse input.
 
 ## Verification
 
-On 2026-11-17, Windows local Node 26.13.1 ran 117/117 passing tests:
+On 2026-11-17, the original Windows suite passed 117/117 tests on Node 26.13.1. Use `npm test` from this checkout for current checks.
 
-```text
-node --test tests/merged082-readers.test.mjs tests/semantics052.test.mjs tests/dom-hardening057.test.mjs tests/forms058.test.mjs tests/reading056.test.mjs tests/browser-workflow.test.mjs tests/audit021-workflow.test.mjs tests/workflow0437.test.mjs tests/repairs075-workflow.test.mjs tests/rich-apps.test.mjs tests/peer065-rich-model.test.mjs tests/text056.test.mjs tests/audit063-interaction.test.mjs tests/selection057.test.mjs tests/identity061.test.mjs
-```
 
 The new suite contains 16 focused synthetic contracts, including independently
 serialized functions in isolated VM contexts, all rich adapter field projections,
@@ -126,4 +123,4 @@ publication or deployment was used by this implementation task. Cross-platform
 behavior is designed around portable Node/DOM/Playwright APIs; this run tested
 Windows only.
 
-Overall merged release qualification is recorded separately in AUDIT082_VERIFICATION.json; the component checks above retain their own stated scope.
+Overall merged release qualification is recorded separately in AUDIT082_VERIFICATION.json (local archive material); the component checks above retain their own stated scope.

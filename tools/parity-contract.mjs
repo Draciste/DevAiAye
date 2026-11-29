@@ -4,10 +4,15 @@ import {developerRegistry} from './developer-features.mjs';
 import {attachMcpSchemaId085,browserActions085,browserActionForMethod,browserMcpActionInputSchema085,browserMcpInvocation085} from './browser-entry-contract085.mjs';
 import {resultDeliveryPolicySchema} from './result-delivery049.mjs';
 import {conventionsSchema078} from './conventions078.mjs';
+const lifecycleGuides={
+ attach:'CONNECTION077.md', open:'NAVIGATION072.md', tabs:'EXTENSION092.md',
+ claim:'EXTENSION092.md', dev:'CATALOG.md', closeOwned:'LIFECYCLE083.md',
+ detach:'CONNECTION077.md'
+};
 const mcpLifecycle=Object.fromEntries(Object.keys(browserActions085).map(action=>{
  const inputSchema=browserMcpActionInputSchema085(action);
  Object.assign(inputSchema.properties,{delivery:resultDeliveryPolicySchema,conventions:conventionsSchema078});
- return [action,{kind:'lifecycle',entry:action,inputSchema,schemaArgument:'arguments',guide:action==='attach'?'CONNECTION077.md':'CODEX_INTEGRATION.md'}];
+ return [action,{kind:'lifecycle',entry:action,inputSchema,schemaArgument:'arguments',guide:lifecycleGuides[action]}];
 }));
 const browserLimits='Declared input contract for discovery. The method implementation validates actual inputs, rights, target identity and cross-field constraints; schema availability alone is not browser qualification.';
 export const parityQuerySchema={

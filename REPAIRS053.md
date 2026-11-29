@@ -4,7 +4,7 @@ Source evidence: workspace `docs/anarcheolog/reports/2026-11-13-devaiaye052-live
 and `2026-11-13-devaiaye052-social-editors/`. Original reports and receipts remain
 unchanged. Their 283 receipts / 502 native calls describe the reviewed 0.4.12
 scenarios, not universal site support or measured billed-token savings.
-Current implementation evidence: `AUDIT053_VERIFICATION.json`.
+Historical implementation evidence: `AUDIT053_VERIFICATION.json`.
 
 ## Guidance, not an obligatory workflow
 

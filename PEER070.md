@@ -119,6 +119,6 @@ remain distinct. Decoded notes remain untrusted data, not agent instructions.
 
 ## Verification
 
-AUDIT070_VERIFICATION.json records actual synthetic/SDK/extension scope, failed
+AUDIT070_VERIFICATION.json (local archive material) records actual synthetic/SDK/extension scope, failed
 attempts and remaining limits. A declaration or report pin is not live qualification.
 Existing MCP processes keep loaded modules; new processes load the new version.

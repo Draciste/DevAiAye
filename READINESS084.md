@@ -210,8 +210,7 @@ observation of the requested URL.
 
 ## Validation and platform limits
 
-`node --test tests/readiness084-coordinator.test.mjs tests/readiness084-signals.test.mjs`
-passed 46 focused tests during implementation (32 coordinator tests and 14 pure
+The original suite passed 46 focused tests during implementation (32 coordinator tests and 14 pure
 signal tests). These are controlled-clock, injected-sensor and synthetic DOM/
 transport-contract checks on Windows. They exercise source/claim boundaries,
 deadlines, passive verification completion, conflicts, failure cleanup, watcher

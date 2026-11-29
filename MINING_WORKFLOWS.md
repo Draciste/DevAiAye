@@ -1,7 +1,7 @@
 # Token-aware browser work and recoverable acquisition
 
-Current release and qualification: RELEASE.json. Original acquisition qualification:
-MINING_VERIFICATION.json. This guide extends
+See [release metadata](RELEASE.json) and [repository checks](REPOSITORY_CHECKS.md).
+The original acquisition receipt MINING_VERIFICATION.json is local archive material. This guide extends
 ACCESS_WORKFLOWS.md without replacing the existing full/native/CDP routes.
 The external audit and token-budget addendum remain unchanged historical inputs:
 ../../docs/anarcheolog/reports/2026-11-08-devaiaye-mining-audit/REPORT.md.
@@ -281,7 +281,7 @@ SSE was live-qualified; full websocket protocol coverage remains unqualified.
 
 ## Evidence and token claims
 
-MINING_VERIFICATION.json separates unit, synthetic and live evidence. Byte/character
+The original local receipt separates unit, synthetic and live evidence. Byte/character
 measurements are clearly proxies, not billed tokens or financial savings. For
 billing claims use actual exposed usage input/output/cache/reasoning categories;
 otherwise unknown. Compare the same requested answers/quality, not merely two

@@ -300,6 +300,6 @@ in `tests/vendor`; these are not loaded into ordinary target sites.
 
 New live qualification is Windows existing Chrome only. Portable Node design and
 synthetic Linux provider tests do not newly qualify Linux/macOS browser behavior.
-See RICH040_VERIFICATION.json and research/2026-11-12-media-spatial-diagnostics/
+See RICH040_VERIFICATION.json (local archive material) and research/2026-11-12-media-spatial-diagnostics/
 IMPLEMENTED040.json for per-proposal implementation, evidence and remaining limits.
 Older receipts retain their original version/platform scope.

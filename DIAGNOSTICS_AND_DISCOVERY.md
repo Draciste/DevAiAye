@@ -122,7 +122,7 @@ On-demand action diagnosis, auth/storage reasons, observer resource usage,
 CSS/source-map/logpoint/profile routes and background-work recovery are documented
 in [COMMUNITY030_WORKFLOWS.md](COMMUNITY030_WORKFLOWS.md). Existing doctor and passive
 route discovery remain the cheap entry; no automatic capture/probing was added.
-Current scoped qualification: COMMUNITY030_VERIFICATION.json.
+Historical scoped qualification: COMMUNITY030_VERIFICATION.json.
 
 
 ## 0.4.3 runtime and resource scope

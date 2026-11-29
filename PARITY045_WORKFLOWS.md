@@ -1,6 +1,6 @@
 # DevAiAye 0.4.5: everyday browser work and optional test tooling
 
-Use the existing authorized Chrome profile for normal work. All new browser methods are already mixed into `BrowserAccess` and registered in the `dev` dispatcher. No extra Chrome extension, account, global MCP registration or cloud service is required. Current evidence: PARITY045_VERIFICATION.json (local project material). Proposal mapping: IMPLEMENTED.json (local project material).
+Use the existing authorized Chrome profile for normal work. All new browser methods are already mixed into `BrowserAccess` and registered in the `dev` dispatcher. No extra Chrome extension, account, global MCP registration or cloud service is required. Historical evidence: PARITY045_VERIFICATION.json (local project material). Proposal mapping: IMPLEMENTED.json (local project material).
 
 ## Discover and use
 

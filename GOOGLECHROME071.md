@@ -7,7 +7,7 @@ uses the existing parity dispatcher. Source pins and adaptation decisions:
 research (local project material),
 performance (local project material),
 offline/extensions (local project material).
-Qualification: AUDIT071_VERIFICATION.json (when completed); this guide is not proof.
+Qualification: AUDIT071_VERIFICATION.json (local archive material) (when completed); this guide is not proof.
 
 ## Attributed performance observations
 

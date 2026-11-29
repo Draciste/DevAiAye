@@ -1,21 +1,22 @@
 # Existing Chrome: qualified optional capabilities
 
 Current release and scoped qualification: RELEASE.json. Actual operation discovery:
-CATALOG.md. Automatic admission: CONNECTION077.md; current AI feedback contract:
-FEEDBACK076.md. ACCESS_WORKFLOWS.md describes the unified routes. The receipts
+CATALOG.md. See [connection setup](CONNECTION077.md) for admission,
+[navigation receipts](NAVIGATION072.md) for dispatch and recovery feedback,
+and [access workflows](ACCESS_WORKFLOWS.md) for available routes. The receipts
 below record particular earlier runs, not the current complete feature inventory
 or universal Chrome/CDP certification.
 
 ## Earlier CLI/MCP qualification (2026-11-07)
 
-Unified inspection evidence: UNIFIED_VERIFICATION.json and
-DOCUMENTED_API_VERIFICATION.json.
+The local archive retains UNIFIED_VERIFICATION.json and
+DOCUMENTED_API_VERIFICATION.json as historical inspection evidence.
 
 Results/regressions: EXTENDED_REPORT.md (local project material).
 Commands/boundaries: ADVANCED_WORKFLOWS.md (local project material).
 Dependency findings: COMPONENT_CURRENCY.md (local project material); functional
-qualification is not a clean vulnerability scan. This earlier acceptance set was
-derived by `tests/qualification.py` from specific evidence, not a fixed success list.
+qualification is separate from dependency scanning. The original acceptance set
+was derived from specific evidence in the local archive.
 
 Live CLI passed targeted snapshots/find/locators, batching, console/network,
 exact route mock/restore, highlights, coordinates, PDF, action recording/replay,

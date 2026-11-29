@@ -1,6 +1,6 @@
 # DevAiAye 0.4.34 — merged audit repairs
 
-Current qualification: `AUDIT075_VERIFICATION.json`. Merge provenance and decisions: `audits/2026-11-15-v0434-repairs/MERGE.md`. Historical 0.4.33 findings and receipts remain unchanged.
+Historical qualification: `AUDIT075_VERIFICATION.json`. Merge provenance and decisions: `audits/2026-11-15-v0434-repairs/MERGE.md`. Historical 0.4.33 findings and receipts remain unchanged.
 
 ## Correctness and recovery
 

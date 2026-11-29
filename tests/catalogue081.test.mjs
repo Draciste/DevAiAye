@@ -5,12 +5,78 @@ import {createRequire} from 'node:module';
 import {describeCatalogue,catalogueInputSchema} from '../tools/function-catalogue.mjs';
 import {developerRegistry,dispatchDeveloperFeature} from '../tools/developer-features.mjs';
 import {fieldRecipes069} from '../tools/field-recipes069.mjs';
+import {describeParityContract} from '../tools/parity-contract.mjs';
+import {responseMethods} from '../tools/browser-response.mjs';
 
 const recipeIds=['access-surface','verification-outcome','access-diagnostics-full','cancel-owned-work'];
 const detail=id=>describeCatalogue({id}).item;
 const recipe=id=>describeCatalogue({recipe:id});
 const req=createRequire(new URL('../runtime/package.json',import.meta.url));
 const Ajv=req('ajv'),ajv=new Ajv({strict:false});
+
+test('public schema guide references resolve and lifecycle routes agree',()=>{
+ for(const {id} of describeParityContract().methods){
+  const schema=describeParityContract(id);
+  if(schema.guide!==undefined)assert.ok(existsSync(new URL('../'+schema.guide,import.meta.url)),id+' '+schema.guide);
+  if(schema.kind==='lifecycle'){
+   assert.ok(schema.guide,id);
+   assert.equal(detail(id).guide,schema.guide,id);
+  }
+ }
+ const wrapper=describeParityContract('mcp.browser.attach');
+ assert.ok(existsSync(new URL('../'+wrapper.guide,import.meta.url)));
+});
+
+test('scoped extension catalogue marks native operations and gives bounded page alternatives',()=>{
+ const provider='playwright-extension-pages';
+ const describe=id=>describeCatalogue({id,provider,minimal:true}).item;
+ for(const [id,firstCommand] of Object.entries({
+  loadedResources:'Page.getResourceTree',searchLoadedResource:'Page.getResourceTree',
+  exportLoadedResource:'Page.getResourceTree',captureDOM:'DOMSnapshot.captureSnapshot',
+  captureArchive:'Page.captureSnapshot',capturePDF:'Page.printToPDF',
+  retrieveResource:'Page.getFrameTree',exportBlob:'Runtime.evaluate'
+ })){
+  const exact=describe('browser.'+id);
+  assert.equal(exact.requiredCapability,'cdp.send',id);
+  assert.equal(exact.providerFit.state,'native-route-unavailable',id);
+  assert.equal(exact.providerFit.commands[0],firstCommand,id);
+ }
+ for(const [id,expected] of [['browser.loadedResources','diagnoseRoutes'],['browser.captureDOM','readPage']]){
+  const route=describe(id).providerFit.fallback;
+  assert.equal(route.request.method,expected);
+  assert.match(route.scope,/main.document/i);
+  const target=detail('browser.'+expected);
+  assert.equal(target.invoke.mcp.action,route.action);
+  assert.ok(ajv.compile(target.inputSchema)(route.request.options));
+  assert.equal(target.requiredCapability,undefined);
+  route.request.options.injected=true;
+  assert.equal(describe(id).providerFit.fallback.request.options.injected,undefined);
+ }
+ assert.deepEqual(describe('cli.capture').providerFit.operations,
+  ['browser.captureArchive','browser.captureDOM','browser.capturePDF']);
+ for(const id of ['resources','loaded-resource','resource-search','resource','blob']){
+  assert.equal(describe('cli.'+id).providerFit.reason,'cdp.send',id);
+ }
+ assert.equal(describe('cli.response').providerFit.reason,'legacy-response-bridge');
+ assert.equal(describe('browser.authenticatedFetch').providerFit.state,'not-qualified');
+ const assets=describeCatalogue({family:'assets',limit:5});
+ assert.equal(assets.depth.routeHints.small.find(r=>r.id==='browser.loadedResources').requiredCapability,'cdp.send');
+});
+
+test('legacy response observer rejects the scoped provider before running any Chrome command',async()=>{
+ let runs=0;
+ const client={
+  pageProviderBinding092:async()=> 'scoped-binding',
+  info:async()=>({connectionDocument:'legacy-connection'}),
+  run:async()=>{runs++;return {ok:true,result:{ready:true}};}
+ };
+ await assert.rejects(responseMethods.responseCall.call(client,'response.check'),
+  {code:'PROVIDER_CAPABILITY_UNAVAILABLE',dispatch:'not-attempted',effectUnknown:false});
+ assert.equal(runs,0);
+ client.pageProviderBinding092=async()=>null;
+ assert.deepEqual(await responseMethods.responseCall.call(client,'response.check'),{ready:true});
+ assert.equal(runs,1);
+});
 
 test('task aliases discover actual operations and optional recipes, including normalized Czech',()=>{
  for(const [query,expected] of [

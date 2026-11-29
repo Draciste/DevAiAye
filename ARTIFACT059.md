@@ -12,6 +12,6 @@ The worker uses existing local pinned Acorn and parse5; no installation, browser
 * JavaScript: parses selected Acorn grammar and reports bounded syntactic candidates for event registration/assignment, cancellation, clipboard/write, debugger, console clearing, timing and property/prototype APIs. No runtime binding, behavior, efficacy or intention is established. Dynamic syntax, unsupported grammar, minification and aliases limit coverage. No deobfuscation or execution occurs.
 * HTML: parse5 source parsing supplies recovery/structure counts; simple instruction-like English text and source-level hidden-ancestor hints are metadata only. They do not prove malicious instructions, live DOM visibility, CSS effects or accessibility exposure. Matches may be quotations or harmless examples.
 
-Run the focused controls with `node --test tests/artifact059.test.mjs`. These local synthetic fixtures are not proof of live browser, PDF viewer or font-renderer behavior.
+For maintained checks run `npm test` from the checkout. Local synthetic fixtures are not proof of live browser, PDF viewer or font-renderer behavior.
 
 Release 0.4.19 corrects lexical PDF candidate boundaries and byte offsets. Parsers load only for their chosen format; dedicated owned bytes transfer to the worker after hashing. These changes have no measured speedup claim.

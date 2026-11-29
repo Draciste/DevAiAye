@@ -51,8 +51,7 @@ The result points to `captureVisual`, `visualSourceBundle079` and an explicitly
 selected `applicationState` adapter when useful. There is no mandatory planner,
 automatic screenshot or automatic model probe.
 
-The candidate's portable Node regression file is
-`tests/merged083-readers.test.mjs`; it requires only this release. Historical
+Run `npm test` from this checkout for current reader regressions. Historical
 baseline comparisons live separately under the owning audit's `readers` evidence
 directory. Offline tests use controlled DOM/transport substitutes, not Chrome.
 Windows execution is recorded there; Linux/macOS and live-browser verification

@@ -39,6 +39,8 @@ const lighthouse064Local=new Set(Object.keys(lighthouse064Dispatch));
 const matchingCliCommands = {
  reader:'reader', extract:'extract', discoverRepresentations:'discover', readBatch:'batch',
  authenticatedFetch:'fetch', retrieveResource:'resource', streamResponse:'response',
+ loadedResources:'resources', searchLoadedResource:'resource-search', exportLoadedResource:'loaded-resource',
+ captureDOM:'capture', captureArchive:'capture', capturePDF:'capture', exportBlob:'blob',
  attach:'attach', open:'open', closeOwned:'close', discover:'tabs', detach:'detach',
  doctor:'doctor', pageHealth:'work', performanceSnapshot:'performance', observe:'observe',
  release:'release', effect:'act', reconcileOperation:'reconcile',
@@ -245,8 +247,50 @@ const aliases={
  'browser.openDiagnostics':'consent cookie banner captcha human verification raw full original diagnostic observer console exceptions network',
  'browser.readDiagnostics':'consent cookie banner captcha human verification raw full original diagnostics compact observer console exceptions network',
 };
+const resourceDiscoveryFallback={
+ action:'dev',request:{method:'diagnoseRoutes',options:{includePerformance:true}},
+ requires:['session','tabId'],
+ scope:'Main-document declarations and buffered Resource Timing. No CDP frame/resource IDs or body export.'
+};
+const domReadFallback={
+ action:'dev',request:{method:'readPage',options:{}},requires:['session','tabId'],
+ scope:'Bounded main-document text and controls. No native DOM snapshot, layout or flattened shadow tree.'
+};
+const resourceInventoryRequirement={capability:'cdp.send',commands:['Page.getResourceTree'],fallback:resourceDiscoveryFallback};
+const nativeRequirements={
+ 'browser.loadedResources':resourceInventoryRequirement,
+ 'browser.searchLoadedResource':{capability:'cdp.send',commands:['Page.getResourceTree','Page.searchInResource']},
+ 'browser.exportLoadedResource':{capability:'cdp.send',commands:['Page.getResourceTree','Page.getResourceContent']},
+ 'browser.captureDOM':{capability:'cdp.send',commands:['DOMSnapshot.captureSnapshot'],fallback:domReadFallback},
+ 'browser.captureArchive':{capability:'cdp.send',commands:['Page.captureSnapshot']},
+ 'browser.capturePDF':{capability:'cdp.send',commands:['Page.printToPDF','IO.read']},
+ 'browser.retrieveResource':{capability:'cdp.send',commands:['Page.getFrameTree','Runtime.evaluate']},
+ 'browser.exportBlob':{capability:'cdp.send',commands:['Runtime.evaluate','IO.resolveBlob','IO.read']},
+ 'browser.streamResponse':{capability:'legacy-response-bridge'}
+};
+const cliNativeTargets={
+ 'cli.resources':['browser.loadedResources'],
+ 'cli.resource-search':['browser.searchLoadedResource'],
+ 'cli.loaded-resource':['browser.exportLoadedResource'],
+ 'cli.capture':['browser.captureArchive','browser.captureDOM','browser.capturePDF'],
+ 'cli.resource':['browser.retrieveResource'],
+ 'cli.blob':['browser.exportBlob'],
+ 'cli.response':['browser.streamResponse']
+};
+const requiredCapability=id=>(nativeRequirements[id]??nativeRequirements[cliNativeTargets[id]?.[0]])?.capability;
 function providerRoute(row,provider){
  if(!provider)return {};
+ const requirement=nativeRequirements[row.id];
+ const operations=cliNativeTargets[row.id];
+ if(requirement||operations)return {providerFit:{
+  provider,state:'native-route-unavailable',reason:requiredCapability(row.id),
+  ...(operations?{operations:[...operations]}:{}),
+  ...(requirement?.commands?{commands:[...requirement.commands]}:{}),
+  ...(requirement?.fallback?{fallback:structuredClone(requirement.fallback)}:{}),
+  meaning:requiredCapability(row.id)==='legacy-response-bridge'
+   ? 'This response capture needs the legacy connection-page observer. Select a provider with that observer for this result.'
+   : 'This provider exposes the assigned Playwright Pages without a separate CDP session. Use an authorized CDP-capable connection for the native result.'
+ }};
  if(row.name==='findTargets')return {providerFit:{provider,state:'native-route-unavailable',...scopedTargetDiscovery100()}};
  const read={action:'dev',request:{method:'readPage',options:{}},requires:['session','tabId']};
  const navigation={action:'open',waitUntil:'commit',requires:['session','url']};
@@ -277,7 +321,9 @@ function registry(){
    const contract=action?describeParityContract('browser.'+action):null;
    const d=developerRegistry[name],family=['valueEnvironment066','applicationState','waitApplicationState','virtualViewSummary','auditAgentReadiness','auditDiagnosticWindow'].includes(name)?'diagnostics':classify(name),schema=d?.inputSchema??contract?.inputSchema;
    const mcp=d?browserMcpInvocation085('dev',{method:name,kind:d.kind}):action?browserMcpInvocation085(action):null;
-   return {id:'browser.'+name,name,family,surface:d?'dev':'library',guide:['scriptSources','sourceMapInfo'].includes(name)?d.guide:['attach','detach'].includes(name)?'CONNECTION077.md':name==='valueEnvironment066'?'HARDENING066.md':['applicationState','waitApplicationState','virtualViewSummary'].includes(name)?'PEER065.md':['auditAgentReadiness','auditDiagnosticWindow'].includes(name)?'LIGHTHOUSE064.md':expansion062Browser.has(name)?'EXPANSION062.md':adoption061Browser.has(name)?'ADOPTION061.md':d?.guide??(name==='readingSession'?'READING053.md':guidance[family]),schemaAvailable:!!schema,role:internals.has(name)?'internal-low-level':'operation',scope:d?.kind??'method-specific',inputSchema:schema,...(schema?{schemaArgument:d?.schemaArgument??contract?.schemaArgument??'options'}:{}),
+   const id='browser.'+name;
+   const capability=requiredCapability(id);
+   return {id,name,family,surface:d?'dev':'library',guide:contract?.guide??(['scriptSources','sourceMapInfo'].includes(name)?d.guide:name==='valueEnvironment066'?'HARDENING066.md':['applicationState','waitApplicationState','virtualViewSummary'].includes(name)?'PEER065.md':['auditAgentReadiness','auditDiagnosticWindow'].includes(name)?'LIGHTHOUSE064.md':expansion062Browser.has(name)?'EXPANSION062.md':adoption061Browser.has(name)?'ADOPTION061.md':d?.guide??(name==='readingSession'?'READING053.md':guidance[family])),...(capability?{requiredCapability:capability}:{}),schemaAvailable:!!schema,role:internals.has(name)?'internal-low-level':'operation',scope:d?.kind??'method-specific',inputSchema:schema,...(schema?{schemaArgument:d?.schemaArgument??contract?.schemaArgument??'options'}:{}),
     invoke:d?{library:`BrowserAccess.${name}`,cli:d.kind==='global'?'dev --request-file JSON':'dev TAB_ID --request-file JSON',request:{method:name,...(d.kind==='handle'?{handle:'consult method contract',options:'consult method contract; required fields are in inputSchema when schemaArgument is options'}:{options:'consult method contract'})},mcp}:{library:`BrowserAccess.${name}`,mcp},
     limits:d?(d.kind==='global'?'Global session operation; no tab claim required. MCP still requires an explicitly attached session. Registration is not runtime availability.':'Registration is conditional; underlying method validates actual rights, inputs and target.'):(action?'MCP wrapper available; registration is not live availability.':'Library entry only unless a separate CLI wrapper is listed. Inspect implementation/guide signature; no generated input contract or runtime guarantee.'),implementation:'tools/browser-access.mjs (prototype composed from browser modules)',...(fieldResultHints069['browser.'+name]?{resultHint:fieldResultHints069['browser.'+name]}:{}),...(fieldResultContracts079['browser.'+name]?{resultContract:fieldResultContracts079['browser.'+name]}:{})};
  });
@@ -309,7 +355,11 @@ function registry(){
  }
  const commands=new Map();for(const line of cliHelp.commands)for(const segment of line.split(' | ')){const m=/^([a-z][a-z-]*)\b/.exec(segment);if(m)commands.set(m[1],[...(commands.get(m[1])??[]),line]);}
  commands.set('version',['--version | version']);
- for(const [name,syntax] of commands)rows.push({id:'cli.'+name,name,family:['catalog','schema','methods','advise','provider','version'].includes(name)?'gateway':classify(name),surface:'cli',role:'command-family',scope:'command-specific',schemaAvailable:false,guide:'CATALOG.md',invoke:{cli:[...new Set(syntax)],mcp:null},limits:'CLI command family; this description does not expose it as an MCP action. Inspect subcommand and options.',implementation:'tools/devaiaye.mjs'});
+ for(const [name,syntax] of commands){
+  const id='cli.'+name;
+  const capability=requiredCapability(id);
+  rows.push({id,name,family:['catalog','schema','methods','advise','provider','version'].includes(name)?'gateway':classify(name),surface:'cli',role:'command-family',scope:'command-specific',schemaAvailable:false,guide:'CATALOG.md',...(capability?{requiredCapability:capability}:{}),invoke:{cli:[...new Set(syntax)],mcp:null},limits:'CLI command family; this description does not expose it as an MCP action. Inspect subcommand and options.',implementation:'tools/devaiaye.mjs'});
+ }
  const cliAsset=rows.find(row=>row.id==='cli.asset');
  cliAsset.guide='RICH040_WORKFLOWS.md';
  cliAsset.workflow=[
@@ -324,7 +374,7 @@ function registry(){
 }
 export function catalogueCoverage(){const rows=registry();const local=rows.filter(x=>x.surface==='parity');const provider=local.filter(x=>x.activity?.browserContact==='local-authorized').length;const localProcess=local.filter(x=>x.activity?.browserContact==='may-launch-local').length;return {total:rows.length,developer:Object.keys(developerRegistry).length,local:local.length,offline:local.length-provider-localProcess,localProcess,provider,library:rows.filter(x=>x.id.startsWith('browser.')).length,cli:rows.filter(x=>x.surface==='cli').length,typed:rows.filter(x=>x.schemaAvailable).length};}
 function depthRoutes080(depth,rows,surface){
- const route=id=>{const row=rows.find(x=>x.id===id);return row?{id,via:row.surface,typed:row.schemaAvailable,invoke:structuredClone(row.invoke),availability:'registered-not-runtime-probed',detail:'catalog --method '+id}:{id,via:'unavailable',availability:'not-in-current-catalogue'};};
+ const route=id=>{const row=rows.find(x=>x.id===id);return row?{id,via:row.surface,typed:row.schemaAvailable,...(row.requiredCapability?{requiredCapability:row.requiredCapability}:{}),invoke:structuredClone(row.invoke),availability:'registered-not-runtime-probed',detail:'catalog --method '+id}:{id,via:'unavailable',availability:'not-in-current-catalogue'};};
  const compatible = ids => surface ? ids.filter(id => rows.some(row => row.id === id && row.surface === surface)) : [...ids];
  const small = compatible(depth.small);
  if (surface === 'dev' && depth === families.diagnostics) small.push('browser.valueEnvironment066');
@@ -356,7 +406,7 @@ function describeCatalogueCore083(o={}){
  const filtered=all.filter(x=>(!o.family||x.family===o.family)&&(!o.surface||x.surface===o.surface)&&(!o.query||matchesQuery(o.query,`${x.id} ${x.family} ${x.guide} ${families[x.family].purpose} ${aliases[x.id]??''}`)));
  const suggestions=o.query&&!filtered.length?all.map(x=>({x,score:o.query.toLowerCase().split(/\s+/).filter(t=>t.length>2&&(`${x.id} ${aliases[x.id]??''}`).toLowerCase().includes(t)).length})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,5).map(({x})=>({id:x.id,detail:'catalog --method '+x.id,meaning:'Partial-word suggestion only; not an exact query match or automatic execution'})):[];
  const relatedRecipes=o.query?Object.entries(fieldRecipes069).filter(([id,r])=>matchesQuery(o.query,`${id} ${r.purpose} ${r.tags??''}`)).map(([id])=>({id,detail:'catalog --recipe '+id})):[];
- const brief=x=>({id:x.id,via:x.surface,typed:x.schemaAvailable,...(x.role==='internal-low-level'?{advanced:true}:{}),...(o.query&&aliases[x.id]?{invoke:structuredClone(x.invoke),boundary:methodWarning(x),familyBoundary:families[x.family].boundary}:{} )});
+ const brief=x=>({id:x.id,via:x.surface,typed:x.schemaAvailable,...(x.requiredCapability?{requiredCapability:x.requiredCapability}:{}),...(x.role==='internal-low-level'?{advanced:true}:{}),...(o.query&&aliases[x.id]?{invoke:structuredClone(x.invoke),boundary:methodWarning(x),familyBoundary:families[x.family].boundary}:{} )});
  if(o.full)return {kind:'full-function-manifest',warning:'HIGH CONTEXT OUTPUT: entire selected registry with scope/route metadata; input schemas are still fetched one method at a time.',coverage,matched:filtered.length,items:filtered.map(({inputSchema,...x})=>structuredClone(x)),depth:Object.fromEntries(Object.entries(families).map(([id,depth])=>[id,depthRoutes080(depth,all,o.surface)])),availability:'registration only; no execution or probing'};
  if(o.query||o.family||o.surface||o.offset!==undefined||o.limit!==undefined){const offset=o.offset??0,limit=o.limit??20;return {kind:'function-page',matched:filtered.length,offset,returned:filtered.slice(offset,offset+limit).length,nextOffset:offset+limit<filtered.length?offset+limit:null,items:filtered.slice(offset,offset+limit).map(brief),detail:'catalog --method EXACT_ID',...(suggestions.length?{suggestions}:{}),...(o.query?{relatedRecipes:{matched:relatedRecipes.length,items:relatedRecipes.slice(0,5),limits:'At most five task recipes matching query words; independent of method family/surface filters.'}}:{}),...(o.family?{depth:depthRoutes080(families[o.family],all,o.surface)}:{}),limits:'Filtered page, not complete catalogue; registration is not runtime availability.'};}
  return {kind:'function-index',coverage,recipes:{ids:Object.keys(fieldRecipes069),detail:'catalog --recipe NAME; optional task routes over existing methods'},families:Object.entries(families).map(([id,f])=>({id,purpose:f.purpose,count:all.filter(x=>x.family===id).length})),next:'catalog --family NAME | --query WORDS | --method EXACT_ID; --full for complete metadata (HIGH OUTPUT)',guidance:'CATALOG.md',limits:'Discovery only. Full/complex routes remain available; compact output does not imply cheap acquisition or complete data.'};

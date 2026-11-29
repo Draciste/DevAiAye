@@ -1,15 +1,29 @@
 # Repository checks
 
-DevAiAye 0.4.87 was qualified from this standalone source checkout. A managed
+From a source checkout run `npm run setup` and then `npm test`. The packaged runtime
+contains the browser and local tools. The checkout also contains the test suite.
+Set `DEVAIAYE_TEST_DISPOSABLE_CHROME=1` to exercise the disposable Chrome checks
+on a host with Chrome installed. Set `DEVAIAYE_TEST_FFMPEG` and
+`DEVAIAYE_TEST_FFPROBE` to approved local executables for the optional native media
+checks. Read the skipped-case count when reporting results.
+
+The catalogue checks resolve guide references and compare lifecycle schemas with
+their catalogue entries. Provider tests cover CDP prerequisites and bounded page
+alternatives, plus the legacy response observer's admission behavior.
+
+DevAiAye 0.4.88 was qualified from this standalone source checkout. A managed
 installation selects its own release independently.
 
-- On Windows with Node.js 26.13.1, all 82 repository tests passed with disposable
+- On Windows with Node.js 26.13.1, all 85 repository tests passed with disposable
   Chrome and FFmpeg/FFprobe checks enabled. They include claim-bound event and
   response watchers, diagnostic recovery, action failure projection, Unicode
   audit reports, and exact text-budget boundaries.
+- In installed Chrome with the Playwright Extension, the catalogue's scoped
+  alternatives returned main-document text, declared links and a Resource Timing
+  entry. The legacy response route refused the same connection before issuing a request.
 - The foreground CLI listener expired, stdio MCP shutdown closed its listener,
   and disposable Chrome rendered a real trace from the bounded local viewer.
-- The 39 peer media scenarios passed all 89 assertions, including direct
+- In 0.4.87, the 39 peer media scenarios passed all 89 assertions, including direct
   manifest collection, native probe, decode and remux. The native regressions
   also check that over-budget derivation leaves no published output.
 - The **Portability** workflow runs the repository suite on GitHub-hosted

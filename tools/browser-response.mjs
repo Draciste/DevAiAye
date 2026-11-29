@@ -3,10 +3,12 @@ import {createHash,randomUUID} from 'node:crypto';
 import {responseRuntime} from './response-runtime.mjs';
 import {dataError066} from './data-boundary066.mjs';
 import {originalClaimGuard083} from './claim-guard083.mjs';
+import {unavailablePageCapability092} from './extension-page-provider092.mjs';
 
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 export const responseMethods={
  async responseCall(action,payload={}){
+  if(await this.pageProviderBinding092())throw unavailablePageCapability092('Legacy CDP response observer');
   const lease=payload.tabId===undefined?null:this.leases.get(payload.tabId);
   if(payload.tabId!==undefined&&!lease)throw new Error('Explicit claim required');
   const connectionDocument=lease?.connectionDocument||(await this.info()).connectionDocument;
@@ -18,7 +20,7 @@ export const responseMethods={
   if(typeof diagnosticDetail!=='boolean'||typeof acknowledgeDiagnosticDetails!=='boolean'||diagnosticDetail&&!acknowledgeDiagnosticDetails)throw Error('Native response detail requires diagnosticDetail and acknowledgeDiagnosticDetails:true');
   if(!['stream','buffered'].includes(mode))throw new Error('Response mode must be stream or buffered');
   if(mode==='buffered'){this.warn(['HIGH MEMORY: Network.getResponseBody transfers the full CDP response body in memory before local bounds are checked; this helper issues one new GET and does not issue a second replay GET. No automatic fallback.']);if(acknowledgeCost!==true){const e=new Error('Buffered body requires acknowledgeCost:true');e.code='WARNING_ACK_REQUIRED';throw e;}}
-  this.warn(['RESPONSE BODY CAPTURE: copies a CDP response body representation through a bounded observer into a local file; can carry private data. A single explicit same-origin GET with a random X-DevAiAye-Request-Id correlation header is issued, with no replay/fallback. Buffer overflow fails visibly.']);
+  this.warn(['RESPONSE BODY CAPTURE: copies a CDP response body representation through a bounded observer into a local file; can carry private data. After the observer is ready, the operation issues one same-origin GET with a random X-DevAiAye-Request-Id correlation header. No automatic replay. Buffer overflow fails visibly.']);
   if(!output||!Number.isSafeInteger(maxBytes)||maxBytes<1||!Number.isSafeInteger(bufferBytes)||bufferBytes<1||bufferBytes>16*1024*1024||!Number.isSafeInteger(timeoutMs)||timeoutMs<100||timeoutMs>3600000)throw new Error('Invalid response output or budget');
   const guard=originalClaimGuard083(this,tabId),identity=await this.effectIdentity(tabId,guard),u=new URL(url,identity.url);
   const changed=()=>Object.assign(Error('Authorized response source changed'),{code:'FETCH_SOURCE_CHANGED'});

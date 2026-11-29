@@ -30,17 +30,17 @@ original claim.
 
 Token-aware selection, bounded collection, observed-response reuse, local queries
 and recoverable result traversal: [MINING_WORKFLOWS.md](MINING_WORKFLOWS.md).
-Current release and qualification: RELEASE.json. Acquisition qualification:
-MINING_VERIFICATION.json. Existing full routes remain available.
+For current release and qualification see [release metadata](RELEASE.json) and
+[repository checks](REPOSITORY_CHECKS.md).
 
 One library (`tools/browser-access.mjs`) and CLI (`tools/devaiaye.mjs`) use the
-existing official Playwright connection. No companion extension, new profile,
-permission grant, browser flags or DevTools connector is required. The official
-CLI uses its own session daemon; no additional custom daemon is required.
+existing official Playwright connection for page operations. Native CDP routes
+require the relevant authorized connection. See
+[available methods](EXTENSION092.md#available-methods) and `capabilities` before
+selecting a native route. The official CLI uses its own session daemon.
 The relative `tools/...` examples run from the matching unpacked release.
 A managed installation uses its stable `bin/devaiaye.mjs` and
-`bin/library.mjs`. The source-checkout UNIFIED_RUN.json records historical
-integration.
+`bin/library.mjs`.
 
 Opening an owned tab accepts `waitUntil` as `commit`, `domcontentloaded` or
 `load` (default). CLI: `open URL --wait-until domcontentloaded`. These are
@@ -318,9 +318,9 @@ Windows live evidence is separate from Linux/macOS portability targets.
 ## Additional documented inspection paths
 
 The same facade/CLI also provides resources, resource-search, loaded-resource,
-inspect, isolated, diagnostics and performance. Source research, further raw-CDP
-recipes and exact acceptance: documented API expansion (local project material)
-and DOCUMENTED_API_VERIFICATION.json. No additional extension or grants.
+inspect, isolated, diagnostics and performance. Check each operation's provider
+requirements in the [catalogue](CATALOG.md). The local archive retains the
+original documented API expansion and DOCUMENTED_API_VERIFICATION.json.
 
 ```powershell
 node tools/devaiaye.mjs --session own-task resources TABID --output catalog.json
