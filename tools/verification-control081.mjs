@@ -1,6 +1,8 @@
+import {prefixUTF16} from './utf16-slice.mjs';
+
 // Serialized into the selected document's observation code. Only a label
 // heuristic, with no current field values, widget internals or page actions.
-export function verificationControl081(node,{maxChars=128,deadline=Infinity}={}){
+export function verificationControl081(node,{maxChars=128,deadline=Infinity}={},prefix=prefixUTF16){
  const tag=String(node.tagName||'').toLowerCase();
  const role=(node.getAttribute('role')||'').slice(0,32).trim().toLowerCase();
  const type=tag==='input'?(node.getAttribute('type')||'').slice(0,16).toLowerCase():'';
@@ -8,7 +10,7 @@ export function verificationControl081(node,{maxChars=128,deadline=Infinity}={})
  if(tag==='input'&&!inputButton&&type!=='checkbox')return null;
  if(tag!=='button'&&tag!=='input'&&!['button','checkbox'].includes(role))return null;
  const normalize=text=>text.replace(/\s+/g,' ').trim();
- const limit=(value,source)=>({text:normalize(value.slice(0,maxChars)),source,truncated:value.length>maxChars});
+ const limit=(value,source)=>{const part=prefix(value,maxChars),valid=part.isWellFormed();return {text:valid?normalize(part):'',source,truncated:!valid||part.length<value.length};};
  let visited=0;
  const textFrom=(root,includeHidden=false)=>{
   let text='';
@@ -19,7 +21,7 @@ export function verificationControl081(node,{maxChars=128,deadline=Infinity}={})
    if(item!==root&&item.nextSibling)work.push(item.nextSibling);
    if(item.nodeType===3){
     const value=item.nodeValue||'',room=maxChars-text.length;
-    if(value.length>room)return {text:text+value.slice(0,room),truncated:true};
+    if(value.length>room)return {text:text+prefix(value,room),truncated:true};
     text+=value;
    }else if(item.nodeType===1){
     if(/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(item.tagName))continue;
@@ -56,7 +58,8 @@ export function verificationControl081(node,{maxChars=128,deadline=Infinity}={})
  if(!label.text&&!label.truncated&&node.labels?.length)label=combine(node.labels.length,i=>node.labels[i],'associated-label',false);
  if(!label.text&&!label.truncated&&tag!=='input'){
   const part=textFrom(node);
-  label={text:normalize(part.text),source:'visible-control-text',truncated:part.truncated};
+  label=limit(part.text,'visible-control-text');
+  label.truncated||=part.truncated;
  }
  const matched=!label.truncated&&/^(verify you are human|i am human|i['’]m not a robot|nejsem robot|jsem člověk)$/i.test(label.text.normalize('NFKC'));
  return {...label,matched};

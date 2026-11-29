@@ -8,4 +8,11 @@ Each representation now reports declared BaseURL alternatives by hierarchy level
 
 For browser-decoded output with a visible non-identity encoding or CORS-hidden encoding, encoded Content-Length is not used as the output budget or output progress expectation. Streaming maxBytes remains enforced against stored bytes, and length/digest checks remain explicitly unverified when representations differ. Partial checkpoints for these responses have no resumable validator or encoded total, preventing a later unsafe append. Node content-encoded and known-identity bodies retain the length precheck.
 
+Collection receipts include `coverage.refresh` with the number of attempted
+refreshes, parsed root observations including the initial manifest, and the stop
+reason. When the next refresh falls outside the time budget, `nextOpportunity`
+records the delay and remaining time at that decision. A null delay with an
+active origin cooldown means no finite next attempt was scheduled. These fields
+help interpret `window-captured` when only the initial manifest was observed.
+
 Evidence: `plugin-auditor/audits/devaiaye-merged-083-20261117/media/baseline.tap` and `candidate.tap`. The same six focused tests produce six failures against immutable 0.4.41, showing the relevant observed old behavior; against candidate, those tests plus six selected existing test files pass (49 tests). These are local parser, mock-transport and synthetic collector checks; no Chrome, remote media, playback, VM, full suite, or server behavior is claimed. BaseURL handling is an availability/fidelity improvement, not evidence that every mirror is required.

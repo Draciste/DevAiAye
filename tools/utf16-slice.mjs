@@ -13,6 +13,14 @@ export function sliceUTF16(text,start,end){
  return text.slice(start,end);
 }
 
+// Self-contained for use in serialized browser and Playwright functions.
+export function prefixUTF16(text,limit){
+ let end=Math.min(text.length,limit);
+ const high=text.charCodeAt(end-1),low=text.charCodeAt(end);
+ if(high>=0xd800&&high<=0xdbff&&low>=0xdc00&&low<=0xdfff)end--;
+ return text.slice(0,end);
+}
+
 // JSON Schema's maxLength counts code points, independent of UTF-16 offsets.
 export function withinCodePoints(text,max){
  if(typeof text!=='string'||text.length>2*max)return false;

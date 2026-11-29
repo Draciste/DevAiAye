@@ -6,6 +6,7 @@ import {originalClaimGuard083} from './claim-guard083.mjs';
 import {visibleTextPredicate} from './field-runtime.mjs';
 import {sampleReadiness084,assessReadiness084,validateReadinessOptions084} from './readiness-signals084.mjs';
 import {verificationControl081} from './verification-control081.mjs';
+import {prefixUTF16} from './utf16-slice.mjs';
 import {retainObservation082} from './observation082.mjs';
 import {resultDeliveryPolicySchema,validateResultDeliveryPolicy} from './result-delivery049.mjs';
 
@@ -89,7 +90,7 @@ const defaultSensors={
   let world=s.world?.key===key?s.world.value:null;
   if(!world){world=await send('isolated-world','Page.createIsolatedWorld',{frameId:frame.id,worldName:'DevAiAye:readiness084:'+digest(s.guard.session).slice(0,16),grantUniveralAccess:false});s.world={key,value:world};}
   if(!Number.isSafeInteger(world?.executionContextId))throw fail('READINESS_SOURCE_UNAVAILABLE','Isolated observation context unavailable');
-  const expression=`(${sampleReadiness084.toString()})(${scriptValue({goal:s.options.goal,markers:s.options.markers,maxNodes:s.options.maxNodes,budgetMs:s.options.budgetMs})},(${visibleTextPredicate.toString()}),(${verificationControl081.toString()}))`;
+  const expression=`(${sampleReadiness084.toString()})(${scriptValue({goal:s.options.goal,markers:s.options.markers,maxNodes:s.options.maxNodes,budgetMs:s.options.budgetMs})},(${visibleTextPredicate.toString()}),(${verificationControl081.toString()}),(${prefixUTF16.toString()}))`;
   let r;try{r=await send('page-probe','Runtime.evaluate',{contextId:world.executionContextId,expression,returnByValue:true,timeout:Math.max(1,Math.floor(ctx.remaining()))});}catch(e){s.world=null;throw e;}
   if(r?.exceptionDetails||!r?.result?.value){s.world=null;throw fail('READINESS_PROBE_FAILED','Current document probe failed');}
   const sample=r.result.value;inspectData066(sample,{maxBytes:131072,maxNodes:10000,phase:'output'});

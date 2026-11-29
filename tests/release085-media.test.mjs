@@ -73,6 +73,22 @@ async function fixture(t,routes){
  return {dir,origin,requests,request,collect:(...args)=>collectMediaAssets(request(...args))};
 }
 
+test('live refresh distinguishes an initial observation from later polls',async t=>{
+ const initial=['#EXTM3U','#EXT-X-TARGETDURATION:1','#EXTINF:1,','/segment',''].join('\n');
+ const routes={'/short.m3u8':initial,'/long.m3u8':[initial,initial+'#EXT-X-ENDLIST\n'],
+  '/segment':data(transportStream,'video/mp2t')};
+ const testServer=await fixture(t,routes);
+ const short=await testServer.collect('short','/short.m3u8',{liveCaptureMs:1000,pollMs:2500});
+ assert.equal(short.coverage.refresh.rootObservations,1);
+ assert.equal(short.coverage.refresh.attempted,0);
+ assert.equal(short.coverage.refresh.stopReason,'next-refresh-outside-budget');
+ assert.equal(short.coverage.refresh.nextOpportunity.afterMs,2500);
+ const long=await testServer.collect('long','/long.m3u8',{liveCaptureMs:3000,pollMs:100});
+ assert.deepEqual(long.coverage.refresh,{attempted:1,rootObservations:2,stopReason:'terminal-manifest',nextOpportunity:null});
+ assert.equal(testServer.requests.filter(request=>request.url==='/short.m3u8').length,1);
+ assert.equal(testServer.requests.filter(request=>request.url==='/long.m3u8').length,2);
+});
+
 test('HLS effective version and singleton checks preserve declared dependencies through every consumer',async t=>{
  const media=['#EXTINF:1.0,','/segment'];
  const versionGap=result=>result.coverage.gaps.find(gap=>gap.kind==='insufficient-hls-version');

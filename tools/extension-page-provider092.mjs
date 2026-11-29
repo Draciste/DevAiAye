@@ -1,7 +1,9 @@
 // Serialized into the attached Playwright provider, never evaluated in page JS.
 // The extension itself limits this BrowserContext to the assigned pages.
 import {scriptValue} from './script-data.mjs';
-export async function extensionPageProvider092(page,{action,binding,tabId,creationId,background,verifyAbsent,automaticAdmission,closeWitness}){
+import {prefixUTF16} from './utf16-slice.mjs';
+
+export async function extensionPageProvider092(page,{action,binding,tabId,creationId,background,verifyAbsent,automaticAdmission,closeWitness},prefix=prefixUTF16){
  const context=page.context(),key=Symbol.for('DevAiAye.extension-page-provider092');
  const fail=(code,message,attempted=false)=>({ok:false,error:{code,message,attempted}});
  const visible=()=>context.pages().filter(candidate=>!candidate.isClosed()&&/^(https?:|about:blank$|file:)/.test(candidate.url()));
@@ -63,9 +65,14 @@ export async function extensionPageProvider092(page,{action,binding,tabId,creati
  if(action==='tabs'){
   const result=await Promise.all(pages().map(async p=>{
    const u=new URL(p.url());
-   let title=null;
-   try{title=(await p.title()).slice(0,300);}catch{}
-   return {id:idFor(p),title,url:u.protocol==='file:'?'file:':u.origin==='null'?u.href:u.origin+u.pathname};
+   let title=null,titleTruncated=null,titleInvalidUnicode=false;
+   try{
+    const value=await p.title(),preview=prefix(value,300);
+    titleTruncated=preview.length<value.length;
+    titleInvalidUnicode=!preview.isWellFormed();
+    title=titleInvalidUnicode?null:preview;
+   }catch{}
+   return {id:idFor(p),title,titleTruncated,...(titleInvalidUnicode?{titleInvalidUnicode}:{}),url:u.protocol==='file:'?'file:':u.origin==='null'?u.href:u.origin+u.pathname};
   }));
   return {ok:true,result:{connectionDocument:binding,idScope:'playwright-session',tabs:result}};
  }

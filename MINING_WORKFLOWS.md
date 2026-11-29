@@ -179,7 +179,9 @@ The checkpoint binds the original recipe, including whether it had a
 `renderedCursorRecipe`. Adding or changing that rule during resume returns
 `TRAVERSAL_RECIPE_CHANGED` and preserves the old checkpoint. Resolve any pending
 advance against its original evidence before starting a new checkpoint with the
-updated recipe.
+updated recipe. Keep the original checkpoint and operation ID for reconciliation.
+A separate read of the rendered cursor can inform that reconciliation. It cannot
+replace the original recipe's continuation evidence or authorize another advance.
 When the cursor stays the same, a different set of stable row keys can show
 progress, for example in a virtual scrolling window. An unchanged batch alone
 cannot establish that a pending browser advance exhausted the source.

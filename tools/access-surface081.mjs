@@ -4,6 +4,7 @@ import {inspectData066} from './data-boundary066.mjs';
 import {safeResourceURL} from './browser-inspection.mjs';
 import {verificationControl081} from './verification-control081.mjs';
 import {domNative057} from './dom-native057.mjs';
+import {prefixUTF16} from './utf16-slice.mjs';
 
 const integer=(minimum,maximum)=>({type:'integer',minimum,maximum});
 export const accessSurface081Schemas={inspectAccessSurface081:{type:'object',additionalProperties:false,properties:{
@@ -15,23 +16,44 @@ export function validateAccessSurface081(options){try{inspectData066(options,{ma
 
 // Serialized into one selected document. No click, token read, callback replacement,
 // global patch, network request, model load or background observer is performed.
-export function accessSurfaceRuntime081(p,verificationControl,access){
+export function accessSurfaceRuntime081(p,verificationControl,access,clip=prefixUTF16){
  const attr=access?.attr??((e,k)=>e.getAttribute(k));
  const matches=access?.matches??((e,selector)=>e.matches(selector));
  const identity=()=>({url:location.href,document:String(performance.timeOrigin)});
  const before=identity(),start=performance.now(),candidates=[];
  let verificationLabelsTruncated=0;
- const clip=(text,n)=>{let end=Math.min(n,text.length);if(end>0&&/[\uD800-\uDBFF]/.test(text[end-1])&&/[\uDC00-\uDFFF]/.test(text[end]??''))end--;return text.slice(0,end);};
  const cmpRules=[['onetrust','#onetrust-banner-sdk'],['cookiebot','#CybotCookiebotDialog'],['didomi','#didomi-host'],['usercentrics','[data-testid="uc-default-wall"]']];
- const safeAttr=(el,key)=>{const value=attr(el,key);return value===null?null:clip(value,p.maxTextChars);};
- const label=el=>{const aria=safeAttr(el,'aria-label');if(aria)return {text:aria,truncated:attr(el,'aria-label').length>aria.length};let n=el,visited=0,out='',truncated=false;while(n&&visited++<64){if(n.nodeType===3){const value=n.nodeValue||'',room=p.maxTextChars-out.length;out+=clip(value,room);if(value.length>room){truncated=true;break;}}if(out.length>=p.maxTextChars){truncated=true;break;}if(n.firstChild){n=n.firstChild;continue;}while(n&&n!==el&&!n.nextSibling)n=n.parentNode;if(n===el){n=null;break;}n=n?.nextSibling;}if(n)truncated=true;return {text:out.replace(/\s+/g,' ').trim(),truncated};};
+ const safeAttr=(el,key)=>{const value=attr(el,key);if(value===null)return null;const part=clip(value,p.maxTextChars);return part.isWellFormed()?part:null;};
+ const label=el=>{
+  const normalize=text=>text.replace(/\s+/g,' ').trim();
+  const describe=(raw,source,limitReason)=>{
+   if(!raw.isWellFormed())return {text:'',source,truncated:true,limitReason:'invalid-unicode'};
+   return {text:normalize(raw),source,truncated:!!limitReason,...(limitReason?{limitReason}:{})};
+  };
+  const aria=attr(el,'aria-label');
+  if(aria){const part=clip(aria,p.maxTextChars),result=describe(part,'aria-label',part.length<aria.length?'text-limit':null);if(result.text||result.truncated)return result;}
+  let n=el,visited=0,out='',reason;
+  while(n){
+   if(visited++>=64){reason='node-limit';break;}
+   if(performance.now()-start>=p.frameBudgetMs){reason='frame-deadline';break;}
+   if(n.nodeType===3){
+    const value=n.nodeValue||'',part=clip(value,p.maxTextChars-out.length);
+    out+=part;
+    if(part.length<value.length){reason='text-limit';break;}
+   }
+   if(n.firstChild){n=n.firstChild;continue;}
+   while(n&&n!==el&&!n.nextSibling)n=n.parentNode;
+   n=n===el?null:n?.nextSibling;
+  }
+  return describe(out,'dom-text',reason);
+ };
  const visibility=el=>{try{let node=el,depth=0,cssBlock=null,ariaHidden=false,inert=false;const own=getComputedStyle(el);if(own.visibility==='hidden'||own.visibility==='collapse')cssBlock='computed-visibility';while(node&&depth++<128){if(node.nodeType===1){const style=getComputedStyle(node);ariaHidden ||= attr(node,'aria-hidden')==='true';inert ||= node.inert===true;if(style.display==='none'||Number(style.opacity)===0||(node!==el&&style.contentVisibility==='hidden'))cssBlock='hidden-self-or-ancestor';}node=node.parentElement;}const flags={accessibility:{ariaHidden},interaction:{inert},hiddenAttribute:el.hidden===true};if(node)return {localCSSVisible:null,reason:'ancestor-budget',...flags};const r=el.getBoundingClientRect();return {localCSSVisible:!cssBlock&&r.width>0&&r.height>0,reason:cssBlock??(r.width>0&&r.height>0?'rendered-box':'zero-box'),box:{x:r.x,y:r.y,width:r.width,height:r.height},occlusion:'not-checked',...flags};}catch{return {localCSSVisible:null,reason:'visibility-read-failed'};}};
  const provider=href=>{try{const u=new URL(href,location.href),h=u.hostname.toLowerCase();if(u.protocol!=='https:')return null;if((h==='challenges.cloudflare.com'||h==='challenges.fed.cloudflare.com')&&u.pathname.startsWith('/cdn-cgi/challenge-platform/'))return 'cloudflare-turnstile';if(['www.google.com','www.recaptcha.net','recaptcha.google.com'].includes(h)&&/^\/recaptcha\/(?:api2|enterprise)\/(?:anchor|bframe)(?:\/|$)/.test(u.pathname))return 'google-recaptcha';if(['newassets.hcaptcha.com','assets.hcaptcha.com'].includes(h)&&/^\/captcha\/v\d+\/.+\/static\/hcaptcha\.html$/.test(u.pathname))return 'hcaptcha';}catch{}return null;};
  const describe=el=>{const tag=String(el.tagName||'').toLowerCase();const known=cmpRules.find(([,selector])=>matches(el,selector));
   if(known)return {category:'consent-container',provider:known[0],method:'packaged-selector-hint',rule:known[1],meaning:'Matching markup is a hint, not a verified CMP or consent result.'};
   if(tag==='iframe'||tag==='frame'){const hint=provider(attr(el,'src')||'');if(hint)return {category:'verification-frame',provider:hint,method:'exact-host-and-path-hint',meaning:'Declared frame URL; no token or server verification.'};}
   if(!p.includeHeuristics)return null;
-  const verification=(verificationControl??verificationControl081)(el,{maxChars:Math.min(128,p.maxTextChars),deadline:start+p.frameBudgetMs});
+  const verification=(verificationControl??verificationControl081)(el,{maxChars:Math.min(128,p.maxTextChars),deadline:start+p.frameBudgetMs},clip);
   if(verification?.truncated)verificationLabelsTruncated++;
   let l,suggestedIntent;
   if(verification?.matched){
@@ -67,7 +89,7 @@ export const accessSurface081Methods={
   const binding={lease,connection:lease.connectionDocument,session:this.session,generation:lease.claimGeneration};const before=await this.identity(tabId);
   const p={mode:o.mode??'compact',includeFrames:o.includeFrames??false,includeHeuristics:o.includeHeuristics??false,maxFrames:o.maxFrames??12,maxNodes:o.maxNodes??2000,maxCandidates:o.maxCandidates??12,maxTextChars:o.maxTextChars??256,frameBudgetMs:o.frameBudgetMs??50,frameWaitMs:o.frameWaitMs??1500};
   if(p.mode==='full'||p.includeFrames)this.warn?.('EXPANDED ACCESS UI OBSERVATION: selected frame reads and labels may be sensitive/costly; full remains bounded, not a complete page/network dump.');
-  const code=`const p=${scriptValue(p)},before=await target.evaluate(()=>({url:location.href,document:String(performance.timeOrigin)}));const all=target.frames(),selected=p.includeFrames?all.slice(0,p.maxFrames):[target.mainFrame()],frames=[];let remaining=p.maxCandidates;const indices=new Map(all.map((f,i)=>[f,i]));for(const frame of selected){if(remaining===0)break;const parent=frame.parentFrame(),index=indices.get(frame);let timer;try{const request={...p,maxCandidates:remaining};const value=await Promise.race([frame.evaluate(request=>(${accessSurfaceRuntime081.toString()})(request,(${verificationControl081.toString()}),(${domNative057.toString()})()),request),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('FRAME_READ_DEADLINE')),p.frameWaitMs);})]);frames.push({index,parentIndex:parent?indices.get(parent)??null:null,state:value.before.url===value.after.url&&value.before.document===value.after.document?'observed':'source-changed',...value});remaining-=value.candidates.length;}catch(e){frames.push({index,parentIndex:parent?indices.get(parent)??null:null,state:'unavailable',reason:e.message==='FRAME_READ_DEADLINE'?'frame-read-deadline':'frame-read-failed'});}finally{clearTimeout(timer);}}const after=await target.evaluate(()=>({url:location.href,document:String(performance.timeOrigin)}));return {before,after,totalFrames:all.length,selectedFrames:selected.length,frames,remainingCandidateBudget:remaining};`;
+  const code=`const p=${scriptValue(p)},before=await target.evaluate(()=>({url:location.href,document:String(performance.timeOrigin)}));const all=target.frames(),selected=p.includeFrames?all.slice(0,p.maxFrames):[target.mainFrame()],frames=[];let remaining=p.maxCandidates;const indices=new Map(all.map((f,i)=>[f,i]));for(const frame of selected){if(remaining===0)break;const parent=frame.parentFrame(),index=indices.get(frame);let timer;try{const request={...p,maxCandidates:remaining};const value=await Promise.race([frame.evaluate(request=>(${accessSurfaceRuntime081.toString()})(request,(${verificationControl081.toString()}),(${domNative057.toString()})(),(${prefixUTF16.toString()})),request),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('FRAME_READ_DEADLINE')),p.frameWaitMs);})]);frames.push({index,parentIndex:parent?indices.get(parent)??null:null,state:value.before.url===value.after.url&&value.before.document===value.after.document?'observed':'source-changed',...value});remaining-=value.candidates.length;}catch(e){frames.push({index,parentIndex:parent?indices.get(parent)??null:null,state:'unavailable',reason:e.message==='FRAME_READ_DEADLINE'?'frame-read-deadline':'frame-read-failed'});}finally{clearTimeout(timer);}}const after=await target.evaluate(()=>({url:location.href,document:String(performance.timeOrigin)}));return {before,after,totalFrames:all.length,selectedFrames:selected.length,frames,remainingCandidateBudget:remaining};`;
   const observation=await this.run(await this.targetCode(tabId,code),{timeoutMs:(p.includeFrames?p.maxFrames:1)*p.frameWaitMs+10000});
   const after=await this.identity(tabId);if(this.leases.get(tabId)!==binding.lease||lease.connectionDocument!==binding.connection||this.session!==binding.session||lease.claimGeneration!==binding.generation||before.url!==after.url||before.document!==after.document||observation.before?.url!==before.url||observation.before?.document!==before.document||observation.after?.url!==before.url||observation.after?.document!==before.document){const e=Error('Access-surface source/claim changed; no action was dispatched');e.code='ACCESS_SURFACE_SOURCE_CHANGED';e.dispatch='not-attempted';e.effectUnknown=false;throw e;}
   const frames=observation.frames.map(f=>({...f,...(f.before?{before:{...f.before,url:safeResourceURL(f.before.url)},after:{...f.after,url:safeResourceURL(f.after.url)}}:{})}));

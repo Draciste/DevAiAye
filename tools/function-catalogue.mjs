@@ -296,8 +296,10 @@ function providerRoute(row,provider){
     : 'This provider exposes the assigned Playwright Pages without a separate CDP session. Use an authorized CDP-capable connection for the native result.'
  }};
  if(row.name==='findTargets')return {providerFit:{provider,state:'native-route-unavailable',...scopedTargetDiscovery100()}};
- const read={action:'dev',request:{method:'readPage',options:{}},requires:['session','tabId']};
- const navigation={action:'open',waitUntil:'commit',requires:['session','url']};
+ const read={action:'dev',request:{method:'readPage',options:{}},requires:['session','tabId'],
+  preserves:['current bounded document text and controls'],omits:['readiness classification','goal and marker checks','observations across time','continuation receipts']};
+ const navigation={action:'open',waitUntil:'commit',requires:['session','url'],
+  preserves:['owned tab creation','navigation commit as the wait milestone'],omits:['progressive readiness observations','native navigation watch','continuation receipts']};
  const variants={
   open:{condition:'progressive:true',fallback:navigation},openProgressive:{fallback:navigation},
   pageReadiness:{fallback:read},observeContent:{fallback:read},

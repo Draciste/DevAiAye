@@ -79,6 +79,7 @@ import {createHash, randomUUID} from 'node:crypto';
 import {createSnapshot, writeSnapshotArtifact} from './access-output.mjs';
 import {createOperation, readOperation, updateOperation,validateOperationSummary} from './operation-journal.mjs';
 import {extensionPageProvider092,extensionPageTarget092,unavailablePageCapability092} from './extension-page-provider092.mjs';
+import {prefixUTF16} from './utf16-slice.mjs';
 import {openBootstrapCloseWitness} from './bootstrap-close-witness.mjs';
 import {originalClaimGuard083} from './claim-guard083.mjs';
 import {projectWatchIdentity} from './watch-identity.mjs';
@@ -181,6 +182,14 @@ export function withBrowserAdmission(signal, work) {
 export function checkBrowserAdmission() {
  if(browserAdmission.getStore()?.aborted)throw Object.assign(Error('The request was cancelled before this command.'),{code:'REQUEST_CANCELLED',dispatch:'not-attempted',effectUnknown:false});
 }
+function transportNotStarted(error,stage){
+ const systemCode=typeof error?.code==='string'&&/^[A-Z][A-Z0-9_]{1,39}$/.test(error.code)?error.code:undefined;
+ return Object.assign(Error(stage==='process-start'?'Playwright CLI process did not start.':'Playwright CLI command preparation failed.'),{
+  code:stage==='process-start'?'TRANSPORT_START_FAILED':'TRANSPORT_PREPARATION_FAILED',dispatch:'not-attempted',effectUnknown:false,
+  diagnostic:{kind:'data-boundary066',state:'unavailable',phase:'transport',reason:stage,...(systemCode?{systemCode}:{}),
+   next:stage==='process-start'?'Check Node.js and the working directory before retrying.':'Check the temporary directory and available storage before retrying.'}
+ });
+}
 export async function nativeCommand(session,args,{root=ROOT,cwd=root,timeoutMs=35000,env=process.env,maxOutputBytes=96*1024*1024,sensitiveCode=false,admissionGuard}={}){
  if(!idOK(session))throw new Error('A unique safe session name is required');
  try{inspectData066(args,{maxBytes:67108864,maxNodes:1000,phase:'input'});if(!Array.isArray(args)||args.length>128||args.some(a=>typeof a!=='string'))throw Error('String transport arguments required');args=args.slice();}catch(e){e.dispatch='not-attempted';e.effectUnknown=false;throw e;}
@@ -188,20 +197,28 @@ export async function nativeCommand(session,args,{root=ROOT,cwd=root,timeoutMs=3
  if(!Number.isSafeInteger(maxOutputBytes)||maxOutputBytes<1||maxOutputBytes>96*1024*1024)throw new Error('Invalid transport byte budget');
  if(typeof sensitiveCode!=='boolean')throw new Error('Invalid sensitive-code transport option');
  if(admissionGuard!==undefined&&typeof admissionGuard!=='function')throw Error('Invalid admission guard');
- let codeDir,codeFile;
+ let codeDir,codeFile,preparationStage;
  try{
  // Even short scripts can carry a URL, field value or document identity.
  // Keep source out of the process argument list for all run-code calls.
  if(args[0]==='run-code'&&typeof args[1]==='string'&&!args[1].startsWith('--')){
   if(Buffer.byteLength(args[1],'utf8')>64*1024*1024)throw new Error('Run-code input exceeds 64 MiB transport budget');
+  preparationStage='temporary-directory';
   codeDir=await mkdtemp(path.join(tmpdir(),'devaiaye-code-'));codeFile=path.join(codeDir,'run.js');
+  preparationStage='script-write';
   await writeFile(codeFile,args[1],{flag:'wx',mode:0o600});
   args=['run-code','--filename='+codeFile,...args.slice(2)];
+  preparationStage=undefined;
  }
  return await new Promise((resolve,reject)=>{
-   checkBrowserAdmission();admissionGuard?.();
-  const child=spawn(process.execPath,[path.join(root,'runtime/node_modules/@playwright/cli/playwright-cli.js'),'-s='+session,...args,'--json'],{cwd,windowsHide:true,env:{...env,NO_UPDATE_NOTIFIER:'1',PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD:'1',DEBUG:''}});
+  try{checkBrowserAdmission();admissionGuard?.();}
+  catch(error){error.dispatch??='not-attempted';error.effectUnknown??=false;reject(error);return;}
+  let child;
+  try{child=spawn(process.execPath,[path.join(root,'runtime/node_modules/@playwright/cli/playwright-cli.js'),'-s='+session,...args,'--json'],{cwd,windowsHide:true,env:{...env,NO_UPDATE_NOTIFIER:'1',PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD:'1',DEBUG:''}});}
+  catch(error){reject(transportNotStarted(error,'process-start'));return;}
   let stdout='',stderr='',stdoutBytes=0,stderrBytes=0,reason=null;let done=false,out=null,envelopeReceived=false,closeCode=null;
+  let spawned=false;
+  child.once('spawn',()=>{spawned=true;});
   const decoder=new TextDecoder('utf-8',{fatal:true}),errorDecoder=new StringDecoder('utf8');
   let killTimer,cleanupTimer;
   const observation=()=>commandObservation072({envelope:out,envelopeReceived,exitCode:closeCode,transportReason:reason??(out?.isError?'command_error_reported':closeCode!==null&&closeCode!==0?'nonzero_exit':null)});
@@ -227,8 +244,11 @@ export async function nativeCommand(session,args,{root=ROOT,cwd=root,timeoutMs=3
    if(done||stderrBytes>=20000)return;
    const part=b.subarray(0,20000-stderrBytes);stderrBytes+=part.length;stderr+=errorDecoder.write(part);
   });
-  const fail=e=>{if(done)return;done=true;clearTimers();reject(reason?failure(reason):e);};
-  child.once('error',e=>fail(new Error(redactError(e.message,env.PLAYWRIGHT_MCP_EXTENSION_TOKEN))));
+  child.once('error',error=>{
+   if(done)return;
+   done=true;clearTimers();
+   reject(spawned?failure(reason??'child_process_error'):transportNotStarted(error,'process-start'));
+  });
   child.once('close',code=>{
    if(done)return;done=true;closeCode=code;clearTimers();
    if(!reason)try{stdout+=decoder.decode();}catch{reason='invalid_response_utf8_effect_unknown';}
@@ -246,7 +266,8 @@ export async function nativeCommand(session,args,{root=ROOT,cwd=root,timeoutMs=3
    resolve(value===undefined?out:value);
   });
  });
- }finally{if(codeFile)await unlink(codeFile).catch(()=>{});if(codeDir)await rmdir(codeDir).catch(()=>{});}
+ }catch(error){if(preparationStage)throw transportNotStarted(error,preparationStage);throw error;}
+ finally{if(codeFile)await unlink(codeFile).catch(()=>{});if(codeDir)await rmdir(codeDir).catch(()=>{});}
 }
 
 // No new transport: every browser operation uses the existing Playwright CLI session.
@@ -312,7 +333,7 @@ export class BrowserAccess {
  }
  async pageProviderCall092(action,binding,options={},transport){
   const request={...options,action,binding};
-  const r=await this.run(`async page=>(${extensionPageProvider092.toString()})(page,${scriptValue(request, json)})`,transport);
+  const r=await this.run(`async page=>(${extensionPageProvider092.toString()})(page,${scriptValue(request, json)},(${prefixUTF16.toString()}))`,transport);
   if(!r?.ok){
    const notAttempted=r?.error?.attempted===false;
    throw Object.assign(Error(r?.error?.message||'Scoped Playwright provider unavailable'),{
@@ -703,6 +724,7 @@ export class BrowserAccess {
    Object.assign(e,{code:refused?'OPEN_NAVIGATION_NOT_DISPATCHED':'OPEN_NAVIGATION_UNCERTAIN',tabId:lease.tabId,lease,
     creationDispatch:'command-completed',navigationDispatch:refused?'not-attempted':'attempted-effect-unknown',
     navigation:refused?'not-dispatched':'failed-or-unknown',effectUnknown:!refused,commandObservation:cause.commandObservation,
+    ...(['TRANSPORT_PREPARATION_FAILED','TRANSPORT_START_FAILED'].includes(cause.code)?{diagnostic:cause.diagnostic}:{}),
     navigationReceipt:receipt,navigationReceiptPersistence:saved,cause});
    e.dispatch=e.navigationDispatch;
    if(download)e.download=download;

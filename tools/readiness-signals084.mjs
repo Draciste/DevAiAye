@@ -1,6 +1,7 @@
 import {inspectData066} from './data-boundary066.mjs';
 import {observeRetryAfter} from './retry-after.mjs';
 import {verificationControl081} from './verification-control081.mjs';
+import {prefixUTF16} from './utf16-slice.mjs';
 
 const keys=['ready','empty','error','login','challenge','loading'];
 const selector=s=>typeof s==='string'&&s.length<=1024&&s.trim().length>0;
@@ -17,7 +18,7 @@ export function validateReadinessOptions084(input={}){
 }
 
 // Serialize this function with the selected element and verification label readers.
-export function sampleReadiness084(p,visibleTextPredicate,verificationControl=verificationControl081){
+export function sampleReadiness084(p,visibleTextPredicate,verificationControl=verificationControl081,prefix=prefixUTF16){
  const identity=()=>({url:location.href,document:String(performance.timeOrigin)}),before=identity(),start=performance.now();
  const markerKeys=['ready','empty','error','login','challenge','loading'];
  const markers=Object.fromEntries(markerKeys.map(k=>[k,p.markers[k]?{matched:false,incomplete:false,count:0}:null]));
@@ -25,10 +26,10 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
  let visited=0,reason='end-of-document',invalidSelector=false,refreshOmitted=0,checkingStatus=false,verificationLabelsTruncated=0;
  let navigationTiming={state:'unavailable',status:null,source:'current-document-navigation-timing',meaning:'Navigation responseStatus is unavailable; no HTTP status inferred.'};
  try{const entry=performance.getEntriesByType('navigation')[0];const status=entry?.responseStatus;if(status===0)navigationTiming={...navigationTiming,state:'zero',meaning:'Navigation responseStatus is zero; HTTP status is unavailable or undisclosed.'};else if(Number.isInteger(status)&&status>=100&&status<=599)navigationTiming={state:'observed',status,source:'current-document-navigation-timing',meaning:'Browser navigation timing reports a status for the current document; this does not prove server completion or application readiness.'};}catch{}
- const title=typeof document.title==='string'?document.title.slice(0,256).trim():'';
+ const title=typeof document.title==='string'&&document.title.length<=256?document.title.trim():'';
  const checkingTitle=/^(just a moment|checking your browser|checking your browser before accessing|please wait|one moment)(?:[.…! ]*)$/i.test(title);
  let providerPath=false;try{providerPath=new URL(before.url).pathname.startsWith('/cdn-cgi/challenge-platform/');}catch{}
- const shortText=root=>{let n=root.firstChild,visited=0,out='';while(n&&visited++<32&&out.length<256){if(n.nodeType===3)out+=(n.nodeValue||'').slice(0,256-out.length);if(n.firstChild){n=n.firstChild;continue;}while(n&&n!==root&&!n.nextSibling)n=n.parentNode;if(!n||n===root)break;n=n.nextSibling;}return n&&n!==root?null:out.replace(/\s+/g,' ').trim();};
+ const shortText=root=>{let n=root.firstChild,visited=0,out='';while(n&&n!==root){if(visited++>=32)return null;if(n.nodeType===3){const value=n.nodeValue||'';if(value.length>256-out.length)return null;out+=value;}if(n.firstChild){n=n.firstChild;continue;}while(n&&n!==root&&!n.nextSibling)n=n.parentNode;n=n===root?null:n?.nextSibling;}return out.replace(/\s+/g,' ').trim();};
  const walker=document.documentElement?document.createTreeWalker(document.documentElement,NodeFilter.SHOW_ELEMENT):null;
  let node=document.documentElement;
  while(node){
@@ -41,12 +42,12 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
    for(const k of markerKeys)if(markers[k]&&node.matches(p.markers[k])){const m=markers[k];m.count++;if(m.count<=20){const v=visibleTextPredicate(node);if(v.visible)m.matched=true;if(v.incomplete)m.incomplete=true;}else m.incomplete=true;}
   }catch{invalidSelector=true;reason='selector-or-sample-error';break;}
   const tag=String(node.tagName||'').toLowerCase();
-  if(tag==='meta'&&(node.getAttribute('http-equiv')||'').trim().toLowerCase()==='refresh'){if(refresh.length<16){const raw=node.getAttribute('content')||'';refresh.push({content:raw.slice(0,512),truncated:raw.length>512});}else refreshOmitted++;}
+  if(tag==='meta'&&(node.getAttribute('http-equiv')||'').trim().toLowerCase()==='refresh'){if(refresh.length<16){const raw=node.getAttribute('content')||'',part=prefix(raw,512),valid=part.isWellFormed();refresh.push({content:valid?part:'',truncated:!valid||part.length<raw.length});}else refreshOmitted++;}
   if(hints.length<12&&(tag==='body'||tag==='main')&&(node.getAttribute('aria-busy')||'').trim().toLowerCase()==='true'){const v=visibleTextPredicate(node);if(v.visible)hints.push({kind:'busy-declaration',strength:'declared',source:'visible-main-or-body-aria-busy',interaction:'unresolved'});}
   if((checkingTitle||providerPath)&&(tag==='h1'||(node.getAttribute('role')||'').toLowerCase()==='status')&&node.closest?.('main,body')){const status=shortText(node);if(status&&/^(checking your browser(?: before accessing)?|checking if the site connection is secure|verifying you are human|verify you are human|performing security verification|please wait while (?:we )?(?:check|verify)[^.]*)(?:[.…! ]*)$/i.test(status)&&visibleTextPredicate(node).visible)checkingStatus=true;}
   // Candidate labels only on actual controls; prose and script presence are never gates.
   if(hints.length<12){
-   const label=verificationControl(node,{deadline:start+p.budgetMs});
+   const label=verificationControl(node,{deadline:start+p.budgetMs},prefix);
    if(label?.truncated)verificationLabelsTruncated++;
    if(label?.matched&&visibleTextPredicate(node).visible&&node.checkVisibility?.({opacityProperty:true,visibilityProperty:true,contentVisibilityAuto:true})!==false){
     hints.push({kind:'verification-control-candidate',strength:'heuristic',source:'visible-control-label',basis:{labelSource:label.source,labelTruncated:false},interaction:'unresolved'});

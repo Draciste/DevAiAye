@@ -26,6 +26,8 @@ function safeError(raw){
  e.effectDiagnostic.artifact=fields(get(d,'artifact'),['state','path','bytes','maxBytes','sha256']);
  e.defense=fields(get(raw,'defense'),['state','control','scope','reason','maliciousIntent'],512);
  e.diagnostic=fields(get(raw,'diagnostic'),['kind','state','phase','reason','field','limit','observed','matches','scope','next'],1024);
+ const systemCode=get(get(raw,'diagnostic'),'systemCode');
+ if(e.diagnostic.kind==='data-boundary066'&&e.diagnostic.phase==='transport'&&typeof systemCode==='string'&&/^[A-Z][A-Z0-9_]{1,39}$/.test(systemCode))e.diagnostic.systemCode=systemCode;
  e.ownedCloseReceipt=fields(get(raw,'ownedCloseReceipt'),['tabId','creationId','closeRequest','verificationState','leasePersistence'],128);
  e.serverEffect=get(raw,'serverEffect');e.responseReceipt=fields(get(raw,'responseReceipt'),['state','status','bytes']);e.cause=fields(get(raw,'cause'),['message'],65536);return e;
 }

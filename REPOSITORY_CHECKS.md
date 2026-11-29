@@ -11,6 +11,12 @@ The catalogue checks resolve guide references and compare lifecycle schemas with
 their catalogue entries. Provider tests cover CDP prerequisites and bounded page
 alternatives, plus the legacy response observer's admission behavior.
 
+DevAiAye 0.4.91 passed 101 repository tests on Windows with Node.js 26.13.1,
+disposable Chrome, FFmpeg and ffprobe. The boundary checks compare exact Unicode
+values, completeness and independent delivery paths. They also observe a child
+process marker and compare it with transport classification and the navigation
+recovery decision. The media check observes actual local manifest requests.
+
 DevAiAye 0.4.90 passed 93 repository tests on Windows with Node.js 26.13.1
 and disposable Chrome enabled. Three optional FFmpeg/ffprobe tests were
 skipped. An independent smoke check ran the pinned Playwright CLI against
