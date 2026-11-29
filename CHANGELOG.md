@@ -1,0 +1,131 @@
+# DevAiAye changelog
+
+The first version added to GitHub was
+[0.4.84](https://github.com/Draciste/DevAiAye/commit/f602cc0722cb1124f548f91f45e34a422e379c65)
+on 28 November 2026. The first entry in GitHub Releases was
+[0.4.85](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.85) later that day.
+The local version history is reconstructed from dated release manifests,
+implementation notes and verification records.
+
+## Tagged releases
+
+| Version | Published (UTC) | Main changes |
+| --- | --- | --- |
+| [0.4.95](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.95) | 2026-11-29 | Check the Sharp codec before screenshot or tile assembly work. Explain incomplete image dimensions and optional native packages. [Notes](RELEASE_0.4.95.md) |
+| [0.4.94](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.94) | 2026-11-29 | Unify CLI, MCP, package and runtime version reporting and automatically test release tags. [Notes](RELEASE_0.4.94.md) |
+| [0.4.93](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.93) | 2026-11-29 | Publish connection guidance and fix links emitted by expanded CLI help. [Notes](RELEASE_0.4.93.md) |
+| [0.4.92](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.92) | 2026-11-29 | Improve navigation recovery, evidence projections, capture bounds, and scoped media diagnostics. [Notes](RELEASE_0.4.92.md) |
+| [0.4.91](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.91) | 2026-11-29 | Preserve Unicode at preview boundaries and distinguish CLI startup failures from uncertain browser effects. [Notes](RELEASE_0.4.91.md) |
+| [0.4.90](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.90) | 2026-11-29 | Encode arguments for browser scripts and use private transient files for script transport. [Notes](RELEASE_0.4.90.md) |
+| [0.4.89](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.89) | 2026-11-29 | Correct audit findings across data boundaries, diagnostics, and result verification. [Notes](RELEASE_0.4.89.md) |
+| [0.4.88](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.88) | 2026-11-29 | Describe browser-provider limits in the catalogue and surface alternatives and diagnostic evidence. [Notes](RELEASE_0.4.88.md) |
+| [0.4.87](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.87) | 2026-11-28 | Bound trace viewing, media operations and observer behavior. [Notes](RELEASE_0.4.87.md) |
+| [0.4.86](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.86) | 2026-11-28 | Integrate scan and audit fixes for result boundaries, media evidence, and browser workflows. [Notes](RELEASE_0.4.86.md) |
+| [0.4.85](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.85) | 2026-11-28 | First tagged release. Harden browser and local processing and improve media, checkpoint, and result evidence. [Notes](RELEASE_0.4.85.md) |
+
+## First GitHub source snapshot
+
+### 0.4.84
+
+Qualified locally on 24 November and imported into GitHub on 28 November
+2026. Added disposable browser scenarios, workflow observation and evidence
+export, and screenshot-bound pointer input. The import had no release tag.
+[Source snapshot](https://github.com/Draciste/DevAiAye/tree/f602cc0722cb1124f548f91f45e34a422e379c65) ·
+[Implementation notes](CUA_INSPIRED084.md).
+
+## Local development before the GitHub import
+
+These records list verified version labels. They describe what changed locally
+and do not imply that an installable GitHub release exists for each version.
+
+| Version | Main changes |
+| --- | --- |
+| 0.4.83 | Improve media manifest selection and acquisition, extraction, workflow recovery, and scoped HTTP pacing. |
+| 0.4.82 | Preserve media provenance and focus recovery, refine selector and extraction contracts, and handle HTTP leap seconds. |
+| 0.4.81 | Correct media dependency reports, capture identity, observer cleanup, result delivery, and input contracts. |
+| 0.4.80 | Improve media identity and transfer, readiness and observer recovery, result delivery, and queue compatibility. |
+| 0.4.79 | Improve media selection, read limits and recovery, source evidence, checkpoints, and cleanup. |
+| 0.4.78 | Add diagnostics for compact-read execution-context loss while retaining the same-tab source guard. |
+| 0.4.77 | Preserve interrupted action receipts and same-path recovery, clarify compact bundle schema and open DASH ranges. |
+| 0.4.76 | Improve recovery for committed diagnostic files, routine and form action evidence, and DASH selection coverage. |
+| 0.4.75 | Correct action and readiness evidence, diagnostic file recovery, and DASH representation declarations. |
+| 0.4.74 | Improve observer lifecycle, diagnostics recovery, batch attempt history, and DASH index reporting. |
+| 0.4.73 | Repair watch checkpoints, action evidence, recovery, and DASH segment-list timing. |
+| 0.4.72 | Distinguish unresolved grid ownership, reconcile concurrent WebMCP cancellation, and refine action and form receipts. |
+| 0.4.71 | Improve zero-match recovery, managed-selector admission, and evidence for grid ownership and dimensions. |
+| 0.4.70 | Improve WebMCP enumeration and cancellation evidence, logical grid row checks, and consistent recipe input snapshots. |
+| 0.4.69 | Preserve full source identity behind shortened URLs, validate CPU trace timing, and improve workflow resume evidence. |
+| 0.4.68 | Correct evidence, CPU profiles, workflow and recipe state, media observations, and AI interfaces. |
+| 0.4.67 | Fix browser group handling, workflow and diagnostic recovery, discovery, and validation. |
+| 0.4.66 | Integrate peer findings for page workflows, diagnostic evidence, local reading, discovery, and compatibility. |
+| 0.4.65 | Refine CDP script identity and debugger lifecycle, WebMCP, network evidence, and Chrome group cleanup receipts. |
+| 0.4.64 | Improve owned-tab cleanup, batch control, durable evidence and the tests that verify them. |
+| 0.4.63 | Reconcile closure of the original Playwright page after a lost daemon reply. |
+| 0.4.62 | Validate the MCP action baseline and report asset header deadlines and scoped postconditions. |
+| 0.4.61 | Add viewport-scoped icon evidence, compact download conclusions, and connection-page cleanup evidence. |
+| 0.4.60 | Improve provider-aware control discovery, conditional follow-up, and file-specific download evidence. |
+| 0.4.59 | Add fieldwork diagnostics for actions, transfers, navigation, MCP discovery, and sessions. |
+| 0.4.58 | Add an explicit negative-baseline option for actions and distinguish creation, navigation, application evidence, and cancellation. |
+| 0.4.57 | Verify attachment readiness after identification and claim retirement. Record verified, scheduled, or unresolved cleanup separately. |
+| 0.4.56 | Improve attachment recovery, cleanup, durable batch evidence, cancellation, catalogue and optional diagnostics. |
+| 0.4.55 | Clean up the original automatic Playwright connection tab and report its disposition. |
+| 0.4.54 | Refresh Playwright and runtime dependencies and verify extension session detection. |
+| 0.4.53 | Add optional source-bound native text fill, scoped events, and separately verified form persistence. |
+| 0.4.52 | Improve source-bound form writes, field readback, transport diagnostics, and workflow recovery. |
+| 0.4.51 | Add a scoped provider for the official Playwright Extension without a persistent connection page. |
+| 0.4.50 | Improve durable evidence, attachment identity, asset transfer, and client lifecycle after remote review. |
+| 0.4.49 | Improve control discovery, same-tab verification, target diagnostics, and asset evidence after field use. |
+| 0.4.48 | Improve readiness, durable evidence, data fidelity, and browser lifecycle after peer review. |
+| 0.4.47 | Align composed results, lifecycle recovery, discovery, and portability with the documented contracts. |
+| 0.4.46 | Improve source and claim continuity, protocol fidelity, and feedback on bounded results. |
+| 0.4.45 | Integrate typed advanced readers, measured readiness, and source and delivery checks. |
+| 0.4.44 | Fix catalogue, public entry points, and operation chaining. |
+| 0.4.43 | Add delayed-page readiness handling and explicitly timed reads. |
+| 0.4.42 | Improve original source and claim admission, selected evidence, inventory, media fidelity, and diagnostics. |
+| 0.4.41 | Improve ownership, recovery, input and output contracts, and retention of original observations. |
+| 0.4.40 | Add extension-inspired access observations, and improve discovery, cancellation, claim continuity, and cache identity. |
+| 0.4.39 | Improve archive and dynamic form workflows, selection receipts, dependent controls, popup evidence, and bounded errors. |
+| 0.4.38 | Improve field diagnostics, form receipts, frames, and optional timed and visual observations. |
+| 0.4.37 | Improve recovery and diagnostic output receipts, and simplify discovery and distribution checks. |
+| 0.4.36 | Improve Chrome admission and MCP environment diagnostics, with explicit manual mode and bounded waits. |
+| 0.4.35 | Improve feedback and discovery so callers can find relevant capabilities and understand incomplete results. |
+| 0.4.34 | Integrate audit fixes for correctness, recovery, packaging, runtime observations, and discovery. |
+| 0.4.33 | Integrate peer-inspired routes and follow-up diagnostics. |
+| 0.4.32 | Add OpenCLI-inspired interaction diagnostics, including annotated captures and target recovery hints. |
+| 0.4.31 | Add navigation status and attempt receipts. Improve transport diagnostics and writing diagnostic output. |
+| 0.4.30 | Add explicit performance observers, offline and cache inspection, and extension lifecycle checks. |
+| 0.4.29 | Improve focus cleanup after same-document navigation and add observed form requests and optional owned-tab close verification. |
+| 0.4.28 | Add field evidence routes for collection, representation, and image variants. |
+| 0.4.27 | Integrate peer review and add routes for more complete retained results. |
+| 0.4.26 | Harden processing and diagnostics against disruptive inputs and failures. |
+| 0.4.25 | Harden malformed data handling and preserve context for date, time, and other formatted values. |
+| 0.4.24 | Preserve frame-inventory and observer coverage, retain MCP recovery handles, and honor cumulative bundle-read budgets. |
+| 0.4.23 | Add native audit improvements and an optional Lighthouse provider. |
+| 0.4.22 | Repair independently audited behavior from 0.4.21 and improve contracts and operational hints. |
+| 0.4.21 | Integrate peer research and additional resource, media, and artifact workflows. |
+| 0.4.20 | Integrate twelve mechanisms from related browser tools, including source-map and diagnostic routes. |
+| 0.4.19 | Improve native scroll observations for captures, URL classification, PDF text-operator offsets, and mixed HTML/SVG/MathML discovery. |
+| 0.4.18 | Add passive signals for copy, print, save and capture restrictions alongside local analysis and evidence. |
+| 0.4.17 | Extend source-aware extraction and passive inspection of web behavior. |
+| 0.4.16 | Clarify how form choices match value, label or index. Add scoped focus observations and distinguish visibility from native focus. |
+| 0.4.15 | Improve text, forms, selected records, and diagnostics while continuing work on the existing tab. |
+| 0.4.14 | Integrate live-retest refinements for graphics and field workflows while preserving the map contracts. |
+| 0.4.13 | Improve field reading, maps, exact control discovery, and practical acquisition routes after two live reviews. |
+| 0.4.12 | Improve file-selection lifetime, compact evidence, optional effect diagnostics, and complex-surface workflows. |
+| 0.4.11 | Add visible and full-page screenshots, mobile and desktop display modes, and responsive sweeps. |
+| 0.4.10 | Improve recovery, compact discovery, and local querying of a retained result. |
+| 0.4.9 | Correct result delivery, source and control observations, and recovery guidance after audit. |
+| 0.4.8 | Reconcile catalogue entries with the actual command and method contracts. |
+| 0.4.7 | Add typed batch execution, durable recovery, progress, and resource and effect checks. |
+| 0.4.6 | Add add-on and interference diagnostics, sign-in and expiry hints, tab focus continuity, and service-route discovery. |
+| 0.4.5 | Add everyday browser and form workflows, typed discovery, optional stdio MCP, and visual test artifacts. |
+| 0.4.4 | Add AI-facing evidence, selective freshness checks, progress diagnostics, and task recovery. |
+| 0.4.3 | Improve transport deadlines, emulation recovery, and VM and runtime diagnostics. |
+| 0.4.2 | Repair the DOM observer and expand qualification on browser labs, including Apple environments. |
+| 0.4.1 | Integrate two independent audits and improve model, input, and control handling. |
+| 0.4.0 | Add opt-in media, GIS, rich application diagnostics, selected asset acquisition, and offline media validation. |
+| 0.3.0 | Add community-inspired developer, recovery, and scoped debugging routes. |
+| 0.2.3 | Add uBlock-inspired DOM and selector inspection, local trace explanations, and cache, asset, and timing checks. |
+| 0.2.2 | Add the field engine and scoped network, frame, evidence, and artifact workflows. |
+| 0.2.1 | Integrate independent audit fixes for browser and local diagnostics. |
+| 0.2.0 | Record the early integration milestone with browser workflows, state and outcome checks, bounded acquisition, and live Chrome qualification. |

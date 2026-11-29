@@ -20,7 +20,9 @@ extracted records, it can continue investigating offline without loading the
 site again.
 
 **Current release** — See the [release metadata](RELEASE.json) and
-[release history](https://github.com/Draciste/DevAiAye/releases). DevAiAye
+[GitHub Releases](https://github.com/Draciste/DevAiAye/releases). The
+[full version history and changelog](CHANGELOG.md) includes intermediate
+local versions and the original source import. DevAiAye
 supports desktop Chrome on Windows, Linux, and macOS, including standard
 Chrome and compatible Chrome for Testing builds. The documentation is
 still in progress. The CLI and MCP report the project version from
