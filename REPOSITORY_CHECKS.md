@@ -1,5 +1,12 @@
 # Repository checks
 
+## 0.4.94 qualification on Windows
+
+All 110 checkout tests passed with disposable Chrome and native FFmpeg and
+ffprobe checks enabled. The release check compares the project manifest,
+runtime bundle and lockfile, both CLI version forms, and the version reported
+by a newly started MCP server.
+
 ## 0.4.93 qualification on Windows
 
 All 109 checkout tests passed with disposable Chrome and native FFmpeg and
@@ -69,9 +76,10 @@ closure. A managed installation selects its own release independently.
   also check that over-budget derivation leaves no published output.
 ## GitHub release qualification
 
-The **Portability** workflow is started manually with `workflow_dispatch`.
-Dispatch it against the intended release branch or tag and verify the run's
-commit before relying on the result. The matrix runs the checkout suite on
+The **Portability** workflow runs automatically for version tags and can
+also be started manually for a branch or tag. Verify the run's commit before
+relying on the result. The release checks compare the tag, the project and
+runtime package metadata, and the CLI and MCP versions. The matrix runs the checkout suite on
 GitHub-hosted Windows, Linux and macOS. A separate Linux job uses the minimum
 Node version and checks the packaged CLI. Live browser and native media
 coverage depend on the provider and optional tools on each platform.

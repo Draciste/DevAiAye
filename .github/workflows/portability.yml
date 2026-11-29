@@ -1,6 +1,10 @@
 name: Portability
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
 
 permissions:
   contents: read
@@ -24,6 +28,16 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: ${{ matrix.node }}
+      - name: Check release tag
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          DEVAIAYE_REF_NAME: ${{ github.ref_name }}
+        run: |
+          $release = Get-Content RELEASE.json -Raw | ConvertFrom-Json
+          if ($env:DEVAIAYE_REF_NAME -cne ('v' + $release.version)) {
+            throw 'Git tag differs from the DevAiAye release version.'
+          }
       - run: npm run setup
       - run: npm test
       - name: Verify the packaged CLI at the minimum Node.js version

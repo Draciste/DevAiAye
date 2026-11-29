@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 import {lstatSync,openSync,fstatSync,readSync,closeSync} from 'node:fs';
 import {parseJSON066} from './data-boundary066.mjs';
-const root=path.dirname(path.dirname(fileURLToPath(import.meta.url))),version=createRequire(import.meta.url)('../package.json').version;
+const root=path.dirname(path.dirname(fileURLToPath(import.meta.url))),version=createRequire(import.meta.url)('../RELEASE.json').version;
 // Pointer shape and limit mirror the stable launcher. The release is also
 // usable standalone, where the stable launcher module may be absent.
 function selector(file,managed){

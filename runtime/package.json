@@ -1,4 +1,7 @@
 {
+  "name": "devaiaye-runtime",
+  "version": "0.4.94",
+  "private": true,
   "dependencies": {
     "@axe-core/playwright": "4.14.1",
     "@jridgewell/trace-mapping": "0.3.31",

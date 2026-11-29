@@ -1,5 +1,15 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {createRequire} from 'node:module';import {fileURLToPath} from 'node:url';import {spawnSync} from 'node:child_process';import {statSync} from 'node:fs';
 const root=new URL('../',import.meta.url),req=createRequire(new URL('../runtime/package.json',import.meta.url));
+test('CLI, root package and runtime bundle carry the release version',()=>{
+ const release=req('../RELEASE.json'),bundle=req('./package.json'),lock=req('./package-lock.json');
+ assert.match(release.version,/^\d+\.\d+\.\d+$/);
+ for(const metadata of [req('../package.json'),bundle,lock,lock.packages['']])assert.equal(metadata.version,release.version);
+ for(const flag of ['version','--version']){
+  const cli=spawnSync(process.execPath,[fileURLToPath(new URL('bin/devaiaye.mjs',root)),flag],{encoding:'utf8',windowsHide:true,timeout:10000});
+  assert.equal(cli.status,0,cli.stderr);
+  assert.equal(JSON.parse(cli.stdout).version,release.version);
+ }
+});
 test('actual CLI accepts precise qualified catalogue IDs for schema lookup',()=>{for(const id of ['browser.readPage','local.assessExtractionCoverage']){const r=spawnSync(process.execPath,[fileURLToPath(new URL('tools/devaiaye.mjs',root)),'schema',id],{encoding:'utf8',windowsHide:true,timeout:10000});assert.equal(r.status,0,r.stderr);assert.equal(JSON.parse(r.stdout).result.id,id);}});
 test('expanded developer help names usable guides in the release',()=>{
  const r=spawnSync(process.execPath,[fileURLToPath(new URL('bin/devaiaye.mjs',root)),'dev','--help','--full'],{encoding:'utf8',windowsHide:true,timeout:10000});
@@ -12,6 +22,7 @@ test('actual stdio MCP returns qualified contracts and rejects missing or mispla
  const {Client}=req('@modelcontextprotocol/sdk/client/index.js'),{StdioClientTransport}=req('@modelcontextprotocol/sdk/client/stdio.js');
  const fixture=fileURLToPath(new URL('./fixtures/catalog-mcp-fixture.mjs',import.meta.url));
  const client=new Client({name:'catalog085',version:'1'},{capabilities:{}}),transport=new StdioClientTransport({command:process.execPath,args:[fixture],stderr:'pipe'});const call=(name,args)=>client.callTool({name,arguments:args}),value=r=>JSON.parse(r.content[0].text);try{await client.connect(transport);
+ assert.equal(client.getServerVersion()?.version,req('../RELEASE.json').version);
  const schema=(await client.listTools()).tools.find(tool=>tool.name==='devaiaye_browser').inputSchema;
  const ajv=new (req('ajv'))({strict:false});
  const validate=ajv.compile(schema);

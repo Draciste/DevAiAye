@@ -23,7 +23,9 @@ site again.
 [release history](https://github.com/Draciste/DevAiAye/releases). DevAiAye
 supports desktop Chrome on Windows, Linux, and macOS, including standard
 Chrome and compatible Chrome for Testing builds. The documentation is
-still in progress.
+still in progress. The CLI and MCP report the project version from
+`RELEASE.json`. The package and runtime bundle use the same version,
+and the GitHub tag adds a `v` prefix. Dependencies retain their upstream versions.
 
 More than just another browser Dev Tool. Built for AI agents to browse websites, use online services, and conduct research, OSINT, and data mining across sources such as archives, map services, GIS portals, and satellite imagery platforms.
 

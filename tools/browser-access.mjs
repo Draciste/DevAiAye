@@ -115,7 +115,7 @@ import {mediaCollectionMethods} from './media-collection.mjs';
 import {aiBrowserMethods} from './browser-ai.mjs';
 
 const FEATURES_REVISION=41;
-export const DEVAIAYE_VERSION=createRequire(import.meta.url)('../package.json').version;
+export const DEVAIAYE_VERSION=createRequire(import.meta.url)('../RELEASE.json').version;
 import {connectionReleaseStatus083} from './runtime-identity083.mjs';
 const ROOT=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PW='mmlmfjhmonkocbjadbfplnigmagldckm';
