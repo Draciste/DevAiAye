@@ -19,9 +19,11 @@ segments the browser loaded. With saved page snapshots, network traces, and
 extracted records, it can continue investigating offline without loading the
 site again.
 
-**First Public Release** — The software works and the documentation is still
-in progress. DevAiAye supports desktop Chrome on Windows, Linux, and macOS,
-including standard Chrome and compatible Chrome for Testing builds.
+**Current release** — See the [release metadata](RELEASE.json) and
+[release history](https://github.com/Draciste/DevAiAye/releases). DevAiAye
+supports desktop Chrome on Windows, Linux, and macOS, including standard
+Chrome and compatible Chrome for Testing builds. The documentation is
+still in progress.
 
 More than just another browser Dev Tool. Built for AI agents to browse websites, use online services, and conduct research, OSINT, and data mining across sources such as archives, map services, GIS portals, and satellite imagery platforms.
 

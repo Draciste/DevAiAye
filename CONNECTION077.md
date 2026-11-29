@@ -17,4 +17,10 @@
 
 For a connection you have already authorized, the official extension can provide a token for reuse. Supply it as `PLAYWRIGHT_MCP_EXTENSION_TOKEN` only to the process that needs it. Keep the value out of command arguments, repository files, logs, and generated artifacts. Follow the [upstream extension setup](https://github.com/microsoft/playwright-mcp#browser-extension) for enrollment and token management.
 
+The pinned Playwright CLI can pass the token to Chrome in local startup arguments
+when connecting automatically. Local process diagnostics can therefore include
+sensitive connection metadata. Keep that metadata out of logs and reports.
+Use `--interactive-consent` when you want the ordinary extension picker for
+this connection. DevAiAye omits the automatic token on that path.
+
 Use the same session ID and state root throughout an operation. Before replaying an interrupted operation, check its actual effect on the original tab and connection. Close only tabs owned by your task. Detach and Chrome's visible tab group state are separate observations.

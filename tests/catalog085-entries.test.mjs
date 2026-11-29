@@ -1,6 +1,13 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {createRequire} from 'node:module';import {fileURLToPath} from 'node:url';import {spawnSync} from 'node:child_process';
+import test from 'node:test';import assert from 'node:assert/strict';import {createRequire} from 'node:module';import {fileURLToPath} from 'node:url';import {spawnSync} from 'node:child_process';import {statSync} from 'node:fs';
 const root=new URL('../',import.meta.url),req=createRequire(new URL('../runtime/package.json',import.meta.url));
 test('actual CLI accepts precise qualified catalogue IDs for schema lookup',()=>{for(const id of ['browser.readPage','local.assessExtractionCoverage']){const r=spawnSync(process.execPath,[fileURLToPath(new URL('tools/devaiaye.mjs',root)),'schema',id],{encoding:'utf8',windowsHide:true,timeout:10000});assert.equal(r.status,0,r.stderr);assert.equal(JSON.parse(r.stdout).result.id,id);}});
+test('expanded developer help names usable guides in the release',()=>{
+ const r=spawnSync(process.execPath,[fileURLToPath(new URL('bin/devaiaye.mjs',root)),'dev','--help','--full'],{encoding:'utf8',windowsHide:true,timeout:10000});
+ assert.equal(r.status,0,r.stderr);
+ const guides=JSON.parse(r.stdout).guide.split(';').map(name=>name.trim());
+ assert.ok(guides.length>1);
+ for(const guide of guides)assert.ok(statSync(new URL(guide,root)).isFile(),guide);
+});
 test('actual stdio MCP returns qualified contracts and rejects missing or misplaced action arguments before effects',async()=>{
  const {Client}=req('@modelcontextprotocol/sdk/client/index.js'),{StdioClientTransport}=req('@modelcontextprotocol/sdk/client/stdio.js');
  const fixture=fileURLToPath(new URL('./fixtures/catalog-mcp-fixture.mjs',import.meta.url));

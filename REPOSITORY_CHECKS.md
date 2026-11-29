@@ -1,5 +1,12 @@
 # Repository checks
 
+## 0.4.93 qualification on Windows
+
+All 109 checkout tests passed with disposable Chrome and native FFmpeg and
+ffprobe checks enabled. The CLI regression runs the expanded developer help
+and checks that its guide references resolve. The package inventory includes
+the same guides.
+
 ## 0.4.92 qualification on Windows
 
 The repository suite passed 108 tests, including disposable Chrome and the
@@ -60,6 +67,11 @@ closure. A managed installation selects its own release independently.
 - In 0.4.87, the 39 peer media scenarios passed all 89 assertions, including direct
   manifest collection, native probe, decode and remux. The native regressions
   also check that over-budget derivation leaves no published output.
-- The **Portability** workflow runs the repository suite on GitHub-hosted
-  Windows, Linux and macOS. Live browser and native media coverage depend on
-  the available provider and optional tools on each platform.
+## GitHub release qualification
+
+The **Portability** workflow is started manually with `workflow_dispatch`.
+Dispatch it against the intended release branch or tag and verify the run's
+commit before relying on the result. The matrix runs the checkout suite on
+GitHub-hosted Windows, Linux and macOS. A separate Linux job uses the minimum
+Node version and checks the packaged CLI. Live browser and native media
+coverage depend on the provider and optional tools on each platform.
