@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const integer=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
 const events=new Set(['queued','replay-started','replay-succeeded','replay-failed','removed']);
@@ -83,7 +84,7 @@ export const offline071Methods={
   const checkLease=()=>{if(this.leases?.get(tabId)!==lease)throw Error('Offline snapshot lease changed');};
   const before=await this.identity(tabId);checkLease();
   const args={limit,registrationOffset,cacheOffset,includeCacheNames,includeWorkerURLs};
-  const result=checkedSnapshot(await this.run(await this.targetCode(tabId,`return target.evaluate(${offlineSnapshotRuntime071.toString()},${JSON.stringify(args)});`)),limit,includeCacheNames,includeWorkerURLs);
+  const result=checkedSnapshot(await this.run(await this.targetCode(tabId,`return target.evaluate(${offlineSnapshotRuntime071.toString()},${scriptValue(args)});`)),limit,includeCacheNames,includeWorkerURLs);
   checkLease();const after=await this.identity(tabId);checkLease();
   if(before.url!==after.url||before.document!==after.document||result.document!==before.document)throw Error('Offline snapshot document changed');
   return {kind:'offline-snapshot071',source:{tabId,document:before.document,scope:'claimed main document'},...result,meaning:'Page-realm API snapshot; page code can alter APIs or values. Online is a browser hint, not endpoint connectivity. Registration is not proof it handled a request; see existing network trace fromServiceWorker and cache evidence. Counts include only what this document can see. Pagination is a fresh snapshot on each call; changes can cause omissions or duplicates.',limits:'Native registration and cache name lists are returned in full to the page realm before projection; acquisition cannot be bounded in advance. Optional URLs and names may contain secrets, including in paths or queries, and are truncated at 2048 characters. No cache entries, bodies, queue contents, headers, cookies, or token APIs were read; no service worker, cache, network request or registration was changed. Unavailable is not zero. No replay or server effect verified.'};

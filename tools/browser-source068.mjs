@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {fieldRuntimeSource,visibleTextPredicate} from './field-runtime.mjs';
 import {inspectData066} from './data-boundary066.mjs';
 import {originalClaimGuard083} from './claim-guard083.mjs';
@@ -39,7 +40,7 @@ export const browserSource068Methods={async waitAndRead068(tabId,input={}){
  let dispatchedAt,returnedAt;
  try{
  const code=await this.targetCode(tabId,`
- const o=${JSON.stringify(o)},start=performance.now(),deadline=start+o.timeoutMs,origin=await target.evaluate(()=>({url:location.href,document:String(performance.timeOrigin)}));
+ const o=${scriptValue(o)},start=performance.now(),deadline=start+o.timeoutMs,origin=await target.evaluate(()=>({url:location.href,document:String(performance.timeOrigin)}));
  const loc=target.locator(o.selector);let samples=0,last='not-ready';
  const identity=()=>target.evaluate(()=>({url:location.href,document:String(performance.timeOrigin)}));
  const changed=x=>x.url!==origin.url||x.document!==origin.document;

@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {withinCodePoints} from './utf16-slice.mjs';
 
 // One bounded selected DOM window, optionally filtered by CSS/layout approximation.
@@ -110,7 +111,7 @@ export const virtualView065Methods={
   for(const [k,min,max]of [['frameIndex',0,99],['maxNodes',1,100000],['maxRows',1,1000]])if(!Number.isSafeInteger(q[k])||q[k]<min||q[k]>max)throw Error('Invalid virtual-view bound');
   if(!attr(q.indexAttribute)||q.keyAttribute!==undefined&&!attr(q.keyAttribute)||!Array.isArray(q.viewAttributes)||q.viewAttributes.length>10||q.viewAttributes.some(x=>!attr(x)))throw Error('Invalid view attributes');
   const lease=this.leases?.get(tabId);if(!lease)throw Error('Claim required');const before=await this.identity(tabId);
-  let scan;try{scan=await this.run(await this.targetCode(tabId,`const f=target.frames()[${q.frameIndex}];if(!f)throw Error('Frame unavailable');const r=await f.evaluate(${virtualViewRuntime065.toString()},${JSON.stringify(q)});const after=await f.evaluate(()=>({document:String(performance.timeOrigin),url:location.href}));if(target.frames()[${q.frameIndex}]!==f||r.frameDocument!==after.document||r.frameURL!==after.url)throw Error('Frame changed during window read');return r;`));}catch(e){
+  let scan;try{scan=await this.run(await this.targetCode(tabId,`const f=target.frames()[${q.frameIndex}];if(!f)throw Error('Frame unavailable');const r=await f.evaluate(${virtualViewRuntime065.toString()},${scriptValue(q)});const after=await f.evaluate(()=>({document:String(performance.timeOrigin),url:location.href}));if(target.frames()[${q.frameIndex}]!==f||r.frameDocument!==after.document||r.frameURL!==after.url)throw Error('Frame changed during window read');return r;`));}catch(e){
    if(e.code==='TRANSPORT_RESULT_UNAVAILABLE')Object.assign(e,{effectUnknown:false,dispatch:'read-result-unavailable',diagnostic:{...e.diagnostic,next:'Read the same claimed frame again or narrow the grid selector.'}});
    throw e;
   }

@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {withinCodePoints} from './utf16-slice.mjs';
 import {domNative057} from './dom-native057.mjs';
 
@@ -50,7 +51,7 @@ export async function browserCapture058Runtime(p, access) {
 const integer=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
 export const browserCapture058Methods={async inspectCaptureConstraints(tabId,{scope='body',maxNodes=500,maxItems=50,maxStylesheets=50,maxRules=1000,maxDepth=8,rootOnly=false}={}){
  if(typeof scope!=='string'||!scope.trim()||!withinCodePoints(scope,512)||!integer(maxNodes,1,5000)||!integer(maxItems,1,200)||!integer(maxStylesheets,1,200)||!integer(maxRules,1,10000)||!integer(maxDepth,1,32)||typeof rootOnly!=='boolean')throw Error('Invalid capture diagnostic options');
- const p={scope,maxNodes,maxItems,maxStylesheets,maxRules,maxDepth,rootOnly},lease=this.leases.get(tabId),session=this.session,connection=lease?.connectionDocument;if(!lease)throw Error('Explicit claim required');const before=await this.identity(tabId);const result=await this.run(await this.targetCode(tabId,`return target.evaluate(p=>(${browserCapture058Runtime.toString()})(p,(${domNative057.toString()})()),${JSON.stringify(p)});`));const after=await this.identity(tabId);if(this.leases.get(tabId)!==lease||this.session!==session||lease.connectionDocument!==connection||before.document!==after.document||before.url!==after.url)throw Error('Capture diagnostic source changed');return {...result,source:{tabId,document:before.document,urlStable:true}};
+ const p={scope,maxNodes,maxItems,maxStylesheets,maxRules,maxDepth,rootOnly},lease=this.leases.get(tabId),session=this.session,connection=lease?.connectionDocument;if(!lease)throw Error('Explicit claim required');const before=await this.identity(tabId);const result=await this.run(await this.targetCode(tabId,`return target.evaluate(p=>(${browserCapture058Runtime.toString()})(p,(${domNative057.toString()})()),${scriptValue(p)});`));const after=await this.identity(tabId);if(this.leases.get(tabId)!==lease||this.session!==session||lease.connectionDocument!==connection||before.document!==after.document||before.url!==after.url)throw Error('Capture diagnostic source changed');return {...result,source:{tabId,document:before.document,urlStable:true}};
 }};
 const int=(minimum,maximum)=>({type:'integer',minimum,maximum});
 export const browserCapture058Schemas={inspectCaptureConstraints:{type:'object',additionalProperties:false,properties:{scope:{type:'string',minLength:1,maxLength:512},maxNodes:int(1,5000),maxItems:int(1,200),maxStylesheets:int(1,200),maxRules:int(1,10000),maxDepth:int(1,32),rootOnly:{type:'boolean'}}}};

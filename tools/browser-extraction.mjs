@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {withinCodePoints} from './utf16-slice.mjs';
 import {extractionRuntime} from './extraction-runtime.mjs';
 import {dataProperty066} from './data-boundary066.mjs';
@@ -45,7 +46,7 @@ export const extractionMethods={
  async readBatch(tabId,items,opts={},sourceTracking){
   const req=requestOf(items,opts,sourceTracking),withSources=sourceTracking===trackExtractionSource;
   const evaluate=withSources?extractWithSources:extractionRuntime.toString();
-  const body=`return target.evaluate(${evaluate},${JSON.stringify(req)});`;
+  const body=`return target.evaluate(${evaluate},${scriptValue(req)});`;
   const result=await this.run(await this.targetCode(tabId,body),{timeoutMs:Math.max(10000,req.maxMs+5000)});
   if(!withSources)return result;
   const batch=dataProperty066(result,'batch'),sources=dataProperty066(result,'sources');

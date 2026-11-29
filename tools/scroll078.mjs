@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {inspectData066} from './data-boundary066.mjs';
 // A wide DOM does not allocate a sibling-sized queue. Geometry is observation,
 // not proof that scrolling changes the intended application model.
@@ -39,5 +40,5 @@ export const scroll078Methods={async findScrollContainers078(tabId,input={}){
  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!allowed.includes(k)))throw Error('Invalid scroll discovery options');
  const o={selector:'body',maxNodes:2000,limit:10,includeAncestors:true,...input};
  if(typeof o.selector!=='string'||!o.selector.trim()||o.selector.length>4096||!Number.isSafeInteger(o.maxNodes)||o.maxNodes<1||o.maxNodes>10000||!Number.isSafeInteger(o.limit)||o.limit<1||o.limit>100||typeof o.includeAncestors!=='boolean')throw Error('Invalid scroll discovery bounds');
- return this.run(await this.targetCode(tabId,`return target.evaluate(${scrollContainerRuntime078.toString()},${JSON.stringify(o)});`));
+ return this.run(await this.targetCode(tabId,`return target.evaluate(${scrollContainerRuntime078.toString()},${scriptValue(o)});`));
 }};

@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {writeFile,mkdir,unlink} from 'node:fs/promises';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
@@ -52,11 +53,11 @@ export async function enrollWelcome(client,info,run=code=>client.run(code)){
  try{await writeFile(temp,JSON.stringify(record),{flag:'wx',mode:0o600});await atomicReplace(temp,file);}
  finally{await unlink(temp).catch(()=>{});}
  client.welcomeOwner=record;
- const result=await run(`async page=>{const w=page.context().pages().filter(p=>p.url().startsWith('chrome-extension://mmlmfjhmonkocbjadbfplnigmagldckm/connect.html'));if(w.length!==1)throw Error('Ambiguous welcome');return w[0].evaluate(${welcomeLifecycleRuntime.toString()},${JSON.stringify({action:'enroll',record})});}`);
+ const result=await run(`async page=>{const w=page.context().pages().filter(p=>p.url().startsWith('chrome-extension://mmlmfjhmonkocbjadbfplnigmagldckm/connect.html'));if(w.length!==1)throw Error('Ambiguous welcome');return w[0].evaluate(${welcomeLifecycleRuntime.toString()},${scriptValue({action:'enroll',record})});}`);
  return result;
 }
 export async function scheduleWelcomeCleanup(client){
  const record=await readOwner(client);
  if(!valid(record)||record.session!==client.session)return {state:'not-owned-no-close',verifiedClosed:false};
- return client.run(`async page=>{const w=page.context().pages().filter(p=>p.url().startsWith('chrome-extension://mmlmfjhmonkocbjadbfplnigmagldckm/connect.html'));if(w.length!==1)throw Error('Ambiguous welcome');return w[0].evaluate(${welcomeLifecycleRuntime.toString()},${JSON.stringify({action:'schedule',record})});}`);
+ return client.run(`async page=>{const w=page.context().pages().filter(p=>p.url().startsWith('chrome-extension://mmlmfjhmonkocbjadbfplnigmagldckm/connect.html'));if(w.length!==1)throw Error('Ambiguous welcome');return w[0].evaluate(${welcomeLifecycleRuntime.toString()},${scriptValue({action:'schedule',record})});}`);
 }

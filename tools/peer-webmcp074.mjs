@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {randomUUID,createHash} from 'node:crypto';
 import {dataProperty066,inspectData066} from './data-boundary066.mjs';
 import {peerWebMCPRuntime074} from './peer-webmcp-runtime074.mjs';
@@ -27,7 +28,7 @@ async function runtime(c,h,action,extra={}){
  const guard=originalClaimGuard083(c,h.tabId);
  const q={...extra,action,id:h.id,session:h.session,tabId:h.tabId,connectionDocument:h.connectionDocument,claimGeneration:h.claimGeneration,source:h.source};
  let result;
- try{result=await c.run(String.raw`async page=>{const candidates=page.context().pages().filter(p=>p.url().startsWith('chrome-extension://mmlmfjhmonkocbjadbfplnigmagldckm/connect.html')&&new URL(p.url()).pathname==='/connect.html');const matches=[];for(const p of candidates){try{if(await p.evaluate(async doc=>{const self=await chrome.tabs.getCurrent();const contexts=await chrome.runtime.getContexts({contextTypes:['TAB'],documentIds:[doc]});return !!self&&contexts.some(c=>c.tabId===self.id&&c.documentId===doc);},${JSON.stringify(h.connectionDocument)}))matches.push(p);}catch{}}if(matches.length!==1||!matches[0].url().startsWith('chrome-extension://mmlmfjhmonkocbjadbfplnigmagldckm/connect.html')||new URL(matches[0].url()).pathname!=='/connect.html')throw Error('Exact extension connection unavailable or ambiguous');return matches[0].evaluate(${peerWebMCPRuntime074.toString()},${JSON.stringify(q)});}`,{admissionGuard:guard.check});}
+ try{result=await c.run(String.raw`async page=>{const candidates=page.context().pages().filter(p=>p.url().startsWith('chrome-extension://mmlmfjhmonkocbjadbfplnigmagldckm/connect.html')&&new URL(p.url()).pathname==='/connect.html');const matches=[];for(const p of candidates){try{if(await p.evaluate(async doc=>{const self=await chrome.tabs.getCurrent();const contexts=await chrome.runtime.getContexts({contextTypes:['TAB'],documentIds:[doc]});return !!self&&contexts.some(c=>c.tabId===self.id&&c.documentId===doc);},${scriptValue(h.connectionDocument)}))matches.push(p);}catch{}}if(matches.length!==1||!matches[0].url().startsWith('chrome-extension://mmlmfjhmonkocbjadbfplnigmagldckm/connect.html')||new URL(matches[0].url()).pathname!=='/connect.html')throw Error('Exact extension connection unavailable or ambiguous');return matches[0].evaluate(${peerWebMCPRuntime074.toString()},${scriptValue(q)});}`,{admissionGuard:guard.check});}
  catch(cause){
   const notAttempted=dataProperty066(cause,'dispatch')==='not-attempted';
   throw fail('WEBMCP074_TRANSPORT','Connection transport failed; reconcile retained handle and operation before replay',{

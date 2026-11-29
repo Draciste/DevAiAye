@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {createHash} from 'node:crypto';
 import {qualifyCoverage,evaluateFreshness,compareRepresentations} from './ai-evidence.mjs';
 import {diagnoseProgress,qualifyCapabilities} from './ai-diagnostics.mjs';
@@ -40,7 +41,7 @@ export const aiBrowserMethods={
   if(dependencies!==undefined&&(!Array.isArray(dependencies)||dependencies.length>13||new Set(dependencies).size!==dependencies.length||dependencies.some(x=>!allowedDependencies.includes(x))))throw Error('Invalid selected dependencies');
   if(previous!==undefined&&(!obj(previous)||previous.kind!=='ai-observation'||!obj(previous.dependencyVersions)||Object.entries(previous.dependencyVersions).some(([k,v])=>k.length>128||v!==null&&(typeof v!=='string'||!/^[a-f0-9]{64}$/.test(v)))))throw Error('Invalid previous observation');
   const before=await this.identity(tabId),lease=this.leases.get(tabId),source=hash([this.session,lease.connectionDocument,tabId,before.url]);
-  const result=await this.run(await this.targetCode(tabId,`return target.evaluate(${aiObservationRuntime.toString()},${JSON.stringify({selector,ready,loading,maxItems,maxChars,maxNodes,pseudo,bindings})});`));
+  const result=await this.run(await this.targetCode(tabId,`return target.evaluate(${aiObservationRuntime.toString()},${scriptValue({selector,ready,loading,maxItems,maxChars,maxNodes,pseudo,bindings})});`));
   const after=await this.identity(tabId);if(!same(before,after)||result?.document!==before.document||this.leases.get(tabId)!==lease)throw Error('AI observation source changed');
   const identity={source,document:before.document,query};
   const gaps=['child frames, shadow roots and unmounted/virtualized content are outside selected DOM scope'];
@@ -80,7 +81,7 @@ export const aiBrowserMethods={
     if(name==='webgpu'){scope='navigator.gpu presence only; no adapter or device test';status=navigator.gpu?'available':'unavailable';}
     if(name==='media'){scope='HTMLMediaElement canPlayType declarations only; no decode or audio output';const v=document.createElement('video');status='declared';reason=JSON.stringify({mp4:v.canPlayType('video/mp4; codecs="avc1.42E01E"'),webm:v.canPlayType('video/webm; codecs="vp8, vorbis"')});}
    }catch{status='unavailable';reason='Selected probe failed; cause unknown';}out.checks.push({capability:name,status,scope,reason:reason||'Selected probe result'});}return out;
-  },${JSON.stringify(checks)});`),{timeoutMs:10000});
+  },${scriptValue(checks)});`),{timeoutMs:10000});
   const after=await this.identity(tabId);if(!same(before,after)||observed.document!==before.document||this.leases.get(tabId)!==lease)throw Error('Capability source changed');
   const environment={browser:observed.browser,backend:'playwright-chrome-extension',runtime:process.version,build:release.version,platform:process.platform,architecture:process.arch,locale:observed.locale,timezone:observed.timezone};
   const current=observed.checks.map(r=>({...r,environment}));

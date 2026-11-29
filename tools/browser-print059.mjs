@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {withinCodePoints} from './utf16-slice.mjs';
 import {writeFile,rename,unlink} from 'node:fs/promises';
 import {join,isAbsolute} from 'node:path';
@@ -13,7 +14,7 @@ async function optional(file){try{return await readBoundedJSON(file,{maxBytes:81
 async function save(file,record){const tmp=file+'.'+randomUUID()+'.tmp';try{await writeFile(tmp,JSON.stringify(record),{flag:'wx',mode:0o600});await rename(tmp,file);}finally{await unlink(tmp).catch(e=>{if(e.code!=='ENOENT')throw e;});}}
 async function available(c,id,file){const env=await optional(join(c.dir,'input-env-'+id+'.json'));if(env&&env.status!=='restored')throw Error('Existing environment generation must be reconciled first');const p=await optional(file);if(p&&p.status!=='reset-confirmed')throw Error('Previous print comparison needs explicit reset/reconciliation');}
 const snapshotRuntime=(scope,access)=>{const a=access.query(document,scope);if(a.length!==1)throw Error('Print scope must match one element');const e=a[0],s=getComputedStyle(e),b=access.boxOf(e),clip=x=>String(x??'').slice(0,120);return {printMatches:matchMedia('print').matches,screenMatches:matchMedia('screen').matches,readyState:document.readyState,tag:clip(access.prop(e,'tagName')),connected:access.prop(e,'isConnected')===true,box:{width:b.width,height:b.height},styles:Object.fromEntries(['display','visibility','opacity','content-visibility','overflow','color','background-color','font-family','font-size','writing-mode'].map(k=>[k,clip(s.getPropertyValue(k))])),fonts:document.fonts?{status:document.fonts.status,size:document.fonts.size}:null};};
-async function snapshot(c,id,g,scope){if(!await g.stable())throw Error('Source or lease changed');const r=await c.run(await c.targetCode(id,`return target.evaluate(scope=>(${snapshotRuntime.toString()})(scope,(${domNative057.toString()})()),${JSON.stringify(scope)});`),{timeoutMs:10000});if(!await g.stable())throw Error('Source or lease changed');return r;}
+async function snapshot(c,id,g,scope){if(!await g.stable())throw Error('Source or lease changed');const r=await c.run(await c.targetCode(id,`return target.evaluate(scope=>(${snapshotRuntime.toString()})(scope,(${domNative057.toString()})()),${scriptValue(scope)});`),{timeoutMs:10000});if(!await g.stable())throw Error('Source or lease changed');return r;}
 const cdp=async(c,id,g,media)=>{if(!await g.stable())throw Error('Source or lease changed');await c.cdp(id,'Emulation.setEmulatedMedia',{media,features:[]},{expectedConnectionDocument:g.connection});if(!await g.stable())throw Error('Source or lease changed');};
 export const browserPrint059Methods={
  async comparePrintMedia(tabId,options={}){

@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {createHash,randomUUID} from 'node:crypto';
 import {watchSetupFailure} from './browser-diagnostics.mjs';
 
@@ -86,7 +87,7 @@ export const downloadMethods={
   const finalCheck=await this.readWatch(handle.subscription,{after:handle.cursor,limit:1});
   if(finalCheck.closed||finalCheck.reset||finalCheck.dropped||finalCheck.tabId!==tabId||Date.now()>=handle.expiresAt){handle.observationLost=true;throw new Error('Download observation became unavailable before activation');}
   const linkId='devaiaye-download-'+randomUUID();
-  const result=await this.effect(tabId,{id,summary:'Explicit download link activation (not file completion)',code:`async target=>{await target.evaluate(({url,id})=>{const a=document.createElement('a');a.id=id;a.href=url;a.download='';a.textContent='DevAiAye: download';a.style.cssText='position:fixed;top:4px;left:4px;z-index:2147483647;background:white;color:black;padding:8px';document.body.append(a);},${JSON.stringify({url,id:linkId})});try{await target.locator('#'+${JSON.stringify(linkId)}).click({timeout:5000,noWaitAfter:true});}finally{await target.evaluate(id=>document.getElementById(id)?.remove(),${JSON.stringify(linkId)});}return {verified:true,meaning:'Link activated once by browser input; watch the separately prepared observer for browser outcome.'};}`});
+  const result=await this.effect(tabId,{id,summary:'Explicit download link activation (not file completion)',code:`async target=>{await target.evaluate(({url,id})=>{const a=document.createElement('a');a.id=id;a.href=url;a.download='';a.textContent='DevAiAye: download';a.style.cssText='position:fixed;top:4px;left:4px;z-index:2147483647;background:white;color:black;padding:8px';document.body.append(a);},${scriptValue({url,id:linkId})});try{await target.locator('#'+${scriptValue(linkId)}).click({timeout:5000,noWaitAfter:true});}finally{await target.evaluate(id=>document.getElementById(id)?.remove(),${scriptValue(linkId)});}return {verified:true,meaning:'Link activated once by browser input; watch the separately prepared observer for browser outcome.'};}`});
   return {operation:result.operation,handle,meaning:'Activation acknowledged; download completion and saved file remain separate observations.'};
  }
 };

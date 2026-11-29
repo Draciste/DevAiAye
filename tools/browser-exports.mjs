@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {open, lstat, unlink} from 'node:fs/promises';
 import {createHash, randomUUID} from 'node:crypto';
 import path from 'node:path';
@@ -93,7 +94,7 @@ async function readResource(client,tabId,{frame,target,maxBytes,chunkBytes,inclu
  const id=randomUUID(),source={url:frame.url};
  const call=async request=>{
   guard.check();
-  const expression=`(${browserAssetRuntime.toString()})(${JSON.stringify({...request,id,source,resource:true})})`;
+  const expression=`(${browserAssetRuntime.toString()})(${scriptValue({...request,id,source,resource:true})})`;
   if(request.op==='open')progress.requestAttempted=true;
   let r;
   try{

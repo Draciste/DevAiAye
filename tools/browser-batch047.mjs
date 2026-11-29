@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {acquisitionIdentityConflicts087,resultAcquisitionIdentities087,resultIncompleteness086} from './result-completeness086.mjs';
 import {inspectData066,stringifyData066} from './data-boundary066.mjs';
 import {createHash,randomUUID} from 'node:crypto';
@@ -114,9 +115,9 @@ export function batchEffectProxy(client,identity,policy,h,{signal,checkClaim=()=
  const guard=()=>{try{checkClaim();if(signal?.aborted)throw fail('BATCH_CANCELLED','Cancelled before browser command dispatch');}catch(e){throw Object.assign(e,effectStarted?{effectUnknown:true}:{dispatch:'not-attempted'});}};
  const effect=async(tabId,o,originalGuard,preflightSource,effectOptions={})=>{
   guard();
-  const source=policy==='same-origin'?`new URL(target.url()).origin!==${JSON.stringify(new URL(identity.url).origin)}`:`target.url()!==${JSON.stringify(identity.url)}||await target.evaluate(()=>String(performance.timeOrigin))!==${JSON.stringify(identity.document)}`;
+  const source=policy==='same-origin'?`new URL(target.url()).origin!==${scriptValue(new URL(identity.url).origin)}`:`target.url()!==${scriptValue(identity.url)}||await target.evaluate(()=>String(performance.timeOrigin))!==${scriptValue(identity.document)}`;
   const focusRefusal=h?randomUUID():null;
-  const focus=h?`const focused=await welcome.evaluate(async id=>{const t=await chrome.tabs.get(id),w=await chrome.windows.get(t.windowId),a=await chrome.tabs.query({windowId:t.windowId,active:true});return t.active&&w.focused&&a.length===1&&a[0].id===id&&!t.discarded&&!t.frozen;},${JSON.stringify(tabId)});if(!focused)return {focusRefusal:${JSON.stringify(focusRefusal)}};if(target.url()!==${JSON.stringify(h.identity.url)}||await target.evaluate(()=>String(performance.timeOrigin))!==${JSON.stringify(h.identity.document)})throw Error('Focus/document changed before effect');`:'';
+  const focus=h?`const focused=await welcome.evaluate(async id=>{const t=await chrome.tabs.get(id),w=await chrome.windows.get(t.windowId),a=await chrome.tabs.query({windowId:t.windowId,active:true});return t.active&&w.focused&&a.length===1&&a[0].id===id&&!t.discarded&&!t.frozen;},${scriptValue(tabId)});if(!focused)return {focusRefusal:${scriptValue(focusRefusal)}};if(target.url()!==${scriptValue(h.identity.url)}||await target.evaluate(()=>String(performance.timeOrigin))!==${scriptValue(h.identity.document)})throw Error('Focus/document changed before effect');`:'';
   const checkActionResult=focusRefusal?result=>{
    if(result?.focusRefusal===focusRefusal)
     throw Object.assign(fail('FOCUS_CHANGED','Focus changed before browser command dispatch'),{dispatch:'not-attempted',effectUnknown:false});

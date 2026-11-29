@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {withinCodePoints} from './utf16-slice.mjs';
 import {inspectData066} from './data-boundary066.mjs';
 import {semanticRuntime} from './browser-semantic.mjs';
@@ -50,7 +51,7 @@ export const browserPopup068Methods={
   const lease=this.leases?.get(tabId),session=this.session,connection=lease?.connectionDocument;if(!lease||!connection)throw Error('Active same-session tab lease required');
   const before=await this.identity(tabId);if(typeof before?.document!=='string'||!before.document||typeof before.url!=='string')throw Error('Source identity unavailable');
   const p={selector,...(rootSelector===undefined?{}:{rootSelector}),...(optionSelector===undefined?{}:{optionSelector}),limit,scanLimit,maxValueChars,waitMs,intervalMs,offset};
-  const body=`return target.evaluate(p=>(${popup068Runtime.toString()})(p,(${semanticRuntime.toString()}),(${domNative057.toString()})()),${JSON.stringify(p)});`;
+  const body=`return target.evaluate(p=>(${popup068Runtime.toString()})(p,(${semanticRuntime.toString()}),(${domNative057.toString()})()),${scriptValue(p)});`;
   const result=await this.run(await this.targetCode(tabId,body),{timeoutMs:Math.max(10000,waitMs+5000)});
   const after=await this.identity(tabId);if(this.leases?.get(tabId)!==lease||this.session!==session||lease.connectionDocument!==connection||after?.document!==before.document||after?.url!==before.url||result?.native&&result.native.identity?.document!==before.document)throw Error('Source or lease changed during popup observation');
   return {...result,identity:before,...(limit>100||scanLimit>10000?{warnings:['HIGH OVERHEAD: explicitly expanded popup acquisition; browser/transport bounds still apply.']}:{}),effectsDispatched:false,limits:'DOM observations are sampled; author-supplied ARIA and caller association can be incorrect. No-matching-options means no visible selector matches remain at this offset in the completely scanned root; option semantics and server inventory remain unknown. Wait does not open or interact with the popup.'};

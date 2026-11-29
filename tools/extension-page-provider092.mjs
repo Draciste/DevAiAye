@@ -1,5 +1,6 @@
 // Serialized into the attached Playwright provider, never evaluated in page JS.
 // The extension itself limits this BrowserContext to the assigned pages.
+import {scriptValue} from './script-data.mjs';
 export async function extensionPageProvider092(page,{action,binding,tabId,creationId,background,verifyAbsent,automaticAdmission,closeWitness}){
  const context=page.context(),key=Symbol.for('DevAiAye.extension-page-provider092');
  const fail=(code,message,attempted=false)=>({ok:false,error:{code,message,attempted}});
@@ -121,7 +122,7 @@ export async function extensionPageProvider092(page,{action,binding,tabId,creati
 }
 
 export function extensionPageTarget092(binding,tabId,body,documentSeed){
- const expected=JSON.stringify({binding,tabId});
+ const expected=scriptValue({binding,tabId});
  return `async page=>{
   const req=${expected},context=page.context(),state=context[Symbol.for('DevAiAye.extension-page-provider092')];
   if(!state||state.binding!==req.binding)throw Error('Original Playwright connection is unavailable');
@@ -148,7 +149,7 @@ export function extensionPageTarget092(binding,tabId,body,documentSeed){
     const handle=await target.evaluateHandle(()=>({__proto__:null}));
     try{
      if(await inCurrentContext(handle)!==true)throw Error('Playwright main execution context unavailable');
-     saved={handle,document:'pw-document:'+${JSON.stringify(documentSeed)}+':'+(++allocation)};
+     saved={handle,document:'pw-document:'+${scriptValue(documentSeed)}+':'+(++allocation)};
      state.effectDocuments.set(target,saved);
     }catch(error){await handle.dispose().catch(()=>{});throw error;}
    }

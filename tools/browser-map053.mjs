@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {validateMapTransition,permitsMapURL,map054GuardRuntime,mapTransitionSchema} from './map054-transition.mjs';
 // Explicit DOM observations composed with the existing journalled routine action.
 import {routineSchemas} from './browser-routine.mjs';
@@ -41,7 +42,7 @@ export function compareMap053(action,before,after){
 export const map053Methods={
  async map053State(tabId,q={}){
   validate(q);if(!this.leases?.has(tabId))throw Error('Claim required');const lease=this.leases.get(tabId),before=await this.identity(tabId);
-  const sample=await this.run(await this.targetCode(tabId,`return target.evaluate(options=>{const urlBefore=location.href;const fields=(${map053Runtime.toString()})(options);return {urlBefore,urlAfter:location.href,fields};},${JSON.stringify({fields:q.fields})});`));
+  const sample=await this.run(await this.targetCode(tabId,`return target.evaluate(options=>{const urlBefore=location.href;const fields=(${map053Runtime.toString()})(options);return {urlBefore,urlAfter:location.href,fields};},${scriptValue({fields:q.fields})});`));
   const after=await this.identity(tabId);
   if(before.document!==after.document||before.url!==after.url||sample?.urlBefore!==before.url||sample?.urlAfter!==after.url||this.leases.get(tabId)!==lease)
    throw Object.assign(Error('Source changed during map observation'),{code:'MAP_SOURCE_CHANGED',dispatch:'not-attempted',effectUnknown:false});
@@ -59,11 +60,11 @@ export const map053Methods={
   const guard=expectedURLTransition?.guard;
   if(!actionFields[action].some(k=>initial.fields[k]?.status==='observed'))throw Error('Relevant observable precondition required');
   if((action==='enterPanorama'||action==='returnToMap')&&initial.fields.mode?.status!=='observed')throw Error('Observed mode required');
-  const guardCode=guard?`const g=await target.evaluate(${map054GuardRuntime.toString()},${JSON.stringify(guard)});if(!g.matched||g.url!==${JSON.stringify(trusted.url)}||target.url()!==${JSON.stringify(trusted.url)})throw Error('Map application guard failed before dispatch');`:'';
+  const guardCode=guard?`const g=await target.evaluate(${map054GuardRuntime.toString()},${scriptValue(guard)});if(!g.matched||g.url!==${scriptValue(trusted.url)}||target.url()!==${scriptValue(trusted.url)})throw Error('Map application guard failed before dispatch');`:'';
   const client=this,proxy=Object.create(client);
   proxy.effect=async(id,o)=>{
    if(client.leases?.get(tabId)!==initialLease)throw Error('Claim changed before map dispatch');
-   return client.effect(id,{...o,code:`async target=>{if(target.url()!==${JSON.stringify(trusted.url)})throw Error('Stale map source before dispatch');${guardCode}return (${o.code})(target);}`},undefined,{effectDocument:trusted.document,url:trusted.url});
+   return client.effect(id,{...o,code:`async target=>{if(target.url()!==${scriptValue(trusted.url)})throw Error('Stale map source before dispatch');${guardCode}return (${o.code})(target);}`},undefined,{effectDocument:trusted.document,url:trusted.url});
   };
   let dispatch;try{dispatch=await this.routineAction.call(proxy,tabId,input);}catch(e){e.replay='Reconcile operation journal and current state before retry';throw e;}
   if(settleMs)await new Promise(r=>setTimeout(r,settleMs));let after;
@@ -79,7 +80,7 @@ export const map053Methods={
   if(guard){
    let g,post;
    try{
-    g=await this.run(await this.targetCode(tabId,`return target.evaluate(${map054GuardRuntime.toString()},${JSON.stringify(guard)});`));
+    g=await this.run(await this.targetCode(tabId,`return target.evaluate(${map054GuardRuntime.toString()},${scriptValue(guard)});`));
     post=await this.effectIdentity(tabId);
    }catch{return uncertain('post-guard-unavailable');}
    if(!g.matched||g.url!==after.source.url||post.url!==after.source.url||post.document!==trusted.document||this.leases?.get(tabId)!==initialLease)return uncertain('post-guard-mismatch');

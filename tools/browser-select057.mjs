@@ -1,4 +1,5 @@
 // Shared select argument and point-in-time receipt for simple actions.
+import {scriptValue} from './script-data.mjs';
 export function select057(value, by){
  const mode=by??'valueOrLabel';
  if(!['valueOrLabel','value','label','index'].includes(mode))throw Error('Invalid select mode');
@@ -35,4 +36,4 @@ export function selectedOptions057(node,requireConnected){
  return {count:all.length,selected,truncated:all.length>100,stringsTruncated,stringsAdjusted,stringsTruncatedTo:10000,stringLimitUnit:'UTF-16 code units without splitting code points'};
 }
 // A failed observation must not turn completed dispatch into an unknown effect.
-export const selectReceiptCode057=(element,mode,requested,{requireConnected=false,stateExpression}={})=>`let selection={mode:${JSON.stringify(mode)},observation:'unavailable',match:'unavailable',matchMeaning:'Point-in-time selected option comparison only; application and server acceptance not checked.',applicationPostcondition:'not-checked'};try{const state=${stateExpression??`await ${element}.evaluate((${selectedOptions057.toString()}),${requireConnected})`};if(state)selection={...selection,observation:'observed-after-dispatch',...state,match:(${selectMatch057.toString()})(${JSON.stringify(mode)},${JSON.stringify({requested})}.requested,state)};}catch{}`;
+export const selectReceiptCode057=(element,mode,requested,{requireConnected=false,stateExpression}={})=>`let selection={mode:${scriptValue(mode)},observation:'unavailable',match:'unavailable',matchMeaning:'Point-in-time selected option comparison only; application and server acceptance not checked.',applicationPostcondition:'not-checked'};try{const state=${stateExpression??`await ${element}.evaluate((${selectedOptions057.toString()}),${requireConnected})`};if(state)selection={...selection,observation:'observed-after-dispatch',...state,match:(${selectMatch057.toString()})(${scriptValue(mode)},${scriptValue({requested})}.requested,state)};}catch{}`;

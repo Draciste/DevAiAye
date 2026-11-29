@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {randomUUID} from 'node:crypto';
 import {vitalsPage071} from './browser-vitals071.mjs';
 import {summarizePerformanceBaseline071} from './performance-baseline071.mjs';
@@ -18,7 +19,7 @@ async function ownedCall(client,handle,options){
  const before=await client.identity(handle.tabId);if(before.document!==handle.document)throw Error('Vitals document changed; old document may be retained in BFCache, no cleanup inferred');
  const current=()=>client.session===handle.session&&client.leases.get(handle.tabId)===lease&&lease.connectionDocument===handle.connectionDocument;
  if(!current())throw Error('Vitals claim/session changed before dispatch');
- const code=await client.targetCode(handle.tabId,`return target.evaluate(${vitalsPage071.toString()},${JSON.stringify({...options,owner:handle.id,expectedDocument:handle.document,binding:JSON.stringify([handle.session,handle.connectionDocument])})});`);
+ const code=await client.targetCode(handle.tabId,`return target.evaluate(${vitalsPage071.toString()},${scriptValue({...options,owner:handle.id,expectedDocument:handle.document,binding:JSON.stringify([handle.session,handle.connectionDocument])})});`);
  if(!current())throw Error('Vitals claim/session changed before dispatch');
  let result,after;try{result=await client.run(code);after=await client.identity(handle.tabId);}catch(e){e.effectUnknown=true;e.recoveryHandle=handle;throw e;}
  if(after.document!==handle.document||after.url!==before.url||!current())throw Object.assign(Error('Vitals source changed during observation; reconcile original handle before retry'),{effectUnknown:true,recoveryHandle:handle});

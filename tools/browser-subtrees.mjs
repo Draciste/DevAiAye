@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {randomUUID} from 'node:crypto';
 import {subtreeRuntime,frameOwnersRuntime} from './subtree-runtime.mjs';
 import {controlEvidenceRuntime} from './control-evidence090-runtime.mjs';
@@ -76,7 +77,7 @@ function publicSource(tabId,scope){return {session:scope.session,connectionDocum
 async function frameOwnerInventory(client,tabId,mainId,options,exposedChildren){
  try{
   const scope=await begin(client,tabId,mainId),request={maxOwners:options.maxOwners,maxNodes:options.maxOwnerNodes,maxChars:12000,maxBytes:32768,maxMs:1000,includeGeometry:options.includeOwnerGeometry,expectedIdentity:scope.identity};
-  const collected=valueOf(await client.cdp(tabId,'Runtime.evaluate',{contextId:scope.executionContextId,expression:`(${frameOwnersRuntime.toString()})(${JSON.stringify(request)})`,returnByValue:true,timeout:1000}));
+  const collected=valueOf(await client.cdp(tabId,'Runtime.evaluate',{contextId:scope.executionContextId,expression:`(${frameOwnersRuntime.toString()})(${scriptValue(request)})`,returnByValue:true,timeout:1000}));
   if(collected.identity!==scope.identity.document||collected.identityAfter!==scope.identity.document||!collected.urlStable||!collected.expectedIdentityMatched)throw fail('SOURCE_CHANGED','Main document changed during frame-owner inventory');
   await end(client,tabId,scope);
   const ownerCounts=new Map(),childCounts=new Map();
@@ -105,7 +106,7 @@ async function collect(client,tabId,options,operation){
  try{
   // Locate once under the source budget, then keep the actual selected node as
   // a short-lived remote object. A failed frame/selector never reads main DOM.
-  const located=await evaluate(`(${subtreeRuntime.toString()})(${JSON.stringify({...remaining(),operation:'locate'})})`,false);
+  const located=await evaluate(`(${subtreeRuntime.toString()})(${scriptValue({...remaining(),operation:'locate'})})`,false);
   if(located.exceptionDetails||!located.result?.objectId)throw fail('SUBTREE_UNAVAILABLE','Bounded subtree lookup unavailable');
   const wrapper=located.result.objectId,lookup=valueOf(await call(wrapper,'function(){return {visited:this.visited,chars:this.chars,shadowPath:this.shadowPath,elapsedMs:this.elapsedMs,reason:this.reason,error:this.error};}'));
   visited+=lookup.visited||0;chars+=lookup.chars||0;sourceMs+=lookup.elapsedMs||0;
@@ -160,7 +161,7 @@ async function collectScopedControls(client,tabId,options,binding){
   const before=identity();
   const part=(${subtreeRuntime.toString()})(request,null,${controlEvidenceRuntime.toString()});
   return {before,after:identity(),part};
- },${JSON.stringify(request)});`;
+ },${scriptValue(request)});`;
  const code=await client.targetCode(tabId,body);
  guard.check();
  const read=await client.run(code,{admissionGuard:guard.check});

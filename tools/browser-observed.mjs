@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {observedRuntime} from './observed-runtime.mjs';
 import {withArtifact,writeAll} from './browser-exports.mjs';
 import {sliceUTF16} from './utf16-slice.mjs';
@@ -13,7 +14,7 @@ export const observedMethods={
    return {state:'unavailable',reason:'stale-claim',records:[],dispatch:'none'};
   if(guard)await this.verifyOriginalWatchClaim?.(guard);
   const req={...payload,tabId,claimGeneration:guard?.generation,action,protocol:2,connectionDocument:guard?.connection||(await this.info()).connectionDocument};
-  const r=await this.run(`async page=>{const w=page.context().pages().filter(p=>p.url().startsWith('chrome-extension://mmlmfjhmonkocbjadbfplnigmagldckm/connect.html'));if(w.length!==1)throw new Error('Ambiguous connection page');return w[0].evaluate(${observedRuntime.toString()},${JSON.stringify(req)});}`,guard?{admissionGuard:guard.check,sensitiveCode:true}:undefined);
+  const r=await this.run(`async page=>{const w=page.context().pages().filter(p=>p.url().startsWith('chrome-extension://mmlmfjhmonkocbjadbfplnigmagldckm/connect.html'));if(w.length!==1)throw new Error('Ambiguous connection page');return w[0].evaluate(${observedRuntime.toString()},${scriptValue(req)});}`,guard?{admissionGuard:guard.check,sensitiveCode:true}:undefined);
   if(guard){
    guard.check();
    await this.verifyOriginalWatchClaim?.(guard);

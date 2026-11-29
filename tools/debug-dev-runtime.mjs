@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 export async function debugDevRuntime(req){
  const later=(fn,ms)=>{const timer=setTimeout(fn,ms);timer?.unref?.();return timer;};
  const fail=(code,message)=>{const e=Error(message);e.code=code;throw e;};
@@ -117,7 +118,7 @@ export async function debugDevRuntime(req){
    try{
     await send('Runtime.enable',{},x.childSession);if(x.closed)throw Error('Document changed');
     await send('Debugger.enable',{maxScriptsCacheSize:2097152},x.childSession);if(x.closed)throw Error('Document changed');
-    const condition=`(console.debug(${JSON.stringify('devaiaye:'+x.id)}, (${req.expression})), false)`;
+    const condition=`(console.debug(${scriptValue('devaiaye:'+x.id)}, (${req.expression})), false)`;
     const install=async(method,params)=>{
      sitePending=true;const r=await send(method,params,x.childSession);
      if(typeof r?.breakpointId!=='string'||!r.breakpointId)throw Error('Missing breakpoint ID');

@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {open} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {createOriginPacer,createReuseCache} from './acquisition-policy.mjs';
@@ -89,7 +90,7 @@ export const pipelineMethods={
  async imageSources(tabId,options={}){
   const {selector,maxNodes,maxItems,maxChars,maxBytes}=imageSourceOptions(options);
   const before=await this.identity(tabId);
-  const result=await this.run(await this.targetCode(tabId,`return target.evaluate(p=>(${imageRuntime.toString()})(p,${declaredAnchorHref.toString()}),${JSON.stringify({selector,maxNodes,maxItems,maxChars,maxBytes})});`));
+  const result=await this.run(await this.targetCode(tabId,`return target.evaluate(p=>(${imageRuntime.toString()})(p,${declaredAnchorHref.toString()}),${scriptValue({selector,maxNodes,maxItems,maxChars,maxBytes})});`));
   const after=await this.identity(tabId);if(identityKey(before)!==identityKey(after))throw Error('Image source document changed');
   if(result?.error)throw Error('Image source read: '+result.error);return {kind:'image-sources',...result};
  },

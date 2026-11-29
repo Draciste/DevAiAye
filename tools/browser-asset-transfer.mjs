@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {randomUUID,createHash} from 'node:crypto';
 import {originalClaimGuard083} from './claim-guard083.mjs';
 import {acquireAsset,assetURL} from './asset-transfer.mjs';
@@ -99,7 +100,7 @@ export async function openBrowserAsset(client,tabId,url,options={},original){
  const call=async req=>{
   const admit=()=>{guard.check();if(req.op!=='close')options.signal?.throwIfAborted();if(req.op==='open')options.requestGuard?.(u.origin);};
   admit();
-  const code=await client.targetCode(tabId,`return target.evaluate(${browserAssetRuntime.toString()},${JSON.stringify({...req,id,source})});`);
+  const code=await client.targetCode(tabId,`return target.evaluate(${browserAssetRuntime.toString()},${scriptValue({...req,id,source})});`);
   admit();
   return client.run(code,{admissionGuard:admit,timeoutMs:req.op==='close'?5000:Math.min(timeoutMs+5000,3605000),sensitiveCode:true});
  };
@@ -179,5 +180,5 @@ export const browserAssetMethods={
  return acquireAsset({...o,allowedOrigins:o.allowedOrigins||[new URL(source.url).origin],transport,requestContext,
   openResponse:(url,args)=>openBrowserAsset(this,tabId,url,{...args,...chunk},{guard,source})});
  },
- async closeAssetReader(handle){if(handle?.kind!=='asset-reader'||handle.session!==this.session||this.leases.get(handle.tabId)?.connectionDocument!==handle.connectionDocument)throw Error('Original same-session reader handle required');return this.run(await this.targetCode(handle.tabId,`return target.evaluate(${browserAssetRuntime.toString()},${JSON.stringify({op:'close',id:handle.id,source:{document:handle.source.document}})});`),{sensitiveCode:true});}
+ async closeAssetReader(handle){if(handle?.kind!=='asset-reader'||handle.session!==this.session||this.leases.get(handle.tabId)?.connectionDocument!==handle.connectionDocument)throw Error('Original same-session reader handle required');return this.run(await this.targetCode(handle.tabId,`return target.evaluate(${browserAssetRuntime.toString()},${scriptValue({op:'close',id:handle.id,source:{document:handle.source.document}})});`),{sensitiveCode:true});}
 };

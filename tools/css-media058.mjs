@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {domNative057} from './dom-native057.mjs';
 import {withinCodePoints} from './utf16-slice.mjs';
 const defaults={selector:'body',maxElements:500,maxItems:30,includePseudo:false,properties:['backgroundImage','maskImage','listStyleImage'],elementSelector:null,urlOnly:false,valueIncludes:null,deduplicate:false,maxOccurrences:10,includeSelector:true};
@@ -20,7 +21,7 @@ const integer=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
 export const cssMedia058Methods={async inspectCSSMedia(tabId,options={}){
  const p={...defaults,...options};if(Object.keys(options).some(k=>!Object.hasOwn(defaults,k))||typeof p.selector!=='string'||!withinCodePoints(p.selector,512)||!p.selector.trim()||!integer(p.maxElements,1,5000)||!integer(p.maxItems,1,100)||!integer(p.maxOccurrences,1,100)||['includePseudo','urlOnly','deduplicate','includeSelector'].some(k=>typeof p[k]!=='boolean')||!Array.isArray(p.properties)||!p.properties.length||p.properties.length>3||new Set(p.properties).size!==p.properties.length||p.properties.some(k=>!defaults.properties.includes(k))||['elementSelector','valueIncludes'].some(k=>p[k]!==null&&(typeof p[k]!=='string'||!withinCodePoints(p[k],512)||!p[k].trim())))throw Object.assign(Error('Invalid CSS media bounds or explicit filters'),{code:'INVALID_ARGUMENT'});
  const lease=this.leases.get(tabId),session=this.session,connection=lease?.connectionDocument;if(!lease)throw Error('Explicit claim required');const before=await this.identity(tabId);
- const r=await this.run(await this.targetCode(tabId,`return target.evaluate(p=>(${cssMedia058Runtime.toString()})(p,(${domNative057.toString()})()),${JSON.stringify(p)});`));const after=await this.identity(tabId);
+ const r=await this.run(await this.targetCode(tabId,`return target.evaluate(p=>(${cssMedia058Runtime.toString()})(p,(${domNative057.toString()})()),${scriptValue(p)});`));const after=await this.identity(tabId);
  if(this.leases.get(tabId)!==lease||this.session!==session||lease.connectionDocument!==connection||before.document!==after.document||before.url!==after.url||r.document!==before.document||r.url!==before.url)throw Error('CSS media source changed');return r;
 }};
 const nullableString={anyOf:[{type:'string',minLength:1,maxLength:512},{type:'null'}]};

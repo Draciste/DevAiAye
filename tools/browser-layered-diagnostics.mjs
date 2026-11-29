@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {layeredPageRuntime,summarizePageSample} from './layered-diagnostics-runtime.mjs';
 import {sampleHostDiagnostics} from './host-diagnostics.mjs';
 import path from 'node:path';
@@ -15,13 +16,13 @@ function rawSamples(s,source){
 }
 async function nativeTab(c,id){
  const document=c.leases.get(id).connectionDocument;
- return c.run(`async page=>{const a=page.context().pages().filter(p=>p.url().startsWith('chrome-extension://mmlmfjhmonkocbjadbfplnigmagldckm/connect.html'));if(a.length!==1)throw Error('Connection unavailable');return a[0].evaluate(async ({id,document})=>{const self=await chrome.tabs.getCurrent(),status=await chrome.runtime.sendMessage({type:'getConnectionStatus'}),own=status.connections.filter(c=>c.connectedTabIds.includes(self.id)),contexts=await chrome.runtime.getContexts({contextTypes:['TAB'],tabIds:[self.id]});if(contexts.find(c=>c.documentId)?.documentId!==document||own.length!==1||!own[0].connectedTabIds.includes(id))throw Error('Target not connected');const t=await chrome.tabs.get(id);let focused=null;try{focused=(await chrome.windows.get(t.windowId)).focused;}catch{}return {tabId:id,active:t.active===true,windowFocused:focused,discarded:typeof t.discarded==='boolean'?t.discarded:null,frozen:typeof t.frozen==='boolean'?t.frozen:null,status:t.status??null};},${JSON.stringify({id,document})});}`);
+ return c.run(`async page=>{const a=page.context().pages().filter(p=>p.url().startsWith('chrome-extension://mmlmfjhmonkocbjadbfplnigmagldckm/connect.html'));if(a.length!==1)throw Error('Connection unavailable');return a[0].evaluate(async ({id,document})=>{const self=await chrome.tabs.getCurrent(),status=await chrome.runtime.sendMessage({type:'getConnectionStatus'}),own=status.connections.filter(c=>c.connectedTabIds.includes(self.id)),contexts=await chrome.runtime.getContexts({contextTypes:['TAB'],tabIds:[self.id]});if(contexts.find(c=>c.documentId)?.documentId!==document||own.length!==1||!own[0].connectedTabIds.includes(id))throw Error('Target not connected');const t=await chrome.tabs.get(id);let focused=null;try{focused=(await chrome.windows.get(t.windowId)).focused;}catch{}return {tabId:id,active:t.active===true,windowFocused:focused,discarded:typeof t.discarded==='boolean'?t.discarded:null,frozen:typeof t.frozen==='boolean'?t.frozen:null,status:t.status??null};},${scriptValue({id,document})});}`);
 }
 export const layeredDiagnosticMethods={
  async layeredDiagnostics(tabId,options={}){
   check(this,tabId);validateOptions(options);const {sampleMs=0,storage=false,gpuRef,host=false,hostSampleMs=250,hostGPU=false,nvidiaSMI,pid}=options;
   const startedAt=new Date().toISOString(),began=performance.now(),before=await this.identity(tabId),lease=this.leases.get(tabId);
-  let delivered;const page=await safe(async()=>{const r=await this.run(await this.targetCode(tabId,`return target.evaluate(${layeredPageRuntime.toString()},${JSON.stringify({sampleMs,storage,gpuRef})});`));if(r?.document!==before.document)throw Error('Document changed');const summary=summarizePageSample(r);delivered=r.sampling;return summary;});
+  let delivered;const page=await safe(async()=>{const r=await this.run(await this.targetCode(tabId,`return target.evaluate(${layeredPageRuntime.toString()},${scriptValue({sampleMs,storage,gpuRef})});`));if(r?.document!==before.document)throw Error('Document changed');const summary=summarizePageSample(r);delivered=r.sampling;return summary;});
   const tab=await safe(()=>nativeTab(this,tabId));
   const self=await safe(()=>this.resourceUsage(tabId));
   const localHost=host?await safe(()=>sampleHostDiagnostics({sampleMs:hostSampleMs,pid,gpu:hostGPU,nvidiaSMI})):{state:'not_requested'};

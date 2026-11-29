@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {declaredAnchorHref,imageRuntime} from './browser-pipeline.mjs';
 import {createRequire} from 'node:module';
 import {inspectData066} from './data-boundary066.mjs';
@@ -64,20 +65,20 @@ export function visualDetailsRuntime079(p,anchorHref=declaredAnchorHref){
  if(node)truncated=true;return {state:'observed',canvases,links,coverage:{visited,truncated,labelsClipped,scope:'Selected main-document light DOM subtree; child frames and shadow roots excluded',linkSelection:'Bounded label/href/rel/download hints; not exhaustive'}};
 }
 export const field079Methods={
- async observeElement079(id,o={}){validateField079('observeElement079',o);const b=binding(this,id),before=await this.identity(id),p={selector:o.selector,durationMs:o.durationMs??1000,intervalMs:o.intervalMs??100};const result=await this.run(await this.targetCode(id,`return target.evaluate(${observeElementRuntime079.toString()},${JSON.stringify(p)});`),{timeoutMs:p.durationMs+30000});await finish(this,id,b,before);return {kind:'element-observation079',source:{tabId:id,...before,frame:'main document'},...result,limits:['Samples are observations only; unchanged sampled geometry does not establish continuous stability, actionability or cause of timeout.','CSS visibility is not occlusion or viewport visibility. Timers and animation callbacks can be throttled; elapsed time may exceed the requested window.','No focus, foreground change or input was requested.']};},
+ async observeElement079(id,o={}){validateField079('observeElement079',o);const b=binding(this,id),before=await this.identity(id),p={selector:o.selector,durationMs:o.durationMs??1000,intervalMs:o.intervalMs??100};const result=await this.run(await this.targetCode(id,`return target.evaluate(${observeElementRuntime079.toString()},${scriptValue(p)});`),{timeoutMs:p.durationMs+30000});await finish(this,id,b,before);return {kind:'element-observation079',source:{tabId:id,...before,frame:'main document'},...result,limits:['Samples are observations only; unchanged sampled geometry does not establish continuous stability, actionability or cause of timeout.','CSS visibility is not occlusion or viewport visibility. Timers and animation callbacks can be throttled; elapsed time may exceed the requested window.','No focus, foreground change or input was requested.']};},
  async visualSourceBundle079(id,o={}){validateField079('visualSourceBundle079',o);const b=binding(this,id),before=await this.identity(id),p={selector:o.selector,maxNodes:o.maxNodes??2000,maxItems:o.maxItems??30,maxChars:o.maxChars??8000,maxBytes:o.maxBytes??65536};const collection=o.collection??'combined';
   const started=performance.now();
   let images,details,documentCollectionMs=null;
   if(collection==='separate'){
    images=await this.imageSources(id,p);
-   details=await this.run(await this.targetCode(id,`return target.evaluate(p=>(${visualDetailsRuntime079.toString()})(p,${declaredAnchorHref.toString()}),${JSON.stringify(p)});`));
+   details=await this.run(await this.targetCode(id,`return target.evaluate(p=>(${visualDetailsRuntime079.toString()})(p,${declaredAnchorHref.toString()}),${scriptValue(p)});`));
   }else{
    const sample=await this.run(await this.targetCode(id,`return target.evaluate(p=>{
     const started=performance.now();
     const anchorHref=${declaredAnchorHref.toString()};
     const images=(${imageRuntime.toString()})(p,anchorHref),details=(${visualDetailsRuntime079.toString()})(p,anchorHref);
     return {images,details,documentCollectionMs:performance.now()-started};
-   },${JSON.stringify(p)});`));
+   },${scriptValue(p)});`));
    await finish(this,id,b,before);
    if(sample.images?.error)throw Error('Image source read: '+sample.images.error);
    images={kind:'image-sources',...sample.images};details=sample.details;documentCollectionMs=sample.documentCollectionMs;

@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {withinCodePoints} from './utf16-slice.mjs';
 import {domNative057} from './dom-native057.mjs';
 import {readBounded061} from './read061-diagnostic.mjs';
@@ -54,7 +55,7 @@ export const text056Methods={
   const lease=this.leases?.get(tabId),session=this.session,connection=lease?.connectionDocument;if(!lease||!session||!connection)throw Error('Active claimed tab lease required');
   const before=await this.identity(tabId);if(!before||typeof before.document!=='string'||typeof before.url!=='string')throw Error('Source identity unavailable');
   const request={selector:source.selector,kind:source.kind,maxBytes,normalization:norm,needText:hashAuthority==='host'||!!difference||output!==undefined,...(hashAuthority==='host'?{forceHostHash:true}:{})};
-  const observed=await this.run(await this.targetCode(tabId,`return target.evaluate(req=>(${text056Runtime.toString()})(req,(${domNative057.toString()})()),${JSON.stringify(request)});`),{timeoutMs:15000});
+  const observed=await this.run(await this.targetCode(tabId,`return target.evaluate(req=>(${text056Runtime.toString()})(req,(${domNative057.toString()})()),${scriptValue(request)});`),{timeoutMs:15000});
   const after=await this.identity(tabId);if(this.leases?.get(tabId)!==lease||this.session!==session||lease.connectionDocument!==connection||!after||before.document!==after.document||before.url!==after.url)throw Error('Source or lease changed during read');
   if(observed?.error)throw Object.assign(Error('Text observation failed: '+observed.error),{code:observed.error});
   if(observed?.identity?.document!==before.document||observed?.identity?.url!==before.url||!observed.actual||!Number.isSafeInteger(observed.rawBytes)||observed.rawBytes<0||observed.rawBytes>maxBytes||!['page-webcrypto','host-fallback'].includes(observed.hashMethod))throw Error('Invalid or changed observed source');

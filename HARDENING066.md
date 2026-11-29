@@ -49,6 +49,20 @@ into a structural diagnostic. Prefer a smaller selector/window, raw artifact or
 explicit supported budget when useful; do not retry an action merely to recover
 its output. An error-reporting failure itself falls back to a small safe report.
 
+## Browser script arguments and transport
+
+Project-owned browser scripts pass values as parameters to Playwright and CDP
+where those APIs support arguments. If the CLI needs a source string, use
+`scriptValue` for the data expressions in that source. It escapes characters for
+the script context and decodes containers as JSON, preserving data keys as own
+properties. Keep functions and control flow in project-owned code and use the
+operation's existing input validation and resource budgets before encoding.
+
+The CLI passes `run-code` source through an exclusively created temporary file,
+even for short commands. Page URLs, field values and generated source stay out
+of the child process argument list. Cleanup uses the exact file created for the
+call. Temporary file access still follows the host's account permissions.
+
 ## Formats and time-sensitive behavior
 
 HLS entry budgets include segments, variants and renditions. Sequence, byte range,

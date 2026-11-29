@@ -1,4 +1,5 @@
 // Small explicit execution probe, not a model-inference benchmark or hardware certification.
+import {scriptValue} from './script-data.mjs';
 import {inspectData066} from './data-boundary066.mjs';
 const integer=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
 export function validateCompute071(options={}) {
@@ -65,7 +66,7 @@ export const compute071Methods={
  async probeCompute071(tabId,options={}){
   const q=validateCompute071(options),lease=this.leases?.get(tabId);if(!lease)throw Error('Active claimed tab required');
   const before=await this.identity(tabId);
-  const result=await this.run(await this.targetCode(tabId,`return target.evaluate(${computeRuntime071.toString()},${JSON.stringify(q)});`),{timeoutMs:q.timeoutMs+15000});
+  const result=await this.run(await this.targetCode(tabId,`return target.evaluate(${computeRuntime071.toString()},${scriptValue(q)});`),{timeoutMs:q.timeoutMs+15000});
   const after=await this.identity(tabId);if(before.url!==after.url||before.document!==after.document||this.leases.get(tabId)!==lease||result?.source?.document!==before.document||result?.finishedSource?.document!==before.document)throw Error('Compute probe source changed; result unavailable; reconcile before repeating');
   inspectData066(result,{maxBytes:131072,maxNodes:1000,phase:'output'});return {...result,source:{tabId,...result.source}};
  },

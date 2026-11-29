@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {randomUUID,createHash} from 'node:crypto';
 import {debugDevRuntime} from './debug-dev-runtime.mjs';
 import {withArtifact,writeAll} from './browser-exports.mjs';
@@ -19,7 +20,7 @@ const fingerprint=x=>createHash('sha256').update(JSON.stringify([x?.document,x?.
 async function runtime(c,tabId,action,payload={}){
  const lease=check(c,tabId);
  const req={...payload,action,tabId,session:c.session,connectionDocument:lease.connectionDocument};
- const r=c.debugRuntimeCall?await c.debugRuntimeCall(req):await c.run(`async page=>{const a=page.context().pages().filter(p=>p.url().startsWith('chrome-extension://mmlmfjhmonkocbjadbfplnigmagldckm/connect.html'));if(a.length!==1)throw Error('Ambiguous connection page');return a[0].evaluate(${debugDevRuntime.toString()},${JSON.stringify(req)});}`);
+ const r=c.debugRuntimeCall?await c.debugRuntimeCall(req):await c.run(`async page=>{const a=page.context().pages().filter(p=>p.url().startsWith('chrome-extension://mmlmfjhmonkocbjadbfplnigmagldckm/connect.html'));if(a.length!==1)throw Error('Ambiguous connection page');return a[0].evaluate(${debugDevRuntime.toString()},${scriptValue(req)});}`);
  if(!r?.ok){
   const e=error(r?.error?.code||'DEBUG_RUNTIME_UNAVAILABLE',r?.error?.message||'Debug runtime unavailable; effect may be unknown');
   if(action==='trace.begin-export'&&r?.ok===false&&['TRACE_EXPORT_UNAVAILABLE','DEBUG_HANDLE_UNAVAILABLE','DEBUG_TARGET_DENIED','DEBUG_CONNECTION_CHANGED'].includes(e.code))e.exportRejected=true;

@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {createRequire} from 'node:module';
 import path from 'node:path';
 import {lstat,realpath,opendir,open} from 'node:fs/promises';
@@ -41,7 +42,7 @@ export async function addonRuntime046(p){
  if(p.operation==='uninstall'){await chrome.management.uninstall(p.addonId,{showConfirmDialog:true});const remaining=await chrome.management.getAll();return {state:remaining.some(x=>x.id===p.addonId)?'unconfirmed':'removed',addonId:p.addonId};}
  await chrome.management.setEnabled(p.addonId,p.operation==='enable');const after=await chrome.management.get(p.addonId);return {state:after.enabled===(p.operation==='enable')?'confirmed':'unconfirmed',addonId:p.addonId,enabled:after.enabled};
 }
-async function run(c,tabId,p){return c.run(await c.targetCode(tabId,`return welcome.evaluate(${addonRuntime046.toString()},${JSON.stringify(p)});`));}
+async function run(c,tabId,p){return c.run(await c.targetCode(tabId,`return welcome.evaluate(${addonRuntime046.toString()},${scriptValue(p)});`));}
 export const addon046Methods={
  async addonInterference(tabId,o){valid('addonInterference',o);if(o.traceHandle.tabId!==tabId)throw Object.assign(Error('Same-target network trace required'),{code:'ADDON_TRACE_TARGET_MISMATCH',dispatch:'not-attempted'});const trace=await this.readNetworkTrace(o.traceHandle,{after:o.after??0,limit:o.limit??128,acknowledgeCost:o.acknowledgeCost});return analyzeAddonInterference046({trace,...(o.inventory?{inventory:o.inventory}:{}),...(o.maxItems!==undefined?{maxItems:o.maxItems}:{}),...(o.maxBytes!==undefined?{maxBytes:o.maxBytes}:{})});},
  async addonInventory(tabId,o={}){valid('addonInventory',o);return run(this,tabId,{action:'inventory',maxItems:100,maxBytes:65536,full:false,...o});},

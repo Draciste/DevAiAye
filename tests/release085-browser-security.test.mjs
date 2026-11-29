@@ -37,8 +37,8 @@ test('browser asset caller headers are rejected before identity, bridge, output 
 test('browser asset still passes internal range options and excludes caller header data',async()=>{
  const client={leases:new Map([[2,lease]]),session:'fixture',identity:async()=>({url,document:'fixture'}),
   async targetCode(_tab,code){
-   const at=code.lastIndexOf(',{"op"');
-   return JSON.parse(code.slice(at+1,-2));
+   const build=runInContext('(target=>{'+code+'})',createContext({}));
+   return build({evaluate:(_fn,value)=>JSON.parse(JSON.stringify(value))});
   },
   async run(q){
    if(q.op==='close')return {closed:true};

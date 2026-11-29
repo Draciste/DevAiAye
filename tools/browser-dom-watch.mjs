@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {randomUUID,createHash} from 'node:crypto';
 import {domWatchRuntime} from './dom-watch-runtime.mjs';
 import {safeResourceURL} from './browser-inspection.mjs';
@@ -26,7 +27,7 @@ function opts(o){
 async function frameState(c,tabId,frameId){const tree=await c.cdp(tabId,'Page.getFrameTree');frameId??=tree.frameTree?.frame?.id;const frame=find(tree.frameTree,frameId);if(!frame)throw fail('DOM_WATCH_FRAME_UNAVAILABLE','Selected frame is unavailable; no main-frame fallback');return {frame,frameId};}
 function leaseCheck(c,s){if(c.session!==s.session||c.leases?.get(s.tabId)!==s.lease||s.lease.connectionDocument!==s.connection||s.lease.claimGeneration!==s.claimGeneration)throw fail('DOM_WATCH_SOURCE_CHANGED','Claim, session or connection changed');}
 async function check(c,s){leaseCheck(c,s);const main=await c.identity(s.tabId),{frame}=await frameState(c,s.tabId,s.frameId);leaseCheck(c,s);if(mainKey(main)!==s.mainKey||frameKey(frame)!==s.frameKey)throw fail('DOM_WATCH_SOURCE_CHANGED','Frame or main document changed');}
-async function invoke(c,s,req){const result=await c.evaluateIsolated(s.tabId,{frameId:s.frameId,expression:`(${domWatchRuntime.toString()})(${JSON.stringify(req)})`,maxChars:500000,timeoutMs:3000});if(result.truncated||!result.value)throw fail('DOM_WATCH_UNAVAILABLE','Isolated observation unavailable or truncated');return result.value;}
+async function invoke(c,s,req){const result=await c.evaluateIsolated(s.tabId,{frameId:s.frameId,expression:`(${domWatchRuntime.toString()})(${scriptValue(req)})`,maxChars:500000,timeoutMs:3000});if(result.truncated||!result.value)throw fail('DOM_WATCH_UNAVAILABLE','Isolated observation unavailable or truncated');return result.value;}
 function checkIdentity(s,r){if(!r.identity||documentKey(r.identity)!==s.documentKey)throw fail('DOM_WATCH_SOURCE_CHANGED','Selected frame document changed');}
 function publicHandle(s){return {kind:'dom-watch-handle',version:1,id:s.id,tabId:s.tabId,session:s.session,connectionKey:digest(s.connection),frameId:s.frameId,frameKey:s.frameKey,mainKey:s.mainKey,documentKey:s.documentKey,expiresAt:s.expiresAt,...(s.claimGeneration?{claimGeneration:s.claimGeneration}:{})};}
 function get(c,h){

@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {randomUUID,createHash} from 'node:crypto';
 
 const bounded=(s,n=65536)=>typeof s==='string'&&Buffer.byteLength(s)<=n;
@@ -76,7 +77,7 @@ async function existingState(client,tabId){
  const lease=client.leases.get(tabId);if(!lease)throw Error('Explicit claim required');
  const identity=await client.identity(tabId);const states=client._testState045??=new Map();let record=states.get(tabId);
  if(record&&(record.lease!==lease||record.document!==identity.document||record.url!==identity.url)){states.delete(tabId);record=null;}
- if(!record){const proxy={url:()=>identity.url,evaluate:async(fn,arg)=>{if(client.leases.get(tabId)!==lease)throw Error('Claim changed');const body=`return target.evaluate(async ({arg,document})=>{if(String(performance.timeOrigin)!==document)throw Error('Document changed');return (${fn.toString()})(arg);},${JSON.stringify({arg,document:identity.document})});`;const result=await client.run(await client.targetCode(tabId,body));const after=await client.identity(tabId);if(client.leases.get(tabId)!==lease||after.document!==identity.document||after.url!==identity.url)throw Error('Document or claim changed; outcome may be unknown');return result;}};record={lease,document:identity.document,url:identity.url,state:createTestState(proxy)};states.set(tabId,record);}
+ if(!record){const proxy={url:()=>identity.url,evaluate:async(fn,arg)=>{if(client.leases.get(tabId)!==lease)throw Error('Claim changed');const body=`return target.evaluate(async ({arg,document})=>{if(String(performance.timeOrigin)!==document)throw Error('Document changed');return (${fn.toString()})(arg);},${scriptValue({arg,document:identity.document})});`;const result=await client.run(await client.targetCode(tabId,body));const after=await client.identity(tabId);if(client.leases.get(tabId)!==lease||after.document!==identity.document||after.url!==identity.url)throw Error('Document or claim changed; outcome may be unknown');return result;}};record={lease,document:identity.document,url:identity.url,state:createTestState(proxy)};states.set(tabId,record);}
  return record.state;
 }
 export const browserTestStateMethods={
@@ -102,7 +103,7 @@ export async function existingMockRuntime(target,q){
  if(q.op==='list')return owned.map(r=>({id:r.id,expiresAt:r.expiresAt,hits:r.hits}));
  const r=registry.get(q.id);if(!r||r.owner!==q.owner)throw Error('Owned mock not found');const hits=r.hits;await drop(r);return {id:q.id,removed:true,hits};
 }
-async function mockInvoke(c,tabId,q){if(!c.leases.get(tabId)?.owned)throw Error('Task-owned target required');const owner=createHash('sha256').update(JSON.stringify([c.session,c.leases.get(tabId).connectionDocument,tabId])).digest('hex');return c.run(await c.targetCode(tabId,`return (${existingMockRuntime.toString()})(target,${JSON.stringify({...q,owner})});`));}
+async function mockInvoke(c,tabId,q){if(!c.leases.get(tabId)?.owned)throw Error('Task-owned target required');const owner=createHash('sha256').update(JSON.stringify([c.session,c.leases.get(tabId).connectionDocument,tabId])).digest('hex');return c.run(await c.targetCode(tabId,`return (${existingMockRuntime.toString()})(target,${scriptValue({...q,owner})});`));}
 browserTestStateMethods.startTestMock=async function(tabId,{url,method='GET',status=200,body='',contentType='text/plain',delayMs=0,ttlMs=60000}={}){
  const u=new URL(url);if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.hash||!bounded(u.href,8192)||!['GET','HEAD'].includes(method)||!Number.isInteger(status)||status<100||status>599||!bounded(body)||!bounded(contentType,256)||!Number.isInteger(delayMs)||delayMs<0||delayMs>30000||!Number.isInteger(ttlMs)||ttlMs<1||ttlMs>3600000)throw Error('Invalid scoped mock');
  const id=randomUUID();(this._testMockTabs045??=new Set()).add(tabId);try{return {...await mockInvoke(this,tabId,{op:'start',id,url:u.href,method,status,body,contentType,delayMs,ttlMs}),coverage:'Claimed task-owned page only. Cache, service workers, other routes, page remapping, and provider disconnect can affect coverage; no complete traffic guarantee.'};}catch(e){e.mockId=id;e.effect='unknown';throw e;}
@@ -191,7 +192,7 @@ async function existingStorage(c,tabId,{origin,area='local',operation,key,value}
  const ownerBase=createHash('sha256').update(JSON.stringify([c.session,lease.connectionDocument,tabId])).digest('hex');
  const owner=createHash('sha256').update(JSON.stringify([c.session,lease.connectionDocument,tabId,generation])).digest('hex');
  const q={origin,area,operation,key,value,owner,ownerBase,document:identity.document};
- const code=await c.targetCode(tabId,`return (${existingStorageRuntime.toString()})(target,${JSON.stringify(q)});`);
+ const code=await c.targetCode(tabId,`return (${existingStorageRuntime.toString()})(target,${scriptValue(q)});`);
  if(c.leases.get(tabId)!==lease)throw Error('Claim changed before storage dispatch');
  try{
   const result=await c.run(code),after=await c.identity(tabId);

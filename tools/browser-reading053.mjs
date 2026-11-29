@@ -1,5 +1,6 @@
 // Opt-in, in-memory post-processing of an existing bounded extract response.
 // A caller must supply a live source/view witness; URLs alone are not a witness.
+import {scriptValue} from './script-data.mjs';
 import {createHash,randomUUID} from 'node:crypto';
 
 const nonempty=x=>typeof x==='string'&&x.length>0&&x.length<=512;
@@ -90,7 +91,7 @@ export const reading053Methods={
   return createReading053({maxRules,readExtract:()=>source.extract(tabId,{...recipe,...limits}),witness:async()=>{
    const lease=source.leases?.get(tabId),session=source.session,connection=lease?.connectionDocument;
    if(!lease||!nonempty(session)||!nonempty(connection)||typeof source.targetCode!=='function'||typeof source.run!=='function')return null;
-   const body=`return target.evaluate(${reading053WitnessRuntime.toString()},${JSON.stringify(spec)});`;
+   const body=`return target.evaluate(${reading053WitnessRuntime.toString()},${scriptValue(spec)});`;
    const observed=await source.run(await source.targetCode(tabId,body),{timeoutMs:10000});
    if(source.leases?.get(tabId)!==lease||source.session!==session||lease.connectionDocument!==connection||!nonempty(observed?.document)||!nonempty(observed?.view)||!nonempty(observed?.revision))return null;
    return {session:JSON.stringify([session,connection]),tab:String(tabId),document:observed.document,view:observed.view,revision:observed.revision};

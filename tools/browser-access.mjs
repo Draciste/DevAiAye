@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {readiness084Methods,cleanupReadiness084} from './browser-readiness084.mjs';
 import {temporal084Methods} from './browser-temporal084.mjs';
 import {persistOpenReceipt,progressive084Methods} from './browser-open084.mjs';
@@ -138,7 +139,7 @@ function chromeEffectDocument(result){
 function chromeEffectTargetCode(tabId,lease,body){
  return `async page=>{
   ${WELCOME}
-  const tabId=${json(tabId)},connectionDocument=${json(lease.connectionDocument)};
+  const tabId=${scriptValue(tabId, json)},connectionDocument=${scriptValue(lease.connectionDocument, json)};
   const readNative=async()=>{
    const result=await welcome.evaluate(async ({tabId,connectionDocument})=>{
     const info=await (${INFO})();
@@ -189,9 +190,9 @@ export async function nativeCommand(session,args,{root=ROOT,cwd=root,timeoutMs=3
  if(admissionGuard!==undefined&&typeof admissionGuard!=='function')throw Error('Invalid admission guard');
  let codeDir,codeFile;
  try{
- // Official CLI file input avoids Windows command-line limits and hides large
- // code/file payloads from process arguments. This does not change execution scope.
- if(args[0]==='run-code'&&typeof args[1]==='string'&&!args[1].startsWith('--')&&(args[1].length>8000||sensitiveCode)){
+ // Even short scripts can carry a URL, field value or document identity.
+ // Keep source out of the process argument list for all run-code calls.
+ if(args[0]==='run-code'&&typeof args[1]==='string'&&!args[1].startsWith('--')){
   if(Buffer.byteLength(args[1],'utf8')>64*1024*1024)throw new Error('Run-code input exceeds 64 MiB transport budget');
   codeDir=await mkdtemp(path.join(tmpdir(),'devaiaye-code-'));codeFile=path.join(codeDir,'run.js');
   await writeFile(codeFile,args[1],{flag:'wx',mode:0o600});
@@ -311,7 +312,7 @@ export class BrowserAccess {
  }
  async pageProviderCall092(action,binding,options={},transport){
   const request={...options,action,binding};
-  const r=await this.run(`async page=>(${extensionPageProvider092.toString()})(page,${json(request)})`,transport);
+  const r=await this.run(`async page=>(${extensionPageProvider092.toString()})(page,${scriptValue(request, json)})`,transport);
   if(!r?.ok){
    const notAttempted=r?.error?.attempted===false;
    throw Object.assign(Error(r?.error?.message||'Scoped Playwright provider unavailable'),{
@@ -501,7 +502,7 @@ export class BrowserAccess {
   }
   const connectionDocument=watchClaim?.connection||lease?.connectionDocument||payload.expectedConnectionDocument||(await this.info()).connectionDocument;
   const req={...payload,watchClaimTabId,claimGeneration:watchClaim?.generation,protocol:2,connectionDocument,action};
-  const r=await this.run(`async page=>{${WELCOME}return welcome.evaluate(${browserRuntime.toString()},${json(req)});}`,transportOptions);
+  const r=await this.run(`async page=>{${WELCOME}return welcome.evaluate(${browserRuntime.toString()},${scriptValue(req, json)});}`,transportOptions);
   if(!r?.ok){this.cache=null;await unlink(path.join(this.dir,'capabilities.json')).catch(()=>{});const e=new Error(r?.error?.message||'Browser runtime unavailable');e.code=r?.error?.code||'RUNTIME_UNAVAILABLE';e.warnings=r?.error?.warnings;if(action==='cdp.send'&&payload.diagnosticDetail===true&&payload.acknowledgeDiagnosticDetails===true&&r?.error?.diagnostic)e.diagnostic=r.error.diagnostic;if(e.warnings)this.warn(e.warnings);throw e;}
   if(watchClaim)await this.verifyOriginalWatchClaim(watchClaim);
   return r.result;
@@ -678,7 +679,7 @@ export class BrowserAccess {
   const guard=originalClaimGuard083(this,lease.tabId,{requireOwned:true});
   const originalLease={...lease};
   const startedAtUTC=now();let navResult,navigationStarted=false;
-  try{const navigationCode=await this.targetCode(lease.tabId,`const response=await target.goto(${json(url)},{timeout:${timeoutMs},waitUntil:${json(waitUntil)}});
+  try{const navigationCode=await this.targetCode(lease.tabId,`const response=await target.goto(${scriptValue(url, json)},{timeout:${timeoutMs},waitUntil:${scriptValue(waitUntil, json)}});
     const metadataWarnings=[];
     const observe=(method,read=()=>response[method]())=>{
      try{if(typeof response[method]==='function')return read();}
@@ -731,7 +732,7 @@ export class BrowserAccess {
    return extensionPageTarget092(binding,tabId,body,requireTrustedDocument?randomUUID():undefined);
   }
   if(requireTrustedDocument)return chromeEffectTargetCode(tabId,lease,body);
-  return `async page=>{${WELCOME}const i=await welcome.evaluate(${INFO});if(i.connectionDocument!==${json(lease.connectionDocument)}||!i.tabIds.includes(${tabId}))throw new Error('Stale or released tab lease');const readNative=()=>welcome.evaluate(async id=>{const r=await chrome.debugger.sendCommand({tabId:id},'Runtime.evaluate',{expression:'JSON.stringify({url:location.href,document:String(performance.timeOrigin)})',returnByValue:true});if(r.exceptionDetails||typeof r.result?.value!=='string')throw new Error('Native document unavailable');return JSON.parse(r.result.value);},${tabId});const native=await readNative();const matches=[];for(const candidate of page.context().pages().filter(p=>p!==welcome&&p.url()===native.url)){try{if(await candidate.evaluate(()=>String(performance.timeOrigin))===native.document)matches.push(candidate);}catch{}}if(matches.length!==1)throw new Error('Ambiguous tab mapping; no action performed');const target=matches[0];const latest=await readNative();if(latest.document!==native.document||latest.url!==native.url)throw new Error('Document changed during target mapping; no action performed');return await (async()=>{${body}
+  return `async page=>{${WELCOME}const i=await welcome.evaluate(${INFO});if(i.connectionDocument!==${scriptValue(lease.connectionDocument, json)}||!i.tabIds.includes(${tabId}))throw new Error('Stale or released tab lease');const readNative=()=>welcome.evaluate(async id=>{const r=await chrome.debugger.sendCommand({tabId:id},'Runtime.evaluate',{expression:'JSON.stringify({url:location.href,document:String(performance.timeOrigin)})',returnByValue:true});if(r.exceptionDetails||typeof r.result?.value!=='string')throw new Error('Native document unavailable');return JSON.parse(r.result.value);},${tabId});const native=await readNative();const matches=[];for(const candidate of page.context().pages().filter(p=>p!==welcome&&p.url()===native.url)){try{if(await candidate.evaluate(()=>String(performance.timeOrigin))===native.document)matches.push(candidate);}catch{}}if(matches.length!==1)throw new Error('Ambiguous tab mapping; no action performed');const target=matches[0];const latest=await readNative();if(latest.document!==native.document||latest.url!==native.url)throw new Error('Document changed during target mapping; no action performed');return await (async()=>{${body}
 })();}`;
 
  }
@@ -773,7 +774,7 @@ export class BrowserAccess {
   if(typeof retainOriginal!=='boolean')throw Error('retainOriginal must be boolean');
   if(!['aria','dom'].includes(source))throw new Error('Unsupported snapshot source');
   const guard=originalClaimGuard083(this,tabId);
-  const collected=await this.run(await this.targetCode(tabId,source==='dom'?`return target.evaluate(sel=>{const el=sel?document.querySelector(sel):document.documentElement;if(!el)throw new Error('Selector not found');return {document:String(performance.timeOrigin),text:el.outerHTML};},${json(selector)});`:`const before=await target.evaluate(()=>String(performance.timeOrigin));const chosen=${json(selector)}||await target.evaluate(()=>document.body?'body':document.documentElement?':root':'body');const text=await target.locator(chosen).ariaSnapshot();const after=await target.evaluate(()=>String(performance.timeOrigin));if(before!==after)return {error:'source_changed'};return {document:after,text};`),{admissionGuard:guard.check});
+  const collected=await this.run(await this.targetCode(tabId,source==='dom'?`return target.evaluate(sel=>{const el=sel?document.querySelector(sel):document.documentElement;if(!el)throw new Error('Selector not found');return {document:String(performance.timeOrigin),text:el.outerHTML};},${scriptValue(selector, json)});`:`const before=await target.evaluate(()=>String(performance.timeOrigin));const chosen=${scriptValue(selector, json)}||await target.evaluate(()=>document.body?'body':document.documentElement?':root':'body');const text=await target.locator(chosen).ariaSnapshot();const after=await target.evaluate(()=>String(performance.timeOrigin));if(before!==after)return {error:'source_changed'};return {document:after,text};`),{admissionGuard:guard.check});
   guard.check();
   if(collected?.error==='source_changed'){const e=new Error('Document changed during observation; no snapshot or diff was produced.');e.code='SOURCE_CHANGED';throw e;}
   if(typeof collected?.document!=='string'||typeof collected?.text!=='string')throw new Error('Invalid observation result');
@@ -828,7 +829,7 @@ export class BrowserAccess {
     const b=new Uint8Array(size);let offset=0;for(const c of chunks){b.set(c,offset);offset+=c.length;}
     let binary='';for(let n=0;n<b.length;n+=16384)binary+=String.fromCharCode(...b.subarray(n,n+16384));return {...meta,bytes:size,bodyBase64:btoa(binary)};
    }finally{clearTimeout(timer);}
-  },${json({url:requestUrl.href,sourceURL:before.url,origin:requestUrl.origin,method,headers,maxBytes,timeoutMs})});`,{trustedDocument:true});
+  },${scriptValue({url:requestUrl.href,sourceURL:before.url,origin:requestUrl.origin,method,headers,maxBytes,timeoutMs}, json)});`,{trustedDocument:true});
   guard.check();fetchAttempted=true;const data=await this.run(code,{timeoutMs:timeoutMs+10000,admissionGuard:guard.check,sensitiveCode:true});
   if(data?.sourceChanged===true){fetchAttempted=false;throw changed();}
   responseReceived=true;guard.check();
@@ -871,8 +872,8 @@ export class BrowserAccess {
    op=await updateOperation(dir,id,{expectedRevision:op.revision,state:'dispatched'});guard.check();
    const sourceReceipt=randomUUID();
    const checkSource=`let source;
-    try{source=await readTrustedTarget();}catch{return {sourceRefusal:${json(sourceReceipt)},sourceUnavailable:true};}
-    if(source.document!==${json(i.document)}||source.url!==${json(i.url)})return {sourceRefusal:${json(sourceReceipt)}};`;
+    try{source=await readTrustedTarget();}catch{return {sourceRefusal:${scriptValue(sourceReceipt, json)},sourceUnavailable:true};}
+    if(source.document!==${scriptValue(i.document, json)}||source.url!==${scriptValue(i.url, json)})return {sourceRefusal:${scriptValue(sourceReceipt, json)}};`;
    const body=await this.targetCode(tabId,`${checkSource}return (${code})(target);`,{trustedDocument:true});guard.check();
    checkAdmission();attempted=true;const result=await this.run(body,{sensitiveCode,admissionGuard:checkAdmission,...(timeoutMs===undefined?{}:{timeoutMs})});
    try{guard.check();}catch(cause){
@@ -958,10 +959,10 @@ export class BrowserAccess {
   if(op.identity.claimGeneration&&op.identity.claimGeneration!==guard.generation)throw Object.assign(Error('Original claim generation is unavailable; independent reconciliation required.'),{code:'RECONCILIATION_CLAIM_CHANGED',dispatch:'not-attempted'});
   const sourceReceipt=randomUUID();
   const code=await this.targetCode(tabId,`const checkSource=async()=>{
-    try{const actual=await readTrustedTarget();return actual.document===${json(op.identity.document)}&&actual.url===${json(current.url)};}catch{return false;}
-   };if(!await checkSource())return {sourceRefusal:${json(sourceReceipt)}};
+    try{const actual=await readTrustedTarget();return actual.document===${scriptValue(op.identity.document, json)}&&actual.url===${scriptValue(current.url, json)};}catch{return false;}
+   };if(!await checkSource())return {sourceRefusal:${scriptValue(sourceReceipt, json)}};
    const result=await (${checkCode})(target);
-   if(!await checkSource())return {sourceRefusal:${json(sourceReceipt)}};
+   if(!await checkSource())return {sourceRefusal:${scriptValue(sourceReceipt, json)}};
    return result;`,{trustedDocument:true});guard.check();
   const result=await this.run(code,{admissionGuard:guard.check,sensitiveCode:true});guard.check();
   const after=await this.effectIdentity(tabId,guard);guard.check();

@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {originalClaimGuard083} from './claim-guard083.mjs';
 import http from 'node:http';
 import {randomBytes, createHash} from 'node:crypto';
@@ -69,7 +70,7 @@ export const window051Methods={
     if(!selectedWindow)throw Error('Window capture was denied, cancelled or failed');
     anchor.check();const current=await this.identity(tabId);anchor.check();
     if(current.document!==selected.document||current.url!==selected.url)throw Error('Original tab document changed during window selection');
-    const activate=`const same=async()=>target.evaluate(p=>location.href===p.url&&String(performance.timeOrigin)===p.document,${JSON.stringify(selected)});if(!await same())throw Error('Original document changed before activation');await welcome.evaluate(async ({id,helperId})=>{const original=await chrome.tabs.get(id),helper=await chrome.tabs.get(helperId);if(original.windowId!==helper.windowId)throw Error('Helper and original tab are not in the same window');await chrome.tabs.update(id,{active:true});const current=await chrome.tabs.get(id);if(!current.active||current.windowId!==helper.windowId)throw Error('Original tab activation failed');},{id:${tabId},helperId:${helperId}});if(!await same())throw Error('Original document changed during activation');return true;`;
+    const activate=`const same=async()=>target.evaluate(p=>location.href===p.url&&String(performance.timeOrigin)===p.document,${scriptValue(selected)});if(!await same())throw Error('Original document changed before activation');await welcome.evaluate(async ({id,helperId})=>{const original=await chrome.tabs.get(id),helper=await chrome.tabs.get(helperId);if(original.windowId!==helper.windowId)throw Error('Helper and original tab are not in the same window');await chrome.tabs.update(id,{active:true});const current=await chrome.tabs.get(id);if(!current.active||current.windowId!==helper.windowId)throw Error('Original tab activation failed');},{id:${tabId},helperId:${helperId}});if(!await same())throw Error('Original document changed during activation');return true;`;
     const activation=await this.targetCode(tabId,activate);anchor.check();
     await this.run(activation,{timeoutMs:left()+3000,admissionGuard:anchor.check});anchor.check();
     const body=`await target.evaluate(()=>{window.__window051TargetReady=true;});await target.waitForFunction(()=>window.__window051Done||window.__window051Error,null,{timeout:${left()},polling:100});return await target.evaluate(()=>({done:window.__window051Done===true}));`;

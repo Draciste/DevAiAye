@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {withinCodePoints} from './utf16-slice.mjs';
 import {resolveDisplayProfile,displayProfile051Schema} from './browser-display051.mjs';
 import {mkdir} from 'node:fs/promises';
@@ -34,7 +35,7 @@ export const responsive051Methods={
     let applied;try{applied=await this.setDisplayProfile(tabId,{...profiles[index],acknowledge:true,acknowledgeReset:true,expectedDocument:source.document,...(handle?{replaceHandle:handle}:{})});}catch(e){if(e.environmentHandle)handle=e.environmentHandle;throw e;}
     handle=applied.handle;if(settleMs)await new Promise(r=>setTimeout(r,settleMs));
     if(ready){const r=await this.waitForState(tabId,{ready,timeoutMs:5000});if(r.state!=='ready')throw Error('Responsive readiness: '+r.state);}
-    const layout=await this.run(await this.targetCode(tabId,`return target.evaluate(${responsiveLayout051.toString()},${JSON.stringify({checks,queries,maxNodes})});`));
+    const layout=await this.run(await this.targetCode(tabId,`return target.evaluate(${responsiveLayout051.toString()},${scriptValue({checks,queries,maxNodes})});`));
     if(layout.identity.document!==source.document||layout.identity.url!==source.url)throw Error('Responsive document changed during sample');
     const sample={index,requested:profiles[index],profile:applied.profile,layout};samples.push(sample);
     if(screenshots){const shot=await this.captureParityVisual(tabId,{output:path.resolve(screenshots.directory,runId+'-'+index+'.png'),mode:screenshots.mode??'viewport',scale:'css',maxPixels:acknowledgeCost?40000000:16000000,acknowledgeCost});sample.screenshot=shot;if(shot.identity.document!==source.document||shot.identity.url!==source.url){sample.screenshotMismatch=true;throw Error('Screenshot source differs from responsive layout');}}

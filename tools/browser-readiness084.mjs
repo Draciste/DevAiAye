@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {compactReadiness087} from './compact-readiness087.mjs';
 import {randomUUID,createHash} from 'node:crypto';
 import {inspectData066} from './data-boundary066.mjs';
@@ -88,7 +89,7 @@ const defaultSensors={
   let world=s.world?.key===key?s.world.value:null;
   if(!world){world=await send('isolated-world','Page.createIsolatedWorld',{frameId:frame.id,worldName:'DevAiAye:readiness084:'+digest(s.guard.session).slice(0,16),grantUniveralAccess:false});s.world={key,value:world};}
   if(!Number.isSafeInteger(world?.executionContextId))throw fail('READINESS_SOURCE_UNAVAILABLE','Isolated observation context unavailable');
-  const expression=`(${sampleReadiness084.toString()})(${JSON.stringify({goal:s.options.goal,markers:s.options.markers,maxNodes:s.options.maxNodes,budgetMs:s.options.budgetMs})},(${visibleTextPredicate.toString()}),(${verificationControl081.toString()}))`;
+  const expression=`(${sampleReadiness084.toString()})(${scriptValue({goal:s.options.goal,markers:s.options.markers,maxNodes:s.options.maxNodes,budgetMs:s.options.budgetMs})},(${visibleTextPredicate.toString()}),(${verificationControl081.toString()}))`;
   let r;try{r=await send('page-probe','Runtime.evaluate',{contextId:world.executionContextId,expression,returnByValue:true,timeout:Math.max(1,Math.floor(ctx.remaining()))});}catch(e){s.world=null;throw e;}
   if(r?.exceptionDetails||!r?.result?.value){s.world=null;throw fail('READINESS_PROBE_FAILED','Current document probe failed');}
   const sample=r.result.value;inspectData066(sample,{maxBytes:131072,maxNodes:10000,phase:'output'});

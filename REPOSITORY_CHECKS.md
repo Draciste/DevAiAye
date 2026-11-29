@@ -11,7 +11,17 @@ The catalogue checks resolve guide references and compare lifecycle schemas with
 their catalogue entries. Provider tests cover CDP prerequisites and bounded page
 alternatives, plus the legacy response observer's admission behavior.
 
-DevAiAye 0.4.89 was qualified from the standalone source on Windows with
+DevAiAye 0.4.90 passed 93 repository tests on Windows with Node.js 26.13.1
+and disposable Chrome enabled. Three optional FFmpeg/ffprobe tests were
+skipped. An independent smoke check ran the pinned Playwright CLI against
+disposable Chrome, passed structured data including Czech text through a
+short `run-code` command, verified the returned value, and closed the session.
+The test suite also checks that short scripts travel in a temporary file and
+that the file is removed after the call.
+
+Previous release evidence:
+
+In 0.4.89 the standalone source was qualified on Windows with
 Node.js 26.13.1. All 93 repository tests passed with disposable Chrome and
 FFmpeg/ffprobe enabled. The suite covers shared read validation, trace
 reservation and recovery, and reopening evidence and trace ZIPs via the paths
@@ -21,8 +31,6 @@ In installed Chrome with the scoped Playwright Extension provider, the
 candidate exercised direct, developer and timed reads on an owned fixture,
 rejected an unrelated scope option, checked readiness and verified page
 closure. A managed installation selects its own release independently.
-
-Previous release evidence:
 
 - In 0.4.88, on Windows with Node.js 26.13.1, all 85 repository tests passed with disposable
   Chrome and FFmpeg/FFprobe checks enabled. They include claim-bound event and

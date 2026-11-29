@@ -1,10 +1,10 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {createRequire} from 'node:module';import {pathToFileURL,fileURLToPath} from 'node:url';import {spawnSync} from 'node:child_process';
+import test from 'node:test';import assert from 'node:assert/strict';import {createRequire} from 'node:module';import {fileURLToPath} from 'node:url';import {spawnSync} from 'node:child_process';
 const root=new URL('../',import.meta.url),req=createRequire(new URL('../runtime/package.json',import.meta.url));
 test('actual CLI accepts precise qualified catalogue IDs for schema lookup',()=>{for(const id of ['browser.readPage','local.assessExtractionCoverage']){const r=spawnSync(process.execPath,[fileURLToPath(new URL('tools/devaiaye.mjs',root)),'schema',id],{encoding:'utf8',windowsHide:true,timeout:10000});assert.equal(r.status,0,r.stderr);assert.equal(JSON.parse(r.stdout).result.id,id);}});
 test('actual stdio MCP returns qualified contracts and rejects missing or misplaced action arguments before effects',async()=>{
  const {Client}=req('@modelcontextprotocol/sdk/client/index.js'),{StdioClientTransport}=req('@modelcontextprotocol/sdk/client/stdio.js');
- const code=`import {BrowserAccess} from ${JSON.stringify(new URL('tools/browser-access.mjs',root).href)};let effects=0;BrowserAccess.prototype.attach=async function(){this.attachAttempt077={state:"ready"};return {attached:true};};BrowserAccess.prototype.detach=async()=>({detached:true});BrowserAccess.prototype.open=async()=>({effects:++effects});BrowserAccess.prototype.discover=async()=>({effects});await import(${JSON.stringify(new URL('tools/devaiaye-mcp.mjs',root).href)});`;
- const client=new Client({name:'catalog085',version:'1'},{capabilities:{}}),transport=new StdioClientTransport({command:process.execPath,args:['--input-type=module','--eval',code],stderr:'pipe'});const call=(name,args)=>client.callTool({name,arguments:args}),value=r=>JSON.parse(r.content[0].text);try{await client.connect(transport);
+ const fixture=fileURLToPath(new URL('./fixtures/catalog-mcp-fixture.mjs',import.meta.url));
+ const client=new Client({name:'catalog085',version:'1'},{capabilities:{}}),transport=new StdioClientTransport({command:process.execPath,args:[fixture],stderr:'pipe'});const call=(name,args)=>client.callTool({name,arguments:args}),value=r=>JSON.parse(r.content[0].text);try{await client.connect(transport);
  const schema=(await client.listTools()).tools.find(tool=>tool.name==='devaiaye_browser').inputSchema;
  const ajv=new (req('ajv'))({strict:false});
  const validate=ajv.compile(schema);
@@ -32,37 +32,9 @@ test('actual stdio MCP returns qualified contracts and rejects missing or mispla
 test('actual stdio MCP exposes and enforces the actOn baseline gate before input',async()=>{
  const {Client}=req('@modelcontextprotocol/sdk/client/index.js');
  const {StdioClientTransport}=req('@modelcontextprotocol/sdk/client/stdio.js');
- const code=`
-  import {BrowserAccess} from ${JSON.stringify(new URL('tools/browser-access.mjs',root).href)};
-  let clicks=0,focus=0,changed=false;
-  BrowserAccess.prototype.attach=async function(){
-   this.attachAttempt077={state:'ready'};
-   this.leases.set(7,{connectionDocument:'fixture'});
-   return {attached:true};
-  };
-  BrowserAccess.prototype.detach=async()=>({detached:true});
-  BrowserAccess.prototype.discover=async()=>({clicks,focus});
-  const source={document:'pw-document:12345678-1234-1234-1234-123456789012:1',url:'https://fixture.test/form'};
-  BrowserAccess.prototype.preflight=async()=>({source,count:1,candidates:[{visible:true,enabled:true}]});
-  const target={
-   bringToFront:async()=>{focus++;},
-   locator:selector=>({
-    count:async()=>{if(selector==='#unknown')throw Error('Fixture observation unavailable');
-     return Number(selector==='#control'||selector==='#already'||selector==='#changed'&&changed);},
-    evaluate:async()=>({matched:true,complete:true}),
-    click:async()=>{clicks++;changed=true;}
-   })
-  };
-  BrowserAccess.prototype.effect=async(_tab,{code},_guard,preflight,{checkActionResult})=>{
-   if(preflight.effectDocument!==source.document||preflight.url!==source.url)throw Error('Missing typed action source');
-   const result=await new Function('readTrustedTarget','return ('+code+')')(async()=>source)(target);
-   checkActionResult(result);
-   return {result};
-  };
-  await import(${JSON.stringify(new URL('tools/devaiaye-mcp.mjs',root).href)});
- `;
+ const fixture=fileURLToPath(new URL('./fixtures/act-on-mcp-fixture.mjs',import.meta.url));
  const client=new Client({name:'act-on-baseline-test',version:'1'},{capabilities:{}});
- const transport=new StdioClientTransport({command:process.execPath,args:['--input-type=module','--eval',code],stderr:'pipe'});
+ const transport=new StdioClientTransport({command:process.execPath,args:[fixture],stderr:'pipe'});
  const call=(name,args)=>client.callTool({name,arguments:args});
  const browser=(action,args={})=>call('devaiaye_browser',{session:'baseline-test',action,...args});
  const value=result=>JSON.parse(result.content[0].text);

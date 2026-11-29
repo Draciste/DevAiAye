@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {randomUUID} from 'node:crypto';
 import {withinCodePoints} from './utf16-slice.mjs';
 const defaults=['copy','cut','paste','input','selectionchange','focus','blur','focusin','focusout','visibilitychange','contextmenu','selectstart','pointerdown','mousedown','click','keydown','beforeinput','submit','dragstart','beforeprint','afterprint'];
@@ -14,7 +15,7 @@ export const browserEventHints058Methods={async inspectEventInterference(tabId,{
  const sameSource=async()=>{if(!stableLease())return false;const now=await this.identity(tabId);return stableLease()&&initial.document===now?.document&&initial.url===now?.url;};
  const group='devaiaye-event-hints058-'+randomUUID(),ids=new Set(),rows=[],targets=[];let state='ok',failure=null,cleanup={state:'confirmed',failedReleases:0,group:'confirmed'},rawListenerCount=0,matchingCount=0;
  try{
-  const choices=[['element',`(()=>{const a=Document.prototype.querySelectorAll.call(document,${JSON.stringify(selector)});return a.length===1?a[0]:null})()`]];
+  const choices=[['element',`(()=>{const a=Document.prototype.querySelectorAll.call(document,${scriptValue(selector)});return a.length===1?a[0]:null})()`]];
   for(let i=1;i<=maxAncestors;i++)choices.push(['ancestor-'+i,i]);
   if(includeDocument)choices.push(['document','document']);if(includeWindow)choices.push(['window','window']);
   let elementId=null;for(const [kind,expression] of choices){

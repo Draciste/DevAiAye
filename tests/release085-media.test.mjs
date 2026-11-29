@@ -44,11 +44,12 @@ test('DASH projects shared declarations once per adaptation and honors explicit 
 async function fixture(t,routes){
  const dir=await mkdtemp(path.join(tmpdir(),'devaiaye085-media-'));
  const requests=[];
+ const routesByUrl=new Map(Object.entries(routes));
  const server=createServer((req,res)=>{
   const url=req.url;
   const count=requests.filter(entry=>entry.url===url).length;
   requests.push({url,range:req.headers.range});
-  let route=routes[url];
+  let route=routesByUrl.get(url);
   if(Array.isArray(route))route=route[Math.min(count,route.length-1)];
   if(typeof route==='function')route=route(req,res);
   if(route===undefined){if(!res.writableEnded)res.writeHead(404).end();return;}

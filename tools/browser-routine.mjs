@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {requireCodePointText} from './utf16-slice.mjs';
 import {select057,selectBySchema057,selectValueSchema057,selectReceiptCode057,selectedOptions057} from './browser-select057.mjs';
 import {originalClaimGuard083} from './claim-guard083.mjs';
@@ -7,7 +8,6 @@ import {scopedControlCapability100} from './scoped-control-capability100.mjs';
 import {dataProperty066} from './data-boundary066.mjs';
 import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
-const j=JSON.stringify;
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 const integer=(v,n,max)=>{if(!Number.isSafeInteger(v)||v<1||v>max)throw Error('Invalid '+n);};
 const string=(value,name,max=4096)=>requireCodePointText(value,name,max);
@@ -17,8 +17,8 @@ function locator(target,base='target'){
  const kinds=['selector','role','label','text'].filter(k=>target[k]!==undefined);if(kinds.length!==1||target.name!==undefined&&kinds[0]!=='role')throw Error('Exactly one target type required');
  for(const k of [...kinds,...(target.name!==undefined?['name']:[]),...(target.within!==undefined?['within']:[])])string(target[k],k);
  if(target.nth!==undefined&&(!Number.isSafeInteger(target.nth)||target.nth<0||target.nth>10000))throw Error('Invalid nth');
- if(target.within!==undefined)base+=`.locator(${j(target.within)})`;
- const k=kinds[0],s=target[k];let out=k==='selector'?`${base}.locator(${j(s)})`:k==='role'?`${base}.getByRole(${j(s)},${j(target.name===undefined?{}:{name:target.name,exact:true})})`:k==='label'?`${base}.getByLabel(${j(s)},{exact:true})`:`${base}.getByText(${j(s)},{exact:true})`;
+ if(target.within!==undefined)base+=`.locator(${scriptValue(target.within)})`;
+ const k=kinds[0],s=target[k];let out=k==='selector'?`${base}.locator(${scriptValue(s)})`:k==='role'?`${base}.getByRole(${scriptValue(s)},${scriptValue(target.name===undefined?{}:{name:target.name,exact:true})})`:k==='label'?`${base}.getByLabel(${scriptValue(s)},{exact:true})`:`${base}.getByText(${scriptValue(s)},{exact:true})`;
  return target.nth===undefined?out:`${out}.nth(${target.nth})`;
 }
 const kinds=['click','hover','doubleClick','rightClick','uncheck','focus','press','keyDown','keyUp','drag','back','forward','reload'];
@@ -32,7 +32,7 @@ function actionSpec(o){
  if(o.dialog!==undefined){allowed(o.dialog,['action','promptText']);if(!['accept','dismiss'].includes(o.dialog.action))throw Error('Invalid dialog action');if(o.dialog.promptText!==undefined&&(o.dialog.action!=='accept'||typeof o.dialog.promptText!=='string'||o.dialog.promptText.length>10000))throw Error('Invalid prompt text');}
  return timeout;
 }
-function command(o,t){const loc=()=>locator(o.target),opt=`{timeout:${t}}`;switch(o.kind){case 'click':return `await ${loc()}.click(${opt})`;case 'hover':return `await ${loc()}.hover(${opt})`;case 'doubleClick':return `await ${loc()}.dblclick(${opt})`;case 'rightClick':return `await ${loc()}.click({button:'right',timeout:${t}})`;case 'uncheck':return `await ${loc()}.uncheck(${opt})`;case 'focus':return `await ${loc()}.focus(${opt})`;case 'press':return `await ${loc()}.press(${j(o.key)},${opt})`;case 'keyDown':return `await target.keyboard.down(${j(o.key)})`;case 'keyUp':return `await target.keyboard.up(${j(o.key)})`;case 'drag':return `await ${loc()}.dragTo(${locator(o.destination)},${opt})`;case 'back':return `await target.goBack(${opt})`;case 'forward':return `await target.goForward(${opt})`;case 'reload':return `await target.reload(${opt})`;}}
+function command(o,t){const loc=()=>locator(o.target),opt=`{timeout:${t}}`;switch(o.kind){case 'click':return `await ${loc()}.click(${opt})`;case 'hover':return `await ${loc()}.hover(${opt})`;case 'doubleClick':return `await ${loc()}.dblclick(${opt})`;case 'rightClick':return `await ${loc()}.click({button:'right',timeout:${t}})`;case 'uncheck':return `await ${loc()}.uncheck(${opt})`;case 'focus':return `await ${loc()}.focus(${opt})`;case 'press':return `await ${loc()}.press(${scriptValue(o.key)},${opt})`;case 'keyDown':return `await target.keyboard.down(${scriptValue(o.key)})`;case 'keyUp':return `await target.keyboard.up(${scriptValue(o.key)})`;case 'drag':return `await ${loc()}.dragTo(${locator(o.destination)},${opt})`;case 'back':return `await target.goBack(${opt})`;case 'forward':return `await target.goForward(${opt})`;case 'reload':return `await target.reload(${opt})`;}}
 const handleCheck=(client,h,kind)=>{
  const lease=h&&client.leases?.get(h.tabId);
  if(h?.kind!==kind||!lease||lease.connectionDocument!==h.connectionDocument||h.watch?.claimTabId!==h.tabId||
@@ -196,7 +196,7 @@ async function observeFormSource(client,tabId,original,guard,deadline){
 export const routineMethods={
  async routineAction(tabId,o={}){
   const timeout=actionSpec(o);const dialog=o.dialog??null;
-  const code=`async target=>{let dialogs=[];let pending=[];const handler=d=>{const entry={type:d.type(),disposition:${j(dialog?.action??'')},state:'resolving'};dialogs.push(entry);const p=(${j(dialog?.action)}==='accept'?d.accept(${j(dialog?.promptText)}):d.dismiss()).then(()=>{entry.state='resolved'},()=>{entry.state='failed'});pending.push(p);};if(${!!dialog})target.on('dialog',handler);try{${command(o,timeout)};await Promise.all(pending);if(dialogs.some(d=>d.state==='failed'))throw Error('Dialog resolution failed');return {verified:true,dispatch:'command-completed',applicationPostcondition:'not-checked',dialogs,navigation:${j(['back','forward','reload'].includes(o.kind))}?'document may have changed':'not-assumed'};}finally{if(${!!dialog})target.off('dialog',handler);}}`;
+  const code=`async target=>{let dialogs=[];let pending=[];const handler=d=>{const entry={type:d.type(),disposition:${scriptValue(dialog?.action??'')},state:'resolving'};dialogs.push(entry);const p=(${scriptValue(dialog?.action)}==='accept'?d.accept(${scriptValue(dialog?.promptText)}):d.dismiss()).then(()=>{entry.state='resolved'},()=>{entry.state='failed'});pending.push(p);};if(${!!dialog})target.on('dialog',handler);try{${command(o,timeout)};await Promise.all(pending);if(dialogs.some(d=>d.state==='failed'))throw Error('Dialog resolution failed');return {verified:true,dispatch:'command-completed',applicationPostcondition:'not-checked',dialogs,navigation:${scriptValue(['back','forward','reload'].includes(o.kind))}?'document may have changed':'not-assumed'};}finally{if(${!!dialog})target.off('dialog',handler);}}`;
   return this.effect(tabId,{...(o.id?{id:o.id}:{}),summary:`Routine ${o.kind} input`,code});
  },
  async fillForm(tabId,options={}){
@@ -232,12 +232,12 @@ export const routineMethods={
     const deadline=now()+${slotMs},remaining=()=>Math.floor(deadline-now()),budget=()=>Math.max(1,remaining());
     const failureReason=(${formProviderFailureReason.toString()});
     const trustedSource=async()=>{
-     try{return {sourceRelation:(${formSourceRelation.toString()})(${j(trusted)},await readTrustedTarget())};}
+     try{return {sourceRelation:(${formSourceRelation.toString()})(${scriptValue(trusted)},await readTrustedTarget())};}
      catch(error){return {sourceRelation:'unavailable',failureReason:failureReason(error)};}
     };
     const source=async()=>{
      const checked=await trustedSource();if(checked.sourceRelation!=='unchanged')return checked;
-     try{return {sourceRelation:(${formSourceRelation.toString()})(${j(original)},await target.evaluate(()=>({document:String(performance.timeOrigin),url:location.href})))};}
+     try{return {sourceRelation:(${formSourceRelation.toString()})(${scriptValue(original)},await target.evaluate(()=>({document:String(performance.timeOrigin),url:location.href})))};}
      catch(error){return {sourceRelation:'unavailable',failureReason:failureReason(error)};}
     };
     const pre=(code,hints,sourceRelation,reason)=>({verified:true,dispatch:'not-attempted',preDispatchFailure:code,cleanup,...(hints?{candidateHints:hints}:{}),sourceRelation,...(reason?{failureReason:reason}:{})});
@@ -249,16 +249,16 @@ export const routineMethods={
      let loc,formHandle,selected=null,nativeEvents;
      try{
       const initial=await source(),before=initial.sourceRelation;if(before!=='unchanged')return sourceFailure(initial);
-      const form=target.locator(${j(scope)});if(await form.count()!==1)return pre('FORM_SCOPE_NOT_UNIQUE',await hints(form),before);
+      const form=target.locator(${scriptValue(scope)});if(await form.count()!==1)return pre('FORM_SCOPE_NOT_UNIQUE',await hints(form),before);
       formHandle=await form.elementHandle({timeout:budget()});if(!formHandle)return pre('FORM_SCOPE_NOT_FOUND');handles.add(formHandle);
-      if(${j(scopeMode)}==='form-associated'){
+      if(${scriptValue(scopeMode)}==='form-associated'){
        const fh=formHandle;
        const candidates=${x.associatedExpr};if(await candidates.count()>10000)return pre('FIELD_SCAN_LIMIT');
-       const found=await candidates.evaluateAll((${formAssociated058.toString()}),{form:fh,element:null,nth:${j(x.nth??null)}});
+       const found=await candidates.evaluateAll((${formAssociated058.toString()}),{form:fh,element:null,nth:${scriptValue(x.nth??null)}});
        if(found.error)return pre(found.error,await hints(candidates));
        loc=await candidates.nth(found.index).elementHandle({timeout:budget()});if(!loc)return pre('FIELD_NOT_FOUND');handles.add(loc);
        if(await form.count()!==1||!await form.evaluate((current,original)=>current===original,fh,{timeout:budget()}))return pre('FIELD_OWNER_OR_SOURCE_CHANGED');
-       const current=await candidates.evaluateAll((${formAssociated058.toString()}),{form:fh,element:loc,nth:${j(x.nth??null)}});
+       const current=await candidates.evaluateAll((${formAssociated058.toString()}),{form:fh,element:loc,nth:${scriptValue(x.nth??null)}});
        if(current.error)return pre(current.error==='FIELD_SCAN_LIMIT'?current.error:'FIELD_OWNER_OR_SOURCE_CHANGED');
       }else{
        const candidate=${x.expr};if(await candidate.count()!==1)return pre('FIELD_NOT_UNIQUE',await hints(candidate),before);
@@ -266,7 +266,7 @@ export const routineMethods={
        ${x.fillMethod==='native-dom'?'':`const direct=await loc.evaluate((${directNativeField.toString()}));
        if(!direct){
         selected=loc;
-        const bound=await selected.evaluateHandle((${subtreeFormTarget.toString()}),${j(x.kind)});
+        const bound=await selected.evaluateHandle((${subtreeFormTarget.toString()}),${scriptValue(x.kind)});
         handles.add(bound);loc=bound.asElement();
         if(!loc)return pre('FIELD_COMMAND_TARGET_UNRESOLVED');
        }`}
@@ -277,14 +277,14 @@ export const routineMethods={
       const before=await trustedSource();
       if(before.sourceRelation!=='unchanged')return {...before,ownerIntact:false};
       const sample=await (selected??loc).evaluate((node,{form,bound,readValue})=>{
-       const sourceAtSample=()=>(${formSourceRelation.toString()})(${j(original)},{document:String(performance.timeOrigin),url:location.href});
+       const sourceAtSample=()=>(${formSourceRelation.toString()})(${scriptValue(original)},{document:String(performance.timeOrigin),url:location.href});
        const sourceBefore=sourceAtSample();
        if(sourceBefore!=='unchanged')return {sourceRelation:sourceBefore,ownerIntact:false};
        let ownerIntact=false,valueMatch='unavailable',optionState=null;
        try{
         const within=(${formSubtreeContains.toString()});
-        if(bound)ownerIntact=within(node,form)&&within(bound,form)&&(${subtreeFormTarget.toString()})(node,${j(x.kind)})===bound;
-        else if(${j(scopeMode)}==='form-associated'){
+        if(bound)ownerIntact=within(node,form)&&within(bound,form)&&(${subtreeFormTarget.toString()})(node,${scriptValue(x.kind)})===bound;
+        else if(${scriptValue(scopeMode)}==='form-associated'){
          const connected=Object.getOwnPropertyDescriptor(Node.prototype,'isConnected').get;
          const tag=Object.getOwnPropertyDescriptor(Element.prototype,'tagName').get.call(node);
          const type={INPUT:HTMLInputElement,SELECT:HTMLSelectElement,TEXTAREA:HTMLTextAreaElement,BUTTON:HTMLButtonElement}[tag];
@@ -292,7 +292,7 @@ export const routineMethods={
         }else ownerIntact=within(node,form);
         if(ownerIntact&&readValue){
          const field=bound??node;
-         ${x.selection?`optionState=(${selectedOptions057.toString()})(field,true);`:`valueMatch=(${formValueMatch.toString()})(field,${j({kind:x.kind,expected:x.value})});`}
+         ${x.selection?`optionState=(${selectedOptions057.toString()})(field,true);`:`valueMatch=(${formValueMatch.toString()})(field,${scriptValue({kind:x.kind,expected:x.value})});`}
         }
        }catch{}
        const sourceRelation=sourceAtSample();
@@ -308,11 +308,11 @@ export const routineMethods={
      if(remaining()<=0)return pre('FORM_DEADLINE_EXPIRED');
      try{
       ${x.fillMethod==='native-dom'?
-       `const result=await loc.evaluate((${nativeFormFill.toString()}),{...${j({expected:x.value,original,scopeMode})},remainingMs:remaining(),scope:formHandle});
-        if(${j(nativeFormPreDispatch)}.includes(result?.reason)){const sample=await source();return pre(result.reason,null,sample.sourceRelation,sample.failureReason);}
+       `const result=await loc.evaluate((${nativeFormFill.toString()}),{...${scriptValue({expected:x.value,original,scopeMode})},remainingMs:remaining(),scope:formHandle});
+        if(${scriptValue(nativeFormPreDispatch)}.includes(result?.reason)){const sample=await source();return pre(result.reason,null,sample.sourceRelation,sample.failureReason);}
         if(result?.applied!==true||typeof result.changeDispatched!=='boolean'||typeof result.scopeIntact!=='boolean')throw Error('Native setter receipt unavailable');
         nativeEvents={input:true,change:result.changeDispatched,scopeIntact:result.scopeIntact};`:
-       `await loc.${x.kind==='select'?'selectOption':x.kind}(${['fill','select'].includes(x.kind)?j(x.kind==='select'?x.selection.argument:x.value)+',':''}{timeout:budget()});`}
+       `await loc.${x.kind==='select'?'selectOption':x.kind}(${['fill','select'].includes(x.kind)?scriptValue(x.kind==='select'?x.selection.argument:x.value)+',':''}{timeout:budget()});`}
      }catch(error){
       const reason=failureReason(error);
       for(const h of handles)await dispose(h);
@@ -444,7 +444,7 @@ export const routineMethods={
    throw scopedControlCapability100('findTargets');
   }
   if(selector!==null)string(selector,'selector',512);string(scope,'scope',512);if(role!==null)string(role,'role',64);if(name!==null)string(name,'name',2048);if(match!==null||field!=='text'){if(role!==null||name!==null||boxes||depth!==32)throw Error('Field matching cannot be combined with semantic options');const query=selector?(scope?`:is(${scope}) :is(${selector})`:selector):scope;const r=await this.extractTargets(tabId,{selector:query,frameId,field,match,maxItems,scanLimit,maxValueChars,ttlMs});return {...r,kind:'routine-find'};}
-  if(!Number.isSafeInteger(depth)||depth<0||depth>100||typeof boxes!=='boolean')throw Error('Invalid depth or boxes');integer(maxItems,'maxItems',100);integer(scanLimit,'scanLimit',10000);integer(maxMs,'maxMs',5000);integer(maxValueChars,'maxValueChars',10000);if(!Number.isSafeInteger(ttlMs)||ttlMs<1000||ttlMs>3600000)throw Error('Invalid ttlMs');const lease=this.leases.get(tabId);if(!lease)throw Error('Explicit claim required');const req={selector,scope,role,name,depth,boxes,maxItems,scanLimit,maxMs,maxValueChars,ttlMs,includeName:true};const r=await this.evaluateIsolated(tabId,{frameId,expression:`(${routineFindRuntime.toString()})(${j(req)})`,maxChars:1000000,timeoutMs:maxMs+1000});if(r.truncated||!r.value)throw Error('Search result unavailable');return {kind:'routine-find',targets:r.value.rows.map(row=>({kind:'dom-target-reference',session:this.session,connectionDocument:lease.connectionDocument,tabId,frameId:r.frameId,document:r.value.document,url:r.value.url,...row})),coverage:{visited:r.value.visited,truncated:r.value.truncated,elapsedMs:r.value.elapsedMs,depthLimited:r.value.depthLimited,oversize:r.value.oversize,roleAndName:'Bounded DOM approximation, not the browser accessibility tree or full accessible-name algorithm',textCollection:'textContent and label reads may traverse more than scanLimit before truncation',frames:'Selected frame only; no shadow-root traversal',boxes:'Viewport CSS pixels; point-in-time only'}};
+  if(!Number.isSafeInteger(depth)||depth<0||depth>100||typeof boxes!=='boolean')throw Error('Invalid depth or boxes');integer(maxItems,'maxItems',100);integer(scanLimit,'scanLimit',10000);integer(maxMs,'maxMs',5000);integer(maxValueChars,'maxValueChars',10000);if(!Number.isSafeInteger(ttlMs)||ttlMs<1000||ttlMs>3600000)throw Error('Invalid ttlMs');const lease=this.leases.get(tabId);if(!lease)throw Error('Explicit claim required');const req={selector,scope,role,name,depth,boxes,maxItems,scanLimit,maxMs,maxValueChars,ttlMs,includeName:true};const r=await this.evaluateIsolated(tabId,{frameId,expression:`(${routineFindRuntime.toString()})(${scriptValue(req)})`,maxChars:1000000,timeoutMs:maxMs+1000});if(r.truncated||!r.value)throw Error('Search result unavailable');return {kind:'routine-find',targets:r.value.rows.map(row=>({kind:'dom-target-reference',session:this.session,connectionDocument:lease.connectionDocument,tabId,frameId:r.frameId,document:r.value.document,url:r.value.url,...row})),coverage:{visited:r.value.visited,truncated:r.value.truncated,elapsedMs:r.value.elapsedMs,depthLimited:r.value.depthLimited,oversize:r.value.oversize,roleAndName:'Bounded DOM approximation, not the browser accessibility tree or full accessible-name algorithm',textCollection:'textContent and label reads may traverse more than scanLimit before truncation',frames:'Selected frame only; no shadow-root traversal',boxes:'Viewport CSS pixels; point-in-time only'}};
  },
  async armPopups(tabId,{ttlMs=300000}={}){integer(ttlMs,'ttlMs',3600000);const lease=this.leases?.get(tabId);if(!lease)throw Error('Explicit claim required');const w=await this.bridgeCall('watch.open',{scope:'profile',watchClaimTabId:tabId,nativeEvent:'tabs.onCreated',ttlMs,capacity:64,maxBytes:131072,expectedConnectionDocument:lease.connectionDocument});return {kind:'routine-popup-watch',tabId,connectionDocument:lease.connectionDocument,watch:w.handle,expiresAt:w.expiresAt};},
  async popupStatus(h){handleCheck(this,h,'routine-popup-watch');const r=await this.readWatch(h.watch,{after:0,limit:64});const popups=(Array.isArray(r.entries)?r.entries:[]).flatMap(e=>{const t=e.params?.[0];return t?.openerTabId===h.tabId&&Number.isSafeInteger(t.id)?[{seq:e.seq,tabId:t.id,openerTabId:t.openerTabId}]:[];});return {kind:'routine-popup-status',popups,complete:!r.closed&&!r.reset&&!r.dropped&&!r.rejected&&!r.next&&Array.isArray(r.entries),closed:r.closed,reset:r.reset,dropped:r.dropped,meaning:'Native opener association only; action causality and ownership are not established.'};},

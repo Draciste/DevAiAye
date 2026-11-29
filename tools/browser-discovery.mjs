@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {discoverDataCandidates} from './source-adapters.mjs';
 import {safeResourceURL} from './browser-inspection.mjs';
 
@@ -27,7 +28,7 @@ export function installDiscoveryMethods(clientClass){
   if(Buffer.byteLength(scriptText)+Buffer.byteLength(openapiText)>1000000)throw Error('Discovery input exceeds byte limit');
   let schema;if(openapiText){schema=JSON.parse(openapiText);if(!schema||typeof schema!=='object'||Array.isArray(schema)||!schema.paths||typeof schema.paths!=='object'||Array.isArray(schema.paths)||!/^3\./.test(schema.openapi||''))throw Error('Expected OpenAPI 3 JSON document with paths');}
   const before=await this.identity(tabId);
-  const dom=await this.run(await this.targetCode(tabId,`return target.evaluate(${discoveryRuntime.toString()},${JSON.stringify({maxNodes,maxItems,maxBytes:maxBytes-2048,includePerformance})});`));
+  const dom=await this.run(await this.targetCode(tabId,`return target.evaluate(${discoveryRuntime.toString()},${scriptValue({maxNodes,maxItems,maxBytes:maxBytes-2048,includePerformance})});`));
   const responses=responseHandle?await this.readResponses(responseHandle,{limit:Math.min(maxItems,100)}):null;
   const after=await this.identity(tabId);if(before.url!==after.url||before.document!==after.document)throw Error('Discovery source document changed');
   const items=[],seen=new Set();let truncated=!!dom.truncated||!!responses&&(responses.state!=='observing'||!!responses.next||(responses.dropped??0)>0);

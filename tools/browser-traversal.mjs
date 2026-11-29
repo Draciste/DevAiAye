@@ -1,3 +1,4 @@
+import {scriptValue} from './script-data.mjs';
 import {traverseResults} from './traverse-results.mjs';
 import {readTraversalState} from './browser-extraction.mjs';
 import {equalJSONSnapshots086} from './json-equality086.mjs';
@@ -64,8 +65,8 @@ export const traversalMethods={
    },
    advance:async({operationId,sourceIdentity})=>{
     const advance=recipe.advance;
-    const code=advance.type==='dom-click'?`async target=>{await target.locator(${JSON.stringify(advance.selector)}).evaluate(el=>{if(typeof el.click!=='function'||el.matches(':disabled'))throw new Error('DOM activation target disabled or unsupported');el.click();});return {verified:true,meaning:'Explicit synthetic DOM activation; dataset change checked separately, not trusted mouse input.'};}`:advance.type==='click'?`async target=>{await target.bringToFront();await target.locator(${JSON.stringify(advance.selector)}).click({timeout:${Math.min(budgets.waitMs,30000)},force:${recipe.advance.force===true}});return {verified:true,meaning:'Control activation acknowledged; dataset change is verified separately.'};}`:
-     `async target=>{await target.evaluate(({selector,pixels})=>{const el=selector?document.querySelector(selector):document.scrollingElement;if(!el)throw new Error('Scroll target missing');el.scrollTop+=pixels;},${JSON.stringify({selector:advance.selector||null,pixels:advance.pixels})});return {verified:true,meaning:'Scroll activation acknowledged; dataset change is verified separately.'};}`;
+    const code=advance.type==='dom-click'?`async target=>{await target.locator(${scriptValue(advance.selector)}).evaluate(el=>{if(typeof el.click!=='function'||el.matches(':disabled'))throw new Error('DOM activation target disabled or unsupported');el.click();});return {verified:true,meaning:'Explicit synthetic DOM activation; dataset change checked separately, not trusted mouse input.'};}`:advance.type==='click'?`async target=>{await target.bringToFront();await target.locator(${scriptValue(advance.selector)}).click({timeout:${Math.min(budgets.waitMs,30000)},force:${recipe.advance.force===true}});return {verified:true,meaning:'Control activation acknowledged; dataset change is verified separately.'};}`:
+     `async target=>{await target.evaluate(({selector,pixels})=>{const el=selector?document.querySelector(selector):document.scrollingElement;if(!el)throw new Error('Scroll target missing');el.scrollTop+=pixels;},${scriptValue({selector:advance.selector||null,pixels:advance.pixels})});return {verified:true,meaning:'Scroll activation acknowledged; dataset change is verified separately.'};}`;
     const trusted=await this.effectIdentity(tabId);
     const lease=this.leases.get(tabId);
     if(trusted.document!==sourceIdentity.document||new URL(trusted.url).origin!==sourceIdentity.origin||
