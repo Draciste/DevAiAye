@@ -35,6 +35,7 @@ test('browser asset caller headers are rejected before identity, bridge, output 
 });
 
 test('browser asset still passes internal range options and excludes caller header data',async()=>{
+ const url='http://127.0.0.1:23456/fixture';
  const client={leases:new Map([[2,lease]]),session:'fixture',identity:async()=>({url,document:'fixture'}),
   async targetCode(_tab,code){
    const build=runInContext('(target=>{'+code+'})',createContext({}));

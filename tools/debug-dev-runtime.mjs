@@ -33,6 +33,8 @@ export async function debugDevRuntime(req){
     fail('TRACE_STREAM_CLOSE_UNKNOWN','Stream close failed; ownership retained');
    }finally{x.closingStream=false;}
   };
+  if(req.action==='log.start'&&req.childSession!==undefined)
+   fail('CDP_SCOPE_UNAVAILABLE','Child debugger ownership cannot be established on this connection.');
   if(req.action==='status'){const items=[...state.entries.values()].filter(x=>x.session===req.session);return {ok:true,result:{profiles:items.filter(x=>x.kind==='trace'||x.kind==='profiler').length,logpoints:items.filter(x=>x.kind==='log'&&!x.closed).length,scope:'This connection and session registry only'}};}
   if(req.action==='start.abandon'){if(req.acknowledgeLoss!==true)fail('WARNING_ACK_REQUIRED','Explicit acknowledgement required');const x=get();if(x.startState!=='unknown')fail('DEBUG_ABANDON_DENIED','Only unknown start records can be forgotten');if(x.listener)chrome.debugger.onEvent.removeListener(x.listener);state.entries.delete(x.id);return {ok:true,result:{state:'forgotten',effectUnknown:true,captureStopped:false,meaning:'Only local ownership evidence was forgotten; no Chrome cleanup command was sent.'}};}
   if(req.action==='start.status'){const x=get();const breakpointCount=x.breakpointIds?.length??(typeof x.breakpointId==='string'?1:0);return {ok:true,result:{state:x.startState??'started',cleanup:x.cleanup??null,breakpointIdKnown:breakpointCount>0,...(x.kind==='trace'&&x.exportStarted?{exportId:x.exportId??x.releasedExportId??null,exportState:x.exported?'released':x.cleanup??'active'}:{}),...(x.kind==='log'?{breakpointCount,childSession:x.childSession??null}:{}),...(x.stopState?{stopState:x.stopState}:{}),meaning:'Registry evidence only; unknown does not establish a Chrome effect or orphan.'}};}

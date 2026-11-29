@@ -1,3 +1,5 @@
+import {prefixUTF16} from './utf16-slice.mjs';
+import {scanSourceMapDirective} from './source-map061-identity.mjs';
 import {parseJSON066} from './data-boundary066.mjs';
 import {Glb054Inspector} from './glb054.mjs';
 import {createReadStream} from 'node:fs';
@@ -232,10 +234,53 @@ export function discoverDataCandidates({observed=[],scriptText='',baseURL,maxCan
  if(!Number.isSafeInteger(maxCandidates)||maxCandidates<1||maxCandidates>1000||!Number.isSafeInteger(maxScriptChars)||maxScriptChars<0||maxScriptChars>1000000)throw Error('invalid bounds');
  const byURL=new Map();
  // Evidence is bounded independently from entity identity. A maximum is intentionally not a vote or proof of independence.
- const add=(raw,origin,score,metadata={})=>{try{const u=new URL(raw,baseURL);if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.href.length>8192)return;u.hash='';const key=u.href;let c=byURL.get(key);if(!c){c={url:key,evidence:[]};byURL.set(key,c);}const evidence={origin,score};for(const [k,v] of Object.entries(metadata)){if(typeof v==='string'&&v.length){evidence[k]=v.slice(0,512);if(v.length>512)evidence.metadataTruncated=true;}else if(typeof v==='number'&&Number.isFinite(v))evidence[k]=v;}c.evidence.push(evidence);}catch{}};
+ const preview=value=>prefixUTF16(value,512).toWellFormed();
+ const add=(raw,origin,score,metadata={})=>{
+  let u;try{u=new URL(raw,baseURL);}catch{return;}
+  if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.href.length>8192)return;
+  u.hash='';const key=u.href;
+  let c=byURL.get(key);
+  if(!c){c={url:key,evidence:[],comparison:{mime:new Set(),version:new Set()}};byURL.set(key,c);}
+  const evidence={origin,score};
+  for(const [field,value] of Object.entries(metadata)){
+   if(typeof value==='string'&&value.length){
+    c.comparison[field]?.add(value);
+    evidence[field]=preview(value);
+    if(evidence[field]!==value)evidence.metadataTruncated=true;
+   }else if(typeof value==='number'&&Number.isFinite(value)){
+    c.comparison[field]?.add(value);
+    evidence[field]=value;
+   }
+  }
+  c.evidence.push(evidence);
+ };
  for(const item of observed.slice(0,10000)){const u=typeof item==='string'?item:item?.url,isDOM=item?.provenance==='observed DOM declaration';if(typeof u==='string'){const mime=item?.mimeType??item?.mime;add(u,isDOM?'dom_declaration':'observed',(isDOM?60:100)+(/json|csv|xml|manifest|iiif/i.test((mime||'')+' '+u)?10:0),{mime,version:item?.version,observedAt:item?.observedAt,startTimestamp:item?.startTimestamp,endTimestamp:item?.endTimestamp,sequence:item?.sequence,locator:item?.locator,source:item?.source??item?.sourceRef??item?.provenance});}}
- const script=String(scriptText),text=script.slice(0,maxScriptChars);for(const m of text.matchAll(/(?:(['"`])([^'"`\s\\]{1,2048})\1|[#@]\s*sourceMappingURL=([^\s*]{1,2048}))/gi)){const raw=m[2]||m[3];if(raw.includes('${'))continue;if(m[3]||/(?:\.(?:json|csv|xml|map|dzi)(?:[?#]|$)|manifest|(?:^|\/)api\/)/i.test(raw))add(raw,'static_hint',30,{locator:'script offset '+m.index});}
- const out=[...byURL.values()].map(c=>{c.evidence.sort((a,b)=>b.score-a.score||(JSON.stringify(a)<JSON.stringify(b)?-1:JSON.stringify(a)>JSON.stringify(b)?1:0));const first=c.evidence[0],conflicts={};for(const field of ['mime','version']){const values=[...new Set(c.evidence.map(e=>e[field]).filter(v=>v!==undefined))].sort();if(values.length>1)conflicts[field]=values;}return {url:c.url,origin:first.origin,score:first.score,verification:'candidate only',evidence:c.evidence.slice(0,100),evidenceTruncated:c.evidence.length>100,conflicts};});
- out.sort((a,b)=>b.score-a.score||(a.url<b.url?-1:a.url>b.url?1:0));return {candidates:out.slice(0,maxCandidates),coverage:{scriptCharsScanned:text.length,scriptTruncated:script.length>text.length,observedTruncated:observed.length>10000,candidatesTruncated:out.length>maxCandidates,requestsMade:0},ranking:'Maximum individual evidence score; ties sorted by URL. Evidence is not independent corroboration.'};
+ const script=String(scriptText),text=prefixUTF16(script,maxScriptChars),scriptTruncated=script.length>text.length;
+ for(const m of text.matchAll(/(['"`])([^'"`\s\\]{1,2048})\1/g)){
+  const raw=m[2];
+  if(!raw.includes('${')&&/(?:\.(?:json|csv|xml|map|dzi)(?:[?#]|$)|manifest|(?:^|\/)api\/)/i.test(raw))
+   add(raw,'static_hint',30,{locator:'script offset '+m.index});
+ }
+ const {directive,lexed}=text.includes('sourceMappingURL')?scanSourceMapDirective(text,{partial:scriptTruncated}):{directive:null,lexed:true};
+ if(directive&&directive.url.length<=2048)add(directive.url,'static_hint',30,{locator:'script offset '+directive.offset});
+ const out=[...byURL.values()].map(c=>{
+  c.evidence.sort((a,b)=>b.score-a.score||(JSON.stringify(a)<JSON.stringify(b)?-1:JSON.stringify(a)>JSON.stringify(b)?1:0));
+  const first=c.evidence[0],conflicts={},conflictDetails={};
+  for(const [field,set] of Object.entries(c.comparison)){
+   if(set.size<=1)continue;
+   const values=[...set].sort();
+   const views=values.slice(0,100).map(value=>typeof value==='string'?preview(value):value);
+   conflicts[field]=views;
+   if(values.length>views.length||views.some((value,i)=>value!==values[i]))
+    conflictDetails[field]={distinctObserved:values.length,valuesTruncated:true};
+  }
+  return {url:c.url,origin:first.origin,score:first.score,verification:'candidate only',evidence:c.evidence.slice(0,100),
+   evidenceTruncated:c.evidence.length>100,conflicts,...(Object.keys(conflictDetails).length?{conflictDetails}:{})};
+ });
+ out.sort((a,b)=>b.score-a.score||(a.url<b.url?-1:a.url>b.url?1:0));
+ return {candidates:out.slice(0,maxCandidates),coverage:{scriptCharsScanned:text.length,scriptTruncated,
+  sourceMapDirective:!lexed?'lexical-scan-incomplete':directive?.url.length>2048?'directive-over-budget':scriptTruncated?'complete-comments-only':'scanned',
+  observedTruncated:observed.length>10000,candidatesTruncated:out.length>maxCandidates,requestsMade:0},
+  ranking:'Maximum individual evidence score; ties sorted by URL. Evidence is not independent corroboration.'};
 }
 export function createOcrHandoff({source,region,dimensions,provenance,derivedLabels=[]}={}){if(!source||!dimensions||!positive(dimensions.width)||!positive(dimensions.height))throw Error('source and dimensions required');if(region&&(!['x','y','width','height'].every(k=>Number.isFinite(region[k]))||region.x<0||region.y<0||region.width<=0||region.height<=0||region.x+region.width>dimensions.width||region.y+region.height>dimensions.height))throw Error('invalid region');return {version:1,source,region:region||null,dimensions,provenance:provenance||null,derivedLabels,ocrPerformed:false,coordinateSystem:'source image pixels; origin top left'};}

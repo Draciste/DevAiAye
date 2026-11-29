@@ -1,5 +1,19 @@
 # DevAiAye unified access
 
+## Scoped native diagnostics
+
+The legacy tab debugger supports root-target commands. Browser-wide target,
+storage, cookie and tracing operations and unverified child-session commands
+return a scope diagnostic. Use the dedicated acknowledged profiler for trace
+work, or a separately authorized provider for broader browser diagnostics.
+Native zoom requires an explicit claimed tab ID. Set zoom settings to
+`scope: "per-tab"` before changing the zoom factor through the native gateway.
+
+Compact DOM capture returns a summary before debugger output crosses the
+bridge. Full captures and script reads limit transfer and publication after
+Chrome produces the data. MHTML and debugger snapshots have no producer-side
+byte quota. A scoped page read can avoid making a full snapshot in the first place.
+
 Run `watch read --handle PATH` to read from the saved cursor. After receiving and
 processing a page marked `awaiting-explicit-ack`, run
 `watch ack --handle PATH --ack-cursor N --ack-page-id ID` with

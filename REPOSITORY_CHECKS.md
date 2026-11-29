@@ -1,5 +1,15 @@
 # Repository checks
 
+## 0.4.92 qualification on Windows
+
+The repository suite passed 108 tests, including disposable Chrome and the
+optional FFmpeg/ffprobe checks. The release cases include reading the same
+persisted navigation receipt and its MCP projection, comparing distinct routes
+with identical previews, round-tripping both CSV modes, and checking zoom
+admission and debugger response limits with a controlled provider. Chrome
+observations used owned local fixtures in an isolated browser session.
+
+
 From a source checkout run `npm run setup` and then `npm test`. The packaged runtime
 contains the browser and local tools. The checkout also contains the test suite.
 Set `DEVAIAYE_TEST_DISPOSABLE_CHROME=1` to exercise the disposable Chrome checks

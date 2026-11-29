@@ -16,8 +16,9 @@ export function projectNavigationWarnings072(value){
  }
  return warnings;
 }
-export function makeNavigationReceipt072({session,lease,requestedUrl,startedAtUTC,finishedAtUTC=new Date().toISOString(),result=null,error=null}){
- const commandObservation=error?projectCommandObservation072(error.commandObservation):null;
+export const navigationOutcomes072=['completed','reported-error','unknown','not-dispatched'];
+export function makeNavigationReceipt072({session,lease,requestedUrl,startedAtUTC,finishedAtUTC=new Date().toISOString(),result=null,error=null,notDispatched=false}){
+ const commandObservation=error&&!notDispatched?projectCommandObservation072(error.commandObservation):null;
  const doc=result?.navigationSnapshot;
  const response=result?.mainResponse;
  const status=Number.isInteger(response?.status)&&response.status>=100&&response.status<=599?response.status:null;
@@ -27,12 +28,12 @@ export function makeNavigationReceipt072({session,lease,requestedUrl,startedAtUT
  if(response&&!responseHash)metadataWarnings.push('unusable-response-url; response cannot be correlated');
  if(committedHash&&responseHash&&committedHash!==responseHash)metadataWarnings.push('response-url-differs-from-later-document; fragment or subsequent navigation requires separate assessment');
  const retryAfter=typeof response?.retryAfter==='string'?response.retryAfter.slice(0,256):null;
- return {kind:'navigation-receipt072',version:1,attemptId:lease.creationId,session,tabId:lease.tabId,connectionDocument:lease.connectionDocument,requestedOrigin:origin(requestedUrl),requestedUrlHash:digest(requestedUrl),startedAtUTC,finishedAtUTC,commandOutcome:error?(commandObservation?.commandErrorObserved===true?'reported-error':'unknown'):'completed',committedDocument:typeof doc?.document==='string'&&doc.document.length<=128?doc.document:null,committedUrlHash:committedHash,response:!response?null:{status,fromServiceWorker:typeof response.fromServiceWorker==='boolean'?response.fromServiceWorker:null,urlOrigin:origin(response.url),urlHash:responseHash,retryAfter,retryAfterTruncated:typeof response.retryAfter==='string'&&response.retryAfter.length>256},commandObservation:commandObservation??null,...(result?.snapshotUnavailable===true?{snapshotState:'unavailable'}:{}),metadataWarnings,responseBinding:'Response returned by goto and a later document snapshot; no loader/document binding is asserted.'};
+ return {kind:'navigation-receipt072',version:1,attemptId:lease.creationId,session,tabId:lease.tabId,connectionDocument:lease.connectionDocument,requestedOrigin:origin(requestedUrl),requestedUrlHash:digest(requestedUrl),startedAtUTC,finishedAtUTC,commandOutcome:notDispatched?'not-dispatched':error?(commandObservation?.commandErrorObserved===true?'reported-error':'unknown'):'completed',committedDocument:typeof doc?.document==='string'&&doc.document.length<=128?doc.document:null,committedUrlHash:committedHash,response:!response?null:{status,fromServiceWorker:typeof response.fromServiceWorker==='boolean'?response.fromServiceWorker:null,urlOrigin:origin(response.url),urlHash:responseHash,retryAfter,retryAfterTruncated:typeof response.retryAfter==='string'&&response.retryAfter.length>256},commandObservation:commandObservation??null,...(result?.snapshotUnavailable===true?{snapshotState:'unavailable'}:{}),metadataWarnings,responseBinding:'Response returned by goto and a later document snapshot; no loader/document binding is asserted.'};
 }
 export async function saveNavigationReceipt072(client,receipt){
  const filename=path.join(client.dir,'navigation-'+receipt.tabId+'.json');
  try{await writeFile(filename,JSON.stringify(receipt),{flag:'wx',mode:0o600});return {state:'saved',path:filename};}
- catch(e){return {state:'not-saved',path:filename,code:typeof e.code==='string'&&/^[A-Z0-9_]{1,64}$/.test(e.code)?e.code:null,meaning:'Navigation may already have completed; use returned receipt, do not repeat navigation to repair local persistence.'};}
+ catch(e){return {state:'not-saved',path:filename,code:typeof e.code==='string'&&/^[A-Z0-9_]{1,64}$/.test(e.code)?e.code:null,meaning:'Use the returned receipt to reconcile the recorded outcome. Repeating navigation cannot repair local persistence.'};}
 }
 // Preserve only this producer's bounded contract through CLI/MCP errors, not arbitrary objects.
 export function projectNavigationReceipt072(value){
@@ -42,7 +43,7 @@ export function projectNavigationReceipt072(value){
  for(const k of ['requestedUrlHash','committedUrlHash']){const v=get(k);if(typeof v==='string'&&/^[a-f0-9]{64}$/.test(v))out[k]=v;else if(k==='committedUrlHash'&&v===null)out[k]=null;}
  for(const k of ['startedAtUTC','finishedAtUTC']){const v=get(k);if(typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(v))out[k]=v;}
  const tab=get('tabId');if(Number.isSafeInteger(tab)&&tab>=0)out.tabId=tab;
- const outcome=get('commandOutcome');if(['completed','reported-error','unknown'].includes(outcome))out.commandOutcome=outcome;
+ const outcome=get('commandOutcome');if(navigationOutcomes072.includes(outcome))out.commandOutcome=outcome;
  if(get('snapshotState')==='unavailable')out.snapshotState='unavailable';
  const warnings=projectNavigationWarnings072(get('metadataWarnings'));if(warnings.length)out.metadataWarnings=warnings;
  const o=get('requestedOrigin');if(typeof o==='string'&&o.length<=8192)out.requestedOrigin=origin(o);

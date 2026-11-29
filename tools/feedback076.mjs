@@ -301,7 +301,7 @@ export function errorFeedback076(raw,sanitize=s=>s){
  }
  const asset=get(raw,'assetEvidence');
  if(get(asset,'kind')==='asset-evidence'){
-  out.assetEvidence={kind:'asset-evidence',transport:pick(get(asset,'transport'),['state','status','contentType','contentTypeOmitted','expectedMimeType','bytesStored']),
+  out.assetEvidence={kind:'asset-evidence',transport:pick(get(asset,'transport'),['state','status','contentType','contentTypeOmitted','expectedMimeType','bytesStored','executionContext','destinationAssurance','byteProvenance']),
    data:pick(get(asset,'data'),['state','reason','limitBytes']),localPrefix:pick(get(asset,'localPrefix'),['state','bytes','sha256']),
    resume:pick(get(asset,'resume'),['state','reason','ranges','validator','totalBytes'])};
   if(get(asset,'reads'))out.assetEvidence.reads=pick(get(asset,'reads'),['requests','failed','short','largestChunkBytes','returnedBytes','elapsedMs','endOfStreamObserved']);

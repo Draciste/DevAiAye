@@ -62,12 +62,17 @@ export function accessSurfaceRuntime081(p,verificationControl,access,clip=prefix
   }else if(matches(el,'button,[role="button"],input[type="checkbox"],[role="dialog"]')){
    l=label(el);
    const text=l.text.normalize('NFKC').toLowerCase();
-   if(/^(reject all|decline all|deny all|odmítnout vše|odmietnuť všetko|alle ablehnen)$/.test(text))suggestedIntent='opt-out-candidate';
+   if(l.truncated||verification?.truncated){
+    l={...l,truncated:true,limitReason:l.limitReason??'verification-label-limit'};
+    suggestedIntent='label-incomplete';
+   }
+   else if(/^(reject all|decline all|deny all|odmítnout vše|odmietnuť všetko|alle ablehnen)$/.test(text))suggestedIntent='opt-out-candidate';
    else if(/^(accept all|allow all|přijmout vše|prijať všetko|alle akzeptieren)$/.test(text))suggestedIntent='opt-in-candidate';
    else if(/^(cookie settings|privacy settings|preferences|nastavení cookies|nastavení soukromí|einstellungen)$/.test(text))suggestedIntent='preferences-candidate';
   }
   if(!suggestedIntent)return null;
   let container=null;try{container=cmpRules.find(([,selector])=>el.closest(selector))?.[0]??null;}catch{}
+  if(suggestedIntent==='label-incomplete')return {category:'control-label-incomplete',provider:container,method:'bounded-label',label:l,meaning:'Label evidence is incomplete; action intent is unknown.'};
   return {category:'control-candidate',provider:container,method:'label-heuristic',suggestedIntent,label:l,meaning:'Heuristic text match; may be unrelated page content. Inspect context/preflight before any chosen action.'};
  };
  let visited=0,unreadableNodes=0,node=document.documentElement,endReason='end-of-document',truncated=false;

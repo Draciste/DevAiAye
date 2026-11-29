@@ -129,7 +129,11 @@ readArtifact({path,maxBytes,expected?,now?,maxAgeMs?});
 queryArtifact(artifact,{where,fields,offset,limit});
 diffArtifacts(before,after,{key,includeMoves:false}).
 JSON/NDJSON/CSV + one manifest, no automatic upload or extra database service.
-CSV preserves quoted Unicode strings; it is not typed spreadsheet inference.
+Derived CSV defaults to spreadsheet-oriented output. Formula-like headers and
+cells are prefixed, and the manifest records the interpretation and any
+transformation. Spreadsheet import and re-save behavior varies. For exact CSV
+intended for programmatic analysis, use `spreadsheetSafe:false` explicitly if
+the values can be interpreted as formulas. JSON and NDJSON preserve these strings.
 Metadata requires kind original|derived, source, method, fidelity, identity,
 schema, query, capturedAt and transformations. Timestamps must be valid canonical
 UTC `YYYY-MM-DDTHH:mm:ssZ` or `YYYY-MM-DDTHH:mm:ss.sssZ`. Original record semantics

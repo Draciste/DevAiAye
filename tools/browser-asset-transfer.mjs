@@ -1,6 +1,7 @@
 import {scriptValue} from './script-data.mjs';
 import {randomUUID,createHash} from 'node:crypto';
 import {originalClaimGuard083} from './claim-guard083.mjs';
+import {permitsLoopbackAssets,scopedAssetLookup} from './asset-network-policy.mjs';
 import {acquireAsset,assetURL} from './asset-transfer.mjs';
 
 export function browserAssetRuntime(q){
@@ -19,7 +20,7 @@ export function browserAssetRuntime(q){
    }
    const policy=q.resource?{mode:'same-origin',credentials:q.includeCredentials?'same-origin':'omit',cache:q.disableCache?'no-store':'default'}:{credentials:'include',cache:'no-store'};
    const response=await fetch(q.url,{headers,...policy,redirect:'manual',signal:controller.signal});
-   if(response.type==='opaqueredirect'||(q.resource&&response.redirected)){
+   if(response.type==='opaqueredirect'||response.redirected){
     clearTimeout(state.timer);
     items.delete(q.id);
     controller.abort();
@@ -86,6 +87,17 @@ function checkBrowserAssetHeaders({headers,headersForOrigin}){
   Error('Caller-supplied headers require an explicitly selected Node asset transport. The in-page reader uses browser credentials and internal range headers.'),
   {code:'ASSET_BROWSER_HEADERS_UNAVAILABLE',dispatch:'not-attempted',effectUnknown:false});
 }
+function assertBrowserAssetScope(url,allowedOrigins,acknowledged){
+ const target=assetURL(url,allowedOrigins),allowLoopback=permitsLoopbackAssets(target,url,allowedOrigins);
+ // Reject explicitly out-of-scope literals and local DNS names. A browser fetch
+ // can't reuse Node's lookup to constrain the actual connection.
+ scopedAssetLookup(target,{allowLoopback,checkDispatch:()=>{}});
+ if(!allowLoopback&&acknowledged!==true)throw Object.assign(
+  Error('Browser media inherits the page and its network context. Set acknowledgeBrowserTrust:true for this route or select transport:node.'),
+  {code:'WARNING_ACK_REQUIRED',dispatch:'not-attempted',effectUnknown:false}
+ );
+}
+
 export async function openBrowserAsset(client,tabId,url,options={},original){
  checkBrowserAssetHeaders(options);
  options.signal?.throwIfAborted();
@@ -95,7 +107,7 @@ export async function openBrowserAsset(client,tabId,url,options={},original){
  const source=original?.source??await client.identity(tabId);
  guard.check();
  const lease=guard.lease,u=assetURL(url,options.allowedOrigins||[new URL(source.url).origin]);
- if(u.origin!==new URL(source.url).origin&&!(options.allowedOrigins||[]).includes(u.origin))throw Error('Cross-origin asset not explicitly scoped');
+ assertBrowserAssetScope(url,options.allowedOrigins||[new URL(source.url).origin],options.acknowledgeBrowserTrust);
  const id=randomUUID(),handle={kind:'asset-reader',id,tabId,source:{document:source.document},session:client.session,connectionDocument:lease.connectionDocument};
  const call=async req=>{
   const admit=()=>{guard.check();if(req.op!=='close')options.signal?.throwIfAborted();if(req.op==='open')options.requestGuard?.(u.origin);};
@@ -176,9 +188,11 @@ export const browserAssetMethods={
   const chunk=chunkOptions(o),guard=originalClaimGuard083(this,tabId);
  const source=await this.identity(tabId);
  guard.check();
+ const allowedOrigins=o.allowedOrigins||[new URL(source.url).origin];
+ assertBrowserAssetScope(o.url,allowedOrigins,o.acknowledgeBrowserTrust);
  const requestContext=createHash('sha256').update(JSON.stringify([guard.connection,guard.generation??null,source.document,new URL(source.url).origin])).digest('hex');
- return acquireAsset({...o,allowedOrigins:o.allowedOrigins||[new URL(source.url).origin],transport,requestContext,
-  openResponse:(url,args)=>openBrowserAsset(this,tabId,url,{...args,...chunk},{guard,source})});
+ return acquireAsset({...o,allowedOrigins,transport,requestContext,
+  openResponse:(url,args)=>openBrowserAsset(this,tabId,url,{...args,...chunk,acknowledgeBrowserTrust:o.acknowledgeBrowserTrust},{guard,source})});
  },
  async closeAssetReader(handle){if(handle?.kind!=='asset-reader'||handle.session!==this.session||this.leases.get(handle.tabId)?.connectionDocument!==handle.connectionDocument)throw Error('Original same-session reader handle required');return this.run(await this.targetCode(handle.tabId,`return target.evaluate(${browserAssetRuntime.toString()},${scriptValue({op:'close',id:handle.id,source:{document:handle.source.document}})});`),{sensitiveCode:true});}
 };

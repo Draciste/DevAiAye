@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {prefixUTF16} from './utf16-slice.mjs';
 import {withArtifact,writeAll} from './browser-exports.mjs';
 
 const digest=b=>createHash('sha256').update(b).digest('hex');
@@ -7,6 +8,12 @@ const publicIdentity=i=>({...i,url:safeResourceURL(i.url)});
 const resourceIdentity=(client,tabId,i)=>digest(JSON.stringify([client.session??null,tabId,i.document,i.url]));
 const clip=(s,n=1024)=>String(s??'').slice(0,n);
 export function safeResourceURL(value){try{const u=new URL(value);u.username='';u.password='';if(u.search)u.search='?<redacted>';if(u.hash)u.hash='#<redacted>';return u.protocol==='data:'?'data:<omitted>':u.href;}catch{return '<non-URL>';}}
+// Comparison covers the complete displayed representation, with the same redaction as safeResourceURL.
+export function projectResourceURL(value,limit=1024){
+ const safe=safeResourceURL(value);
+ if(safe.length<=limit)return {url:safe};
+ return {url:null,urlPreview:prefixUTF16(safe,limit),urlTruncated:true,redactedURLKey:digest(safe)};
+}
 const resourceWarnings=['RESOURCE LOADER / FULL BODY: Page.getResourceContent and searchInResource can initialize a loader for other document stylesheets and manifest, causing extra requests; this is not guaranteed cache-only.','Content/search results can contain sensitive data. Chrome returns complete bodies or match sets before local limits are applied; textual bodies are re-encoded UTF-8.'];
 function resourceChoice(options){if(typeof options?.frameId!=='string'||!options.frameId||typeof options?.url!=='string')throw new Error('Explicit frameId and loaded-resource URL required');const u=new URL(options.url);if(!['http:','https:','data:','blob:'].includes(u.protocol)||u.username||u.password)throw new Error('Unsupported resource URL');}
 function approveResource(client,options){client.warn(resourceWarnings);if(options?.acknowledgeResourceLoad!==true){const e=new Error('Resource loader requires acknowledgeResourceLoad:true; it may make additional requests.');e.code='WARNING_ACK_REQUIRED';throw e;}}
@@ -34,7 +41,7 @@ export const inspectionMethods={
  async exportLoadedResource(tabId,options={}){
   approveResource(this,options);resourceChoice(options);const {frameId,url,output,maxBytes=32*1024*1024}=options;positive(maxBytes,'maxBytes');
   return withArtifact(output,async file=>{
-   const before=await resourceContext(this,tabId,options);await this.cdp(tabId,'Page.enable');const r=await this.cdp(tabId,'Page.getResourceContent',{frameId,url});if(typeof r.content!=='string'||typeof r.base64Encoded!=='boolean')throw new Error('Invalid resource content');
+   const before=await resourceContext(this,tabId,options);await this.cdp(tabId,'Page.enable');const r=await this.cdp(tabId,'Page.getResourceContent',{frameId,url},{maxPayloadBytes:Math.min(134217728,6*maxBytes+4096)});if(typeof r.content!=='string'||typeof r.base64Encoded!=='boolean')throw new Error('Invalid resource content');
    await unchanged(this,tabId,before);const bytes=Buffer.from(r.content,r.base64Encoded?'base64':'utf8');if(bytes.length>maxBytes)throw new Error('Resource exceeds local maxBytes');await writeAll(file,bytes);
    return {kind:'loaded-resource',bytes:bytes.length,sha256:digest(bytes),base64Encoded:r.base64Encoded,textEncoding:r.base64Encoded?null:'UTF-8 re-encoding; not guaranteed original bytes',warnings:resourceWarnings};
   });

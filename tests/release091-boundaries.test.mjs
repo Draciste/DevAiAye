@@ -13,6 +13,7 @@ import {accessSurface081Methods} from '../tools/access-surface081.mjs';
 import {agentReadinessRuntime064,browserAudit064Methods} from '../tools/browser-audit064.mjs';
 import {inspectData066} from '../tools/data-boundary066.mjs';
 import {analyzeEncodedArtifact} from '../tools/artifact-analysis057.mjs';
+import {receiptAssessment} from '../tools/navigation-assessment072.mjs';
 import {mcpErrorResult} from '../tools/mcp-result.mjs';
 import {sampleReadiness084,validateReadinessOptions084} from '../tools/readiness-signals084.mjs';
 import {prefixUTF16} from '../tools/utf16-slice.mjs';
@@ -114,10 +115,18 @@ test('an owned tab survives verified non-dispatch of its navigation',async t=>{
   assert.equal(error.code,'OPEN_NAVIGATION_NOT_DISPATCHED');
   assert.equal(error.navigationDispatch,'not-attempted');assert.equal(error.effectUnknown,false);
   assert.equal(error.diagnostic.reason,'process-start');
+  assert.equal(error.navigationReceipt.commandOutcome,'not-dispatched');
+  assert.equal(mcpErrorResult(error).navigationReceipt.commandOutcome,'not-dispatched');
   return true;
  });
  assert.equal(creations,1);assert.equal(navigation,1);
  assert.equal(client.leases.get(2).owned,true);
+ const receipt=JSON.parse(await readFile(path.join(client.dir,'navigation-2.json'),'utf8'));
+ const context={session:client.session,tabId:2,connectionDocument:receipt.connectionDocument,attemptId:receipt.attemptId};
+ const assess=input=>receiptAssessment(input,context,null,null,'https://example.invalid/','fixture');
+ assert.equal(assess(receipt).commandOutcome,'not-dispatched');
+ assert.equal(assess({...receipt,commandOutcome:'unknown'}).commandOutcome,'unknown');
+ assert.equal(assess({...receipt,committedDocument:'contradictory'}).state,'invalid');
 });
 
 test('disposable Chrome preserves each title, form field, label and refresh declaration at its own boundary',

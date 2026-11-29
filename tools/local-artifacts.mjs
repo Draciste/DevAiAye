@@ -12,10 +12,17 @@ function metadataCheck(m) {
  if(!object(m)||!['original','derived'].includes(m.kind)||typeof m.source!=='string'||!m.source||typeof m.method!=='string'||!m.method||typeof m.fidelity!=='string'||!m.fidelity||!object(m.identity)||!object(m.schema)||!object(m.query)||!validTimestamp(m.capturedAt)||!Array.isArray(m.transformations)||!m.transformations.every(x=>typeof x==='string')|| (m.kind==='original' && m.transformations.length)) throw new TypeError('invalid artifact metadata');
 }
 function checkRecords(rows) {if(!Array.isArray(rows)||!rows.every(object)) throw new TypeError('records must be an array of objects');}
-function csvEncode(rows, fields) {
+const spreadsheetMarker=value=>/^[\t\r\n]/.test(value)||/^[\s\uFEFF]*[=+\-@＝＋－＠]/u.test(value);
+function validateCsv(rows,fields){
  if(!Array.isArray(fields)||!fields.length||!fields.every(x=>typeof x==='string'&&x)||new Set(fields).size!==fields.length) throw new TypeError('CSV fields required');
- const cell=v=>{if(typeof v!=='string') throw new TypeError('CSV values must be strings'); const s=v; return '"'+s.replaceAll('"','""')+'"';};
- for(const row of rows) if(Object.keys(row).some(k=>!fields.includes(k))||fields.some(k=>!Object.hasOwn(row,k))) throw new TypeError('CSV row differs from fields');
+ const keys=new Set(fields);
+ for(const row of rows){
+  if(Object.keys(row).some(k=>!keys.has(k))||fields.some(k=>!Object.hasOwn(row,k)))throw new TypeError('CSV row differs from fields');
+  if(fields.some(field=>typeof row[field]!=='string'))throw new TypeError('CSV values must be strings');
+ }
+}
+function csvEncode(rows,fields){
+ const cell=value=>'"'+value.replaceAll('"','""')+'"';
  return [fields.map(cell).join(','),...rows.map(r=>fields.map(f=>cell(r[f])).join(','))].join('\r\n')+'\r\n';
 }
 function csvDecode(text, expectedFields) {
@@ -25,13 +32,29 @@ function csvDecode(text, expectedFields) {
  if(!Array.isArray(expectedFields)||fields.length!==expectedFields.length||fields.some((field,index)=>field!==expectedFields[index]))throw Error('CSV header differs from manifest fields');
  return lines.map(r=>{if(r.length!==fields.length) throw new Error('invalid CSV row'); return Object.fromEntries(fields.map((f,i)=>[f,r[i]]));});
 }
-export async function writeArtifact({path,format,records,metadata,fields,maxBytes,spreadsheetSafe=false}) {
+export async function writeArtifact({path,format,records,metadata,fields,maxBytes,spreadsheetSafe}) {
  if(typeof path!=='string'||!path||!Number.isSafeInteger(maxBytes)||maxBytes<1||!['json','ndjson','csv'].includes(format)) throw new TypeError('invalid write options'); checkRecords(records);metadataCheck(metadata);inspectData066(records,{maxBytes,maxNodes:200000,phase:'output'});inspectData066(metadata,{maxBytes,maxNodes:200000,phase:'output'});
- if(typeof spreadsheetSafe!=='boolean'||spreadsheetSafe&&(format!=='csv'||metadata.kind!=='derived'))throw new TypeError('spreadsheetSafe requires derived CSV');
- if(spreadsheetSafe){const safe=v=>typeof v==='string'&&(/^[\t\r\n]/.test(v)||/^[ \t\r\n]*[=+\-@]/.test(v))?"'"+v:v;const originalFields=fields;csvEncode(records,originalFields);fields=originalFields.map(safe);if(new Set(fields).size!==fields.length)throw Error('spreadsheetSafe field collision');records=records.map(r=>Object.fromEntries(originalFields.map((f,i)=>[fields[i],safe(r[f])])));metadata={...metadata,transformations:[...metadata.transformations,'spreadsheetSafe: prefix formula-like headers and values with apostrophe; application behavior varies']};}
+ if(spreadsheetSafe!==undefined&&typeof spreadsheetSafe!=='boolean'||spreadsheetSafe===true&&(format!=='csv'||metadata.kind!=='derived'))
+  throw new TypeError('spreadsheetSafe requires derived CSV');
+ let csvInterpretation;
+ if(format==='csv'){
+  validateCsv(records,fields);
+  const formulaLike=fields.some(spreadsheetMarker)||records.some(row=>fields.some(field=>spreadsheetMarker(row[field])));
+  const protect=spreadsheetSafe??metadata.kind==='derived';
+  if(formulaLike&&!protect&&spreadsheetSafe!==false)
+   throw Object.assign(Error('Exact CSV contains spreadsheet-sensitive fields. Select spreadsheetSafe:false explicitly for exact data, or export derived CSV.'),{code:'WARNING_ACK_REQUIRED',dispatch:'not-attempted',effectUnknown:false});
+  csvInterpretation={mode:protect?'spreadsheet-oriented':'exact-data',formulaLike,
+   meaning:protect?'Formula-like cells are prefixed. Spreadsheet import and re-save behavior varies.':'CSV preserves cell values. Use a text or programmatic reader for untrusted data.'};
+  if(protect&&formulaLike){const safe=value=>spreadsheetMarker(value)?"'"+value:value;
+   const originalFields=fields;fields=originalFields.map(safe);
+   if(new Set(fields).size!==fields.length)throw Error('spreadsheetSafe field collision');
+   records=records.map(row=>Object.fromEntries(originalFields.map((field,i)=>[fields[i],safe(row[field])])));
+   metadata={...metadata,transformations:[...metadata.transformations,'spreadsheetSafe: prefix formula-like headers and values with apostrophe; application behavior varies']};
+  }
+ }
  const content=format==='json'?JSON.stringify(records):format==='ndjson'?records.map(x=>JSON.stringify(x)).join('\n')+(records.length?'\n':''):csvEncode(records,fields);
  const bytes=Buffer.from(content,'utf8');if(bytes.length>maxBytes) throw new Error('artifact exceeds maxBytes');
- const manifest={version:1,format,storageRepresentation:'serialized-records; not original source bytes',bytes:bytes.length,sha256:hash(bytes),recordCount:records.length,metadata,...(format==='csv'?{fields}: {})};const mb=Buffer.from(JSON.stringify(manifest,null,2),'utf8');if(mb.length>maxBytes) throw new Error('manifest exceeds maxBytes');
+ const manifest={version:1,format,storageRepresentation:'serialized-records; not original source bytes',bytes:bytes.length,sha256:hash(bytes),recordCount:records.length,metadata,...(format==='csv'?{fields,csvInterpretation}: {})};const mb=Buffer.from(JSON.stringify(manifest,null,2),'utf8');if(mb.length>maxBytes) throw new Error('manifest exceeds maxBytes');
  path=await readableLocalOutputPath(path);
  const mp=path+'.manifest.json';let a,b,identityA,identityB;
  const cleanup=async (name,identity)=>{if(!identity || !identity.ino) return;try {const current=await lstat(name);if(current.isFile() && current.ino===identity.ino && current.dev===identity.dev) await unlink(name);}catch{}};

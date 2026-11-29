@@ -2,7 +2,7 @@ import {scriptValue} from './script-data.mjs';
 import {randomUUID} from 'node:crypto';
 import {subtreeRuntime,frameOwnersRuntime} from './subtree-runtime.mjs';
 import {controlEvidenceRuntime} from './control-evidence090-runtime.mjs';
-import {safeResourceURL} from './browser-inspection.mjs';
+import {projectResourceURL,safeResourceURL} from './browser-inspection.mjs';
 import {originalClaimGuard083} from './claim-guard083.mjs';
 import {scopedControlCapability100} from './scoped-control-capability100.mjs';
 
@@ -73,7 +73,7 @@ async function end(client,tabId,scope){
  checkLease(client,tabId,scope);
  if(!same(scope.identity,after)||!same(scope.main,main)||!frame||frameKey(scope.frame)!==frameKey(frame))throw fail('SOURCE_CHANGED','Frame, loader or document changed during subtree read; collected data discarded');
 }
-function publicSource(tabId,scope){return {session:scope.session,connectionDocument:scope.connection,tabId,frameId:scope.frameId,parentFrameId:scope.frame.parentId??null,loaderId:scope.frame.loaderId??null,document:scope.identity.document,url:safeResourceURL(scope.identity.url).slice(0,1024)};}
+function publicSource(tabId,scope){return {session:scope.session,connectionDocument:scope.connection,tabId,frameId:scope.frameId,parentFrameId:scope.frame.parentId??null,loaderId:scope.frame.loaderId??null,document:scope.identity.document,...projectResourceURL(scope.identity.url)};}
 async function frameOwnerInventory(client,tabId,mainId,options,exposedChildren){
  try{
   const scope=await begin(client,tabId,mainId),request={maxOwners:options.maxOwners,maxNodes:options.maxOwnerNodes,maxChars:12000,maxBytes:32768,maxMs:1000,includeGeometry:options.includeOwnerGeometry,expectedIdentity:scope.identity};
@@ -172,7 +172,7 @@ async function collectScopedControls(client,tabId,options,binding){
  const {identity,identityAfter,urlStable,expectedIdentityMatched,...part}=read.part;
  const state=part.error==='selector_not_found'||part.error==='invalid_selector'?'unavailable':part.coverage.truncated?'partial':'available';
  const result={kind:'control-candidates',source:{session:guard.session,connectionDocument:binding,tabId,frameId:null,
-  parentFrameId:null,loaderId:null,document:read.before.document,url:safeResourceURL(read.before.url).slice(0,1024),provider:'playwright-extension-pages'},
+  parentFrameId:null,loaderId:null,document:read.before.document,...projectResourceURL(read.before.url),provider:'playwright-extension-pages'},
   ...scope,...(req.detail==='evidence'?{detail:req.detail,controlSelector:req.controlSelector}:{}),state,
   ...(part.error?{error:part.error}:{}),subtrees:Array.isArray(part.controls)?[{shadow:{type:'selected',hostPath:req.selectorPath??req.selector},state,...part}]:[],
   coverage:{visited:part.coverage.visited,chars:part.coverage.chars,sourceMs:part.coverage.elapsedMs??null,truncated:part.coverage.truncated,

@@ -41,6 +41,36 @@ test('warning guard occurs before dispatch and callback/promise each run once', 
   assert.equal((await run({action:'native.call',method:'sample.promise',args:[]})).error.code,'MODE_REQUIRED'); assert.equal(calls.length,3);
 });
 
+test('narrow native scope is checked before invoking the provider', async () => {
+  const {run,calls}=setup();
+  let scope='per-origin';
+  chrome.tabs.getZoomSettings=async()=>({scope});
+  chrome.tabs.setZoom=async (...args)=>{calls.push(args);};
+  const zoom=(...args)=>run({action:'native.call',method:'tabs.setZoom',args});
+  assert.equal((await zoom(2,1.25)).error.code,'METHOD_RESTRICTED');
+  assert.equal((await zoom(1.25)).error.code,'TARGET_DENIED');
+  const trace=await run({action:'cdp.send',tabId:2,method:'Tracing.getCategories'});
+  assert.equal(trace.error.code,'CDP_SCOPE_UNAVAILABLE');
+  assert.equal(trace.error.dispatch,'not-attempted');
+  assert.deepEqual(calls,[]);
+  scope='per-tab';
+  assert.equal((await zoom(2,1.25)).ok,true);
+  assert.equal((await run({action:'cdp.send',tabId:2,method:'Page.getFrameTree'})).ok,true);
+  assert.equal(calls.length,2);
+});
+
+test('Chrome response quotas apply before transport and compact DOM omits raw data',async()=>{
+  const {run}=setup();
+  const data={documents:[{nodes:{nodeName:[1,2]}}],strings:['x'.repeat(8191)+'🐎']};
+  chrome.debugger.sendCommand=async()=>data;
+  const read=options=>run({action:'cdp.send',tabId:2,method:'DOMSnapshot.captureSnapshot',...options});
+  const limit=Buffer.byteLength(JSON.stringify(data));
+  assert.deepEqual((await read({maxPayloadBytes:limit})).result,data);
+  assert.equal((await read({maxPayloadBytes:limit-1})).error.code,'CDP_RESPONSE_LIMIT');
+  assert.deepEqual((await read({responseShape:'dom-summary',maxPayloadBytes:256})).result,
+   {summary:{documents:1,strings:1,nodes:2,layoutBoxes:0}});
+});
+
 test('ring loss, cursor, detach, stale generation and cleanup', async () => {
   const {run,onEvent,onDetach,onUpdated} = setup();
   const claim={watchClaimTabId:2,claimGeneration:'fixture'};

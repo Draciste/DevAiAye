@@ -83,7 +83,7 @@ import {prefixUTF16} from './utf16-slice.mjs';
 import {openBootstrapCloseWitness} from './bootstrap-close-witness.mjs';
 import {originalClaimGuard083} from './claim-guard083.mjs';
 import {projectWatchIdentity} from './watch-identity.mjs';
-import {browserRuntime} from './browser-runtime.mjs';
+import {browserRuntime,tabScopedNativeMethods} from './browser-runtime.mjs';
 import {exportMethods,withArtifact,writeAll} from './browser-exports.mjs';
 import {downloadMethods} from './browser-downloads.mjs';
 import {responseMethods} from './browser-response.mjs';
@@ -494,8 +494,7 @@ export class BrowserAccess {
    const args=payload.args;
    if(Array.isArray(args)){
     for(const arg of args)scan(arg);
-    const firstTabMethods=new Set(['tabs.get','tabs.update','tabs.remove','tabs.reload','tabs.duplicate','tabs.move','tabs.sendMessage','tabs.executeScript','tabs.insertCSS','tabs.removeCSS','tabs.goBack','tabs.goForward','tabs.detectLanguage','tabs.discard','tabs.ungroup','tabs.connect']);
-    if(firstTabMethods.has(payload.method))for(const id of (Array.isArray(args[0])?args[0]:[args[0]]))add(id);
+    if(tabScopedNativeMethods.includes(payload.method))for(const id of (Array.isArray(args[0])?args[0]:[args[0]]))add(id);
    }
    if(payload.tabId!==undefined)add(payload.tabId);
    for(const id of ids)if(id!==payload.tabId)guards.push(originalClaimGuard083(this,id));
@@ -523,8 +522,8 @@ export class BrowserAccess {
   }
   const connectionDocument=watchClaim?.connection||lease?.connectionDocument||payload.expectedConnectionDocument||(await this.info()).connectionDocument;
   const req={...payload,watchClaimTabId,claimGeneration:watchClaim?.generation,protocol:2,connectionDocument,action};
-  const r=await this.run(`async page=>{${WELCOME}return welcome.evaluate(${browserRuntime.toString()},${scriptValue(req, json)});}`,transportOptions);
-  if(!r?.ok){this.cache=null;await unlink(path.join(this.dir,'capabilities.json')).catch(()=>{});const e=new Error(r?.error?.message||'Browser runtime unavailable');e.code=r?.error?.code||'RUNTIME_UNAVAILABLE';e.warnings=r?.error?.warnings;if(action==='cdp.send'&&payload.diagnosticDetail===true&&payload.acknowledgeDiagnosticDetails===true&&r?.error?.diagnostic)e.diagnostic=r.error.diagnostic;if(e.warnings)this.warn(e.warnings);throw e;}
+  const r=await this.run(`async page=>{${WELCOME}return welcome.evaluate(req=>(${browserRuntime.toString()})(req,${scriptValue(tabScopedNativeMethods)}),${scriptValue(req, json)});}`,transportOptions);
+  if(!r?.ok){this.cache=null;await unlink(path.join(this.dir,'capabilities.json')).catch(()=>{});const e=new Error(r?.error?.message||'Browser runtime unavailable');e.code=r?.error?.code||'RUNTIME_UNAVAILABLE';e.warnings=r?.error?.warnings;if(['not-attempted','attempted-effect-unknown'].includes(r?.error?.dispatch)){e.dispatch=r.error.dispatch;e.effectUnknown=r.error.effectUnknown===true;}if(action==='cdp.send'&&payload.diagnosticDetail===true&&payload.acknowledgeDiagnosticDetails===true&&r?.error?.diagnostic)e.diagnostic=r.error.diagnostic;if(e.warnings)this.warn(e.warnings);throw e;}
   if(watchClaim)await this.verifyOriginalWatchClaim(watchClaim);
   return r.result;
  }
@@ -713,9 +712,9 @@ export class BrowserAccess {
    if(navResult?.navigated!==true)throw Error('Navigation command result unavailable.');
   }
   catch(cause){
-   const receipt=makeNavigationReceipt072({session:guard.session,lease:originalLease,requestedUrl:url,startedAtUTC,error:cause});
+   const refused=!navigationStarted||['not-attempted','not-dispatched'].includes(cause.dispatch)&&cause.effectUnknown!==true;
+   const receipt=makeNavigationReceipt072({session:guard.session,lease:originalLease,requestedUrl:url,startedAtUTC,error:cause,notDispatched:refused});
    const saved=await saveNavigationReceipt072(this,receipt);
-   const refused=!navigationStarted||['not-attempted','not-dispatched'].includes(cause.dispatch);
    const download=refused?null:downloadHandoff072(receipt,receipt);
    const summary=refused?'Navigation was not dispatched; owned tab remains. ':download?
     'Browser reported a download start. File completion is unobserved; owned tab lease retained. ':

@@ -1,3 +1,4 @@
+import {prefixUTF16} from './utf16-slice.mjs';
 import {scriptValue} from './script-data.mjs';
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const integer=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
@@ -32,9 +33,13 @@ export const offlineAnalysis071Schema={type:'object',additionalProperties:false,
 export const offlineSnapshot071Schema={type:'object',additionalProperties:false,properties:{limit:{type:'integer',minimum:1,maximum:500},registrationOffset:{type:'integer',minimum:0,maximum:1000000},cacheOffset:{type:'integer',minimum:0,maximum:1000000},includeCacheNames:{type:'boolean'},includeWorkerURLs:{type:'boolean'},acknowledgeSensitiveNames:{type:'boolean'}}};
 
 // Serialized into the selected page by Playwright. Page APIs and returned data are untrusted.
-export async function offlineSnapshotRuntime071({limit,registrationOffset,cacheOffset,includeCacheNames,includeWorkerURLs}){
+export async function offlineSnapshotRuntime071({limit,registrationOffset,cacheOffset,includeCacheNames,includeWorkerURLs},prefix=prefixUTF16){
  const bounded=async fn=>{let timer;const timeout=Symbol('timeout');try{const result=await Promise.race([Promise.resolve().then(fn),new Promise(resolve=>{timer=setTimeout(()=>resolve(timeout),5000);})]);return result===timeout?{reason:'timeout'}:{value:result};}catch{return {reason:'rejected'};}finally{clearTimeout(timer);}};
- const text=x=>typeof x==='string'?{value:x.slice(0,2048),truncated:x.length>2048}:null;
+ const text=x=>{
+  if(typeof x!=='string')return null;
+  const part=prefix(x,2048),valid=part.isWellFormed();
+  return {value:part.toWellFormed(),truncated:part.length<x.length||!valid};
+ };
  const state=x=>['installing','installed','activating','activated','redundant'].includes(x?.state)?x.state:null;
  const worker=x=>x?{state:state(x),...(includeWorkerURLs?{scriptURL:text(x.scriptURL)}:{})}:null;
  const unavailable=reason=>({state:'unavailable',reason,count:null,entries:[],nextOffset:null});
@@ -84,10 +89,10 @@ export const offline071Methods={
   const checkLease=()=>{if(this.leases?.get(tabId)!==lease)throw Error('Offline snapshot lease changed');};
   const before=await this.identity(tabId);checkLease();
   const args={limit,registrationOffset,cacheOffset,includeCacheNames,includeWorkerURLs};
-  const result=checkedSnapshot(await this.run(await this.targetCode(tabId,`return target.evaluate(${offlineSnapshotRuntime071.toString()},${scriptValue(args)});`)),limit,includeCacheNames,includeWorkerURLs);
+  const result=checkedSnapshot(await this.run(await this.targetCode(tabId,`return target.evaluate(args=>(${offlineSnapshotRuntime071.toString()})(args,(${prefixUTF16.toString()})),${scriptValue(args)});`)),limit,includeCacheNames,includeWorkerURLs);
   checkLease();const after=await this.identity(tabId);checkLease();
   if(before.url!==after.url||before.document!==after.document||result.document!==before.document)throw Error('Offline snapshot document changed');
-  return {kind:'offline-snapshot071',source:{tabId,document:before.document,scope:'claimed main document'},...result,meaning:'Page-realm API snapshot; page code can alter APIs or values. Online is a browser hint, not endpoint connectivity. Registration is not proof it handled a request; see existing network trace fromServiceWorker and cache evidence. Counts include only what this document can see. Pagination is a fresh snapshot on each call; changes can cause omissions or duplicates.',limits:'Native registration and cache name lists are returned in full to the page realm before projection; acquisition cannot be bounded in advance. Optional URLs and names may contain secrets, including in paths or queries, and are truncated at 2048 characters. No cache entries, bodies, queue contents, headers, cookies, or token APIs were read; no service worker, cache, network request or registration was changed. Unavailable is not zero. No replay or server effect verified.'};
+  return {kind:'offline-snapshot071',source:{tabId,document:before.document,scope:'claimed main document'},...result,meaning:'Page-realm API snapshot; page code can alter APIs or values. Online is a browser hint, not endpoint connectivity. Registration is not proof it handled a request; see existing network trace fromServiceWorker and cache evidence. Counts include only what this document can see. Pagination is a fresh snapshot on each call; changes can cause omissions or duplicates.',limits:'Native registration and cache name lists are returned in full to the page realm before projection; acquisition cannot be bounded in advance. Optional URLs and names may contain secrets, including in paths or queries, and are previewed up to 2048 UTF-16 code units; truncated entries are unsuitable as exact identities. No cache entries, bodies, queue contents, headers, cookies, or token APIs were read; no service worker, cache, network request or registration was changed. Unavailable is not zero. No replay or server effect verified.'};
  }
 };
 

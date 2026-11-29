@@ -797,5 +797,5 @@ export const mediaCollectionMethods={async collectMediaAssets(tabId,options={}){
  collectionOptions(options);
  this.warn('HIGH BANDWIDTH / LOCAL STORAGE: collects selected manifests, variants and dependencies; limits and gaps remain explicit.');
  const transport=options.transport??'browser';
- return collectMediaAssets({...options,download:o=>this.downloadMediaAsset(tabId,{...o,transport})});
+ return collectMediaAssets({...options,download:o=>this.downloadMediaAsset(tabId,{...o,transport,acknowledgeBrowserTrust:options.acknowledgeBrowserTrust})});
 }};

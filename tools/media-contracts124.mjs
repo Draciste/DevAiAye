@@ -41,7 +41,7 @@ export const collectMediaAssetsSchema124={
  properties:{
   url:{...nonempty,description:'HTTP(S) URL of the root manifest.'},
   directory:{...nonempty,description:'Absolute path to a fresh collection directory.'},
-  format,selection,acknowledgeCost:{const:true},transport:{enum:['browser','node'],default:'browser'},
+  format,selection,acknowledgeCost:{const:true},acknowledgeBrowserTrust:{type:'boolean'},transport:{enum:['browser','node'],default:'browser'},
   includeOutsidePeriod:{type:'boolean',default:false,description:'For DASH archive work, include declared dependencies known to lie entirely outside their Period. Timing gaps remain explicit.'},
   maxFiles:{...int(1,100000),default:500},maxManifestEntries:{...int(1,100000),default:10000},maxBytes:{...int(1,68719476736),default:536870912},
   maxDepth:{...int(1,20),default:6},timeoutMs:{...int(100,3600000),default:30000},liveCaptureMs:{...int(0,600000),default:0},pollMs:{...int(100,30000),default:1000},

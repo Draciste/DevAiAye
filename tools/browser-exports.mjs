@@ -3,9 +3,11 @@ import {open, lstat, unlink} from 'node:fs/promises';
 import {createHash, randomUUID} from 'node:crypto';
 import path from 'node:path';
 import {browserAssetRuntime} from './browser-asset-transfer.mjs';
+import {inspectData066} from './data-boundary066.mjs';
 import {originalClaimGuard083} from './claim-guard083.mjs';
 
 const MiB=1024*1024;
+const debuggerBudget=maxBytes=>Math.min(128*MiB,maxBytes);
 const limits={archive:32*MiB,blob:64*MiB,resource:16*MiB,pdf:64*MiB};
 function positive(n,name){if(!Number.isSafeInteger(n)||n<=0)throw new Error(`${name} must be a positive safe integer`);return n;}
 function streamLimits(maxBytes,chunkBytes){positive(maxBytes,'maxBytes');positive(chunkBytes,'chunkBytes');if(chunkBytes>4*MiB)throw new Error('chunkBytes must not exceed 4 MiB');}
@@ -19,7 +21,12 @@ async function put(fh,buffer){let offset=0;while(offset<buffer.length){const {by
 async function bufferArtifact(output,buffer,maxBytes){positive(maxBytes,'maxBytes');if(buffer.length>maxBytes)throw new Error('Output exceeds maxBytes');return artifact(output,async fh=>{await put(fh,buffer);return {bytes:buffer.length,sha256:createHash('sha256').update(buffer).digest('hex')};});}
 async function streamToHandle(client,tabId,handle,fh,maxBytes,chunkBytes){
  streamLimits(maxBytes,chunkBytes);let bytes=0,reads=0;const hash=createHash('sha256');
- while(true){const r=await client.cdp(tabId,'IO.read',{handle,size:chunkBytes});if(typeof r.data!=='string')throw new Error('Invalid IO.read response');const b=Buffer.from(r.data,r.base64Encoded?'base64':'utf8');bytes+=b.length;if(bytes>maxBytes)throw new Error('Output exceeds maxBytes');await put(fh,b);hash.update(b);reads++;if(r.eof)break;if(!b.length)throw new Error('IO.read made no progress');}
+ while(true){const remaining=maxBytes-bytes+1,size=Math.min(chunkBytes,remaining);
+  const r=await client.cdp(tabId,'IO.read',{handle,size},{maxPayloadBytes:4*size+4096});
+  if(typeof r.data!=='string')throw new Error('Invalid IO.read response');
+  const expected=Buffer.byteLength(r.data,r.base64Encoded?'base64':'utf8');
+  if(expected>size)throw captureByteLimit(bytes+expected,maxBytes);
+  const b=Buffer.from(r.data,r.base64Encoded?'base64':'utf8');bytes+=b.length;if(bytes>maxBytes)throw new Error('Output exceeds maxBytes');await put(fh,b);hash.update(b);reads++;if(r.eof)break;if(!b.length)throw new Error('IO.read made no progress');}
  return {bytes,reads,sha256:hash.digest('hex')};
 }
 async function streamArtifact(client,tabId,handle,output,maxBytes,chunkBytes){
@@ -145,7 +152,7 @@ async function readResource(client,tabId,{frame,target,maxBytes,chunkBytes,inclu
 export const exportMethods={
  async captureArchive(tabId,{output,maxBytes=limits.archive}={}){
   positive(maxBytes,'maxBytes');outputPath(output);this.warn(archiveWarnings);
-  const r=await this.cdp(tabId,'Page.captureSnapshot',{format:'mhtml'});if(typeof r.data!=='string')throw new Error('MHTML data unavailable');
+  const r=await this.cdp(tabId,'Page.captureSnapshot',{format:'mhtml'},{maxPayloadBytes:debuggerBudget(6*maxBytes+4096)});if(typeof r.data!=='string')throw new Error('MHTML data unavailable');
   const bytes=Buffer.byteLength(r.data,'utf8');
   if(bytes>maxBytes)throw captureByteLimit(bytes,maxBytes);
   return {kind:'mhtml',...(await bufferArtifact(output,Buffer.from(r.data,'utf8'),maxBytes)),
@@ -154,14 +161,19 @@ export const exportMethods={
  async captureDOM(tabId,{output,computedStyles=['display','visibility','opacity'],includeDOMRects=true,includePaintOrder=false,mode='compact',maxBytes=32*MiB}={}){
   positive(maxBytes,'maxBytes');if(!['compact','full'].includes(mode))throw new Error('mode must be compact or full');if(!Array.isArray(computedStyles)||computedStyles.some(x=>typeof x!=='string'))throw new Error('computedStyles must be strings');if(output!==undefined)outputPath(output);
   this.warn?.(domWarnings);
-  const data=await this.cdp(tabId,'DOMSnapshot.captureSnapshot',{computedStyles,includeDOMRects,includePaintOrder});if(!Array.isArray(data.documents)||!Array.isArray(data.strings))throw new Error('Invalid DOMSnapshot result');
-  const summary={documents:data.documents.length,strings:data.strings.length,nodes:data.documents.reduce((n,d)=>n+(d.nodes?.nodeName?.length||0),0),layoutBoxes:data.documents.reduce((n,d)=>n+(d.layout?.bounds?.length||0),0)};
-  let serialized,measuredBytes=null;
   const fullOutput=output!==undefined||mode==='full';
+  const data=await this.cdp(tabId,'DOMSnapshot.captureSnapshot',{computedStyles,includeDOMRects,includePaintOrder},
+   fullOutput?{maxPayloadBytes:debuggerBudget(maxBytes)}:{responseShape:'dom-summary',maxPayloadBytes:4096});
+  const valid=Array.isArray(data?.documents)&&Array.isArray(data?.strings);
+  if(!valid&&!(!fullOutput&&data?.summary))throw new Error('Invalid DOMSnapshot result');
+  const summary=data.summary??{documents:data.documents.length,strings:data.strings.length,nodes:data.documents.reduce((n,d)=>n+(d.nodes?.nodeName?.length||0),0),layoutBoxes:data.documents.reduce((n,d)=>n+(d.layout?.bounds?.length||0),0)};
+  let serialized,measuredBytes=null;
   if(fullOutput){
-   const json=JSON.stringify(data),bytes=Buffer.byteLength(json,'utf8');
+   let bytes;
+   try{({bytes}=inspectData066(data,{maxBytes:debuggerBudget(maxBytes),maxNodes:2000000,phase:'output'}));}
+   catch(error){if(error.diagnostic?.reason==='bytes-budget')throw captureByteLimit(error.diagnostic.observed??maxBytes+1,maxBytes);throw error;}
    if(bytes>maxBytes)throw captureByteLimit(bytes,maxBytes);
-   if(output!==undefined)serialized=Buffer.from(json,'utf8');
+   if(output!==undefined)serialized=Buffer.from(JSON.stringify(data),'utf8');
    measuredBytes=bytes;
   }
   const saved=output===undefined?{}:await bufferArtifact(output,serialized,maxBytes);

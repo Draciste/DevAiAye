@@ -2,6 +2,18 @@
 
 For URL acquisition, content expectations, interrupted prefixes and transfer metrics, see URL asset export and verification (local project material).
 
+For a transfer that needs independent destination enforcement, select
+`transport: "node"`. It connects using validated direct addresses and does not
+reuse Chrome credentials. Browser transport outside explicit loopback fixtures
+requires `acknowledgeBrowserTrust: true`, in addition to the request or
+collection acknowledgement. The browser applies its own network and page context.
+The receipt labels its destination as unverified and the bytes as page-reported.
+An independently known `expected.sha256` can verify the stored representation.
+For a claimed same-origin resource supported by the legacy provider, the separate
+`retrieveResource` route uses an isolated Chrome context and refuses redirects.
+Isolation there describes the execution context. The browser still chooses the
+network destination and may apply service-worker behavior.
+
 `mediaMethods` is a mixin for BrowserAccess; it requires an already claimed target and the existing targetCode/run/CDP/watch APIs. All selectors refer to exactly one light-DOM media element in the selected main document; no fallback to a different match or frame. No play, seek, permission request, microphone capture, context creation or browser flag changes are performed. URLs are not returned in media metadata. Path-based access is only to an explicitly named, trusted page object; do not use page-provided paths/actions. Main-world observers are discoverable and modifiable by the page and are not independent witnesses.
 
 - `mediaInfo(tabId,{selector,includeCues=false,acknowledgeContent=false,maxTracks=20,maxCues=30})`: finite snapshots, text track metadata, bounded cue text only after acknowledgement, overlap among returned cues. DOM controls/accessibility hints are incomplete; disabled tracks may hide cues; no inspection of burned-in captions or speech correctness. Current time and counters do not prove visible video or audible sound. Source generation is tracked internally for the observer and represented by type/presence only.

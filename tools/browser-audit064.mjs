@@ -46,7 +46,21 @@ export function agentReadinessRuntime064({maxNodes,maxFindings,maxDurationMs=250
     forms.push({id:metadata.id.value,name:metadata.name.value,toolName:metadata.toolName.value,toolNameTruncated:metadata.toolName.limited,toolDescription:metadata.toolDescription.value,truncatedFields,autoSubmit:node.hasAttribute('toolautosubmit')});
    }
   }
-  if(tag==='LINK'||tag==='A'){const rel=clean(node.getAttribute('rel')).toLowerCase(),href=node.getAttribute('href')||'';if(/(?:llms|agent|ard)/i.test(rel+' '+href)){linksTotal++;if(links.length<maxFindings){let destination;try{const u=new URL(href,document.baseURI);u.username='';u.password='';u.search='';u.hash='';destination=prefix(u.href,512);if(!destination.isWellFormed())destination='invalid or unavailable';}catch{destination='invalid or unavailable';}links.push({tag:tag.toLowerCase(),rel,destination});}}}
+  if(tag==='LINK'||tag==='A'){
+   const rel=clean(node.getAttribute('rel')).toLowerCase(),href=node.getAttribute('href');
+   if(/(?:llms|agent|ard)/i.test(rel+' '+(href??''))){
+    linksTotal++;
+    if(links.length<maxFindings){
+     let destination=null,destinationPreview,destinationState=href===null?'absent':href.trim()===''?'empty':'invalid';
+     if(destinationState==='invalid')try{
+      const u=new URL(href,document.baseURI);u.username='';u.password='';u.search='';u.hash='';
+      if(u.href.length>512){destinationState='truncated';destinationPreview=prefix(u.href,512);textLimited++;}
+      else{destination=u.href;destinationState='observed';}
+     }catch{}
+     links.push({tag:tag.toLowerCase(),rel,destination,destinationState,...(destinationPreview===undefined?{}:{destinationPreview})});
+    }
+   }
+  }
   node=walker.nextNode();
  }
  if(!stopReason&&node)stopReason='node_limit';return {frameDocument:String(performance.timeOrigin),origin:location.origin,scanned,complete:!node&&textLimited===0,stopReason:stopReason??(textLimited?'text_limit':null),elapsedMs:performance.now()-started,textLimited,counts,findings,findingsTruncated:Object.values(counts).reduce((a,b)=>a+b,0)>findings.length,forms:{totalObserved:formsTotal,items:forms,truncated:formsTotal>forms.length},advertisedLinks:{totalObserved:linksTotal,items:links,truncated:linksTotal>links.length}};

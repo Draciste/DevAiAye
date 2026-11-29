@@ -226,7 +226,10 @@ async function acquireAssetLocked({url,output,transport='node',openResponse,head
   const contentType=typeof rawContentType==='string'&&rawContentType.length<=256?rawContentType:null;
   const validator=info?.validator??old?.validator??null, resourceKey=response?.resourceKey??old?.resourceKey;
   const metrics=response?.transferMetrics;
-  return {kind:'asset-evidence',transport:{state:transportState,status,contentType,contentTypeOmitted:typeof rawContentType==='string'&&contentType===null,expectedMimeType:expectedMime??null,bytesStored:storedBytes},
+  return {kind:'asset-evidence',transport:{state:transportState,status,contentType,contentTypeOmitted:typeof rawContentType==='string'&&contentType===null,expectedMimeType:expectedMime??null,bytesStored:storedBytes,
+    executionContext:transport==='browser'?'page-realm':openResponse?'custom-provider':'node-http',
+    destinationAssurance:!response?'not-observed':transport==='browser'?'browser-managed-unverified':openResponse?'custom-provider-unverified':'validated-direct-address',
+    byteProvenance:!response?'not-observed':transport==='browser'?'page-reported':openResponse?'custom-provider-reported':'network-response'},
    data,publication,localPrefix:prefix,resume:resumeEvidence({range,transportState,bytes:storedBytes,state:prefix.state,validator,resourceKey,
     total:info?.fullBytes??old?.total,maxBytes,safeRepresentation:(info?.encoding??old?.encoding)==='identity',
     ranges,requestMode,rejectedResume:offset>0&&!!response&&!info}),

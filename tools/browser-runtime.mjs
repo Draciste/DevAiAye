@@ -1,4 +1,10 @@
-export async function browserRuntime(req) {
+export const tabScopedNativeMethods=Object.freeze([
+ 'tabs.get','tabs.update','tabs.remove','tabs.reload','tabs.duplicate','tabs.move','tabs.sendMessage',
+ 'tabs.executeScript','tabs.insertCSS','tabs.removeCSS','tabs.goBack','tabs.goForward','tabs.detectLanguage',
+ 'tabs.discard','tabs.ungroup','tabs.connect','tabs.getZoom','tabs.setZoom','tabs.getZoomSettings','tabs.setZoomSettings'
+]);
+
+export async function browserRuntime(req,tabFirst=tabScopedNativeMethods) {
   const marker = Symbol();
   const fail = (code, message, warnings) => { const e = new Error(message); e.code = code; e.warnings = warnings; e[marker] = true; throw e; };
   const warnings = [];
@@ -105,10 +111,20 @@ export async function browserRuntime(req) {
       if (!Array.isArray(args)) fail('INVALID_REQUEST', 'Arguments must be an array.');
       const scan = x => { if (!x || typeof x !== 'object') return; for (const [k,v] of Object.entries(x)) { if (k === 'tabId') target(v); else if (k === 'tabIds') { for (const id of (Array.isArray(v) ? v : [v])) target(id); } else scan(v); } };
       for (const a of args) scan(a);
-      const tabFirst = new Set(['tabs.get','tabs.update','tabs.remove','tabs.reload','tabs.duplicate','tabs.move','tabs.highlight','tabs.captureVisibleTab','tabs.sendMessage','tabs.executeScript','tabs.insertCSS','tabs.removeCSS','tabs.goBack','tabs.goForward','tabs.detectLanguage','tabs.discard','tabs.group','tabs.ungroup','tabs.connect']);
-      if (tabFirst.has(req.method)) { if (req.method === 'tabs.captureVisibleTab' || req.method === 'tabs.highlight') fail('METHOD_RESTRICTED', 'This profile/window operation cannot be scoped to a connected tab.'); if (req.method === 'tabs.group') scan(args[0]); else for (const id of (Array.isArray(args[0]) ? args[0] : [args[0]])) target(id); }
+      if (['tabs.captureVisibleTab','tabs.highlight'].includes(req.method)) fail('METHOD_RESTRICTED', 'This profile/window operation cannot be scoped to a connected tab.');
+      if (tabFirst.includes(req.method)) for (const id of (Array.isArray(args[0]) ? args[0] : [args[0]])) target(id);
+      if (['tabs.getZoom','tabs.setZoom','tabs.getZoomSettings','tabs.setZoomSettings'].includes(req.method)){
+        target(args[0]);
+        if(req.method==='tabs.setZoomSettings'&&args[1]?.scope!=='per-tab')
+          fail('METHOD_RESTRICTED','Scoped zoom settings require an explicit per-tab scope.');
+        if(req.method==='tabs.setZoom'){
+          const settings=await chrome.tabs.getZoomSettings(args[0]);
+          if(settings?.scope!=='per-tab')fail('METHOD_RESTRICTED','Set per-tab zoom settings before changing zoom.');
+          target(args[0]);
+        }
+      }
       const sync = new Set(['runtime.getManifest','runtime.getURL']);
-      const promise = new Set(['tabs.query','tabs.get','tabs.update','tabs.remove','tabs.reload','tabs.duplicate','tabs.move','windows.get','windows.getAll','permissions.getAll','permissions.contains','storage.local.get','runtime.getContexts']);
+      const promise = new Set(['tabs.query','tabs.get','tabs.update','tabs.remove','tabs.reload','tabs.duplicate','tabs.move','windows.get','windows.getAll','permissions.getAll','permissions.contains','storage.local.get','runtime.getContexts','tabs.getZoom','tabs.setZoom','tabs.getZoomSettings','tabs.setZoomSettings']);
       const mode = req.mode || (sync.has(req.method) ? 'sync' : promise.has(req.method) ? 'promise' : null);
       if (!['sync','promise','callback'].includes(mode)) fail('MODE_REQUIRED', 'Specify promise, callback, or sync mode for this API.');
       if (mode === 'callback') result = await new Promise((resolveCallback, reject) => { value.call(owner, ...args, (...values) => { const err = chrome.runtime.lastError; if (err) reject(err); else resolveCallback(values.length <= 1 ? values[0] : values); }); });
@@ -119,13 +135,24 @@ export async function browserRuntime(req) {
       target(req.tabId);
       if (typeof req.method !== 'string' || !/^[A-Za-z][\w]*\.[A-Za-z][\w]*$/.test(req.method)) fail('INVALID_METHOD', 'Expected a CDP domain and method.');
       if (req.method.startsWith('Browser.')) fail('CDP_UNAVAILABLE', 'Browser-domain commands are unavailable through this tab debugger connection.');
+      if (/^(?:Target|Storage|Tracing)\./.test(req.method)||
+          ['Network.getAllCookies','Network.getCookies','Network.setCookie','Network.setCookies','Network.deleteCookies',
+           'Network.clearBrowserCookies','Network.clearBrowserCache','Page.setDownloadBehavior'].includes(req.method))
+        fail('CDP_SCOPE_UNAVAILABLE','This command has a broader scope than the selected tab; use a dedicated diagnostic or a separately authorized browser connection.');
+      if(req.childSession!==undefined)
+        fail('CDP_SCOPE_UNAVAILABLE','Child debugger ownership cannot be established on this connection. Use the selected root or a separately authorized provider.');
+      const maxPayloadBytes=req.maxPayloadBytes, shape=req.responseShape;
+      if(maxPayloadBytes!==undefined&&(!Number.isSafeInteger(maxPayloadBytes)||maxPayloadBytes<1||maxPayloadBytes>134217728))
+        fail('INVALID_REQUEST','Invalid debugger response budget.');
+      if(shape!==undefined&&(shape!=='dom-summary'||req.method!=='DOMSnapshot.captureSnapshot'))
+        fail('INVALID_REQUEST','Response projection does not match the command.');
       if (['Network.loadNetworkResource','Fetch.takeResponseBodyAsStream','Fetch.enable'].includes(req.method)) {
         warnings.push('HIGH OVERHEAD / INTRUSIVE: this operation can intercept or fetch traffic, hold requests or transfer large response bodies. Review scope and cost before continuing.');
         if (req.acknowledgeWarnings !== true) fail('WARNING_ACK_REQUIRED', warnings[0], warnings);
       }
       if((req.diagnosticDetail!==undefined&&typeof req.diagnosticDetail!=='boolean')||(req.acknowledgeDiagnosticDetails!==undefined&&typeof req.acknowledgeDiagnosticDetails!=='boolean'))fail('INVALID_REQUEST','Diagnostic flags must be booleans.');
       if(req.diagnosticDetail===true&&req.acknowledgeDiagnosticDetails!==true)fail('WARNING_ACK_REQUIRED','Diagnostic details require acknowledgeDiagnosticDetails:true.');
-      const destination = {tabId: req.tabId}; if (req.childSession !== undefined) { if (typeof req.childSession !== 'string' || !req.childSession) fail('INVALID_REQUEST','Invalid child session.'); destination.sessionId = req.childSession; }
+      const destination = {tabId: req.tabId};
       try{result = await chrome.debugger.sendCommand(destination, req.method, req.params || {});}catch(e){
         if(req.diagnosticDetail!==true)throw e;
         // Retain only a small classification, never the untrusted Chrome message or parameters.
@@ -134,7 +161,46 @@ export async function browserRuntime(req) {
         const numeric=Number.isSafeInteger(e?.code)?e.code:match?Number(match[1]):null;
         let category=null;if(req.method==='Emulation.setTimezoneOverride'&&/\bTimezone override is only available to trusted clients\b/.test(message))category='trusted-client-required';else if(req.method==='Emulation.setTimezoneOverride'&&/\bTimezone override is already in effect\b/.test(message))category='override-already-active';else if(numeric===-32601||/\b(?:method|command) (?:not found|is not found|is unsupported)\b/i.test(message)||/wasn['\u2019]t found/i.test(message))category='method-not-found';else if(numeric===-32602||/\binvalid (?:parameters?|timezone(?: id)?)\b/i.test(message))category='invalid-parameters';
         return {ok:false,error:{code:'CHROME_ERROR',message:'Chrome rejected the operation or it failed. Inspect permissions and parameters.',diagnostic:{stage:'chrome.debugger.sendCommand',action:'cdp.send',method:req.method,protocolCode:numeric,category,meaning:'Category is a pattern classification of an untrusted error, not proof of cause; Chrome message and parameters omitted.'}}};
-      }if (result === undefined) result = null;
+      }
+      if(shape==='dom-summary'&&Array.isArray(result?.documents)&&Array.isArray(result?.strings)){
+        result={summary:{documents:result.documents.length,strings:result.strings.length,
+          nodes:result.documents.reduce((n,d)=>n+(d.nodes?.nodeName?.length||0),0),
+          layoutBoxes:result.documents.reduce((n,d)=>n+(d.layout?.bounds?.length||0),0)}};
+      }
+      if(maxPayloadBytes!==undefined){
+        // Count before constructing serialized transport. Chrome already produced the result.
+        let size=0;
+        const encoder=new TextEncoder();
+        const add=n=>{size+=n;if(size>maxPayloadBytes)fail('CDP_RESPONSE_LIMIT','The debugger response exceeded its transport budget after Chrome produced it.');};
+        const measure=value=>{
+          if(typeof value==='string'){
+            add(value.length);
+            // A bounded chunk may count a split surrogate conservatively.
+            for(let at=0;at<value.length;){
+              let end=Math.min(at+8192,value.length);
+              const high=value.charCodeAt(end-1),low=value.charCodeAt(end);
+              if(high>=0xd800&&high<=0xdbff&&low>=0xdc00&&low<=0xdfff)end--;
+              const part=value.slice(at,end);
+              at=end;
+              add(encoder.encode(JSON.stringify(part)).length-2-part.length);
+            }
+            add(2);
+          }else if(value&&typeof value==='object'){
+            add(2);
+            const array=Array.isArray(value);
+            let first=true;
+            for(const key in value){
+              if(!Object.hasOwn(value,key))continue;
+              if(!first)add(1);
+              first=false;
+              if(!array){measure(key);add(1);}
+              measure(value[key]);
+            }
+          }else add(String(value??null).length);
+        };
+        measure(result??null);
+      }
+      if (result === undefined) result = null;
     } else if (req.action === 'watch.open') {
       if (state.watches.size >= 32) { for (const [id,w] of state.watches) if (w.closed) state.watches.delete(id); }
       if (state.watches.size >= 32) fail('WATCH_LIMIT', 'At most 32 watches are allowed per connection.');
@@ -249,7 +315,10 @@ export async function browserRuntime(req) {
     const message=String(e?.message||'');
     const known=/debugger is not attached/i.test(message)?{code:'DEBUGGER_NOT_ATTACHED',message:'Chrome reports that the debugger is not attached to this target; cause unknown.'}:
       /no tab with (?:given )?id|target (?:was )?closed/i.test(message)?{code:'TARGET_UNAVAILABLE',message:'Chrome reports that the requested target is unavailable.'}:null;
-    return {ok: false, error: e?.[marker] ? {code:e.code,message:e.message,...(e.warnings?{warnings:e.warnings}:{})} : known || {code:'CHROME_ERROR',message:'Chrome rejected the operation or it failed. Inspect permissions and parameters.'}};
+    return {ok: false, error: e?.[marker] ? {code:e.code,message:e.message,
+      ...(['CDP_SCOPE_UNAVAILABLE','METHOD_RESTRICTED','TARGET_DENIED'].includes(e.code)?{dispatch:'not-attempted',effectUnknown:false}:{}),
+      ...(e.code==='CDP_RESPONSE_LIMIT'?{dispatch:'attempted-effect-unknown',effectUnknown:true}:{}),
+      ...(e.warnings?{warnings:e.warnings}:{})} : known || {code:'CHROME_ERROR',message:'Chrome rejected the operation or it failed. Inspect permissions and parameters.'}};
   }
 }
 
