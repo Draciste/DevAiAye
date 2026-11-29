@@ -4,7 +4,7 @@ import {validateArtifact} from './source-adapters.mjs';
 import {compareImageEvidence} from './datamining057.mjs';
 import {withinCodePoints} from './utf16-slice.mjs';
 import {createHash} from 'node:crypto';
-import {createRequire} from 'node:module';
+import {loadSharp} from './sharp-runtime.mjs';
 import {open,stat,lstat} from 'node:fs/promises';
 import {constants} from 'node:fs';
 import path from 'node:path';
@@ -54,7 +54,7 @@ export async function summarizeFieldImages069(input){
  if(!Array.isArray(variants)||variants.length>100||!int(maxFileBytes,1,1024*MB)||!int(maxAggregateBytes,1,4096*MB)||minWidth!==undefined&&!int(minWidth,1,1000000)||minHeight!==undefined&&!int(minHeight,1,1000000))throw Error('Invalid image evidence/budget');
  // Validate all input before file access.
  for(const v of variants){only(v,['namespace','type','id','variant','path','source','metadata','offeredDimensions']);if(!str(v.namespace)||!str(v.type)||!key(v.id)||!str(v.variant)||!file(v.path)||!str(v.source,2048)||v.metadata!==undefined&&!obj(v.metadata))throw Error('Invalid image relationship');if(v.offeredDimensions!==undefined)compareImageEvidence({offered:v.offeredDimensions});}
- let sharp;try{sharp=createRequire(new URL('../runtime/package.json',import.meta.url))('sharp');}catch{}
+ let sharp;try{sharp=loadSharp();}catch{}
  const same=(a,b)=>a.dev===b.dev&&a.ino===b.ino&&a.size===b.size&&a.mtimeMs===b.mtimeMs&&a.ctimeMs===b.ctimeMs;
  const rows=[],groups=new Map();let chargedBytes=0;
  for(const v of variants){
@@ -70,10 +70,11 @@ export async function summarizeFieldImages069(input){
    const afterHash=await stat(v.path);
    if(!validation.sha256||validation.reasons.includes('file_changed')||!same(before,afterHash)){row.local={state:'unavailable',reason:validation.reasons.includes('maxBytes')?'file-byte-budget':'changed-or-unverified-during-hash'};continue;}
    let dims=null,format=null,probe='not-run';
-   if(['png','jpeg'].includes(validation.detected)&&sharp){try{const m=await sharp(v.path,{limitInputPixels:100000000,failOn:'error'}).metadata();if(int(m.width,1,1000000)&&int(m.height,1,1000000)){dims={width:m.width,height:m.height};format=m.format;probe='metadata-read';}else probe='invalid-or-unsupported';}catch{probe='invalid-or-unsupported';}}
+   const canProbe=['png','jpeg'].includes(validation.detected);
+   if(canProbe&&sharp){try{const m=await sharp(v.path,{limitInputPixels:100000000,failOn:'error'}).metadata();if(int(m.width,1,1000000)&&int(m.height,1,1000000)){dims={width:m.width,height:m.height};format=m.format;probe='metadata-read';}else probe='invalid-or-unsupported';}catch{probe='invalid-or-unsupported';}}
    const after=await stat(v.path);if(!same(afterHash,after)){row.local={state:'unavailable',reason:'changed-during-metadata'};continue;}
    const flags=[];if(validation.detected==='html')flags.push('html-not-image');if(dims?.width===1&&dims?.height===1)flags.push('one-by-one-suspicious-for-image-task');if(dims&&((minWidth!==undefined&&dims.width<minWidth)||(minHeight!==undefined&&dims.height<minHeight)))flags.push('below-caller-dimensions');
-   const digest=validation.sha256;row.local={bytes:validation.bytes,sha256:digest,validation,dimensions:dims,dimensionSource:probe,decoderFormat:format,fullDecode:'not-performed',comparison:compareImageEvidence({offered:v.offeredDimensions,actual:dims??undefined}),flags};
+   const digest=validation.sha256;row.local={bytes:validation.bytes,sha256:digest,validation,dimensions:dims,dimensionSource:probe,...(canProbe&&!sharp?{dimensionReason:'image-codec-unavailable'}:{}),decoderFormat:format,fullDecode:'not-performed',comparison:compareImageEvidence({offered:v.offeredDimensions,actual:dims??undefined}),flags};
    row.assessment=flags.length?'review':validation.valid&&dims?'metadata-observed':'unverified';if(!groups.has(digest))groups.set(digest,[]);groups.get(digest).push(rows.length-1);
   }catch{row.local={state:'unavailable',reason:'file-or-inspection-error'};}
  }

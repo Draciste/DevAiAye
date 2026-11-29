@@ -1,15 +1,15 @@
 {
   "name": "DevAiAye",
-  "version": "0.4.94",
+  "version": "0.4.95",
   "state": "qualified-scoped",
   "date": "2026-11-29",
   "entry": "tools/devaiaye.mjs",
   "library": "tools/browser-access.mjs",
   "vendorPins": "runtime/package-lock.json",
-  "scope": "Consistent project, CLI, MCP, and release versions",
+  "scope": "Native image codec preflight and partial image diagnostics",
   "verification": "REPOSITORY_CHECKS.md",
   "sessionOriginsVersion": 1,
-  "changes": "RELEASE_0.4.94.md",
+  "changes": "RELEASE_0.4.95.md",
   "localDependencyRefresh": {
     "date": "2026-11-28",
     "name": "@axe-core/playwright",

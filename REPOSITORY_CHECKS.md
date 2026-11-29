@@ -1,5 +1,12 @@
 # Repository checks
 
+## 0.4.95 qualification on Windows
+
+All 111 checkout tests passed with disposable Chrome and native FFmpeg and
+ffprobe checks enabled. The image regression compares a missing Sharp codec
+with the working codec on the same PNG. It checks the browser call count,
+the retained file digest and the generated annotated image.
+
 ## 0.4.94 qualification on Windows
 
 All 110 checkout tests passed with disposable Chrome and native FFmpeg and

@@ -48,6 +48,15 @@ unavailability if the provider is absent. No automatic install or transport
 fallback occurs. Current pin: Lighthouse 13.6.0; Node >=22.19. Local result readers
 and ordinary DevAiAye remain usable without it.
 
+The standard setup also installs optional native packages used by Sharp.
+An installation with `npm ci --omit=optional` can leave the Sharp JavaScript
+package present while its image codec is unavailable. Annotated capture and
+tile assembly report `IMAGE_CODEC_UNAVAILABLE` before taking a screenshot or
+reading an acquisition receipt, respectively. Field image summaries can still
+report signatures and hashes, with unverified dimensions. Restore the codec
+with `npm run setup` with optional dependencies enabled for the target platform.
+[Sharp installation](https://sharp.pixelplumbing.com/install/).
+
 The existing extension transport is preserved. Full official auditing uses an
 explicit loopback Chromium CDP `port`, separately authorized by the caller.
 It is not a Firefox/Safari provider or a drop-in operation on an extension Page.

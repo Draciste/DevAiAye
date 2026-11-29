@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {existsSync} from 'node:fs';
 import {mkdir,mkdtemp,readFile,realpath,rm,symlink,writeFile} from 'node:fs/promises';
-import {createRequire} from 'node:module';
+import {createRequire,registerHooks} from 'node:module';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -14,6 +14,8 @@ import {readBoundedJSON} from '../tools/bounded-json.mjs';
 import {readText066} from '../tools/data-boundary066.mjs';
 import {fieldRuntime} from '../tools/field-runtime.mjs';
 import {compareVisual} from '../tools/parity-artifacts.mjs';
+import {interaction073Methods} from '../tools/browser-interaction073.mjs';
+import {summarizeFieldImages069} from '../tools/field-evidence069.mjs';
 
 const require=createRequire(new URL('../runtime/package.json',import.meta.url));
 const {PNG}=require('pngjs');
@@ -24,6 +26,49 @@ async function temporary(t){
  t.after(()=>rm(dir,{recursive:true,force:true}));
  return dir;
 }
+
+test('missing native Sharp blocks annotated capture before browser work and preserves partial metadata',async t=>{
+ const dir=await temporary(t),image=path.join(dir,'fixture.png'),output=path.join(dir,'annotated.png');
+ const bytes=PNG.sync.write(new PNG({width:8,height:8}));
+ await writeFile(image,bytes);
+ const identity={document:'fixture-document',url:'https://example.test/'};
+ const reads=[];
+ const browser={
+  leases:new Map([[7,{connectionDocument:'fixture-connection'}]]),
+  identity:async()=>{reads.push('identity');return identity;},
+  targetCode:async(_id,code)=>code,
+  run:async(code)=>{
+   assert.match(code,/target\.screenshot\(/);
+   reads.push('screenshot');
+   return {snapshot:{identity,coverage:{},boxes:[],viewport:{width:8,height:8}},image:bytes.toString('base64')};
+  }
+ };
+ const capture=()=>interaction073Methods.annotatedCapture073.call(browser,7,{output});
+ const summarize=async()=>(await summarizeFieldImages069({variants:[
+  {namespace:'test',type:'image',id:'fixture',variant:'source',path:image,source:'local fixture'}
+ ]})).variants[0];
+ const hook=registerHooks({resolve(specifier,context,next){
+  if(specifier==='sharp')throw Object.assign(Error('Fixture: Sharp platform binding failed to load'),{code:'MODULE_NOT_FOUND'});
+  return next(specifier,context);
+ }});
+ let partial;
+ try{
+  await assert.rejects(capture(),{code:'IMAGE_CODEC_UNAVAILABLE',dispatch:'not-attempted',effectUnknown:false});
+  assert.deepEqual(reads,[]);
+  assert.equal(existsSync(output),false);
+  partial=await summarize();
+  assert.equal(partial.local.dimensionSource,'not-run');
+  assert.equal(partial.local.dimensionReason,'image-codec-unavailable');
+  assert.equal(partial.assessment,'unverified');
+ }finally{hook.deregister();}
+ const complete=await summarize();
+ assert.deepEqual(complete.local.dimensions,{width:8,height:8});
+ assert.equal(complete.local.sha256,partial.local.sha256);
+ assert.equal(complete.local.dimensionSource,'metadata-read');
+ assert.equal((await capture()).kind,'annotated-capture073');
+ assert.deepEqual(reads,['identity','screenshot','identity']);
+ assert.equal(PNG.sync.read(await readFile(output)).width,8);
+});
 
 test('regular artifacts work and a linked parent is refused by all bounded readers',async t=>{
  const dir=await temporary(t),real=path.join(dir,'real'),linked=path.join(dir,'alias');

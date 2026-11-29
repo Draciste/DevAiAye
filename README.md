@@ -64,6 +64,12 @@ node bin/devaiaye.mjs schema browser.readPage
 npm test
 ```
 
+Keep npm optional dependencies enabled for the standard setup. Lighthouse is
+an optional provider. Sharp uses platform-specific optional packages for
+image annotations, tile assembly and some image metadata. A setup with
+`--omit=optional` can disable these image features too. See
+[Lighthouse and native dependencies](LIGHTHOUSE064.md#optional-official-provider).
+
 For an existing Chrome profile, install the official [Playwright Extension](https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm) and follow the [browser connection guide](CONNECTION077.md). For Codex or another MCP client, use the [example MCP configuration](mcp.config.example.toml). It starts the same checkout as the CLI.
 
 ## Where to start
