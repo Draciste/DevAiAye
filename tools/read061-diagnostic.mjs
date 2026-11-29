@@ -1,9 +1,11 @@
-import {open,lstat,readlink} from 'node:fs/promises';
+import {open,lstat,readlink,realpath} from 'node:fs/promises';
 import {constants} from 'node:fs';
-import {dirname,resolve} from 'node:path';
+import {basename,dirname,join,resolve} from 'node:path';
 
 const invalidFile=(reason,message)=>Object.assign(Error(message),{code:'LOCAL_INPUT_REJECTED',reason});
 const sameFile=(a,b)=>a.dev===b.dev&&a.ino===b.ino;
+const validLocalPath=file=>typeof file==='string'&&file.length>0&&!file.includes('\0')&&
+ !(process.platform==='win32'&&/^[\\/]{2}/.test(file));
 
 async function localPath(file){
  const path=resolve(file);
@@ -18,19 +20,36 @@ async function localPath(file){
  return path;
 }
 
-async function regularPath(path){
- const target=await lstat(path);
- if(!target.isFile()||target.isSymbolicLink())throw invalidFile('regular-file-required','A regular local input file without symbolic links is required');
- for(let parent=dirname(path);parent!==dirname(parent);parent=dirname(parent)){
+async function regularDirectories(path){
+ for(let parent=path;parent!==dirname(parent);parent=dirname(parent)){
   const directory=await lstat(parent);
   if(!directory.isDirectory()||directory.isSymbolicLink())throw invalidFile('linked-input-directory','Resolve symbolic links or junctions in the trusted input path before reading');
  }
+}
+
+async function regularPath(path){
+ const target=await lstat(path);
+ if(!target.isFile()||target.isSymbolicLink())throw invalidFile('regular-file-required','A regular local input file without symbolic links is required');
+ await regularDirectories(dirname(path));
  return target;
 }
 
-export async function readBounded061(file,limit){
- if(!Number.isSafeInteger(limit)||limit<1||limit>134217728)throw Error('Invalid local file limit');
- if(typeof file!=='string'||!file||file.includes('\0')||process.platform==='win32'&&/^[\\/]{2}/.test(file))
+// Resolve only the caller-selected parent. Writers still open the leaf exclusively.
+export async function readableLocalOutputPath(file){
+ const invalid=()=>Object.assign(Error('A fresh local output file in a readable directory is required'),
+  {code:'LOCAL_OUTPUT_REJECTED',dispatch:'not-attempted',effectUnknown:false});
+ if(!validLocalPath(file)||file.endsWith('/')||process.platform==='win32'&&file.endsWith('\\')||
+    ['','.','..'].includes(basename(file)))throw invalid();
+ const path=resolve(file),parent=await realpath(dirname(path));
+ const output=join(parent,basename(path));
+ if(!validLocalPath(output))throw invalid();
+ await regularDirectories(parent);
+ return output;
+}
+
+export async function openLocalRegularFile(file,limit){
+ if(!Number.isSafeInteger(limit)||limit<1)throw Error('Invalid local file limit');
+ if(!validLocalPath(file))
   throw invalidFile('invalid-file-path','A local input path is required');
  const path=await localPath(file),target=await regularPath(path);
  if(target.size>limit)throw invalidFile('bytes-budget','File exceeds byte limit');
@@ -40,17 +59,34 @@ export async function readBounded061(file,limit){
   if(!before.isFile()||!sameFile(before,target)||!sameFile(before,await regularPath(path)))
    throw invalidFile('file-changed','Input file identity changed before read');
   if(before.size>limit)throw invalidFile('bytes-budget','File exceeds byte limit');
-  const buffer=Buffer.allocUnsafe(before.size+1);
+  return {handle:h,stat:before};
+ }catch(error){await h.close();throw error;}
+}
+
+export function sameLocalFileVersion(before,after){
+ return after.isFile()&&sameFile(before,after)&&before.size===after.size&&
+  before.mtimeMs===after.mtimeMs&&before.ctimeMs===after.ctimeMs;
+}
+
+export async function readLocalRegularFile(file,limit){
+ const {handle,stat}=await openLocalRegularFile(file,limit);
+ try{
+  const buffer=Buffer.allocUnsafe(stat.size+1);
   let used=0;
   while(used<buffer.length){
-   const {bytesRead}=await h.read(buffer,used,buffer.length-used,used);
+   const {bytesRead}=await handle.read(buffer,used,buffer.length-used,used);
    if(!bytesRead)break;
    used+=bytesRead;
   }
-  const after=await h.stat();
+  const after=await handle.stat();
   if(used>limit)throw invalidFile('bytes-budget','File exceeds byte limit');
-  if(used!==before.size||after.size!==before.size||after.mtimeMs!==before.mtimeMs||after.ctimeMs!==before.ctimeMs)
+  if(used!==stat.size||!sameLocalFileVersion(stat,after))
    throw invalidFile('file-changed','File changed while reading');
   return buffer.subarray(0,used);
- }finally{await h.close();}
+ }finally{await handle.close();}
+}
+
+export async function readBounded061(file,limit){
+ if(!Number.isSafeInteger(limit)||limit<1||limit>134217728)throw Error('Invalid local file limit');
+ return readLocalRegularFile(file,limit);
 }

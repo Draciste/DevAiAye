@@ -74,9 +74,9 @@ export const parityArtifactSchemas={
 };
 
 export {openLocalTraceViewer,closeLocalTraceViewer};
-parityArtifactDescriptions.openLocalTraceViewer='Serve one selected local Playwright ZIP with the installed viewer on a loopback URL. Explicit cost acknowledgement and finite lifetime. CLI stays in the foreground; MCP and library keep the viewer in the current process.';
+parityArtifactDescriptions.openLocalTraceViewer='Validate one local Playwright ZIP under compressed and decoded byte budgets, then serve it with the installed viewer on a loopback URL. Explicit cost acknowledgement and finite lifetime. Browser rendering has separate memory costs. CLI stays in the foreground.';
 parityArtifactDescriptions.closeLocalTraceViewer='Close a viewer owned by the current process, using the viewer ID returned by openLocalTraceViewer.';
-parityArtifactSchemas.openLocalTraceViewer={type:'object',required:['path','acknowledgeCost'],properties:{path:{type:'string',minLength:1},acknowledgeCost:{const:true},ttlMs:{type:'integer',minimum:100,maximum:3600000},maxBytes:{type:'integer',minimum:1,maximum:4294967296}},additionalProperties:false};
+parityArtifactSchemas.openLocalTraceViewer={type:'object',required:['path','acknowledgeCost'],properties:{path:{type:'string',minLength:1},acknowledgeCost:{const:true},ttlMs:{type:'integer',minimum:100,maximum:3600000},maxBytes:{type:'integer',minimum:1,maximum:4294967296},maxDecodedBytes:{type:'integer',minimum:1,maximum:1073741824,description:'Aggregate decoded ZIP bytes checked before serving. Each entry also has a 128 MiB ceiling.'}},additionalProperties:false};
 parityArtifactSchemas.closeLocalTraceViewer={type:'object',required:['viewerId'],properties:{viewerId:{type:'string',pattern:'^[a-f0-9]{48}$'}},additionalProperties:false};
 
 // Compile the same request schemas used by the dispatcher; implementations then

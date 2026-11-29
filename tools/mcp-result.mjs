@@ -110,6 +110,9 @@ export function mcpErrorResult(raw){
  if(e.lease&&Number.isSafeInteger(e.lease.tabId)){recovery.lease={tabId:e.lease.tabId,owned:e.lease.owned===true};for(const k of ['connectionDocument','creationId','claimedAt','claimGeneration'])if(typeof e.lease[k]==='string'&&e.lease[k].length<=128)recovery.lease[k]=e.lease[k];}
  if(typeof e.mockId==='string'&&e.mockId.length<=128)recovery.mockId=e.mockId;
  if(e.traceStopped===true)recovery.traceStopped=true;
+ const traceCleanup=fields(raw,['temporaryDirectory','temporaryCleanup','markerCleared','registryCleanup']);
+ if(e.traceStopped===true||e.phase==='trace-start'||e.effectUnknown===true&&e.handle.kind==='parity-action-trace')Object.assign(recovery,traceCleanup);
+ if(e.phase==='trace-start')Object.assign(recovery,fields(raw,['registryPath']));
  if(exportId){
   out.exportId=exportId;
   if(exportCleanup)out.cleanup=exportCleanup;

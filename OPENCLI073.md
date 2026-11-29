@@ -107,7 +107,10 @@ exclusion, automatic parallelism or authorization from acquiring a lock.
 
 Offline `saveEvidenceHandoff073({directory,id,value,source,identity,quality,
 capturedAtUTC?,maxBytes?})` stores strict JSON plus source/identity/quality metadata
-using existing private immutable artifact/manifest code; no overwrite. The filename
+using private artifact and manifest files created without overwrite. The writer
+resolves the explicitly selected parent directory and returns physical paths
+for subsequent reads. Use the returned `path` when loading the handoff. Reads
+check the digest and metadata for the bytes read at that time. The filename
 hash preserves differing ID/source/identity scopes rather than replacing characters.
 `quality` contains `kind` observed/derived/estimated/heuristic, `method`, `scope`,
 `limits`; estimates/heuristics additionally require `uncertainty`. Source metadata

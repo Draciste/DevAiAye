@@ -39,6 +39,10 @@ is not implicitly a developer/MCP method.
 
 ## Narrow context and continuation
 
+Use `selector` for a CSS scope with `readPage`, including inside a timed or
+batch read. `reader` and `extract` have their own `scope` option. A misplaced
+field is rejected before the read. An empty options object selects `body`.
+
 `readPage` keeps its defaults and adds opt-in `relatedContext:true`:
 the uniquely selected root's raw `title` and direct `aria-describedby` references.
 `maxContextNodes` (1–10000, default 1000) and `maxContextChars` (1–100000,

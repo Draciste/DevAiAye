@@ -15,6 +15,12 @@ Use `devaiaye_catalog` and `devaiaye_schema` for the same discovery over MCP. Th
 
 For the scoped Playwright Extension provider, try `catalog --method browser.loadedResources --provider playwright-extension-pages --minimal` or the MCP catalogue with `id`, `provider` and `minimal: true`. A listed `requiredCapability` describes a prerequisite. Provider-specific results can offer a separate bounded observation with its own scope. See [connection capabilities](EXTENSION092.md#available-methods).
 
+For small reads, use `readPage` or a scoped `extract`. Full MHTML and DOM
+snapshots acquire the browser response before applying their output budget.
+Compact DOM mode summarizes that same acquisition. Capture receipts say when
+the byte limit applies. For trace recordings and ZIP validation, see
+[trace workflows](PARITY045_WORKFLOWS.md#implemented-scope).
+
 Start with queries such as `archive`, `map`, `GIS`, `media`, `network`, or `batch`. The selected operation describes whether it reads existing evidence, repeats a request, or changes browser state. Use the compact path when it preserves what the task needs and ask for fuller evidence when required.
 
 Versioned guides describe their original scope. Historical receipts marked as local archive material belong to the managed archive. See [repository checks](REPOSITORY_CHECKS.md) for the standalone suite.

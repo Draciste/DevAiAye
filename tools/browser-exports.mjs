@@ -25,7 +25,16 @@ async function streamArtifact(client,tabId,handle,output,maxBytes,chunkBytes){
  streamLimits(maxBytes,chunkBytes);return artifact(output,fh=>streamToHandle(client,tabId,handle,fh,maxBytes,chunkBytes));
 }
 const archiveWarnings=['MHTML may contain sensitive page and embedded frame/resource data.','Snapshot is not a complete replay of runtime state; frame and resource coverage is browser-dependent.','MHTML is produced in browser memory before the local size limit is checked.'];
-const domWarnings=['Snapshot may contain sensitive document and frame content.','Coverage of frames, processes, runtime state and layout is not guaranteed.'];
+const domWarnings=['Snapshot may contain sensitive document and frame content.','Coverage of frames, processes, runtime state and layout is not guaranteed.','Even compact mode acquires the full CDP snapshot. Use a scoped page read when you only need selected content.'];
+export function captureBudget(maxBytes,{scope='output',check='after-acquisition',measuredBytes=null}={}){
+ return {scope,maxBytes,check,measuredBytes,browserProduction:'no byte quota'};
+}
+export function captureByteLimit(observed,limit,scope='output'){
+ return Object.assign(Error('Output exceeds maxBytes after acquisition'),{code:'OBSERVATION_BYTE_LIMIT',
+  dispatch:'read-completed',effectUnknown:false,
+  diagnostic:{kind:'data-boundary066',phase:'output',reason:'maxBytes',scope,limit,observed,
+   next:'No oversized artifact was published. Use a scoped capture or select a larger output budget.'}});
+}
 const resourceWarnings=[
  'NEW RESOURCE GET: Chrome fetches the selected same-origin URL. The export streams decoded response bytes under the configured local limit.',
  'Redirects are refused. Browser policy, CSP, and service workers can affect the result. The original page request is not replayed.'
@@ -136,15 +145,26 @@ export const exportMethods={
  async captureArchive(tabId,{output,maxBytes=limits.archive}={}){
   positive(maxBytes,'maxBytes');outputPath(output);this.warn(archiveWarnings);
   const r=await this.cdp(tabId,'Page.captureSnapshot',{format:'mhtml'});if(typeof r.data!=='string')throw new Error('MHTML data unavailable');
-  return {kind:'mhtml',...(await bufferArtifact(output,Buffer.from(r.data,'utf8'),maxBytes)),warnings:archiveWarnings};
+  const bytes=Buffer.byteLength(r.data,'utf8');
+  if(bytes>maxBytes)throw captureByteLimit(bytes,maxBytes);
+  return {kind:'mhtml',...(await bufferArtifact(output,Buffer.from(r.data,'utf8'),maxBytes)),
+   resourceBudget:captureBudget(maxBytes,{measuredBytes:bytes}),warnings:archiveWarnings};
  },
  async captureDOM(tabId,{output,computedStyles=['display','visibility','opacity'],includeDOMRects=true,includePaintOrder=false,mode='compact',maxBytes=32*MiB}={}){
   positive(maxBytes,'maxBytes');if(!['compact','full'].includes(mode))throw new Error('mode must be compact or full');if(!Array.isArray(computedStyles)||computedStyles.some(x=>typeof x!=='string'))throw new Error('computedStyles must be strings');if(output!==undefined)outputPath(output);
+  this.warn?.(domWarnings);
   const data=await this.cdp(tabId,'DOMSnapshot.captureSnapshot',{computedStyles,includeDOMRects,includePaintOrder});if(!Array.isArray(data.documents)||!Array.isArray(data.strings))throw new Error('Invalid DOMSnapshot result');
   const summary={documents:data.documents.length,strings:data.strings.length,nodes:data.documents.reduce((n,d)=>n+(d.nodes?.nodeName?.length||0),0),layoutBoxes:data.documents.reduce((n,d)=>n+(d.layout?.bounds?.length||0),0)};
-  let serialized;if(output!==undefined||mode==='full'){serialized=Buffer.from(JSON.stringify(data),'utf8');if(serialized.length>maxBytes)throw Object.assign(Error('DOMSnapshot serialized bytes exceed maxBytes; acquisition already occurred, choose a narrower representation or explicit larger output bound'),{code:'OBSERVATION_BYTE_LIMIT',dispatch:'read-completed',effectUnknown:false,diagnostic:{kind:'data-boundary066',phase:'output',reason:'maxBytes',limit:maxBytes,observed:serialized.length,next:'No oversized artifact was published. CDP snapshot acquisition occurred before this output bound.'}});}
+  let serialized,measuredBytes=null;
+  const fullOutput=output!==undefined||mode==='full';
+  if(fullOutput){
+   const json=JSON.stringify(data),bytes=Buffer.byteLength(json,'utf8');
+   if(bytes>maxBytes)throw captureByteLimit(bytes,maxBytes);
+   if(output!==undefined)serialized=Buffer.from(json,'utf8');
+   measuredBytes=bytes;
+  }
   const saved=output===undefined?{}:await bufferArtifact(output,serialized,maxBytes);
-  return {kind:'dom-snapshot',mode,summary,coverage:{acquisition:'full CDP DOMSnapshot before local bound',maxBytes,boundScope:'serialized returned/stored snapshot; not upstream CDP allocation',serializedBytes:serialized?.length??null},...saved,...(mode==='full'?{data}:{}),warnings:domWarnings};
+  return {kind:'dom-snapshot',mode,summary,coverage:{acquisition:'full CDP DOMSnapshot before local bound',maxBytes,boundScope:'serialized returned/stored snapshot; not upstream CDP allocation',serializedBytes:measuredBytes??null},resourceBudget:captureBudget(maxBytes,{check:fullOutput?'after-acquisition':'not-applied-to-summary',measuredBytes:measuredBytes??null}),...saved,...(mode==='full'?{data}:{}),warnings:domWarnings};
  },
  async exportBlob(tabId,{expression,output,maxBytes=limits.blob,chunkBytes=64*1024}={}){
   if(typeof expression!=='string'||!expression.trim())throw new Error('A trusted caller Blob expression is required');outputPath(output);streamLimits(maxBytes,chunkBytes);
@@ -175,7 +195,7 @@ export const exportMethods={
  },
  async capturePDF(tabId,{output,maxBytes=limits.pdf,chunkBytes=64*1024,options={}}={}){
   outputPath(output);streamLimits(maxBytes,chunkBytes);if(!options||typeof options!=='object'||Array.isArray(options))throw new Error('Invalid PDF options');let handle;
-  try{const r=await this.cdp(tabId,'Page.printToPDF',{...options,transferMode:'ReturnAsStream'});handle=r.stream;if(!handle)throw new Error('PDF stream unavailable');return {kind:'pdf',...(await streamArtifact(this,tabId,handle,output,maxBytes,chunkBytes)),warnings:['PDF stream passed the owned Windows fixture; other renderers/platforms/documents remain conditional.','PDF generation may use substantial browser memory; maxBytes limits local output only.','PDF may include sensitive page content.']};}finally{if(handle)try{await this.cdp(tabId,'IO.close',{handle});}catch{}}
+  try{const r=await this.cdp(tabId,'Page.printToPDF',{...options,transferMode:'ReturnAsStream'});handle=r.stream;if(!handle)throw new Error('PDF stream unavailable');const saved=await streamArtifact(this,tabId,handle,output,maxBytes,chunkBytes);return {kind:'pdf',...saved,resourceBudget:captureBudget(maxBytes,{check:'while-streaming',measuredBytes:saved.bytes}),warnings:['PDF stream passed the owned Windows fixture; other renderers/platforms/documents remain conditional.','PDF generation may use substantial browser memory; maxBytes limits local output only.','PDF may include sensitive page content.']};}finally{if(handle)try{await this.cdp(tabId,'IO.close',{handle});}catch{}}
  }
 };
 

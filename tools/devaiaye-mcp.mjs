@@ -78,7 +78,7 @@ server.setRequestHandler(CallToolRequestSchema,async({params},{signal})=>{
     observations.entries+=usage.entries;
     observations.serializationBytes+=usage.serializationBytes;
    }
-   result={kind:'retained-output-usage',scope:'this MCP process',sessions:clients.size,response,observations,
+   result={kind:'retained-output-usage',scope:'this MCP process',trustBoundary:'one trusted local operator; session names are coordination labels',sessions:clients.size,response,observations,
     serializationBytes:response.serializationBytes+observations.serializationBytes,meaning:'Unexpired retained JSON bytes across this server only. Process memory and other servers are separate.'};
   }
   else if(params.name==='devaiaye_result')result=await delivery.request(a);

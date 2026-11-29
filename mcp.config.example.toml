@@ -5,3 +5,6 @@ env_vars = ["PLAYWRIGHT_MCP_EXTENSION_TOKEN"]
 
 # Use your absolute local path. Forward slashes work in Windows paths too.
 # Keep an authorized token in the local process environment.
+# Run one stdio server per trusted local authority. Session names coordinate
+# work within that authority. For different principals use separate OS/account,
+# Chrome profile, token and state, with an independently authorized host.

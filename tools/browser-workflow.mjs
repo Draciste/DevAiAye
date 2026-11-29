@@ -6,6 +6,7 @@ import {select057,selectReceiptCode057,selectBySchema057,selectValueSchema057} f
 import {randomUUID} from 'node:crypto';
 import {originalClaimGuard083} from './claim-guard083.mjs';
 import {dataProperty066} from './data-boundary066.mjs';
+import {unsatisfiedBaselineSchema078,validateAudit078} from './audit078.mjs';
 import {fieldRuntimeSource,visibleTextPredicate} from './field-runtime.mjs';
 
 // Private evidence for projected reads. Keeping it off the result object also
@@ -109,13 +110,17 @@ function assertions(p){
  if(p.value!==undefined&&(typeof p.value!=='string'||!withinCodePoints(p.value,4096)||!p.selector))throw new Error('Invalid value assertion');
  if(p.count!==undefined&&(!Number.isSafeInteger(p.count)||p.count<0||p.count>10000||!p.selector||p.text!==undefined||p.attribute!==undefined||p.value!==undefined))throw new Error('Invalid count assertion');
 }
-export function validateWaitForState({selector:sel,text,attribute,value,count,expectedURL,ready,empty,error,login,challenge,loading,timeoutMs=10000,pollMs=200}={}){
+export function validateWaitForState(options={}){
+  validateAudit078('waitForState',options);
+  const {selector:sel,text,attribute,value,count,expectedURL,ready,empty,error,login,challenge,loading,timeoutMs=10000,pollMs=200}=options;
   if(sel!==undefined)selector(sel);for(const [name,s] of Object.entries({ready,empty,error,login,challenge,loading}))if(s!==undefined)selector(s,name);
   assertions({selector:sel,text,attribute,value,count});if(text!==undefined&&(typeof text!=='string'||!text||!withinCodePoints(text,4096)||!sel))throw new Error('Text requires a selector');if(expectedURL!==undefined&&(typeof expectedURL!=='string'||!expectedURL||!withinCodePoints(expectedURL,8192)))throw new Error('Invalid expectedURL');if(!sel&&!expectedURL&&!ready&&!empty&&!error&&!login&&!challenge&&!loading)throw new Error('At least one predicate required');positive(timeoutMs,'timeoutMs',30000);positive(pollMs,'pollMs',5000);
   return {selector:sel,text,attribute,value,count,expectedURL,ready,empty,error,login,challenge,loading,timeoutMs,pollMs};
 }
 export const workflowSchemas={scrollPage:{type:'object',additionalProperties:false,properties:{id:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,96}$'},selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},deltaX:{type:'integer',minimum:-100000,maximum:100000},deltaY:{type:'integer',minimum:-100000,maximum:100000},timeoutMs:{type:'integer',minimum:1,maximum:30000},postcondition:{type:'object',additionalProperties:false,minProperties:1,properties:{selector:{type:'string',minLength:1,maxLength:4096},text:{type:'string',minLength:1,maxLength:4096},url:{type:'string',minLength:1,maxLength:8192},attribute:{type:'object',additionalProperties:false,required:['name','value'],properties:{name:{type:'string',pattern:'^[a-zA-Z_:][a-zA-Z0-9_.:-]{0,127}$'},value:{type:'string',maxLength:4096}}},value:{type:'string',maxLength:4096},count:{type:'integer',minimum:0,maximum:10000}}}},anyOf:[{required:['deltaX'],properties:{deltaX:{not:{const:0}}}},{required:['deltaY'],properties:{deltaY:{not:{const:0}}}}]}};
-export function validateReadPageOptions({selector:sel='body',target:spec,exclude=[],includeFormValues=false,collectControls=true,maxNodes=10000,maxChars=16000,maxItems=100,independentBudgets=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw'}={}){
+export function validateReadPageOptions(options={}){
+ validateAudit078('readPage',options);
+ const {selector:sel='body',target:spec,exclude=[],includeFormValues=false,collectControls=true,maxNodes=10000,maxChars=16000,maxItems=100,independentBudgets=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw'}=options;
  selector(sel);
  if(!Array.isArray(exclude)||exclude.length>50)throw Error('Invalid exclude');
  exclude.forEach(s=>selector(s,'exclude'));
@@ -128,7 +133,9 @@ export function validateReadPageOptions({selector:sel='body',target:spec,exclude
  return {locator:locatorSpec(spec,sel),req:{selector:sel,exclude,includeFormValues,collectControls,maxNodes,maxChars,maxItems,independentBudgets,visibility,frameOwnerHint,visualContentHint,relatedContext,maxContextNodes,maxContextChars,urlMode}};
 }
 export const workflowMethods={
- async preflight(tabId,{selector:sel,target:spec,maxCandidates=10,describe=false}={},guard){
+ async preflight(tabId,options={},guard){
+  validateAudit078('preflight',options);
+  const {selector:sel,target:spec,maxCandidates=10,describe=false}=options;
   const locator=locatorSpec(spec,sel);positive(maxCandidates,'maxCandidates',100);if(typeof describe!=='boolean')throw new Error('Invalid describe');
   const result=await read(this,tabId,`const identify=${guard?'readTrustedTarget':'async()=>null'};
    const before=${Boolean(guard)}?await identify():null;
@@ -165,8 +172,8 @@ export const workflowMethods={
   }
   return output;
  },
- async waitForState(tabId,{selector:sel,text,attribute,value,count,expectedURL,ready,empty,error,login,challenge,loading,timeoutMs=10000,pollMs=200}={}){
-  const req=validateWaitForState({selector:sel,text,attribute,value,count,expectedURL,ready,empty,error,login,challenge,loading,timeoutMs,pollMs});
+ async waitForState(tabId,options){
+  const req=validateWaitForState(options);
   return read(this,tabId,`const p=${j(req)};
 const now=typeof performance==='object'&&typeof performance?.now==='function'?()=>performance.now():()=>Date.now();
 const pause=typeof setTimeout==='function'?ms=>new Promise(r=>setTimeout(r,ms)):ms=>target.waitForTimeout(ms);
@@ -237,7 +244,7 @@ while(now()<end){
  const left=end-now();
  if(left>0)await pause(Math.min(p.pollMs,left));
 }
-return {kind:'state',state:last?.textIncomplete?'incomplete':'timeout',...(last?.textIncomplete?{reason:'visible-text-incomplete'}:{}),observed:last,coverage};`,{timeoutMs:timeoutMs+5000});
+return {kind:'state',state:last?.textIncomplete?'incomplete':'timeout',...(last?.textIncomplete?{reason:'visible-text-incomplete'}:{}),observed:last,coverage};`,{timeoutMs:req.timeoutMs+5000});
  },
  async actOn(tabId,{id,kind,selector:sel,target:spec,value,by,postcondition:post,postconditionMode='state',requireUnsatisfiedBaseline=false,timeoutMs=10000,postconditionTimeoutMs,observeAfter,focusTarget=false,acknowledgeFocusChange=false}={}){
   if(!['state','transition'].includes(postconditionMode)||typeof requireUnsatisfiedBaseline!=='boolean')throw Error('Invalid postcondition mode or admission policy');
@@ -362,7 +369,7 @@ workflowSchemas.actOn={
   target:{type:'object',additionalProperties:false,properties:{selector:actionText,role:actionText,name:actionText,label:actionText,text:actionText,within:actionText,nth:{type:'integer',minimum:0,maximum:10000}},oneOf:['selector','role','label','text'].map(key=>({required:[key]}))},
   value:selectValueSchema057,by:selectBySchema057,
   postcondition:workflowSchemas.scrollPage.properties.postcondition,postconditionMode:{enum:['state','transition']},
-  requireUnsatisfiedBaseline:{type:'boolean',description:'Gate the action on a complete negative baseline. Refusal leaves the action unattempted.'},
+  requireUnsatisfiedBaseline:unsatisfiedBaselineSchema078,
   timeoutMs:{type:'integer',minimum:1,maximum:30000},postconditionTimeoutMs:{type:'integer',minimum:1,maximum:30000},
   observeAfter:{type:'object'},focusTarget:{type:'boolean'},acknowledgeFocusChange:{type:'boolean'}
  }

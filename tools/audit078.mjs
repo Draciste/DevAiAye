@@ -1,7 +1,7 @@
 import {createRequire} from 'node:module';
 import {inspectData066} from './data-boundary066.mjs';
 import {schemaFailure082} from './schema-feedback082.mjs';
-import {workflowSchemas} from './browser-workflow.mjs';
+export const unsatisfiedBaselineSchema078={type:'boolean',description:'Gate the action on a complete negative baseline. Refusal leaves the action unattempted.'};
 const selector={type:'string',minLength:1,maxLength:4096,pattern:'\\S'};
 const text={type:'string',minLength:1,maxLength:4096};
 const integer=maximum=>({type:'integer',minimum:1,maximum});
@@ -21,7 +21,7 @@ export const audit078Schemas={
  preflight:{type:'object',additionalProperties:false,properties:{...locator,maxCandidates:integer(100),describe:{type:'boolean'}},anyOf:[{required:['selector']},{required:['target']}]},
  waitForState:{type:'object',additionalProperties:false,properties:{...assertionProperties,expectedURL:{type:'string',minLength:1,maxLength:8192},ready:selector,empty:selector,error:selector,login:selector,challenge:selector,loading:selector,timeoutMs:integer(30000),pollMs:integer(5000)},anyOf:['selector','expectedURL','ready','empty','error','login','challenge','loading'].map(k=>({required:[k]})),allOf:assertionRules},
  actOn:{type:'object',additionalProperties:false,required:['kind','postcondition'],properties:{...locator,id:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,96}$'},kind:{enum:['click','fill','select','check','scroll']},value:{anyOf:[{type:'string',maxLength:100000},{type:'integer',minimum:0,maximum:100000}]},by:{enum:['valueOrLabel','value','label','index']},postcondition:post,postconditionMode:{enum:['state','transition']},
-  requireUnsatisfiedBaseline:workflowSchemas.actOn.properties.requireUnsatisfiedBaseline,
+  requireUnsatisfiedBaseline:unsatisfiedBaselineSchema078,
   timeoutMs:integer(30000),postconditionTimeoutMs:integer(30000),observeAfter,focusTarget:{type:'boolean'},acknowledgeFocusChange:{type:'boolean'}},anyOf:[{required:['selector']},{required:['target']}],allOf:[
   {if:{properties:{kind:{const:'fill'}}},then:{required:['value'],properties:{value:{type:'string'}},not:{required:['by']}}},
   {if:{properties:{kind:{const:'select'}}},then:{required:['value'],allOf:[{if:{required:['by'],properties:{by:{const:'index'}}},then:{properties:{value:{type:'integer',minimum:0,maximum:100000}}},else:{properties:{value:{type:'string',maxLength:100000}}}}]}},

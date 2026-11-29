@@ -142,7 +142,7 @@ export function cleanCliError(raw){
  for(const key of errorFields){const p=property(raw,key);if(p.unsafe){partial=true;continue;}if(p.value===undefined)continue;
   try{const copy=safeCopy(p.value,budget);e[key]=key==='preflight'?projectFailedPreflight(copy):copy;}catch{partial=true;}
  }
- for(const key of ['diagnosticsReceipt','watchReceipt','recoveryCleanup','operationVerification','batchLockCleanup']){
+ for(const key of ['diagnosticsReceipt','watchReceipt','recoveryCleanup','operationVerification','batchLockCleanup','traceStopped','temporaryPath','temporaryDirectory','temporaryCleanup','markerCleared','registryCleanup','registryPath']){
   const p=property(raw,key);if(p.unsafe){partial=true;continue;}if(p.value===undefined)continue;
   try{e[key]=safeCopy(p.value,budget);}catch{partial=true;}
  }

@@ -31,6 +31,11 @@ or regions when `VISUAL_COMPARISON_MEMORY_LIMIT` is returned.
 
 Optional stdio MCP: `node tools/devaiaye-mcp.mjs`. See [CATALOG.md](CATALOG.md) for the current facade tools and bounded result retrieval. Nothing registers itself globally. Browser attachment and target claiming are explicit; normal server shutdown detaches its owned connections. An operation may already have completed even when its result cannot be delivered, so inspect its receipts rather than replaying it.
 
+Use one stdio process for a trusted local operator. Sessions are coordination
+labels and share the process's authorized browser capability. A host serving
+different principals needs separate authorized processes, browser profiles,
+tokens and state with an independently enforced access boundary.
+
 ## Implemented scope
 
 - P01 routine pointer/keyboard/history actions: `routineAction`.
@@ -49,8 +54,20 @@ Optional stdio MCP: `node tools/devaiaye-mcp.mjs`. See [CATALOG.md](CATALOG.md) 
   The caller opens that URL while the invoking process is still alive. The CLI
   stays in the foreground until expiry or interruption. Use
   `closeLocalTraceViewer` with the returned viewer ID in the same MCP or library
-  process to end it earlier. The default lifetime is five minutes and the
-  default archive limit is 256 MiB. Keep the URL local.
+  process to end it earlier. The default lifetime is five minutes. The default
+  ZIP and aggregate decoded limits are 256 MiB each. Preflight also caps each
+  decoded entry at 128 MiB, entry count at 12,000, an individual metadata read at
+  16 MiB and elapsed validation at 15 seconds. Increase `maxDecodedBytes`
+  explicitly for a larger legitimate archive within the per-entry limit.
+  Browser parsing and rendering have separate memory costs. Keep the URL local.
+  For lighter action traces, select fewer of `screenshots`, `snapshots` and
+  `sources`. The stopped trace receipt reports elapsed time and final ZIP bytes.
+  Trace recording uses the legacy connection page. The scoped Playwright Pages
+  provider refuses it before reserving a trace. For trace files destined for
+  the viewer, choose a `.zip` output and pass the returned physical `output` path.
+  `maxBytes` applies after Playwright creates a temporary ZIP. Set
+  `retainOversized:false` to remove a confirmed oversized temporary trace.
+  On uncertain stops, inspect the recovery receipt and its temporary location.
 - P10 maintained axe accessibility audit and bounded heap capture with shallow summaries. Existing extension Chrome does not expose HeapProfiler; use the separately selected caller-owned Chromium adapter in an isolated test context. There is no automatic second browser or retainer/dominator analysis.
 - P11 selected-origin/key storage and explicit text clipboard operations. Storage cleanup restores only the still-matching owned value; no user cookies/authentication exports or implicit account copies.
 - P12 private local package/launchers and an explicit disposable Playwright provider for supported Chromium/Firefox/WebKit installations. This is a smaller testing interface, not a full interchangeable BrowserAccess backend. WebKit is not Safari.

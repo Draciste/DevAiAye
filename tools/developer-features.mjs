@@ -114,9 +114,9 @@ export function validateDeveloperRequest(request){
  if(!object(request)||Object.keys(request).some(k=>!['method','options','handle'].includes(k))||!developerMethodNames.includes(request.method)||!object(request.options??{}))throw invalid078('Invalid developer feature request');
  const {method,options={},handle}=request;
  validateFieldPrimitive069(method,options);
- validateAudit078(method,options);
- validateIdentity061Options(method,options);
  if(method==='readPage')validateReadPageOptions(options);
+ else validateAudit078(method,options);
+ validateIdentity061Options(method,options);
  return {method,options,handle};
 }
 async function dispatchDeveloperCore066(client,tabId,{method,options,handle},context){

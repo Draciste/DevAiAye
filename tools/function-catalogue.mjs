@@ -264,6 +264,8 @@ const nativeRequirements={
  'browser.captureDOM':{capability:'cdp.send',commands:['DOMSnapshot.captureSnapshot'],fallback:domReadFallback},
  'browser.captureArchive':{capability:'cdp.send',commands:['Page.captureSnapshot']},
  'browser.capturePDF':{capability:'cdp.send',commands:['Page.printToPDF','IO.read']},
+ 'browser.startParityActionTrace':{capability:'legacy-connection-page'},
+ 'browser.stopParityActionTrace':{capability:'legacy-connection-page'},
  'browser.retrieveResource':{capability:'cdp.send',commands:['Page.getFrameTree','Runtime.evaluate']},
  'browser.exportBlob':{capability:'cdp.send',commands:['Runtime.evaluate','IO.resolveBlob','IO.read']},
  'browser.streamResponse':{capability:'legacy-response-bridge'}
@@ -289,7 +291,9 @@ function providerRoute(row,provider){
   ...(requirement?.fallback?{fallback:structuredClone(requirement.fallback)}:{}),
   meaning:requiredCapability(row.id)==='legacy-response-bridge'
    ? 'This response capture needs the legacy connection-page observer. Select a provider with that observer for this result.'
-   : 'This provider exposes the assigned Playwright Pages without a separate CDP session. Use an authorized CDP-capable connection for the native result.'
+   : requirement?.capability==='legacy-connection-page'
+    ? 'Action trace ownership uses the legacy connection page. This scoped connection cannot start or stop that trace.'
+    : 'This provider exposes the assigned Playwright Pages without a separate CDP session. Use an authorized CDP-capable connection for the native result.'
  }};
  if(row.name==='findTargets')return {providerFit:{provider,state:'native-route-unavailable',...scopedTargetDiscovery100()}};
  const read={action:'dev',request:{method:'readPage',options:{}},requires:['session','tabId']};
