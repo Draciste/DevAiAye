@@ -679,7 +679,7 @@ export class BrowserAccess {
   const guard=originalClaimGuard083(this,lease.tabId,{requireOwned:true});
   const originalLease={...lease};
   const startedAtUTC=now();let navResult,navigationStarted=false;
-  try{const navigationCode=await this.targetCode(lease.tabId,`const response=await target.goto(${scriptValue(url, json)},{timeout:${timeoutMs},waitUntil:${scriptValue(waitUntil, json)}});
+   try{const navigationCode=await this.targetCode(lease.tabId,`const response=await target.goto(${scriptValue(url, json)},{timeout:${scriptValue(timeoutMs)},waitUntil:${scriptValue(waitUntil, json)}});
     const metadataWarnings=[];
     const observe=(method,read=()=>response[method]())=>{
      try{if(typeof response[method]==='function')return read();}
@@ -814,7 +814,7 @@ export class BrowserAccess {
   guard.check();
   if(selection&&!same(before,selection.source))throw changed();
   if(new URL(before.url).origin!==requestUrl.origin)throw Object.assign(Error('Authorized browser fetch requires same-origin HTTP(S)'),{code:'FETCH_ORIGIN_MISMATCH'});
-  const expected=json(before);
+  const expected=scriptValue(before,json);
   const saved=await withArtifact(output,async file=>{
   const code=await this.targetCode(tabId,`const source=await readTrustedTarget(),expected=${expected};
    if(source.document!==expected.document||source.url!==expected.url)return {sourceChanged:true};
