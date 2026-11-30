@@ -33,6 +33,7 @@ More than just another browser Dev Tool. Built for AI agents to browse websites,
 
 ## DevAiAye capabilities
 
+- **Open source.** Released under the [MIT License](LICENSE). The unobfuscated source is available for audit at any time and easy to customize. DevAiAye runs locally with your browser, with no project fees, required hosted intermediary, or vendor lock-in imposed by DevAiAye.
 - **Browser control and navigation.** Find navigation elements, icon-only buttons, forms, and other hard-to-identify controls using labels, layout, nearby context, and visual evidence. Work with tabs, frames, dialogs, and popups. [Control discovery](FIELDWORK090.md)
 - **Session, tab, and sign-in state.** Keep work bound to the selected profile and tab, detect focus changes when an action depends on it, and clean up task-owned tabs. Inspect signs that a page requires sign-in, that a session may have expired, or that a verification screen is still present. [Browser connection](CONNECTION077.md) · [Sign-in and focus](SERVICE046_WORKFLOWS.md#sign-in-and-expiry) · [Access screens](SURFACES081.md)
 - **Web research and data extraction.** Read and compare pages, tables, and documents. Traverse paginated or virtualized results within the chosen scope, retain source references, and compare records across runs. [Extraction](MINING_WORKFLOWS.md)
