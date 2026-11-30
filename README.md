@@ -3,7 +3,7 @@
 *“He who treads the web and brings its hidden workings to light for AI.”*
 
 **Primary** — After the initial setup and authorization, your AI agent can
-launch Chrome or connect to an already running instance through DevAiAye.
+launch Google Chrome or connect to an already running instance through DevAiAye.
 It can use the profile you choose, signed in or signed out, do the work, and
 clean up its own tabs and session. Routine sessions can run automatically
 without asking you to approve the connection each time.
@@ -43,7 +43,7 @@ More than just another browser Dev Tool. Built for AI agents to browse websites,
 - **Unusual site behavior and action outcomes.** Investigate redirects, delayed content, overlays, hidden or duplicate elements, and differences between screen and print rendering. Schedule follow-up reads of the same tab and check an action against an expected change in the page. [Page behavior](MECHANICS058.md) · [Timed observations](TEMPORAL084.md) · [Action outcomes](FIELDWORK090.md) · [Print comparison](PRINT059.md)
 - **Screenshots and responsive testing.** Capture a viewport, full page, element, or region. Compare layouts across mobile and desktop profiles and inspect what changed. A separate window capture can include browser chrome when supported and selected through the share picker. [Visual testing](VISUAL051.md)
 - **Downloads and media verification.** Track download progress and verify the resulting file. For supported HLS and DASH streams, inventory declared tracks and segments, collect selected assets, and report gaps in the capture. Inspect saved media for format, tracks, and duration with local tools where available. [Downloads and resources](ACCESS_WORKFLOWS.md#downloads-observation-action-actual-effect) · [Media workflows](RICH040_WORKFLOWS.md#full-selected-media-and-dependency-acquisition)
-- **Debugging, performance, and accessibility.** On supported connections, inspect console and network activity, record action traces, and use source maps and logpoints to investigate scripts. Check accessibility with axe, investigate slow loading and layout shifts, or reproduce test conditions with scoped request mocks and HAR replay in a disposable browser. [Developer workflows](COMMUNITY030_WORKFLOWS.md#debugging-and-observer-cost-c10-c13c15) · [Action traces and test controls](PARITY045_WORKFLOWS.md#implemented-scope) · [Performance diagnostics](GOOGLECHROME071.md#attributed-performance-observations)
+- **Debugging, performance, and accessibility.** On supported connections, inspect console and network activity, record action traces, and use source maps and logpoints to investigate scripts. Check accessibility with Deque's axe-core, run Google Lighthouse audits, investigate slow loading and layout shifts, or reproduce test conditions with scoped request mocks and HAR replay in a disposable browser. [Developer workflows](COMMUNITY030_WORKFLOWS.md#debugging-and-observer-cost-c10-c13c15) · [Action traces and test controls](PARITY045_WORKFLOWS.md#implemented-scope) · [Performance diagnostics](GOOGLECHROME071.md#attributed-performance-observations)
 - **Environment diagnostics and threat indicators.** Inspect browser, runtime, and connection capabilities, including graphics support where observable. Look for signs of extension interference or suspicious and disruptive page behavior. Reports include the scope and uncertainty of observations. [Environment diagnostics](DIAGNOSTICS_AND_DISCOVERY.md#environment-configuration-and-versions) · [Extension interference](SERVICE046_WORKFLOWS.md#add-on-interference-with-loading) · [Disruption signals](ATTACK067.md)
 - **Offline evidence and deobfuscation.** Reopen saved captures and extracted records to compare evidence without revisiting the site. Inspect local HTML, JavaScript, PDFs, and fonts. Decode supported encoding and compression layers and analyze JavaScript strings and simple expressions without executing the decoded script. [Saved evidence](MINING_WORKFLOWS.md#local-artefacts-queries-and-keyed-differences) · [Offline inspection](ARTIFACT059.md) · [Static analysis](DATAMINING057.md#bounded-decoding-and-static-javascript-analysis)
 - **Batch workflows and recovery.** Combine reads, waits, and actions in repeatable workflows. Check progress, pause or cancel owned runs, and resume from saved checkpoints. Inspect uncertain effects before retrying an action. [Batch workflows](BATCH047_WORKFLOWS.md) · [Function catalogue](CATALOG.md)
@@ -73,20 +73,22 @@ node bin/devaiaye.mjs schema browser.readPage
 npm test
 ```
 
-Keep npm optional dependencies enabled for the standard setup. Sharp uses
-platform-specific optional packages for image annotations, tile assembly and
+Keep npm optional dependencies enabled for the standard setup. Lovell Fuller's
+[Sharp](https://github.com/lovell/sharp) uses platform-specific optional
+packages for image annotations, tile assembly and
 some image metadata. A setup with `--omit=optional` can disable these image
 features. See [native image dependencies](LIGHTHOUSE064.md#official-lighthouse-provider).
 
-`npm run setup` installs **Lighthouse**, **FFmpeg**, and **ffprobe** as standard
-dependencies. Lighthouse is installed from the npm lockfile. The two media
-executables are downloaded for the current platform, checked against pinned
+`npm run setup` installs **Google Lighthouse** and the FFmpeg project's
+**FFmpeg** and **ffprobe** as standard dependencies. Lighthouse is installed
+from the npm lockfile. The two media executables are downloaded for the
+current platform, checked against pinned
 SHA-256 hashes, and installed under `runtime/toolchains/`. Setup uses the system
 `tar` and requires no administrator access or global `PATH` changes. Rerun setup
 after updating DevAiAye to pick up changed pins. An unchanged media build is
 reused. [Installation and updates](PORTABILITY.md#standard-diagnostic-dependencies)
 
-For an existing Chrome profile, install the official [Playwright Extension](https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm) and follow the [browser connection guide](CONNECTION077.md). For Codex or another MCP client, use the [example MCP configuration](mcp.config.example.toml). It starts the same checkout as the CLI.
+For an existing Chrome profile, install the official [Microsoft Playwright Extension](https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm) and follow the [browser connection guide](CONNECTION077.md). For OpenAI Codex or another MCP client, use the [example MCP configuration](mcp.config.example.toml). It starts the same checkout as the CLI.
 
 ## Where to start
 
@@ -99,7 +101,7 @@ For an existing Chrome profile, install the official [Playwright Extension](http
 Browser capabilities vary with the Chrome build, connection, granted permissions,
 OS, and installed dependencies. Connecting to an existing Chrome session requires
 the Playwright Extension in the selected profile. A separate disposable test mode
-uses installed Playwright builds of Chromium, Firefox, or WebKit. Use the generated
+uses installed Microsoft Playwright builds of Chromium, Firefox, or WebKit. Use the generated
 catalogue and scoped diagnostics to check what is available in your environment.
 
 ## Optional tools
@@ -107,13 +109,19 @@ catalogue and scoped diagnostics to check what is available in your environment.
 **Ad and tracker blocking.** We recommend basic ad and tracker blocking in the
 browser DevAiAye uses. Ads, trackers, and unrelated widgets add work for the
 browser, and irrelevant content that reaches the AI can increase token use and
-cost. [uBlock Origin](https://github.com/gorhill/uBlock) is an effective option
-on browsers that support it. On current Chrome, uBlock Origin Lite is the
-compatible option.
+cost. Raymond Hill's [uBlock Origin](https://github.com/gorhill/uBlock) is an
+effective option on browsers that support it. On current Chrome, his
+[uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home) is the compatible option.
 
 ## Upstream credits
 
-DevAiAye uses [Microsoft Playwright CLI](https://github.com/microsoft/playwright-cli) and [Playwright MCP and Extension](https://github.com/microsoft/playwright-mcp). The bundled [Public Suffix List](assets/public-suffix-list.dat) retains its MPL 2.0 notice. Installed dependencies carry their respective licenses.
+DevAiAye uses [Microsoft Playwright CLI](https://github.com/microsoft/playwright-cli),
+[Microsoft Playwright MCP and Extension](https://github.com/microsoft/playwright-mcp),
+[Google Lighthouse](https://github.com/GoogleChrome/lighthouse), and
+[Deque axe-core](https://github.com/dequelabs/axe-core). The bundled
+[Public Suffix List](assets/public-suffix-list.dat), a Mozilla initiative
+maintained by the community, retains its MPL 2.0 notice. Installed dependencies
+carry their respective licenses.
 
 ## License and contributions
 
