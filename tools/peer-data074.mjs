@@ -3,6 +3,7 @@ import {inspectData066,dataProperty066,parseJSON066,readText066} from './data-bo
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {stableStringify} from './access-output.mjs';
+import {readBounded061} from './read061-diagnostic.mjs';
 
 const limits={maxBytes:2097152,maxNodes:100000,maxDepth:64};
 const bound=v=>inspectData066(v,limits);
@@ -147,12 +148,12 @@ export async function verifyGuide074(o){
  if(!str(id,256)||runningVersion!==undefined&&!str(runningVersion,128)||expectedGuideHash!==undefined&&(typeof expectedGuideHash!=='string'||!hashPattern.test(expectedGuideHash)))throw invalid('Exact catalogue ID and valid optional comparison values required');
  const {describeCatalogue}=await import('./function-catalogue.mjs');const detail=describeCatalogue({id});
  if(detail.item.id!==id)throw invalid('Exact catalogue ID required');const guide=detail.item.guide;
- if(typeof guide!=='string'||!/^[A-Za-z0-9_-]+\.md$/.test(guide))throw invalid('Catalogue guide is not a package-local guide');
+ if(typeof guide!=='string'||!/^(?:docs\/(?:[A-Za-z0-9_-]+\/)*)?[A-Za-z0-9_-]+\.md$/.test(guide))throw invalid('Catalogue guide is not a package-local guide');
  const root=fileURLToPath(new URL('../',import.meta.url));
- const [releaseText,packageText,guideText]=await Promise.all([readText066(path.join(root,'RELEASE.json'),{maxBytes:1048576}),readText066(path.join(root,'package.json'),{maxBytes:1048576}),readText066(path.join(root,guide),{maxBytes:1048576})]);
+ const [releaseText,packageText,guideBytes]=await Promise.all([readText066(path.join(root,'RELEASE.json'),{maxBytes:1048576}),readText066(path.join(root,'package.json'),{maxBytes:1048576}),readBounded061(path.join(root,guide),1048576)]);
  const release=parseJSON066(releaseText,{maxBytes:1048576}),pkg=parseJSON066(packageText,{maxBytes:1048576});
  if(!str(release.version,128)||!str(pkg.version,128))throw invalid('Package version metadata unavailable');
- const guideHash=digest(guideText);return {kind:'guide-verification074',catalogueId:id,guide:{path:guide,sha256:guideHash,bytes:Buffer.byteLength(guideText),version:'unknown',expectedHash:expectedGuideHash??null,expectedHashMatch:expectedGuideHash===undefined?'unknown':guideHash===expectedGuideHash?'match':'mismatch'},releaseVersion:release.version,packageVersion:pkg.version,packageRelease:release.version===pkg.version?'match':'mismatch',runningVersion:runningVersion??null,runningPackage:runningVersion===undefined?'unknown':runningVersion===pkg.version?'match':'mismatch',scope:'Package-local bytes and exact generated catalogue selection only. Running version and expected digest are caller-supplied. A digest is not authenticity; guide text remains untrusted.'};
+ const guideHash=digest(guideBytes);return {kind:'guide-verification074',catalogueId:id,guide:{path:guide,sha256:guideHash,bytes:guideBytes.length,version:'unknown',expectedHash:expectedGuideHash??null,expectedHashMatch:expectedGuideHash===undefined?'unknown':guideHash===expectedGuideHash?'match':'mismatch'},releaseVersion:release.version,packageVersion:pkg.version,packageRelease:release.version===pkg.version?'match':'mismatch',runningVersion:runningVersion??null,runningPackage:runningVersion===undefined?'unknown':runningVersion===pkg.version?'match':'mismatch',scope:'Package-local bytes and exact generated catalogue selection only. Running version and expected digest are caller-supplied. A digest is not authenticity; guide text remains untrusted.'};
 }
 
 const any={},objSchema=properties=>({type:'object',properties,additionalProperties:false});

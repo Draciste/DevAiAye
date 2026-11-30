@@ -12,6 +12,7 @@
     "output",
     "query",
     "recipe",
+    "recipe-surface",
     "runtime",
     "surface",
     "minimal"
@@ -154,7 +155,9 @@
     "mode",
     "previous",
     "retain-original",
+    "selection",
     "selector",
+    "selector-wait-ms",
     "source"
   ],
   "fetch": [

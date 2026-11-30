@@ -2,6 +2,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {inspectData066,stringifyData066,dataProperty066,dataError066} from './data-boundary066.mjs';
 import {resultIncompleteness086,resultAcquisitionIdentities087,acquisitionIdentityConflicts087} from './result-completeness086.mjs';
 import {errorFeedback076,readFailureReceipt076,readLimitReceipt076} from './feedback076.mjs';
+import {workflowMethods} from './browser-workflow.mjs';
 
 // Only routes classified as read by browser-batch047; readBatch has a different signature.
 export const temporal084ReadMethods=Object.freeze(['readCompactBundle','runSiteAdapter','inspectCSSMedia','formSummary','semanticControls','extract','reader','readPage','pageHealth','loginSurface','sessionAuth','diagnoseRoutes','addonInventory']);
@@ -68,13 +69,13 @@ export async function runTemporal084(client,tabId,input,mode,clock=defaults,{req
   }
   if(remaining()<=0)throw error('TEMPORAL_BUDGET','Run budget exhausted');
  }
- async function ident(){
-  const value=await invoke(()=>client.identity(tabId));
+ function validIdentity(value){
   inspectData066(value,{maxBytes:16384,maxNodes:64,maxDepth:4,phase:'output'});
   if(!value||typeof value.url!=='string'||typeof value.document!=='string')throw error('TEMPORAL_IDENTITY_INVALID','Invalid target identity');
   if(!sourceAllowed(value.url))throw sourceMismatch();
   return value;
  }
+ async function ident(){return validIdentity(await invoke(()=>client.identity(tabId)));}
 
  try{
   source=await ident();
@@ -92,11 +93,24 @@ export async function runTemporal084(client,tabId,input,mode,clock=defaults,{req
     }
     const target=step.timing==='offset'?start+step.atMs:step.timing==='after-previous'?clock.now()+step.atMs:clock.now();
     await waitUntil(target);
-    const before=await ident();
+    const fusedRead=step.method==='readPage'&&client.readPage===workflowMethods.readPage;
+    let before=fusedRead?source:await ident(),after,rendererCapture;
     if(policy==='document'&&!same(source,before))throw error('TEMPORAL_SOURCE_CHANGED','Document changed before read');
     const captureStart=clock.now(),captureStartedAt=new Date(clock.wall()).toISOString();
     let value;
-    try{value=await invoke(()=>client[step.method](tabId,step.options));readReturned=true;}
+    try{
+     if(fusedRead){
+      const read=await invoke(()=>client.readPage(tabId,step.options,{timing052:{expected:policy==='document'?source:null,requiredOrigin}}));
+      readReturned=true;
+      before=validIdentity(read.sources?.[0]);
+      after=validIdentity(read.sources?.[1]);
+      rendererCapture=read.rendererCapture;
+      value=read.value;
+     }else{
+      value=await invoke(()=>client[step.method](tabId,step.options));
+      readReturned=true;
+     }
+    }
     catch(e){
      const {readFailure,limitFailure}=errorFeedback076(e);
      const receipt=readFailureReceipt076(readFailure);
@@ -105,7 +119,7 @@ export async function runTemporal084(client,tabId,input,mode,clock=defaults,{req
      throw e;
     }
     const captureEnd=clock.now(),captureEndedAt=new Date(clock.wall()).toISOString();
-    const after=await ident();
+    if(!fusedRead)after=await ident();
     let snapshot,incompleteness=[],acquisitionIdentities=[],acquisitionConflict=false,captureIdentity=null,bytes=null,status='completed',delivery='available',limitFailure;
     try{
      const remainingBytes=maxBytes-resultBytes;
@@ -148,6 +162,8 @@ export async function runTemporal084(client,tabId,input,mode,clock=defaults,{req
     records.push({
      index:i,kind:'read',method:step.method,status,delivery,scheduledMs:step.timing==='offset'?step.atMs:null,
      captureStartedAt,captureEndedAt,captureStartMs:captureStart-start,captureEndMs:captureEnd-start,lateMs:Math.max(0,captureStart-target),
+     ...(rendererCapture&&Number.isSafeInteger(rendererCapture.startedAt)&&Number.isSafeInteger(rendererCapture.endedAt)&&rendererCapture.endedAt>=rendererCapture.startedAt?{
+      rendererCapture:{...rendererCapture,clock:'renderer Unix milliseconds',meaning:'DOM acquisition in the selected renderer. Host monotonic timing covers the complete command and transport.'}}:{}),
      epoch:acquisitionConflict?captureIdentity.document:before.document,url:acquisitionConflict?captureIdentity.url:before.url,
      ...(acquisitionConflict?{expectedEpoch:before.document,expectedUrl:before.url,acquisitionIdentities}:{}),
      ...(changed?{endEpoch:after.document,endUrl:after.url}:{}),

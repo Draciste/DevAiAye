@@ -56,7 +56,10 @@ or frame-tree change. Results cover the selected light DOM within the read bound
 Set `gridStructure:true` to read a structured grid in that selected frame.
 `visibility`, `collectControls`, and `independentBudgets` have the same
 purpose as in `readPage`. The frame selection uses the first CSS selector
-match in the identified document.
+match in the identified document. Without a selector it uses the document body
+or the document element, including XML documents with no body. Check
+`scopeChoice` for the selection and content type. Use `visualInventory` for a
+small list of visual elements and frame owners in that specific document.
 
 `scrollPage({selector,deltaX,deltaY,postcondition,rowWitness,timeoutMs})` scrolls a unique
 container, or the viewport when selector is omitted. It uses DOM `scrollBy`, not

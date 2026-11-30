@@ -8,6 +8,7 @@ import {scopedControlCapability100} from './scoped-control-capability100.mjs';
 import {dataProperty066} from './data-boundary066.mjs';
 import {randomUUID} from 'node:crypto';
 import {rememberScopedPopups092} from './extension-page-provider092.mjs';
+import {observationSelectionSchemas} from './observation082.mjs';
 import {createRequire} from 'node:module';
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 const integer=(v,n,max)=>{if(!Number.isSafeInteger(v)||v<1||v>max)throw Error('Invalid '+n);};
@@ -554,7 +555,7 @@ export const routineSchemas=Object.freeze({
  armDialog:duration,dialogStatus:handle,resolveDialog:obj({seq:positive(Number.MAX_SAFE_INTEGER),action:{enum:['accept','dismiss']},promptText:{type:'string',maxLength:10000}},['seq','action']),closeDialogWatch:handle,
  findTargets:obj({selector:{anyOf:[str(512),{type:'null'}]},scope:str(512),frameId:str(),field:{type:'string',pattern:'^(text|value|attr:[A-Za-z_:][A-Za-z0-9_.:-]{0,127})$'},match:{type:['string','null']},role:{anyOf:[str(64),{type:'null'}]},name:{anyOf:[str(2048),{type:'null'}]},depth:{type:'integer',minimum:0,maximum:100},boxes:{type:'boolean'},maxItems:{...positive(100),default:25},scanLimit:positive(10000),maxMs:positive(5000),maxValueChars:positive(10000),ttlMs:{type:'integer',minimum:1000,maximum:3600000}},[],false),
  armPopups:duration,popupStatus:handle,claimPopup:obj({seq:positive(Number.MAX_SAFE_INTEGER)},['seq']),closePopupWatch:handle,
- routineSnapshot:obj({mode:{enum:['compact','full','diff']},source:{enum:['aria','dom']},selector:{type:['string','null']},maxItems:{type:'integer',minimum:0,maximum:Number.MAX_SAFE_INTEGER},previous:{},artifact:{type:['string','null']}})
+ routineSnapshot:obj({mode:{enum:['compact','full','diff']},source:{enum:['aria','dom']},selector:{type:['string','null']},maxItems:{type:'integer',minimum:0,maximum:Number.MAX_SAFE_INTEGER},previous:{},artifact:{type:['string','null']},...observationSelectionSchemas})
 });
 const requireRuntime=createRequire(new URL('../runtime/package.json',import.meta.url));let ajv;const compiled=new Map();
 export function routineValidate(name,value){

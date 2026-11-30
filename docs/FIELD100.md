@@ -64,6 +64,28 @@ and reuse the existing browser permissions and ownership records.
   for the selected task. Keep catalogue metadata, a rendered map and the
   original measured product distinct. Use only the documented query scope
   supported by the service.
+- Select the scoped route with `provider:"playwright-extension-pages"` and
+  `recipeSurface:"mcp"` if using that MCP connection. Use a small
+  `visualInventory` count to list scoped visual-element and frame-owner boxes.
+  Follow `frameSummary` and the selected `readTarget` into embedded documents.
+  The scoped route uses passive `diagnoseRoutes`. Check the richer library
+  route independently when its additional coverage is needed.
+
+## Widget state and tables
+
+Use `readPage` with `widgetState:true` on a selected control to read its
+declared `aria-controls` targets, layout visibility, and bounded grid text.
+Use `includeFormValues:true` only when the selected value is needed. Compare
+the local state before and after the action when establishing a change.
+
+To read a large mounted table, select a table, grid or row group and pass
+`gridPage:{rows:20}`. Use its returned `nextOffset` as `gridPage.offset` and
+`gridPage.document` as `gridPage.expectedDocument` with the same selection and
+visibility options. Check `completeWithinPage` and `hasMore`. If the page could
+not be completed, adjust the row, node or text bounds before continuing.
+General DOM prose is omitted from this mode. This is pagination of mounted
+DOM rows, which can change without navigation. It does not enumerate
+unmounted virtual rows or server-side pages.
 
 [Playwright actionability](https://playwright.dev/docs/actionability)
 · [Playwright downloads](https://playwright.dev/docs/downloads)

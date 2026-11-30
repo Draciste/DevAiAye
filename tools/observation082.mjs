@@ -5,23 +5,41 @@ import {createRequire} from 'node:module';
 const states=new WeakMap(),get=c=>{let store=states.get(c);if(!store){store=createResultDelivery();states.set(c,store);}return store;};
 export const observationUsage082=client=>states.get(client)?.usage()??{entries:0,serializationBytes:0};
 const integer=(minimum,maximum)=>({type:'integer',minimum,maximum});
+const handleSchema={type:'string',pattern:'^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$'};
+export const observationSelectionSchemas={
+ selection:{enum:['unique','first'],description:'Defaults to unique. Use first explicitly to read the first of several matches.'},
+ selectorWaitMs:{...integer(0,10000),description:'Wait for attachment only if requested. Defaults to zero. Ambiguity is reported immediately.'},
+ previousHandle:{...handleSchema,description:'Use an original retained by this session as the diff base, without sending its bytes again.'}
+};
 export const observation082Schemas={
- observeRetained082:{type:'object',additionalProperties:false,properties:{mode:{enum:['compact','full','diff']},source:{enum:['aria','dom']},selector:{type:'string',minLength:1,maxLength:4096},maxItems:integer(1,100000),previous:{type:'object'},artifact:{type:'string'},retention:resultDeliveryPolicySchema}},
+ observeRetained082:{type:'object',additionalProperties:false,properties:{mode:{enum:['compact','full','diff']},source:{enum:['aria','dom']},selector:{type:'string',minLength:1,maxLength:4096},maxItems:integer(1,100000),previous:{type:'object'},artifact:{type:'string'},retention:resultDeliveryPolicySchema,...observationSelectionSchemas}},
  readObservation082:{type:'object',additionalProperties:false,required:['handle'],properties:{handle:{type:'string',pattern:'^[0-9a-f-]{36}$'},action:{enum:['metadata','read','query','export','release','full']},offset:integer(0,100000000),maxChars:integer(2,16384),query:resultToolSchema.properties.query,output:{type:'string'},acknowledgeCost:{type:'boolean'}}}
 };
 const Ajv=createRequire(new URL('../runtime/package.json',import.meta.url))('ajv'),ajv=new Ajv({strict:false});const validators=Object.fromEntries(Object.entries(observation082Schemas).map(([k,s])=>[k,ajv.compile(s)]));
 function validate(name,o){inspectData066(o,{maxBytes:1048576,phase:'input'});if(!validators[name](o))throw Object.assign(Error('Invalid retained observation options; consult exact schema'),{code:'INVALID_ARGUMENT',dispatch:'not-attempted',effectUnknown:false});}
 export function retainObservation082(c,full,policy){validateResultDeliveryPolicy(policy);const response=get(c).retain(full,policy),receipt=JSON.parse(response.content[0].text);return {...receipt,kind:'observation-retention082',source:'same acquired full representation; no second browser read',owner:'this BrowserAccess instance / MCP session',next:receipt.retained?{method:'readObservation082',options:{handle:receipt.handle,action:'metadata'}}:null};}
+export function retainedObservationValue082(client,handle){
+ const store=get(client);
+ let offset=0;
+ const parts=[];
+ do{
+  const part=store.read({handle,offset,maxChars:16384});
+  parts.push(part.text);
+  offset=part.nextOffset;
+ }while(offset!==null);
+ return JSON.parse(parts.join(''));
+}
+export function releaseObservation082(client,handle){return get(client).read({handle,release:true});}
 export const observation082Methods={
  async observeRetained082(tabId,o={}){validate('observeRetained082',o);return this.observe(tabId,{...o,retainOriginal:true});},
  async readObservation082(o={}){
   validate('readObservation082',o);const {handle,action='metadata'}=o,store=get(this);
-  if(action==='release')return store.read({handle,release:true});
+  if(action==='release')return releaseObservation082(this,handle);
   if(action==='metadata')return store.inspect({handle});
   if(action==='read')return store.read({handle,offset:o.offset??0,maxChars:o.maxChars??16384});
   if(action==='query'){if(!o.query)throw Error('Explicit query required');return store.select({handle,query:o.query});}
   if(action==='export'){if(!o.output)throw Error('Explicit fresh output required');return store.export({handle,output:o.output});}
   if(o.acknowledgeCost!==true)throw Object.assign(Error('Full retained observation requires acknowledgeCost:true; HIGH OUTPUT, no recollection'),{code:'OUTPUT_COST_ACK_REQUIRED',dispatch:'not-attempted',effectUnknown:false});
-  this.warn?.('HIGH OUTPUT: complete retained observation JSON; same acquired source, no new browser read.');let offset=0,text='';do{const part=store.read({handle,offset,maxChars:16384});text+=part.text;offset=part.nextOffset;}while(offset!==null);return {kind:'retained-observation-full082',...store.inspect({handle}),value:JSON.parse(text),currentPageState:'not-reobserved'};
+  this.warn?.('HIGH OUTPUT: complete retained observation JSON; same acquired source, no new browser read.');return {kind:'retained-observation-full082',...store.inspect({handle}),value:retainedObservationValue082(this,handle),currentPageState:'not-reobserved'};
  }
 };

@@ -176,7 +176,7 @@ export function validateWaitForState(options={}){
 export const workflowSchemas={scrollPage:{type:'object',additionalProperties:false,properties:{id:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,96}$'},selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},rowWitness:{type:'object',additionalProperties:false,required:['selector','keyAttribute'],properties:{selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},keyAttribute:{type:'string',pattern:'^(?:id|aria-rowindex|data-[a-zA-Z0-9_-]{1,64})$'}}},deltaX:{type:'integer',minimum:-100000,maximum:100000},deltaY:{type:'integer',minimum:-100000,maximum:100000},timeoutMs:{type:'integer',minimum:1,maximum:30000},postcondition:{type:'object',additionalProperties:false,minProperties:1,properties:{selector:{type:'string',minLength:1,maxLength:4096},text:{type:'string',minLength:1,maxLength:4096},url:{type:'string',minLength:1,maxLength:8192},attribute:{type:'object',additionalProperties:false,required:['name','value'],properties:{name:{type:'string',pattern:'^[a-zA-Z_:][a-zA-Z0-9_.:-]{0,127}$'},value:{type:'string',maxLength:4096}}},value:{type:'string',maxLength:4096},count:{type:'integer',minimum:0,maximum:10000}}}},anyOf:[{required:['deltaX'],properties:{deltaX:{not:{const:0}}}},{required:['deltaY'],properties:{deltaY:{not:{const:0}}}}]}};
 export function validateReadPageOptions(options={}){
  validateAudit078('readPage',options);
- const {selector:sel='body',target:spec,exclude=[],includeFormValues=false,collectControls=true,maxNodes=10000,maxChars=16000,maxItems=100,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw'}=options;
+ const {selector:sel='body',target:spec,exclude=[],includeFormValues=false,gridPage=null,collectControls=gridPage===null,maxNodes=10000,maxChars=16000,maxItems=100,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,visualInventory=0,widgetState=false,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw'}=options;
  selector(sel);
  if(!Array.isArray(exclude)||exclude.length>50)throw Error('Invalid exclude');
  exclude.forEach(s=>selector(s,'exclude'));
@@ -186,7 +186,7 @@ export function validateReadPageOptions(options={}){
  if(typeof relatedContext!=='boolean')throw Error('Invalid relatedContext');
  if(!['raw','path'].includes(urlMode))throw Error('Invalid readPage urlMode');
  positive(maxContextNodes,'maxContextNodes',10000);positive(maxContextChars,'maxContextChars',100000);
- return {locator:locatorSpec(spec,sel),req:{selector:sel,exclude,includeFormValues,collectControls,maxNodes,maxChars,maxItems,independentBudgets,gridStructure,visibility,frameOwnerHint,visualContentHint,relatedContext,maxContextNodes,maxContextChars,urlMode}};
+ return {locator:locatorSpec(spec,sel),defaultScope:options.selector===undefined&&spec===undefined,req:{selector:sel,exclude,includeFormValues,collectControls,maxNodes,maxChars,maxItems,independentBudgets:gridPage!==null||independentBudgets,gridStructure:gridPage!==null||gridStructure,visibility,frameOwnerHint,visualContentHint,visualInventory,gridPage,widgetState,relatedContext,maxContextNodes,maxContextChars,urlMode}};
 }
 export const workflowMethods={
  async preflight(tabId,options={},guard){
@@ -213,21 +213,44 @@ export const workflowMethods={
   return result;
  },
  async readPage(tabId,options,transport){
-  const {locator,req}=validateReadPageOptions(options);
-  const evaluate=req.urlMode==='path'? `(root,req)=>{
+  const {locator,req,defaultScope}=validateReadPageOptions(options);
+  const timing=transport?.timing052;
+  const guard=timing?originalClaimGuard083(this,tabId):null;
+  const evaluate=req.urlMode==='path'||timing? `(root,{req,timing})=>{
    const source=()=>{const url=location.href;return {url:url.length<=8192?url:null,document:String(performance.timeOrigin)};};
    const before=source();
+   if(timing?.requiredOrigin!==undefined&&(!before.url||location.origin==='null'||location.origin!==timing.requiredOrigin))return {temporalRejected:'TEMPORAL_ORIGIN_CHANGED'};
+   if(timing?.expected&&(before.document!==timing.expected.document||before.url!==timing.expected.url))return {temporalRejected:'TEMPORAL_SOURCE_CHANGED'};
+   const startedAt=timing?Date.now():null;
    const page=${fieldRuntimeSource}(req,root);
-   return {page,sources:[before,source()]};
-  }` : `(root,req)=>${fieldRuntimeSource}(req,root)`;
-  const acquired=await read(this,tabId,`const loc=${locator};const count=await loc.count();if(count!==1)return {error:count?'scope_ambiguous':'scope_not_found',frameset:count===0&&await target.evaluate(()=>document.body?.tagName==='FRAMESET')};return loc.evaluate(${evaluate},${scriptValue(req)});`,transport);
+   return {page,sources:[before,source()],...(timing?{rendererCapture:{startedAt,endedAt:Date.now()}}:{})};
+  }` : `(root,{req})=>${fieldRuntimeSource}(req,root)`;
+  const acquired=await read(this,tabId,`
+   let loc=${locator},count=await loc.count(),scopeChoice=${defaultScope}?'body':'explicit';
+   if(count===0&&${defaultScope}){
+    const root=await target.evaluate(()=>({exists:!!document.documentElement,body:document.body?.tagName??null}));
+    if(root.exists&&root.body===null){loc=target.locator(':root');count=await loc.count();scopeChoice='document-root';}
+   }
+   if(count!==1)return {error:count?'scope_ambiguous':'scope_not_found',matches:count,childFrames:target.frames().length-1,scopeChoice};
+   const page=await loc.evaluate(${evaluate},${scriptValue({req,timing})},{timeout:2000});
+   return {...page,scopeChoice};`,guard?{admissionGuard:guard.check}:transport);
+  guard?.check();
+  if(acquired?.temporalRejected)throw Object.assign(Error('Source changed before the scheduled read; no content was acquired.'),{code:acquired.temporalRejected,effectUnknown:false});
   const page=dataProperty066(acquired,'page');
-  const result=req.urlMode==='path'?page??Object.fromEntries(Object.entries(acquired??{}).filter(([key])=>key!=='sources')):acquired;
-  if(result?.error){const e=new Error('Read failed: '+result.error+(result.frameset?'. Use frameSummary with includeReadTargets and readFrame050 for a selected document.':''));e.code='READ_PAGE_'+result.error.toUpperCase();throw e;}const nextSteps=[];const coverage=result?.coverage;
+  const result=page??acquired;
+  if(result?.error){
+   const frameHint=result.childFrames>0? 'Use frameSummary with includeReadTargets and readFrame050 for a selected child document.':null;
+   const e=new Error('Read failed: '+result.error+(frameHint?'. '+frameHint:''));
+   Object.assign(e,{code:'READ_PAGE_'+result.error.toUpperCase(),effectUnknown:false,dispatch:'attempted-result-unusable',
+    diagnostic:{kind:'semantic-scope',reason:result.error,scope:acquired.scopeChoice,matches:result.matches,next:frameHint??(result.error==='grid_scope_required'?'Select one DOM table, grid or a row group within it.':result.error==='grid_document_changed'?'Restart paging in the current document.':'Check the explicit selector and the current document.')}});
+   throw e;
+  }
+  const nextSteps=[];const coverage=result?.coverage;
   if(coverage?.controlsOmitted)nextSteps.push({method:'browser.semanticControls',surface:'developer and library',reason:'Control metadata omitted; inspect the selected control scope without repeating all prose.',optionsHint:'Choose selectorDetail hints/none and includeContext/includeCandidates only when needed.',detail:'catalog --method browser.semanticControls'});
   if(coverage?.textOmitted||coverage?.endReason==='maxNodes'||coverage?.endReason==='maxChars')nextSteps.push({method:'browser.readPage',surface:'developer and library',reason:'Selected text or traversal incomplete; choose a narrower meaningful scope or explicit larger budget.',detail:'catalog --method browser.readPage'});
-  if(coverage?.representations?.grid?.complete===false)nextSteps.push({method:'browser.readPage',surface:'developer and library',reason:'Selected grid representation is incomplete. Use its reasons to choose a narrower row/cell or the relevant budget.',detail:'catalog --method browser.readPage'});
-  const output={kind:'page-read',...result,...(nextSteps.length?{coverage:{...coverage,nextSteps}}:{})};
+  if(coverage?.representations?.grid?.complete===false)nextSteps.push({method:'browser.readPage',surface:'developer and library',reason:'Selected grid representation is incomplete. Choose a smaller row page, a narrower scope or a larger relevant budget.',detail:'catalog --method browser.readPage'});
+  const output={kind:'page-read',...result,scopeChoice:acquired.scopeChoice,...(nextSteps.length?{coverage:{...coverage,nextSteps}}:{})};
+  if(timing)return {value:output,sources:acquired.sources,rendererCapture:acquired.rendererCapture};
   if(req.urlMode==='path'&&page!==undefined){
    const sources=dataProperty066(acquired,'sources');
    if(Array.isArray(sources)&&sources.length===2)projectedReadSources.set(output,sources);

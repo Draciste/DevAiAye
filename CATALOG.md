@@ -9,6 +9,7 @@ node bin/devaiaye.mjs catalog --query "download"
 node bin/devaiaye.mjs catalog --family diagnostics
 node bin/devaiaye.mjs catalog --method browser.readPage --minimal
 node bin/devaiaye.mjs catalog --recipe timed-reading
+node bin/devaiaye.mjs catalog --recipe geospatial-fieldwork --provider playwright-extension-pages --recipe-surface mcp
 node bin/devaiaye.mjs schema browser.readPage
 ```
 

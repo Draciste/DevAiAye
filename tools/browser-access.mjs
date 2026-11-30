@@ -4,7 +4,7 @@ import {temporal084Methods} from './browser-temporal084.mjs';
 import {persistOpenReceipt,progressive084Methods} from './browser-open084.mjs';
 import {redactError} from './error-redaction.mjs';
 import {validateResultDeliveryPolicy} from './result-delivery049.mjs';
-import {observation082Methods,retainObservation082} from './observation082.mjs';
+import {observation082Methods,retainObservation082,retainedObservationValue082,releaseObservation082} from './observation082.mjs';
 import {accessSurface081Methods} from './access-surface081.mjs';
 import {field079Methods} from './field079.mjs';
 import {audit078Methods} from './audit078.mjs';
@@ -789,29 +789,78 @@ export class BrowserAccess {
   }
   const r=await this.cdp(tabId,'Runtime.evaluate',{expression:'({url:location.href,document:String(performance.timeOrigin)})',returnByValue:true});if(r.exceptionDetails||typeof r.result?.value?.document!=='string')throw new Error('Current target document unavailable');return r.result.value;}
 
- async observe(tabId,{mode='compact',source='aria',selector=null,maxItems,previous=null,artifact=null,retainOriginal=false,retention}={}){
+ async observe(tabId,{mode='compact',source='aria',selector=null,maxItems,previous=null,previousHandle,artifact=null,retainOriginal=false,retention,selection='unique',selectorWaitMs=0}={}){
   if(retainOriginal)validateResultDeliveryPolicy(retention);
   if(typeof retainOriginal!=='boolean')throw Error('retainOriginal must be boolean');
   if(!['aria','dom'].includes(source))throw new Error('Unsupported snapshot source');
-  if(maxItems!==undefined&&(!Number.isSafeInteger(maxItems)||maxItems<0))throw RangeError('maxItems must be a non-negative safe integer');
+  if(!['unique','first'].includes(selection)||!Number.isSafeInteger(selectorWaitMs)||selectorWaitMs<0||selectorWaitMs>10000||selector!==null&&(typeof selector!=='string'||!selector.trim()||selector.length>4096))throw Error('Invalid snapshot selection or wait');
   const guard=originalClaimGuard083(this,tabId);
-  const args=scriptValue({selector,source,limits:observationLimits},json);
+  if(previousHandle!==undefined){
+   if(typeof previousHandle!=='string'||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(previousHandle)||mode!=='diff'||previous!==null)throw Error('Use one session-owned previousHandle only in diff mode');
+   previous=retainedObservationValue082(this,previousHandle);
+  }
+  if(mode==='diff'&&previous&&(previous.coverage?.selection??'unique')!==selection)throw Error('Diff requires the same selection policy');
+  if(maxItems!==undefined&&(!Number.isSafeInteger(maxItems)||maxItems<0))throw RangeError('maxItems must be a non-negative safe integer');
+  const args=scriptValue({selector,source,limits:observationLimits,selection,selectorWaitMs},json);
   const collected=await this.run(await this.targetCode(tabId,`const input=${args};
    const inspect=${inspectObservationSource.toString()};
-   if(input.source==='dom')return target.evaluate(input=>(${inspectObservationSource.toString()})(input.selector?document.querySelector(input.selector):document.documentElement,input),input);
-   const chosen=input.selector||await target.evaluate(()=>document.body?'body':document.documentElement?':root':'body');
+   const identify=()=>String(performance.timeOrigin);
+   if(input.source==='dom'){
+    const before=input.selector&&input.selectorWaitMs?await target.evaluate(identify):null;
+    if(before!==null){
+     try{
+      const observed=await target.waitForFunction(selector=>document.querySelector(selector)!==null,input.selector,{timeout:input.selectorWaitMs});
+      await observed.dispose();
+     }catch(error){if(error.name!=='TimeoutError')throw error;}
+    }
+    return target.evaluate(({input,before})=>{
+     if(before!==null&&before!==String(performance.timeOrigin))return {error:'source_changed'};
+     const matches=input.selector?document.querySelectorAll(input.selector):null;
+     const count=matches?.length??Number(!!document.documentElement);
+     if(count>1&&input.selection==='unique')return {error:'ambiguous-match',matches:count};
+     const root=matches?matches[0]:document.documentElement;
+     return {...(${inspectObservationSource.toString()})(root,input),matches:count};
+    },{input,before});
+   }
+   const initial=await target.evaluate(()=>({document:String(performance.timeOrigin),selector:document.body?'body':':root'}));
+   const chosen=input.selector||initial.selector;
    const locator=target.locator(chosen);
-   const first=await locator.evaluate(inspect,input);
-   if(first.error)return first;
-   const text=await locator.ariaSnapshot();
-   if(text.length>input.limits.codeUnits)return {error:'code-units'};
-   const after=await target.evaluate(()=>String(performance.timeOrigin));
-   if(first.document!==after)return {error:'source_changed'};
-   return {document:after,text};`),{admissionGuard:guard.check,maxOutputBytes:observationLimits.transportBytes});
+   let count=await locator.count();
+   if(count===0&&input.selectorWaitMs){
+    try{await locator.first().waitFor({state:'attached',timeout:input.selectorWaitMs});}
+    catch(error){if(error.name!=='TimeoutError')throw error;}
+    count=await locator.count();
+   }
+   if(await target.evaluate(identify)!==initial.document)return {error:'source_changed'};
+   if(!count)return {error:'no-match',matches:0};
+   if(count>1&&input.selection==='unique')return {error:'ambiguous-match',matches:count};
+   const targetLocator=input.selection==='first'?locator.first():locator;
+   try{
+    const first=await targetLocator.evaluate(inspect,input,{timeout:1000});
+    if(first.error)return first;
+    const text=await targetLocator.ariaSnapshot({timeout:1000});
+    if(text.length>input.limits.codeUnits)return {error:'code-units'};
+    const after=await target.evaluate(identify);
+    if(first.document!==initial.document||first.document!==after)return {error:'source_changed'};
+    return {document:after,text,matches:count};
+   }catch(error){
+    if(await target.evaluate(identify)!==initial.document)return {error:'source_changed'};
+    if(error.name==='TimeoutError'||/strict mode violation/i.test(error.message)){
+     const matches=await locator.count();
+     return {error:matches===0?'no-match':matches>1&&input.selection==='unique'?'ambiguous-match':'selection-changed',matches};
+    }
+    throw error;
+   }`),{admissionGuard:guard.check,maxOutputBytes:observationLimits.transportBytes});
   guard.check();
-  if(collected?.error==='source_changed'){const e=new Error('Document changed during observation; no snapshot or diff was produced.');e.code='SOURCE_CHANGED';throw e;}
+  if(collected?.error==='source_changed')throw Object.assign(Error('Document changed during observation; no snapshot or diff was produced.'),{code:'SOURCE_CHANGED',dispatch:'attempted-result-unusable',effectUnknown:false});
   if(['nodes','code-units','attributes','time'].includes(collected?.error))throw observationSourceLimit(collected.error);
-  if(collected?.error==='no-match')throw Error('Selector not found');
+  if(['no-match','ambiguous-match','selection-changed'].includes(collected?.error)){
+   const reason=collected.error;
+   const message={'no-match':'Selector not found','ambiguous-match':'Selector is ambiguous','selection-changed':'Selection changed before it could be read'}[reason];
+   throw Object.assign(Error(message),{code:reason==='no-match'?'OBSERVATION_SELECTOR_NOT_FOUND':reason==='ambiguous-match'?'OBSERVATION_SELECTOR_AMBIGUOUS':'OBSERVATION_SELECTOR_CHANGED',dispatch:'attempted-result-unusable',effectUnknown:false,
+    diagnostic:{kind:'observation-selector',state:'unavailable',phase:'collection',reason,matches:collected.matches,
+     next:reason==='ambiguous-match'?'Use a unique selector or explicitly select the first match.':'Check the selected document and use a bounded selectorWaitMs if the element is still loading.'}});
+  }
   if(typeof collected?.document!=='string'||typeof collected?.text!=='string')throw new Error('Invalid observation result');
   const lease=guard.lease,documentKey=hash(`${lease.connectionDocument}:${tabId}:${collected.document}`);
   const lines=observationLines(collected.text);
@@ -824,6 +873,8 @@ export class BrowserAccess {
     ?previous.sourceIdentity.hash!==sourceIdentity.hash:null;
    view.sourceChangedWithoutItemChanges=view.originalTextChanged===true&&view.changes?.length===0;
    view.coverage.completeWithinSource=view.coverage.sourceComplete===true&&!view.coverage.truncated&&view.mode!=='diff';
+   view.coverage.selection=selection;
+   view.coverage.matches=Number.isSafeInteger(collected.matches)?collected.matches:null;
    view.coverage.complete=false;view.coverage.wholeDocumentComplete=false;
    view.coverage.basis=source==='aria'?'Accessible representation of selected main-frame region':'Serialized DOM of selected main-frame region';
    view.coverage.omissions=source==='aria'?['inaccessible DOM','closed shadow internals','child-frame contents not separately collected']:['shadow roots','child-frame document contents','runtime JS state'];
@@ -831,7 +882,13 @@ export class BrowserAccess {
   snapshot.cost={collection:'bounded selected representation before item projection',sourceLimits:observationLimits,billedTokens:'unknown'};
   if(retainOriginal||artifact)full.originalText=collected.text;
   if(retainOriginal)snapshot.retainedOriginal=retainObservation082(this,{...full,capturedAt:new Date().toISOString()},retention);
-  if(artifact)snapshot.artifact=await writeSnapshotArtifact(full,path.resolve(artifact));
+  if(artifact){
+   try{snapshot.artifact=await writeSnapshotArtifact(full,path.resolve(artifact));}
+   catch(error){
+    if(snapshot.retainedOriginal?.retained)releaseObservation082(this,snapshot.retainedOriginal.handle);
+    throw error;
+   }
+  }
   return snapshot;
  }
  async authenticatedFetch(tabId,url,{method='GET',headers={},maxBytes=16*1024*1024,output,timeoutMs=25000}={},selection){

@@ -62,7 +62,7 @@ const classify=name=>name==='inspectAccessSurface081'?'diagnostics':name==='obse
  :/media|Audio|rtc|timeline|richApp|map053|virtual|Numeric/i.test(name)?'media'
  :/captureBrowserWindow|DisplayProfile|displayProfiles|testResponsive|diagnos|doctor|health|performance|profile|sourceMap|scriptSource|logpoint|css|style|heap|environment|qualify|visual|accessibility|testMock|testState|testStorage|testClipboard/i.test(name)?'diagnostics'
  :/actOn|routineAction|fillForm|preflight|Target|focus|dialog|popup|upload|dropFiles|editor|compose|waitForState|controlCandidates|semanticControls|semanticOptions|semanticResolve|semanticAction|formSummary|scrollPage/i.test(name)?'interact'
- :/readPage|reader|readArticle|readingSession|verifyText|inspectSections|readSections|readBatch|extract|observe$|captureDOM|discoverRepresentations|imageSources|ImageManifest|SourceRecipe|sourceRecon|subtree|frames|frameSummary|traverse/i.test(name)?'read':'gateway');
+ :/readPage|readFrame|waitAndRead|reader|readArticle|readingSession|verifyText|inspectSections|readSections|readBatch|extract|observe$|captureDOM|discoverRepresentations|imageSources|ImageManifest|SourceRecipe|sourceRecon|subtree|frames|frameSummary|traverse/i.test(name)?'read':'gateway');
 const guidance={read:'docs/MINING_WORKFLOWS.md',interact:'docs/PARITY045_WORKFLOWS.md',workflow:'docs/BATCH047_WORKFLOWS.md',network:'docs/NETWORK_SCOPE.md',assets:'docs/ACCESS_WORKFLOWS.md',media:'docs/RICH040_WORKFLOWS.md',diagnostics:'docs/DIAGNOSTICS_AND_DISCOVERY.md',addons:'docs/SERVICE046_WORKFLOWS.md',local:'docs/PARITY045_WORKFLOWS.md',gateway:'docs/ACCESS_WORKFLOWS.md'};
 const internals=new Set(['executorInitialize073','executorOperation073','executorStatus073','siteRelease073','call','run','warn','bridgeCall','persistLeases','pageProviderBinding092','pageProviderCall092','loadPersistedLeases','targetCode','responseCall','observedCall','developerFeature','parityTraceDetachStatus','ensureSessionOrigin']);
 
@@ -222,7 +222,7 @@ const aliases={
  'browser.captureParityVisual':'screenshot snimek viewport fullPage cela stranka vyrez clip 8k visual input receipt',
  'browser.captureBrowserWindow':'screenshot window browser chrome UI okno lista zalozky snimek',
  'browser.actOn':'click consent cookie banner caller selected choice explicit postcondition captcha human verification observation klik kliknout stisknout tlacitko ovladat souhlas',
- 'browser.readPage':'read cist precist stranka text scope role accessible name label aria-labelledby semantic locator',
+ 'browser.readPage':'read cist precist stranka text scope role accessible name label aria-labelledby semantic locator visual inventory canvas widget combobox aria-controls table grid pagination',
  'browser.pointerGesture':'coordinate coordinates point souradnice bod pointer mouse gesture canvas draw kreslit tah drag path screenshot-bound visual input',
  'local.readWorkflowRun084':'checkpoint durable status progress recover revision poll wait batch run',
  'local.exportWorkflowReplay084':'export independent evidence replay timeline checkpoint bundle batch',
@@ -362,7 +362,7 @@ function registry(){
    const syntax=cliCommandSyntax(command);
    row.invoke.relatedCli={id:'cli.'+command,
     syntax:row.name==='runSourceRecipe'?syntax.filter(line=>line.startsWith('recipe run ')):syntax,
-    meaning:row.name==='runSourceRecipe'?'Runs the active revision from an explicit registry on a claimed tab in --session OWN. See FIELD_ENGINE.md.':'Related CLI route; inspect its own options and scope.'};
+    meaning:row.name==='runSourceRecipe'?'Runs the active revision from an explicit registry on a claimed tab in --session OWN. See docs/FIELD_ENGINE.md.':'Related CLI route; inspect its own options and scope.'};
   }
  }
  const commands=new Map();for(const line of cliHelp.commands)for(const segment of line.split(' | ')){const m=/^([a-z][a-z-]*)\b/.exec(segment);if(m)commands.set(m[1],[...(commands.get(m[1])??[]),line]);}
@@ -395,6 +395,7 @@ function depthRoutes080(depth,rows,surface){
 }
 const noCatalogueFields = (...fields) => ({not:{anyOf:fields.map(field => ({required:[field]}))}});
 const catalogueModeRules = [
+ {if:{required:['recipeSurface']},then:{required:['recipe']}},
  {if:{required:['provider']},then:{anyOf:[{required:['id']},{required:['recipe']}]}},
  {if:{required:['id']},then:{...noCatalogueFields('query','family','surface','offset','limit','recipe'),properties:{full:{const:false}}}},
  {if:{required:['recipe']},then:{...noCatalogueFields('query','family','surface','offset','limit','id'),properties:{full:{const:false},minimal:{const:false}}}},
@@ -402,7 +403,8 @@ const catalogueModeRules = [
  {if:{required:['minimal'],properties:{minimal:{const:true}}},then:{required:['id']}},
 ];
 function describeCatalogueCore083(o={}){
- fields(o,['query','family','surface','id','offset','limit','full','recipe','minimal','provider']);
+ fields(o,['query','family','surface','id','offset','limit','full','recipe','recipeSurface','minimal','provider']);
+ if(o.recipeSurface!==undefined&&(o.recipeSurface!=='mcp'||o.recipe===undefined))throw Error('MCP recipe surface requires an exact recipe');
  if(o.provider!==undefined && (o.provider!=='playwright-extension-pages'||!o.id&&!o.recipe))throw Error('Provider comparison requires an exact method or recipe and a known provider');
  for(const key of ['query','family','surface','id'])if(o[key]!==undefined&&(typeof o[key]!=='string'||!o[key].trim()||!withinCodePoints(o[key],256)))
   throw Object.assign(new TypeError('Invalid catalogue filter'),{code:'INVALID_CATALOGUE_INPUT',dispatch:'not-attempted',effectUnknown:false});
@@ -428,7 +430,9 @@ function describeCatalogueCore083(o={}){
     detail:'catalog --method '+row.id,invoke:structuredClone(row.invoke),...route,
     ...(row.resultHint?{resultHint:row.resultHint}:{}),...(row.resultContract?{resultContract:row.resultContract}:{})};
   });
-  return {kind:'task-recipe069',id:o.recipe,guide:'docs/FIELD069.md',...recipe,steps,...(o.provider?{provider:o.provider}:{}),
+  const excluded=o.recipeSurface==='mcp'?steps.filter(step=>step.method&&!step.invoke?.mcp):[];
+  return {kind:'task-recipe069',id:o.recipe,guide:'docs/FIELD069.md',...recipe,steps:steps.filter(step=>!excluded.includes(step)),...(o.provider?{provider:o.provider}:{}),
+   ...(o.recipeSurface?{recipeSurface:o.recipeSurface,surfaceCoverage:{complete:excluded.length===0,excluded:excluded.map(({method,via})=>({method,via})),meaning:'Registration on MCP only. Read provider requirements and excluded steps before executing a reduced recipe.'}}:{}),
    ...(!o.provider&&Object.hasOwn(scopedFieldRecipes069,o.recipe)?{providerSelection:'Choose the actual provider. For a scoped Chrome connection, query this recipe with provider:playwright-extension-pages.'}:{}),
    availability:'Recipes are navigation, not provider qualification or mandatory execution.'};
  }
@@ -443,4 +447,4 @@ function describeCatalogueCore083(o={}){
 }
 export function describeCatalogue(o={}){inspectData066(o,{maxBytes:262144,phase:'input'});if(o.runtime!==undefined&&typeof o.runtime!=='boolean')throw Error('Invalid runtime flag');const {runtime,...request}=o;const result=describeCatalogueCore083(request);return runtime?{...result,runtimeIdentity:runtimeIdentity083()}:result;}
 const catalogueText={type:'string',minLength:1,maxLength:256,pattern:'\\S'};
-export const catalogueInputSchema={allOf:catalogueModeRules,type:'object',additionalProperties:false,properties:{provider:{enum:['playwright-extension-pages'],description:'Opt-in compatibility guidance for an exact method or recipe and caller-identified provider; no live probe.'},minimal:{type:'boolean',description:'Exact method detail without redundant family-depth routes; method schema and boundaries remain.'},runtime:{type:'boolean',description:'Opt-in running version/source identity and current disk selector; may disclose local installation path. No browser contact.'},query:catalogueText,family:{enum:Object.keys(families)},surface:{enum:['dev','parity','library','cli']},id:catalogueText,recipe:{enum:Object.keys(fieldRecipes069)},offset:{type:'integer',minimum:0,maximum:100000},limit:{type:'integer',minimum:1,maximum:40},full:{type:'boolean'}}};
+export const catalogueInputSchema={allOf:catalogueModeRules,type:'object',additionalProperties:false,properties:{provider:{enum:['playwright-extension-pages'],description:'Opt-in compatibility guidance for an exact method or recipe and caller-identified provider; no live probe.'},minimal:{type:'boolean',description:'Exact method detail without redundant family-depth routes; method schema and boundaries remain.'},runtime:{type:'boolean',description:'Opt-in running version/source identity and current disk selector; may disclose local installation path. No browser contact.'},query:catalogueText,family:{enum:Object.keys(families)},surface:{enum:['dev','parity','library','cli']},id:catalogueText,recipe:{enum:Object.keys(fieldRecipes069)},recipeSurface:{const:'mcp',description:'For an exact recipe, show MCP-registered steps and list steps requiring a different interface separately.'},offset:{type:'integer',minimum:0,maximum:100000},limit:{type:'integer',minimum:1,maximum:40},full:{type:'boolean'}}};

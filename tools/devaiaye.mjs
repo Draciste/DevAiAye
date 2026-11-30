@@ -122,7 +122,7 @@ try{
  if(flags.measure===true)client.configureMetrics({enabled:true});
  failurePhase='dispatch';
  if(command==='dev'){const req=developerRequest;if(developerRegistry[req.method]?.kind!=='global'&&!originalHandleRecovery.has(req.method))await claim(Number(a));result=await client.developerFeature(Number(a),req);}
- else if(command==='catalog')result=describeCatalogue({query:flags.query,family:flags.family,surface:flags.surface,id:flags.method,provider:flags.provider,recipe:flags.recipe,offset:num('offset'),limit:num('limit'),full:flags.full===true,minimal:flags.minimal===true,...(flags.runtime!==undefined?{runtime:flags.runtime}: {})});
+ else if(command==='catalog')result=describeCatalogue({query:flags.query,family:flags.family,surface:flags.surface,id:flags.method,provider:flags.provider,recipe:flags.recipe,recipeSurface:flags['recipe-surface'],offset:num('offset'),limit:num('limit'),full:flags.full===true,minimal:flags.minimal===true,...(flags.runtime!==undefined?{runtime:flags.runtime}: {})});
  else if(command==='schema')result=a!==undefined||flags.full?describeParityContract(a):{...describeCatalogue(),typedContracts:'schema METHOD; schema --full lists all typed names when METHOD is omitted'};
  else if(command==='parity'){if(!Object.hasOwn(parityArtifactDispatch,a))throw Error('Unknown parity operation');result=await parityArtifactDispatch[a](await request());}
  else if(command==='ai')result=analyzeEvidence(a,await request());
@@ -221,7 +221,7 @@ try{
   else{if(flags['request-file']!==undefined||flags['dispatch-budget-ms']!==undefined)throw Object.assign(Error('Readiness request/dispatch budget requires --progressive'),{code:'CLI_INVALID_OPTION',dispatch:'not-attempted',effectUnknown:false});result=await client.open(a,{id:flags.operation,timeoutMs:num('timeout-ms'),background:flags.background===true,waitUntil:flags['wait-until']});}
  }
  else if(command==='observe'){
-  await claim(Number(a));result=await client.observe(Number(a),{mode:flags.mode||'compact',source:flags.source||'aria',selector:flags.selector||null,maxItems:num('max-items'),previous:flags.previous?await load(flags.previous):null,artifact:flags.artifact||null,retainOriginal:false});
+  await claim(Number(a));result=await client.observe(Number(a),{mode:flags.mode||'compact',source:flags.source||'aria',selector:flags.selector||null,selection:flags.selection,selectorWaitMs:num('selector-wait-ms'),maxItems:num('max-items'),previous:flags.previous?await load(flags.previous):null,artifact:flags.artifact||null,retainOriginal:false});
  }else if(['fetch','resource','response'].includes(command)){
   await claim(Number(a));result=await client[command==='fetch'?'authenticatedFetch':command==='resource'?'retrieveResource':'streamResponse'](Number(a),b,{...budget,bufferBytes:num('buffer-bytes'),timeoutMs:num('timeout-ms'),acknowledgeCost:flags['ack-cost']===true,mode:flags.mode||'stream',diagnosticDetail:flags['diagnostic-detail']===true,acknowledgeDiagnosticDetails:flags['ack-diagnostic-details']===true});
  }else if(command==='capture'){

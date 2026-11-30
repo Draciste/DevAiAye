@@ -198,6 +198,7 @@ Object.assign(fieldRecipes069,{
 
 fieldRecipes069['nontext-content']={purpose:'Interpret a text-poor page without assuming an empty application',guide:'docs/READERS083.md',tags:'canvas svg video embed nontext empty whitespace text graphics map 3D media',steps:[{method:'browser.readPage',why:'Optionally set visualContentHint:true to collect bounded nontext element counts in the existing selected-scope traversal. Counts are DOM presence, not rendered pixels, loaded media or model completeness.'},{method:'browser.visualSourceBundle079',why:'Inspect a selected actual visual subtree when needed; preserve its DOM/source limits and costs.'},{method:'browser.captureParityVisual',why:'Deliberately capture the intended viewport, element or expanded page when pixels matter; consult output, source and cost requirements. This is no automatic heavy fallback.'}],limits:'Scope/scan caps and hidden/unrendered DOM remain visible. No model path is guessed, no automatic screenshot taken and no page interaction implied.'};
 fieldRecipes069['geospatial-fieldwork']={purpose:'Distinguish map presentation, layer metadata and actual acquired geospatial data',guide:'docs/FIELD100.md',tags:'GIS map WMS WMTS STAC OpenSearch imagery satellite tile data export',steps:[
+ {method:'browser.readPage',options:{visualInventory:12,frameOwnerHint:true},why:'Inspect the claimed document for map canvases, SVG and frame owners. The CSS boxes describe layout only.'},
  {method:'browser.map053State',why:'Inspect the visible map and observed layers. Use scoped controlCandidates or captureVisual if the state is rendered without ordinary controls.'},
  {method:'browser.discoverRoutes',why:'Find documented protocol or service links in the scoped source. Confirm the provider contract for layer identifier, CRS, extent, time and image format.'},
  {method:'browser.downloadMediaAsset',why:'For an authorized known GET, acquire one bounded capabilities, metadata or image representation. Verify format, dimensions, time scope and response completeness before interpreting it.'},
@@ -205,6 +206,13 @@ fieldRecipes069['geospatial-fieldwork']={purpose:'Distinguish map presentation, 
 ],limits:'Keep visual export, catalogue metadata and original measured data distinct. A viewport does not establish data coverage, rights or licence.'};
 
 export const scopedFieldRecipes069={
+ 'geospatial-fieldwork':[
+  {method:'browser.readPage',options:{visualInventory:12,frameOwnerHint:true},why:'Inventory visible candidates and frame owners without collecting a full screenshot or fetching resources.'},
+  {method:'browser.frameSummary',when:'when-the-map-is-embedded',options:{includeReadTargets:true,maxFrames:12},why:'Identify the child document that owns the map. A frame owner in the top DOM alone does not establish that mapping.'},
+  {method:'browser.readFrame050',when:'with-the-selected-child-read-target',options:{visualInventory:12},why:'Pass the selected frames[].readTarget. Inspect its text and visual elements with that frame binding.'},
+  {method:'browser.controlCandidates',when:'when-the-controls-are-in-the-claimed-page',why:'Choose a bounded map or toolbar region to inspect controls. Verify any later map action with independent state or pixels.'},
+  {method:'browser.diagnoseRoutes',options:{includePerformance:true},why:'Inspect the bounded links and existing resource-timing evidence in the claimed page. This route makes no new request and does not provide the richer library discoverRoutes collection.'}
+ ],
  'delayed-content':[
   {method:'browser.open',branch:'new-navigation',options:{waitUntil:'commit'},why:'Open once using ordinary navigation. Retain its owned tab ID, even if navigation needs reconciliation.'},
   ...fieldRecipes069['delayed-content'].steps.slice(1)

@@ -21,6 +21,12 @@ implied by freely chosen timing.
 
 The run starts before its initial identity check. Each capture reports start/end monotonic offsets, wall timestamps, lateness, URL and document epoch. Document binding is the default. `sourcePolicy:'same-tab'` permits later captures from new documents but keeps each epoch separate; a navigation during a read yields a partial result. Claim/session changes stop the run. Temporal runs on the same session serialize by rejection (`TEMPORAL_BUSY`); ordinary external operations and unrelated clients do not participate in this cooperative lock.
 
+The built-in `readPage` combines per-sample source checks and DOM reading in
+one provider command. When returned, `rendererCapture` records Unix
+milliseconds around the renderer's DOM acquisition. Host monotonic stamps
+still describe the call and report its scheduling delay. A renderer stamp is
+not a real-time guarantee or an independent server clock.
+
 Defaults: 30 s global budget, 10 s per call, 4 MiB returned result budget; maxima are 1 h, 5 min and 16 MiB. Up to 100 observations or 200 commands. Increase `timeoutMs` for a long plan; no silent truncation: stopped and unavailable results are reported partial. There is no persisted resume or result artifact. Reissue only the remaining read-only work after reviewing the partial response. Awaiting a dispatched browser call is cooperative: cancellation and timeout are checked on return, so a stalled call can delay response beyond its budget. Direct JavaScript callers may pass `{signal}` as the third argument; serialized routes do not provide a remote cancellation handle. No parallel temporal run starts on the same session until the call settles. Unrelated browser operations are outside this lock.
 
 Schema metadata is exported as `temporal084Schemas`. Method option validation still belongs to the selected underlying read route. Results show local observations only, not server truth. Designed for portable Node APIs; tests in this candidate are local synthetic tests, not live Chrome or cross-platform runtime validation.

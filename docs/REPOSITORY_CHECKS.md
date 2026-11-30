@@ -2,6 +2,21 @@
 
 For live browser coverage, choose scenarios from [DevAiAye Battleground](../DEVAIAYE_BATTLEGROUND.md) that exercise the changed behavior and its neighboring paths.
 
+## 0.5.2 qualification on Windows
+
+All 123 checkout tests passed with disposable Chrome and the local FFmpeg
+and ffprobe. The unpacked npm package resolved and verified all 505 catalogue
+entries against its guide bytes. The local MCP tests also checked schema prose,
+explicit guide digests, and CLI recipe filtering.
+
+A separate system Chrome run over the scoped Playwright Extension verified
+missing and ambiguous selectors, a source-budget receipt, retained diff,
+XML frame defaults, visual-element geometry, widget state, mounted-grid
+pagination and scheduled reads. It read the public W3C combobox and identified
+the embedded document in the MapLibre example. The run closed its owned
+Playwright pages and its bootstrap page. Native Chrome group state was outside
+the provider's verified scope.
+
 ## 0.5.1 qualification on Windows
 
 All 118 checkout tests passed with disposable Chrome and the installed media

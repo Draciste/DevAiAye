@@ -165,6 +165,8 @@ events. Prefer existing JS WebMCP routes where those fit; provider selection is 
 
 `verifyGuide074({id:'browser.EXACT_METHOD',runningVersion?,expectedGuideHash?})`
 reads the actual package/RELEASE and package-local guide selected by the catalogue.
+It accepts the package guide layout, including nested paths under `docs/`,
+and hashes the bytes on disk.
 It reports file identity and observable mismatches; absent guide version remains
 unknown, and a supplied running version is not process attestation.
 `guidanceProvenance074` compares supplied provenance records without granting trust.

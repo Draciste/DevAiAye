@@ -57,10 +57,10 @@ export const frameSummaryMethods={
  async readFrame050(tabId,options={}){
   inspectData066(options,{maxBytes:8192,maxNodes:64,maxDepth:6,phase:'input'});
   if(!options||Object.keys(options).some(key=>!Object.hasOwn(frameSummarySchemas.readFrame050.properties,key)))throw Error('Invalid frame read options');
-  const {target,selector='body',maxNodes=3000,maxChars=8000,maxItems=50,gridStructure=false,collectControls=true,independentBudgets=false,visibility='dom'}=options;
-  if(!target||Object.keys(target).some(key=>!Object.hasOwn(frameReadTarget.properties,key))||target.tabId!==tabId||!natural(target.frameRef,Number.MAX_SAFE_INTEGER)||!target.frameRef||!Array.isArray(target.path)||!target.path.length||target.path.length>16||target.path.some(i=>!natural(i,1000))||![target.document,target.topDocument].every(x=>typeof x==='string'&&x.length>0&&x.length<=128)||typeof selector!=='string'||!selector.trim()||selector.length>1024||!natural(maxNodes,10000)||!maxNodes||!natural(maxChars,32000)||!maxChars||!natural(maxItems,200)||!maxItems)throw Error('Invalid frame read target or bounds');
+  const {target,selector,maxNodes=3000,maxChars=8000,maxItems=50,gridStructure=false,collectControls=true,independentBudgets=false,visibility='dom',visualInventory=0}=options;
+  if(!target||Object.keys(target).some(key=>!Object.hasOwn(frameReadTarget.properties,key))||target.tabId!==tabId||!natural(target.frameRef,Number.MAX_SAFE_INTEGER)||!target.frameRef||!Array.isArray(target.path)||!target.path.length||target.path.length>16||target.path.some(i=>!natural(i,1000))||![target.document,target.topDocument].every(x=>typeof x==='string'&&x.length>0&&x.length<=128)||selector!==undefined&&(typeof selector!=='string'||!selector.trim()||selector.length>1024)||!natural(maxNodes,10000)||!maxNodes||!natural(maxChars,32000)||!maxChars||!natural(maxItems,200)||!maxItems||!natural(visualInventory,24))throw Error('Invalid frame read target or bounds');
   if([gridStructure,collectControls,independentBudgets].some(v=>typeof v!=='boolean')||!['dom','css-visible'].includes(visibility))throw Error('Invalid frame read representation');
-  const guard=originalClaimGuard083(this,tabId),req={selector,exclude:[],maxNodes,maxChars,maxItems,includeFormValues:false,urlMode:'path',gridStructure,collectControls,independentBudgets,visibility};
+  const guard=originalClaimGuard083(this,tabId),req={selector:selector??null,exclude:[],maxNodes,maxChars,maxItems,includeFormValues:false,urlMode:'path',gridStructure,collectControls,independentBudgets,visibility,visualInventory};
   const code=await this.targetCode(tabId,`
    ${frameRegistry}
    const expected=${scriptValue(target)},request=${scriptValue(req)},pathOf=(${frameReadPath});
@@ -72,10 +72,11 @@ export const frameSummaryMethods={
    const originalUrl=frame.url();
    const sample=await frame.evaluate(({request,expectedDocument})=>{
     if(String(performance.timeOrigin)!==expectedDocument)return {state:'source-changed'};
-    const root=document.querySelector(request.selector);
-    if(!root)return {state:'scope-not-found'};
+    const root=request.selector===null?document.body??document.documentElement:document.querySelector(request.selector);
+    const scopeChoice={selection:request.selector!==null?'explicit':root===document.body&&root?'body':'document-root',contentType:document.contentType};
+    if(!root)return {state:'scope-not-found',scopeChoice,reason:request.selector===null?'no-document-root':'selector-no-match'};
     const read=(${fieldRuntimeSource})(request,root);
-    return read.error?{state:'unavailable',reason:read.error}:{state:'observed',read};
+    return read.error?{state:'unavailable',reason:read.error,scopeChoice}:{state:'observed',read,scopeChoice};
    },{request,expectedDocument:expected.document});
    if(frame.isDetached()||frame.url()!==originalUrl||JSON.stringify(pathOf(frame))!==JSON.stringify(expected.path)||await top.evaluate(identify)!==expected.topDocument||await frame.evaluate(identify)!==expected.document)return {state:'source-changed'};
    return sample;`);
@@ -88,5 +89,5 @@ const frameReadTarget={type:'object',additionalProperties:false,required:['tabId
 const frameBound=maximum=>({type:'integer',minimum:1,maximum});
 export const frameSummarySchemas={
  frameSummary:{type:'object',properties:{provider:{enum:['playwright','both']},maxFrames:frameBound(1000),includeReadTargets:{type:'boolean'}},allOf:[{if:{properties:{includeReadTargets:{const:true}},required:['includeReadTargets']},then:{properties:{maxFrames:frameBound(24)}}}],additionalProperties:false},
- readFrame050:{type:'object',properties:{target:frameReadTarget,selector:{type:'string',minLength:1,maxLength:1024,pattern:'\\S'},maxNodes:frameBound(10000),maxChars:frameBound(32000),maxItems:frameBound(200),gridStructure:{type:'boolean'},collectControls:{type:'boolean'},independentBudgets:{type:'boolean'},visibility:{enum:['dom','css-visible']}},required:['target'],additionalProperties:false}
+ readFrame050:{type:'object',properties:{target:frameReadTarget,selector:{type:'string',minLength:1,maxLength:1024,pattern:'\\S'},maxNodes:frameBound(10000),maxChars:frameBound(32000),maxItems:frameBound(200),gridStructure:{type:'boolean'},collectControls:{type:'boolean'},independentBudgets:{type:'boolean'},visibility:{enum:['dom','css-visible']},visualInventory:{type:'integer',minimum:0,maximum:24}},required:['target'],additionalProperties:false}
 };

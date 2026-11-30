@@ -1,6 +1,6 @@
 import {inspectData066,stringifyData066} from './data-boundary066.mjs';
 import { createHash } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
+import {withArtifact, writeAll} from './browser-exports.mjs';
 
 // Stable JSON representation for ordinary JSON values; unsupported values are rejected.
 export function stableStringify(value) {
@@ -61,7 +61,10 @@ export function renderSnapshot(snapshot) { return stringifyData066(snapshot,{pha
 // Explicit caller-selected path; wx prevents overwriting an existing file or symlink.
 export async function writeSnapshotArtifact(snapshot, path) {
   const data = Buffer.from(renderSnapshot(snapshot) + '\n', 'utf8');
-  await writeFile(path, data, { flag: 'wx', mode: 0o600 });
-  return { path, bytes: data.length, sha256: createHash('sha256').update(data).digest('hex') };
+  const {output, ...receipt} = await withArtifact(path, async file => {
+    await writeAll(file, data);
+    return { bytes: data.length, sha256: createHash('sha256').update(data).digest('hex') };
+  });
+  return { path: output, ...receipt };
 }
 

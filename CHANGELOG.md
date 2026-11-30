@@ -11,6 +11,7 @@ implementation notes and verification records.
 
 | Version | Published (UTC) | Main changes |
 | --- | --- | --- |
+| [0.5.2](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.2) | 2026-11-30 | Restore packaged guide verification and align selection, coverage, retained diffs, fieldwork recipes and scheduled reads. [Notes](docs/releases/RELEASE_0.5.2.md) |
 | [0.5.1](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.1) | 2026-11-30 | Move the guides and release notes into documented directories and keep catalogue, CLI, MCP, and package paths in sync. [Notes](docs/releases/RELEASE_0.5.1.md) |
 | [0.5.0](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.0) | 2026-11-30 | Check media download destinations before connecting and bound snapshot collection before hashing and retention. [Notes](docs/releases/RELEASE_0.5.0.md) |
 | [0.4.99](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.99) | 2026-11-30 | Visible goals, redirect evidence, scoped grid coverage, literal readiness recovery, borrowed MCP release, and input diagnostics. [Notes](docs/releases/RELEASE_0.4.99.md) |

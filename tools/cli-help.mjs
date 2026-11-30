@@ -1,5 +1,5 @@
 export const cliHelp={usage:'node tools/devaiaye.mjs --session UNIQUE [--state-root auto|ABSOLUTE_NATIVE_PATH] COMMAND ...',commands:[
- 'catalog [--query TEXT] [--family NAME] [--surface dev|parity|library|cli] [--method ID] [--provider playwright-extension-pages] [--recipe NAME] [--offset N --limit N] [--full] [--minimal] [--runtime] [--output FRESH_JSON] (offline generated function catalogue; minimal exact method detail omits redundant family/depth; runtime identity only on request)',
+ 'catalog [--query TEXT] [--family NAME] [--surface dev|parity|library|cli] [--method ID] [--provider playwright-extension-pages] [--recipe NAME [--recipe-surface mcp]] [--offset N --limit N] [--full] [--minimal] [--runtime] [--output FRESH_JSON] (offline generated function catalogue; minimal exact method detail omits redundant family/depth; runtime identity only on request)',
  'schema [METHOD_OR_QUALIFIED_ID] (lazy JSON input contract; no browser) | parity METHOD --request-file JSON [--output FRESH_JSON] (image diff, validated extraction, run manifest, local trace viewer)',
  'Optional stdio MCP: node tools/devaiaye-mcp.mjs; portable isolated backend: node tools/portable-launch.mjs --help; docs/PARITY045_WORKFLOWS.md',
  'ai coverage|outcome|freshness|representations|provenance|progress|probe|capabilities|field|capsule|recovery --request-file JSON [--output FRESH_JSON] (offline evidence analysis; docs/AI044_WORKFLOWS.md)',
@@ -29,7 +29,7 @@ export const cliHelp={usage:'node tools/devaiaye.mjs --session UNIQUE [--state-r
  'traverse TABID --recipe JSON --checkpoint PATH --budgets JSON [--resume --continuity REMAP_JSON]',
  'session inspect --session UNIQUE [--max-items N] | session unlock --session OWN --request-file JSON (inspect read-only; unlock only explicit verified dead-owner bookkeeping; no attach or replay)',
  'attach [--interactive-consent] [--timeout-ms N] | capabilities [--refresh] | tabs | open URL [--wait-until commit|domcontentloaded|load] [--timeout-ms N] | open URL --progressive [--request-file JSON] [--dispatch-budget-ms N] (docs/READINESS084.md)',
- 'observe TABID [--mode compact|full|diff] [--source aria|dom] [--selector CSS] [--max-items N] [--previous PATH] [--artifact PATH]',
+ 'observe TABID [--mode compact|full|diff] [--source aria|dom] [--selector CSS] [--selection unique|first] [--selector-wait-ms N] [--max-items N] [--previous PATH] [--artifact PATH]',
  'fetch TABID URL --output PATH [--max-bytes N] (buffered same-origin browser fetch)',
  'response TABID URL --output PATH [--max-bytes N] [--buffer-bytes N] [--timeout-ms N] [--mode stream|buffered] [--ack-cost for buffered] (legacy CDP observer; one new GET; decoded body)',
  'resource TABID URL --output PATH --ack-cost (CDP required; HIGH MEMORY / NEW GET; explicit only)',

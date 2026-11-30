@@ -30,9 +30,11 @@ export function inspectObservationSource(root,{source,limits}){
 }
 
 export function observationSourceLimit(reason){
+ const limit={nodes:observationLimits.nodes,'code-units':observationLimits.codeUnits,attributes:observationLimits.attributes,time:observationLimits.scanMs,'line-items':observationLimits.items}[reason];
  return Object.assign(Error('Observation exceeds its source budget. Select a smaller region or use readPage or extract for bounded fields.'),{
   code:'OBSERVATION_SOURCE_LIMIT',dispatch:'attempted-result-unusable',effectUnknown:false,
-  diagnostic:{kind:'observation-source',state:'unavailable',reason,limits:observationLimits}
+  diagnostic:{kind:'observation-source',state:'unavailable',phase:'collection',reason,limit,limits:observationLimits,
+   next:'Choose a smaller selector or use readPage or extract with an explicit bounded scope.'}
  });
 }
 

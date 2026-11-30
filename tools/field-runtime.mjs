@@ -10,11 +10,12 @@ export const fieldRuntimeSource=`((request,root)=>(${fieldRuntime.toString()})(r
 
 // Runs in the page: never builds whole-region text before applying bounds.
 export function fieldRuntime(request,suppliedRoot,projectPath) {
- const {selector,exclude,maxNodes,maxChars,maxItems,includeFormValues,collectControls=true,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw'}=request;
+ const {selector,exclude,maxNodes,maxChars,maxItems,includeFormValues,collectControls=true,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,visualInventory=0,gridPage=null,widgetState=false,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw'}=request;
  let root; try { root=suppliedRoot||document.querySelector(selector); for(const s of exclude) document.querySelector(s); } catch { return {error:'invalid_selector'}; }
  if(suppliedRoot&&(suppliedRoot.ownerDocument!==document||suppliedRoot.isConnected===false))return {error:'source_changed'};
  if(!root)return {error:'scope_not_found'};
  const start=String(performance.timeOrigin), items=[], textParts=[]; let visited=0, chars=0, textChars=0, controlChars=0, truncated=false, endReason='end-of-scope', controlsOmitted=false, textOmitted=false, controlsCountOmitted=false, controlCharsOmitted=false, urlOmitted=false, frameOwners=0, visibleFrameOwners=0;
+ if(gridPage?.expectedDocument!==undefined&&gridPage.expectedDocument!==start)return {error:'grid_document_changed'};
  const visualElements={canvas:0,svg:0,video:0,embed:0,object:0};
  const urlValue=(value,base=location.href)=>{
   if(urlMode==='raw')return value;
@@ -31,11 +32,14 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
  const layoutVisible=el=>{if(!el||!rendered(el))return false;const style=getComputedStyle(el),r=el.getBoundingClientRect();return style.visibility!=='hidden'&&style.visibility!=='collapse'&&(style.display==='contents'||r.width>0&&r.height>0);};
  const excludedAncestor=start=>{let n=start;const seen=new Set();while(n&&!seen.has(n)){seen.add(n);if(n.nodeType===1&&exclude.some(s=>n.matches(s)))return true;n=n.assignedSlot||n.parentNode||(n.getRootNode?.().host)||null;}return false;};
  if(excludedAncestor(root))return {identity:identity(),text:'',items:[],coverage:{visited:0,chars:0,truncated:false,endReason:'scope-excluded',omissions:['scope excluded'],formValues:'omitted',...urlCoverage}};
- const rows=[],gridRows=new Map(),gridCells=new Map(),gridOwners=new Map(),activeItems=[];
- let gridOmitted=false,activeItemsOmitted=false,gridTextOmitted=false;
+ const rows=[],gridRows=new Map(),gridCells=new Map(),gridOwners=new Map(),activeItems=[],visuals=[];
+ const rowOffset=gridPage?.offset??0;
+ let gridOmitted=false,activeItemsOmitted=false,gridTextOmitted=false,rowOrdinal=0,moreRows=false,gridChars=0,visualOmitted=false;
  const rowRole='[role="row"],tr',cellRole='[role="cell"],[role="gridcell"],[role="columnheader"],[role="rowheader"],td,th';
  const meta=el=>{const value=el.getAttribute('aria-rowindex');return value!==null&&/^[0-9]{1,9}$/.test(value)?Number(value):null;};
  const gridSelector='[role="grid"],[role="treegrid"],[role="table"],table,[role="listbox"]';
+ const pagedOwner=gridPage?root.closest(gridSelector):null;
+ if(gridPage&&!pagedOwner)return {error:'grid_scope_required'};
  const boundedId=id=>id&&id.length<=128&&id.isWellFormed()?id:null;
  const rememberGrid=grid=>{
   if(!grid||gridOwners.has(grid))return;
@@ -45,6 +49,10 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
  };
  const rememberRow=(node,contextOnly=false)=>{
   const grid=node.closest(gridSelector);
+  if(gridPage){
+   if(grid!==pagedOwner||rowOrdinal++<rowOffset)return;
+   if(rows.length===gridPage.rows){moreRows=true;return;}
+  }
   rememberGrid(grid);
   const owner=gridOwners.get(grid);
   if(owner&&!contextOnly)owner.visitedRows++;
@@ -53,6 +61,12 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
   const row={grid:owner?.index??null,rowIndex:meta(node),cells:[],...(contextOnly?{contextOnly:true}:{})};
   rows.push(row);
   gridRows.set(node,row);
+ };
+ const visualTag=/^(?:canvas|svg|video|embed|object|iframe|frame)$/;
+ const boundedLabel=value=>typeof value==='string'?value.slice(0,128).toWellFormed():null;
+ const box=el=>{
+  const {x,y,width,height}=el.getBoundingClientRect();
+  return [x,y,width,height].every(Number.isFinite)?{x,y,width,height}:null;
  };
  const rememberCell=(node,subtreeOnly=false)=>{
   const row=gridRows.get(node.closest(rowRole));
@@ -82,7 +96,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
  };
  // A selected cell or descendant may need its containing row for identity.
  // Keep traversal at the original selected root, including its text budget.
- if(gridStructure&&(visibility==='dom'||layoutVisible(root))){
+ if(gridStructure&&!gridPage&&(visibility==='dom'||layoutVisible(root))){
   const cell=root.closest(cellRole),row=cell?.closest(rowRole);
   if(row&&root.closest(gridSelector)===row.closest(gridSelector)&&cell.closest(gridSelector)===row.closest(gridSelector)){
    rememberRow(row,true);
@@ -93,6 +107,13 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
  while(node){
   if(visited>=maxNodes){truncated=true;endReason='maxNodes';break;}visited++;
   const omitted=skip(node)||(visibility==='css-visible'&&node.nodeType===1&&!rendered(node));
+  if(visualInventory&&!omitted&&node.nodeType===1&&visualTag.test(node.localName)){
+   const visible=layoutVisible(node);
+   if(visibility==='dom'||visible){
+    if(visuals.length===visualInventory)visualOmitted=true;
+    else visuals.push({tag:node.localName,id:boundedId(node.getAttribute('id')),label:boundedLabel(node.getAttribute('aria-label')??node.getAttribute('title')),box:box(node),layoutVisible:visible});
+   }
+  }
   if(visualContentHint&&!omitted&&node.nodeType===1){const tag=node.tagName.toLowerCase();if(Object.hasOwn(visualElements,tag)&&(visibility==='dom'||layoutVisible(node)))visualElements[tag]++;}
   if(frameOwnerHint&&!omitted&&node.nodeType===1&&/^(IFRAME|FRAME)$/.test(node.tagName)){frameOwners++;if(layoutVisible(node))visibleFrameOwners++;}
   if(!omitted&&node.nodeType===3){
@@ -103,18 +124,24 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
     visible=Array.from(range.getClientRects()).some(r=>r.width>0&&r.height>0);range.detach?.();
    }
    if(!p?.closest('input,textarea,select,option')&&visible){
-    const raw=node.nodeValue,v=clip(raw,true);
-    if(v)textParts.push(v);
+    const raw=node.nodeValue;
     const cell=gridStructure?gridCells.get(p?.closest(cellRole)):null;
-    if(cell){cell.text+=v;if(v!==raw)gridTextOmitted=true;}
+    if(gridPage){
+     if(cell)for(const ch of raw){if(gridChars===maxChars){gridTextOmitted=true;break;}cell.text+=ch;gridChars++;}
+    }else{
+     const v=clip(raw,true);
+     if(v)textParts.push(v);
+     if(cell){cell.text+=v;if(v!==raw)gridTextOmitted=true;}
+    }
    }
   }
   if(gridStructure&&!omitted&&node.nodeType===1&&(visibility==='dom'||layoutVisible(node))){
-   if(node.matches(gridSelector))rememberGrid(node);
+   if(!gridPage&&node.matches(gridSelector))rememberGrid(node);
    if(node.matches(rowRole))rememberRow(node);
    else if(node.matches(cellRole))rememberCell(node);
-   rememberActive(node);
+   if(!gridPage)rememberActive(node);
   }
+  if(moreRows){endReason='grid-page-boundary';break;}
   if(collectControls&&!omitted&&node.nodeType===1&&(/^(A|INPUT|TEXTAREA|SELECT|BUTTON)$/.test(node.tagName)||node.isContentEditable===true&&node.hasAttribute('contenteditable'))&&(visibility==='dom'||layoutVisible(node))){
    if(items.length>=maxItems){truncated=true;controlsOmitted=true;controlsCountOmitted=true;if(!independentBudgets){endReason='maxItems';break;}}else{
    const o={tag:node.tagName.toLowerCase(),...(node.isContentEditable===true&&node.hasAttribute('contenteditable')?{contentEditable:true}:{})};
@@ -129,6 +156,30 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
   if(!omitted&&node.firstChild){node=node.firstChild;continue;}
   while(node&&node!==root&&!node.nextSibling)node=node.parentNode;
   if(node===root)break;node=node?.nextSibling;
+ }
+ let widget;
+ if(widgetState){
+  const tree=root.getRootNode();
+  const raw=root.getAttribute('aria-controls')??'';
+  const refs=raw.length<=4096?[...new Set(raw.trim().split(/\s+/).filter(Boolean))]:[];
+  const controls=[];
+  for(const id of refs.slice(0,4)){
+   if(!boundedId(id)){controls.push({id:null,state:'id-over-limit'});continue;}
+   const matches=tree.querySelectorAll('#'+CSS.escape(id));
+   if(matches.length!==1){controls.push({id,state:matches.length?'ambiguous':'not-found',matches:matches.length});continue;}
+   const element=matches[0];
+   if(excludedAncestor(element)){controls.push({id,state:'excluded'});continue;}
+   const value=fieldRuntime({exclude,maxNodes:Math.min(maxNodes,300),maxChars:Math.min(maxChars,512),maxItems:Math.min(maxItems,16),
+    includeFormValues:false,collectControls:false,gridStructure:true,independentBudgets:true,visibility:'css-visible',urlMode:'path'},element,projectPath);
+   controls.push({id,state:value.error?'unavailable':'observed',layoutVisible:layoutVisible(element),box:box(element),
+    ...(value.error?{reason:value.error}:{text:value.text,grid:value.grid,coverage:value.coverage})});
+  }
+  const valueAllowed=includeFormValues&&/^(INPUT|TEXTAREA|SELECT)$/.test(root.tagName)&&root.type!=='password';
+  widget={relatesBy:'same-tree aria-controls ID refs',id:boundedId(root.getAttribute('id')),
+   expanded:root.getAttribute('aria-expanded')==='true'?true:root.getAttribute('aria-expanded')==='false'?false:null,
+   focused:tree.activeElement===root,layoutVisible:layoutVisible(root),controls,refsOmitted:raw.length>4096||refs.length>4,
+   ...(valueAllowed?{value:boundedLabel(root.value),valueTruncated:typeof root.value==='string'&&(root.value.length>128||!root.value.isWellFormed())}:{}),
+   scope:'Local UI state and bounded declared targets. Does not verify the cause or server effect of a previous action.'};
  }
  let context;
  if(relatedContext){
@@ -174,15 +225,21 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
  const traversalStop=endReason==='end-of-scope'?null:endReason;
  const domReasons=[...(traversalStop?[traversalStop]:[]),...(textOmitted?['text-char-limit']:[]),
   ...(controlCharsOmitted?['control-char-limit']:[]),...(controlsCountOmitted?['control-item-limit']:[]),...(urlOmitted?['url-projection-limit']:[])];
- const gridReasons=[...(traversalStop?[traversalStop]:[]),...(gridTextOmitted?['grid-text-limit']:[]),
+ const gridReasons=[...(traversalStop&&!moreRows?[traversalStop]:[]),...(gridTextOmitted?['grid-text-limit']:[]),
   ...(gridOmitted?['grid-items-limit']:[]),...(activeItemsOmitted?['active-items-limit']:[])];
  const gridTruncated=gridReasons.length>0;
  const grid=gridStructure?{grid:{rows,owners:[...gridOwners.values()],activeItems,
   activeDescendant:!gridTruncated&&activeItems.length===1?activeItems[0].targetId:null,truncated:gridTruncated,
   scope:'Selected light DOM and retained text. Active-item links use DOM ownership or declared ARIA references. Browser accessibility-tree identity and dataset completeness remain unverified.'}}:{};
- const representations=gridStructure?{representations:{dom:{complete:!truncated,reason:domReasons[0]??null,...(domReasons.length>1?{reasons:domReasons}:{})},
-  grid:{complete:!gridTruncated,reasons:gridReasons}}}:{};
- return {identity:sourceIdentity,text:textParts.join(''),...grid,items,...(relatedContext?{relatedContext:context}:{}),coverage:{visited,chars,truncated:truncated||gridStructure&&gridTruncated,...representations,omissions:['excluded nodes','script/style/template','password values','child frames','shadow roots'],formValues:includeFormValues?'included except passwords':'omitted',endReason,...urlCoverage, ...(independentBudgets?{textChars,controlChars,controlsOmitted,textOmitted,budgetPolicy:'independent text and control character budgets; maxItems bounds controls and each requested grid collection'}:{}),textPolicy:visibility==='dom'?'DOM text, including hidden text':'CSS layout-visible approximation including selected-root ancestors and closed details; aria-hidden and inert do not establish visual hiding; viewport intersection, occlusion, opacity, content-visibility:auto and accessibility are not established',...visualHint,...(frameOwnerHint?{frameOwnerHint:{count:frameOwners,layoutVisibleCount:visibleFrameOwners,scope:'visited selected DOM under current exclusion and visibility policy only',complete:endReason==='end-of-scope',nextMethods:[{method:'frameSummary',surface:'library and developer feature'},{method:'targetGraph',surface:'library and developer feature'},{method:'inspectFrames',surface:'library and developer feature'}],limits:'Counts do not bind owners to frames or establish frame content, accessibility, viewport intersection or OOPIF coverage.'}}:{})}};
+ const representations={dom:{complete:!truncated&&!moreRows,reason:domReasons[0]??null,...(gridPage?{scope:'Grid page only. General DOM prose omitted.'}:{}),...(domReasons.length>1?{reasons:domReasons}:{})},
+  ...(gridStructure?{grid:{complete:!gridTruncated,reasons:gridReasons}}:{})};
+ const pagination=gridPage?{gridPage:{offset:rowOffset,returned:rows.length,visitedRows:rowOrdinal,cellTextChars:gridChars,
+  nextOffset:!gridTruncated&&moreRows?rowOffset+rows.length:null,document:start,hasMore:moreRows?true:traversalStop?null:false,
+  completeWithinPage:!gridTruncated,scope:'Ordered eligible DOM rows within the selected scope and visibility policy. Reuse the same scope/options on continuation. Same-document mutations may change row order. Virtual or server-side rows were not enumerated.'}}:{};
+ const inventory=visualInventory?{visualInventory:{items:visuals,complete:!visualOmitted&&!traversalStop,
+  reasons:[...(visualOmitted?['item-limit']:[]),...(traversalStop?[traversalStop]:[])],
+  scope:'Selected light DOM in this document. Boxes are CSS viewport coordinates, not proof of painted pixels or interaction. Inspect frameSummary for separate child documents.'}}:{};
+ return {identity:sourceIdentity,text:textParts.join(''),...grid,...pagination,...inventory,...(widget?{widget}:{}),items,...(relatedContext?{relatedContext:context}:{}),coverage:{visited,chars,truncated:truncated||gridStructure&&gridTruncated,representations,omissions:['excluded nodes','script/style/template','password values','child frames','shadow roots'],formValues:includeFormValues?'included except passwords':'omitted',endReason,...urlCoverage, ...(independentBudgets?{textChars,controlChars,controlsOmitted,textOmitted,budgetPolicy:'independent text and control character budgets; maxItems bounds controls and each requested grid collection'}:{}),textPolicy:visibility==='dom'?'DOM text, including hidden text':'CSS layout-visible approximation including selected-root ancestors and closed details; aria-hidden and inert do not establish visual hiding; viewport intersection, occlusion, opacity, content-visibility:auto and accessibility are not established',...visualHint,...(frameOwnerHint?{frameOwnerHint:{count:frameOwners,layoutVisibleCount:visibleFrameOwners,scope:'visited selected DOM under current exclusion and visibility policy only',complete:endReason==='end-of-scope',nextMethods:[{method:'frameSummary',surface:'library and developer feature'},{method:'targetGraph',surface:'library and developer feature'},{method:'inspectFrames',surface:'library and developer feature'}],limits:'Counts do not bind owners to frames or establish frame content, accessibility, viewport intersection or OOPIF coverage.'}}:{})}};
 }
 
 // Serialized into the page. Conservative rendered-text policy, not an accessibility tree.

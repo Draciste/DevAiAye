@@ -6,6 +6,13 @@ Normal compact output remains available. Ordinary `observe` also accepts
 `retainOriginal:true`; the CLI uses `observe TAB --artifact PATH` for durable retention. `--retain-original` requires that explicit path when invoked from the CLI.
 The default remains no retention. Full acquisition cost is unchanged.
 
+Both sources require a unique selector by default. To choose the first of
+multiple matches, use `selection:"first"` or CLI `--selection first`.
+Use CSS for DOM and Playwright locator syntax for ARIA. An absent target is
+reported immediately unless you request `selectorWaitMs` or
+`--selector-wait-ms` in the range 0–10,000 ms. Selection ambiguity is reported
+separately. Counts are point-in-time observations.
+
 The compact response includes `retainedOriginal`: handle, bytes/hash, expiry and
 availability. `readObservation082({handle,action})` is a global client operation:
 no active tab is needed to read this immutable, already acquired value. Actions:
@@ -21,6 +28,14 @@ result-delivery engine: process-local, ten-minute expiry checked on access, stan
 policy with cost acknowledgement. Expiry/release/restart loses the handle; use an
 explicit artifact for durable evidence. A budget refusal is returned as unavailable
 retention, never as a promise that a compact prefix is the full source.
+
+For a diff from that original, use `{mode:"diff", previousHandle:handle}`
+with the same claimed tab, source, selector and selection policy. The handle
+avoids retransmitting the original snapshot through the request budget.
+Use either `previousHandle` or the explicit `previous` object. CLI sessions use
+the durable artifact with `--previous PATH`. If a call requests both local
+artifact output and process-local retention and the artifact write fails,
+retention created by that call is released.
 
 Retaining adds serialization/memory overhead and may keep sensitive page content.
 Choose it when likely useful. Query only relevant portions, or read/export the full
