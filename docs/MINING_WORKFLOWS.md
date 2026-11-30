@@ -1,8 +1,8 @@
 # Token-aware browser work and recoverable acquisition
 
-See [release metadata](RELEASE.json) and [repository checks](REPOSITORY_CHECKS.md).
+See [release metadata](../RELEASE.json) and [repository checks](REPOSITORY_CHECKS.md).
 The original acquisition receipt MINING_VERIFICATION.json is local archive material. This guide extends
-ACCESS_WORKFLOWS.md without replacing the existing full/native/CDP routes.
+docs/ACCESS_WORKFLOWS.md without replacing the existing full/native/CDP routes.
 The external audit and token-budget addendum remain unchanged historical inputs:
 ../../docs/anarcheolog/reports/2026-11-08-devaiaye-mining-audit/REPORT.md.
 

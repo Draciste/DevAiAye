@@ -5,9 +5,9 @@ import {attachMcpSchemaId085,browserActions085,browserActionForMethod,browserMcp
 import {resultDeliveryPolicySchema} from './result-delivery049.mjs';
 import {conventionsSchema078} from './conventions078.mjs';
 const lifecycleGuides={
- attach:'CONNECTION077.md', open:'NAVIGATION072.md', tabs:'EXTENSION092.md',
- claim:'EXTENSION092.md', dev:'CATALOG.md', closeOwned:'LIFECYCLE083.md', release:'EXTENSION092.md',
- detach:'CONNECTION077.md'
+ attach:'docs/CONNECTION077.md', open:'docs/NAVIGATION072.md', tabs:'docs/EXTENSION092.md',
+ claim:'docs/EXTENSION092.md', dev:'CATALOG.md', closeOwned:'docs/LIFECYCLE083.md', release:'docs/EXTENSION092.md',
+ detach:'docs/CONNECTION077.md'
 };
 const mcpLifecycle=Object.fromEntries(Object.keys(browserActions085).map(action=>{
  const inputSchema=browserMcpActionInputSchema085(action);
@@ -24,7 +24,7 @@ export const parityQuerySchema={
 };
 const queryError=(code,message)=>Object.assign(Error(message),{code,dispatch:'not-attempted',effectUnknown:false});
 export function describeParityContract(method){
- const browser={...mcpLifecycle,attach:{kind:'lifecycle',entry:'attach',inputSchema:attachSchema077,schemaArgument:'options',guide:'CONNECTION077.md'},...Object.fromEntries(Object.entries(developerRegistry).filter(([,v])=>v.inputSchema).map(([k,v])=>[k,{kind:v.kind,inputSchema:v.inputSchema,schemaArgument:v.schemaArgument,entry:'dev',guide:v.guide}]))};
+ const browser={...mcpLifecycle,attach:{kind:'lifecycle',entry:'attach',inputSchema:attachSchema077,schemaArgument:'options',guide:'docs/CONNECTION077.md'},...Object.fromEntries(Object.entries(developerRegistry).filter(([,v])=>v.inputSchema).map(([k,v])=>[k,{kind:v.kind,inputSchema:v.inputSchema,schemaArgument:v.schemaArgument,entry:'dev',guide:v.guide}]))};
  const local=Object.fromEntries(Object.entries(offlineContracts082).map(([k,v])=>[k,{...v,schemaArgument:'request'}]));
  if(method!==undefined){
   if(typeof method!=='string'||!method.trim())throw queryError('INVALID_SCHEMA_QUERY','Exact nonblank method name or qualified schema ID required');

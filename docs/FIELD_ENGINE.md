@@ -285,14 +285,14 @@ Chrome example returned the same requested three records in923 bytes versus
 
 ## Current network scope and full diagnostic routes
 
-NETWORK_SCOPE.md defines cheap origin-only summaries, acknowledged full metadata,
+docs/NETWORK_SCOPE.md defines cheap origin-only summaries, acknowledged full metadata,
 raw headers/message captures, all-forwarded Network.* events, original body reuse
 and navigation/heap health. Choose useful depth; warnings and actual losses remain
 explicit. Current receipts: SCOPE022_VERIFICATION.json. No automatic hooks.
 
 ## Prior audit repairs and diagnostics
 
-See AUDIT021_REPAIRS.md for F01-F10 and DIAGNOSTICS_AND_DISCOVERY.md for
+See AUDIT021_REPAIRS.md for F01-F10 and docs/DIAGNOSTICS_AND_DISCOVERY.md for
 AI-invoked environment/configuration/version checks, passive route discovery and
 filtered/drained network observation. No automatic diagnostic hooks were added.
 
@@ -316,7 +316,7 @@ not claims of universal coverage. See VNEXT_VERIFICATION.json (local archive mat
 
 Developer, background-job/handoff, source references, input/IME/upload, WebMCP,
 emulation/reset, selected CSS provenance, profile/source-map/logpoint and accepted
-outcome measurement routes: [COMMUNITY030_WORKFLOWS.md](COMMUNITY030_WORKFLOWS.md).
+outcome measurement routes: [docs/COMMUNITY030_WORKFLOWS.md](COMMUNITY030_WORKFLOWS.md).
 Use `dev` or `work {kind:"developer",options:{method,options,handle?}}` on demand;
 existing short `work` kinds remain valid. Qualification/conditional limits are
 recorded in COMMUNITY030_VERIFICATION.json (local archive material); previous platform evidence is unchanged.

@@ -42,7 +42,7 @@ For page text and controls use `browser.readPage`. For main-document declaration
 and buffered Resource Timing use `browser.diagnoseRoutes` with
 `includePerformance: true`. These reads have their own coverage and return no
 native snapshot, CDP frame/resource IDs or resource bodies. Review the exact
-[catalogue entry](CATALOG.md) using the provider qualifier.
+[catalogue entry](../CATALOG.md) using the provider qualifier.
 
 For ordinary navigation that needs an early observation, use `open` with
 `waitUntil: "commit"`, then read or wait in the same page. `pageReadiness` and

@@ -1,7 +1,7 @@
 # Archives/tyres field follow-through (0.4.39)
 
 Source: AnArcheolog's combined 2026-11-16 archives-and-tyres handoff, C01–C15.
-Earlier read defaults and diagnostics: [FIELD079.md](FIELD079.md).
+Earlier read defaults and diagnostics: [docs/FIELD079.md](FIELD079.md).
 It reports field observations and proposals, not fifteen independently reproduced
 code defects. Our disposition separates caller mistakes, source behavior,
 existing capabilities and justified product improvements. Original peer receipts

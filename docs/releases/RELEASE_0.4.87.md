@@ -15,5 +15,5 @@
   Unicode code points. Compact reads distinguish omitted text and scan
   exhaustion from an exact fit followed by excluded or empty nodes.
 
-See the [repository checks](REPOSITORY_CHECKS.md) and the relevant
-[operations](CATALOG.md) for supported settings and qualification.
+See the [repository checks](../REPOSITORY_CHECKS.md) and the relevant
+[operations](../../CATALOG.md) for supported settings and qualification.

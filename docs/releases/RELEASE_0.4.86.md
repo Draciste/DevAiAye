@@ -17,4 +17,4 @@
   preserving the original checkpoint and pending operation.
 - Portability CI pins both GitHub Actions to verified upstream commits.
 
-See [repository validation](REPOSITORY_CHECKS.md) for the tested scope.
+See [repository validation](../REPOSITORY_CHECKS.md) for the tested scope.

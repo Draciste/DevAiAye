@@ -19,4 +19,4 @@
   have formula meaning in a spreadsheet. The manifest identifies the mode.
 - Browser media transfer discloses browser-managed destination and page-reported
   bytes. The caller can select verified direct Node transport or explicitly opt
-  into browser trust. See [media transport](MEDIA040_NOTES.md).
+  into browser trust. See [media transport](../MEDIA040_NOTES.md).

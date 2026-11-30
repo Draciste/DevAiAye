@@ -1,7 +1,7 @@
 # Disruption and resource-amplification defenses
 
 On-demand guide for DevAiAye 0.4.26. These mechanisms extend
-[HARDENING066.md](HARDENING066.md); they do not classify a slow or broken website as
+[docs/HARDENING066.md](HARDENING066.md); they do not classify a slow or broken website as
 malicious. Preserve source, scope, incomplete coverage and uncertain effects.
 An exceeded budget establishes a processing boundary, not attacker intent.
 

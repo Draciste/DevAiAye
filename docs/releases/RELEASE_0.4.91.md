@@ -13,4 +13,4 @@
 - Portability CI includes the minimum supported Node.js version on Linux and
   verifies the packaged CLI there.
 
-See [repository checks](REPOSITORY_CHECKS.md) for test scope.
+See [repository checks](../REPOSITORY_CHECKS.md) for test scope.

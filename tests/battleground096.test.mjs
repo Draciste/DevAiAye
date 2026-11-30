@@ -290,7 +290,7 @@ test('scoped recipes compose ordinary navigation and explicit borrowed popup han
   assert.ok([...popup.steps,...observe.steps].every(step=>step.availableInCatalogue&&step.providerFit?.state==='scoped-page-route'));
   assert.equal(popup.steps[3].invoke.mcp.action,'release');
   assert.equal(popup.steps[3].tabIdFrom,'/lease/tabId');
-  assert.equal(describeCatalogue({provider,id:'browser.claimScopedPopup'}).item.guide,'EXTENSION092.md');
+  assert.equal(describeCatalogue({provider,id:'browser.claimScopedPopup'}).item.guide,'docs/EXTENSION092.md');
   assert.equal(describeCatalogue({provider,recipe:'understand-control'}).steps.find(s=>s.method==='browser.frameAccessibility073').providerFit.state,'native-route-unavailable');
   assert.equal(describeCatalogue({recipe:'delayed-content'}).steps[0].method,'browser.openProgressive');
 });

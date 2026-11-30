@@ -31,14 +31,14 @@ omissions; do not imply that a compact view includes everything.
   DOM approximations, possibly truncated, not exact accessible names. Use a
   retained `semanticAction` reference for an exact element instead of arbitrarily
   choosing the first same-name locator. Successful input still needs an app-level
-  postcondition when its result matters. Details: `CONTROLS053.md`.
+  postcondition when its result matters. Details: `docs/CONTROLS053.md`.
 - **D052-02:** `readingSession` is opt-in, library-only representation filtering.
   Explicit protected rows, a live view/revision witness, bounded TTL/rule count,
   bypass, remove/reset and visible suspended states keep it inspectable. DOM is
   untouched. It reduces returned representation, not source acquisition; each
   read uses witness/extract/witness, so it is useful only when that tradeoff helps.
   Arbitrary comments, links/media and unobserved SPA transitions cannot be inferred.
-  `READING053.md` explains when the helper is unsuitable and full reading is better.
+  `docs/READING053.md` explains when the helper is unsuitable and full reading is better.
 - **D052-03:** the existing `createVirtualRowCapture` adds `observe({detail:'summary'})`
   and `summary()`: new unique, updated, duplicate, absent-from-latest-DOM and accumulated
   counts. Ordinary calls retain full data and the final read. Stable IDs and query /
@@ -49,7 +49,7 @@ omissions; do not imply that a compact view includes everything.
   layers and daylight have separate fields. Comparisons identify observed changes;
   they do not assert pixel readiness or causal application success. Explicit DOM
   adapters remain useful where no exposed model exists; existing rich-app model
-  access remains available. Details: `MAP053.md`.
+  access remains available. Details: `docs/MAP053.md`.
 - **L052-01:** `controlCandidates({includeFormFields:true})` adds form controls to
   its existing optional open-shadow traversal. `semanticControls` remains a main
   document subtree reader. Neither is a complete cross-frame accessibility tree.

@@ -18,6 +18,6 @@
 - MCP setup and diagnostics describe the trust boundary of the local stdio
   process and its session names.
 
-See [repository checks](REPOSITORY_CHECKS.md) for Windows verification and
-[trace workflows](PARITY045_WORKFLOWS.md#implemented-scope) for archive budgets
+See [repository checks](../REPOSITORY_CHECKS.md) for Windows verification and
+[trace workflows](../PARITY045_WORKFLOWS.md#implemented-scope) for archive budgets
 and recovery.

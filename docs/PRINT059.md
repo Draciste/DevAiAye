@@ -45,7 +45,7 @@ keeps the record unresolved and prevents an unexamined new comparison.
 The operation is Chromium/CDP-provider-dependent. Unsupported or denied protocol
 operations return incomplete/error evidence and uncertain reset as appropriate;
 no sandbox, site control, enterprise policy or print permission is disabled.
-The style comparison is distinct from existing passive CAPTURE058.md diagnostics
+The style comparison is distinct from existing passive docs/CAPTURE058.md diagnostics
 and explicit capturePDF artifact generation/verification. Use the smallest route
 that resolves the question; larger raw representations remain available.
 

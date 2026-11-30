@@ -1,6 +1,6 @@
 # Fieldwork: existing primitives, joined evidence and full diagnostics
 
-Current refinements (0.4.29), including text forms and same-document cleanup: [PEER070.md](PEER070.md). The original 0.4.28 scope below remains versioned evidence.
+Current refinements (0.4.29), including text forms and same-document cleanup: [docs/PEER070.md](PEER070.md). The original 0.4.28 scope below remains versioned evidence.
 
 DevAiAye 0.4.28 integrates the AnArcheolog fieldwork feedback dated 2026-11-15.
 The report describes operational gaps and proposals, not nine newly reproduced

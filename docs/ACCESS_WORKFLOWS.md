@@ -43,8 +43,8 @@ original claim.
 
 
 Token-aware selection, bounded collection, observed-response reuse, local queries
-and recoverable result traversal: [MINING_WORKFLOWS.md](MINING_WORKFLOWS.md).
-For current release and qualification see [release metadata](RELEASE.json) and
+and recoverable result traversal: [docs/MINING_WORKFLOWS.md](MINING_WORKFLOWS.md).
+For current release and qualification see [release metadata](../RELEASE.json) and
 [repository checks](REPOSITORY_CHECKS.md).
 
 One library (`tools/browser-access.mjs`) and CLI (`tools/devaiaye.mjs`) use the
@@ -70,7 +70,7 @@ repeat an uncertain operation.
 | Legacy Welcome with native capability | Native Chrome tab ID, enrolled connection/document and current claim | Use supported `nativeCall`, target CDP, native watches, Page download events or CDP exports after verifying capability and grant. A scheduled close differs from verified absence of the native tab. |
 | Offline | Explicit local input or selected URL for browser-free acquisition | Pure local analysis needs neither claim nor network. Explicit Node HTTP acquisition can use the network. |
 
-Use the provider reported by the session. See [EXTENSION092.md](EXTENSION092.md) for connection and ID semantics.
+Use the provider reported by the session. See [docs/EXTENSION092.md](EXTENSION092.md) for connection and ID semantics.
 
 | Need | Method | Cost and limits |
 |---|---|---|
@@ -340,7 +340,7 @@ Windows live evidence is separate from Linux/macOS portability targets.
 
 The same facade/CLI also provides resources, resource-search, loaded-resource,
 inspect, isolated, diagnostics and performance. Check each operation's provider
-requirements in the [catalogue](CATALOG.md). The local archive retains the
+requirements in the [catalogue](../CATALOG.md). The local archive retains the
 original documented API expansion and DOCUMENTED_API_VERIFICATION.json.
 
 ```powershell

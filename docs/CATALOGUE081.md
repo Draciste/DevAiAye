@@ -24,7 +24,7 @@ Library-only entries keep `mcp:null`; a recipe does not create an MCP action.
 `inspectAccessSurface081` uses compact main-document inspection by default.
 Its opt-in full mode and frame/heuristic collection remain bounded; inspect
 coverage, source continuity and exact/semantic/heuristic provenance. See
-[SURFACES081.md](SURFACES081.md) for its contract. Parent/top-site identity and
+[docs/SURFACES081.md](SURFACES081.md) for its contract. Parent/top-site identity and
 execution-frame identity are separate. A discovered frame does not extend
 `waitForState`, `observeFormOutcome` or `sessionAuth` beyond their main-document
 contracts.

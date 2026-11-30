@@ -9,7 +9,7 @@ await client.inspectEventInterference(tabId, {
 });
 ```
 
-Historical 058 defaults are listed below. See [OBSERVATION059.md](OBSERVATION059.md) for ancestor probing and the expanded default event types. CDP can return all listeners for each queried target before local filtering.
+Historical 058 defaults are listed below. See [docs/OBSERVATION059.md](OBSERVATION059.md) for ancestor probing and the expanded default event types. CDP can return all listeners for each queried target before local filtering.
 
 A selector (default `body`, 1–512 characters) must match exactly one main-document element. Optional `includeDocument` and `includeWindow` add those two targets, for at most three targets total. `types` defaults to copy, cut, contextmenu, selectstart, pointerdown, mousedown, click, keydown, beforeinput, submit, dragstart, beforeprint and afterprint; 1–32 unique lowercase event names of at most 64 characters are accepted. `maxListeners` limits matching output across all targets (default 100, range 1–500). The native Document prototype's `querySelectorAll` is used, but main-world prototype tampering is not detected, and selector matching itself may traverse the document before uniqueness is known.
 

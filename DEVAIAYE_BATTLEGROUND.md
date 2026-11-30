@@ -109,7 +109,7 @@ exercise in a feature test. Availability can vary by date, host, and profile.
 
 Use local fixtures for comparisons such as a normal 200 response versus a 200
 interstitial, 403, 429, redirects, delayed content, and open and closed shadow DOM.
-See [repository checks](REPOSITORY_CHECKS.md) for the checkout and disposable
+See [repository checks](docs/REPOSITORY_CHECKS.md) for the checkout and disposable
 browser suites. Possible sources for new scenarios include [MiniWoB++](https://miniwob.farama.org/),
 [BrowserGym](https://github.com/ServiceNow/BrowserGym), [WebArena](https://webarena.dev/),
 and [VisualWebArena](https://github.com/web-arena-x/visualwebarena).

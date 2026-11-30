@@ -105,7 +105,7 @@ test('the disposable catalogue returns copies, and visual discovery points to th
   assert.deepEqual(listDisposableScenarios084().scenarios,['kanban','canvas','booking']);
   const id = 'browser.captureParityVisual';
   assert.equal(describeParityContract(id).guide, describeCatalogue({id}).item.guide);
-  assert.equal(describeCatalogue({id}).item.guide,'CUA_INSPIRED084.md');
+  assert.equal(describeCatalogue({id}).item.guide,'docs/CUA_INSPIRED084.md');
 });
 
 test('a rejected watch close leaves the download usable and a lost close is reconciled', async () => {

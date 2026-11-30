@@ -140,7 +140,7 @@ Current measured verification and platform limits: AUDIT057_VERIFICATION.json.
 
 ## Wider DOM pitfalls
 
-[DOM_HARDENING057.md](DOM_HARDENING057.md) documents prototype-based reads and
+[docs/DOM_HARDENING057.md](DOM_HARDENING057.md) documents prototype-based reads and
 opt-in inspectDOMHazards for duplicate IDs, form API name collisions and label
 relationships. Shared native DOM access also protects selected-text and CSS media
 reads; the semantic serialized runtime receives that helper once rather than

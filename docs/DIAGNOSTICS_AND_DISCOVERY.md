@@ -9,7 +9,7 @@ or per-action hooks. This does not restrict ordinary automatic DevAiAye/browser
 startup or feedback from selected operations. Local/passive checks do not attach,
 expand permissions or switch profiles. Deliberately selected active probes and
 audits can have documented effects, including navigation or capture; select their
-scope and inspect their warnings. See ADOPTION061.md and LIGHTHOUSE064.md.
+scope and inspect their warnings. See docs/ADOPTION061.md and LIGHTHOUSE064.md.
 
 ## Environment, configuration and versions
 
@@ -17,7 +17,7 @@ For an already claimed tab with uncertain navigation, consider
 `navigationStatus072`: current frame/document and available navigation timing,
 recorded attempt, weak content hints and unchecked task postcondition are separate.
 Native warning UI is not inferred from page text. Diagnostics CLI JSON export and
-pending-page/cursor recovery: [NAVIGATION072.md](NAVIGATION072.md).
+pending-page/cursor recovery: [docs/NAVIGATION072.md](NAVIGATION072.md).
 
 On partial diagnostics setup, `diagnosticsCleanup.confirmedEnableCommands`
 lists prior successful CDP enable commands. Its cleanup scope is the observer
@@ -120,7 +120,7 @@ and prior qualification remain; 0.2.3 acceptance: UBO023_VERIFICATION.json.
 
 On-demand action diagnosis, auth/storage reasons, observer resource usage,
 CSS/source-map/logpoint/profile routes and background-work recovery are documented
-in [COMMUNITY030_WORKFLOWS.md](COMMUNITY030_WORKFLOWS.md). Existing doctor and passive
+in [docs/COMMUNITY030_WORKFLOWS.md](COMMUNITY030_WORKFLOWS.md). Existing doctor and passive
 route discovery remain the cheap entry; no automatic capture/probing was added.
 Historical scoped qualification: COMMUNITY030_VERIFICATION.json.
 

@@ -10,4 +10,4 @@ These are bounded, point-in-time main-document helpers; no browser execution or 
 
 The historical synthetic suite passed 12 checks. Use `npm test` from the current checkout. Windows existing Chrome additionally passed an owned fixture with 300 select options and separately scoped archive sections; live ARON behavior is not claimed. See AUDIT056_VERIFICATION.json (local project material).
 
-Since 0.4.16, optional geometry/labels and custom DOM hazards are described in selection057.md (local project material) and [DOM_HARDENING057.md](DOM_HARDENING057.md).
+Since 0.4.16, optional geometry/labels and custom DOM hazards are described in selection057.md (local project material) and [docs/DOM_HARDENING057.md](DOM_HARDENING057.md).

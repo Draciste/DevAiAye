@@ -9,4 +9,4 @@
 - The local media test server resolves routes only from its fixture table.
   The catalogue tests launch fixed stdio MCP fixtures directly.
 - Existing operation guards, confirmation receipts and browser capabilities
-  continue to apply. See [browser script arguments and transport](HARDENING066.md#browser-script-arguments-and-transport).
+  continue to apply. See [browser script arguments and transport](../HARDENING066.md#browser-script-arguments-and-transport).

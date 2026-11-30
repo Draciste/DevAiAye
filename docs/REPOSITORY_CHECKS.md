@@ -1,6 +1,12 @@
 # Repository checks
 
-For live browser coverage, choose scenarios from [DevAiAye Battleground](DEVAIAYE_BATTLEGROUND.md) that exercise the changed behavior and its neighboring paths.
+For live browser coverage, choose scenarios from [DevAiAye Battleground](../DEVAIAYE_BATTLEGROUND.md) that exercise the changed behavior and its neighboring paths.
+
+## 0.5.1 qualification on Windows
+
+All 118 checkout tests passed with disposable Chrome and the installed media
+toolchain. The catalogue tests resolve guides for methods, families and
+recipes. The npm package includes the guide tree and version notes.
 
 ## 0.5.0 qualification on Windows
 

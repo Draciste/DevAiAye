@@ -11,7 +11,7 @@ observations, and checkpoint and result-delivery repairs.
 - Resource acquisition applies destination policy before connecting or
   following a redirect. Browser acquisition keeps caller-supplied
   credentials out of page code, and same-origin resource export stops at
-  redirects. Use the [acquisition guide](ACCESS_WORKFLOWS.md) to select a route.
+  redirects. Use the [acquisition guide](../ACCESS_WORKFLOWS.md) to select a route.
 - Optional native media processing accepts directly opened files through a
   restricted input path. Use FFmpeg and FFprobe builds with the required
   descriptor and format controls. Schema validation with a caller-provided
@@ -34,4 +34,4 @@ observations, and checkpoint and result-delivery repairs.
 - Catalogue results isolate fixture options and point screenshot discovery
   and its exact schema to the same guide.
 
-See [repository validation](REPOSITORY_CHECKS.md) for the tested scope.
+See [repository validation](../REPOSITORY_CHECKS.md) for the tested scope.

@@ -11,22 +11,23 @@ implementation notes and verification records.
 
 | Version | Published (UTC) | Main changes |
 | --- | --- | --- |
-| [0.5.0](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.0) | 2026-11-30 | Check media download destinations before connecting and bound snapshot collection before hashing and retention. [Notes](RELEASE_0.5.0.md) |
-| [0.4.99](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.99) | 2026-11-30 | Visible goals, redirect evidence, scoped grid coverage, literal readiness recovery, borrowed MCP release, and input diagnostics. [Notes](RELEASE_0.4.99.md) |
-| [0.4.98](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.98) | 2026-11-30 | Clipped scroll witnesses, exact navigation goals, separate readiness and capture budgets, explicit grid evidence, and scoped popup handoff. [Notes](RELEASE_0.4.98.md) |
-| [0.4.97](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.97) | 2026-11-30 | Scoped readiness, navigation and access evidence, frame reading, visible-row and control diagnostics, and Battleground. [Notes](RELEASE_0.4.97.md) |
-| [0.4.96](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.96) | 2026-11-30 | Install Lighthouse, FFmpeg and ffprobe as standard setup dependencies and expose their presence in diagnostics. [Notes](RELEASE_0.4.96.md) |
-| [0.4.95](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.95) | 2026-11-29 | Check the Sharp codec before screenshot or tile assembly work. Explain incomplete image dimensions and optional native packages. [Notes](RELEASE_0.4.95.md) |
-| [0.4.94](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.94) | 2026-11-29 | Unify CLI, MCP, package and runtime version reporting and automatically test release tags. [Notes](RELEASE_0.4.94.md) |
-| [0.4.93](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.93) | 2026-11-29 | Publish connection guidance and fix links emitted by expanded CLI help. [Notes](RELEASE_0.4.93.md) |
-| [0.4.92](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.92) | 2026-11-29 | Improve navigation recovery, evidence projections, capture bounds, and scoped media diagnostics. [Notes](RELEASE_0.4.92.md) |
-| [0.4.91](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.91) | 2026-11-29 | Preserve Unicode at preview boundaries and distinguish CLI startup failures from uncertain browser effects. [Notes](RELEASE_0.4.91.md) |
-| [0.4.90](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.90) | 2026-11-29 | Encode arguments for browser scripts and use private transient files for script transport. [Notes](RELEASE_0.4.90.md) |
-| [0.4.89](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.89) | 2026-11-29 | Correct audit findings across data boundaries, diagnostics, and result verification. [Notes](RELEASE_0.4.89.md) |
-| [0.4.88](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.88) | 2026-11-29 | Describe browser-provider limits in the catalogue and surface alternatives and diagnostic evidence. [Notes](RELEASE_0.4.88.md) |
-| [0.4.87](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.87) | 2026-11-28 | Bound trace viewing, media operations and observer behavior. [Notes](RELEASE_0.4.87.md) |
-| [0.4.86](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.86) | 2026-11-28 | Integrate scan and audit fixes for result boundaries, media evidence, and browser workflows. [Notes](RELEASE_0.4.86.md) |
-| [0.4.85](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.85) | 2026-11-28 | First tagged release. Harden browser and local processing and improve media, checkpoint, and result evidence. [Notes](RELEASE_0.4.85.md) |
+| [0.5.1](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.1) | 2026-11-30 | Move the guides and release notes into documented directories and keep catalogue, CLI, MCP, and package paths in sync. [Notes](docs/releases/RELEASE_0.5.1.md) |
+| [0.5.0](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.0) | 2026-11-30 | Check media download destinations before connecting and bound snapshot collection before hashing and retention. [Notes](docs/releases/RELEASE_0.5.0.md) |
+| [0.4.99](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.99) | 2026-11-30 | Visible goals, redirect evidence, scoped grid coverage, literal readiness recovery, borrowed MCP release, and input diagnostics. [Notes](docs/releases/RELEASE_0.4.99.md) |
+| [0.4.98](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.98) | 2026-11-30 | Clipped scroll witnesses, exact navigation goals, separate readiness and capture budgets, explicit grid evidence, and scoped popup handoff. [Notes](docs/releases/RELEASE_0.4.98.md) |
+| [0.4.97](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.97) | 2026-11-30 | Scoped readiness, navigation and access evidence, frame reading, visible-row and control diagnostics, and Battleground. [Notes](docs/releases/RELEASE_0.4.97.md) |
+| [0.4.96](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.96) | 2026-11-30 | Install Lighthouse, FFmpeg and ffprobe as standard setup dependencies and expose their presence in diagnostics. [Notes](docs/releases/RELEASE_0.4.96.md) |
+| [0.4.95](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.95) | 2026-11-29 | Check the Sharp codec before screenshot or tile assembly work. Explain incomplete image dimensions and optional native packages. [Notes](docs/releases/RELEASE_0.4.95.md) |
+| [0.4.94](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.94) | 2026-11-29 | Unify CLI, MCP, package and runtime version reporting and automatically test release tags. [Notes](docs/releases/RELEASE_0.4.94.md) |
+| [0.4.93](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.93) | 2026-11-29 | Publish connection guidance and fix links emitted by expanded CLI help. [Notes](docs/releases/RELEASE_0.4.93.md) |
+| [0.4.92](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.92) | 2026-11-29 | Improve navigation recovery, evidence projections, capture bounds, and scoped media diagnostics. [Notes](docs/releases/RELEASE_0.4.92.md) |
+| [0.4.91](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.91) | 2026-11-29 | Preserve Unicode at preview boundaries and distinguish CLI startup failures from uncertain browser effects. [Notes](docs/releases/RELEASE_0.4.91.md) |
+| [0.4.90](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.90) | 2026-11-29 | Encode arguments for browser scripts and use private transient files for script transport. [Notes](docs/releases/RELEASE_0.4.90.md) |
+| [0.4.89](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.89) | 2026-11-29 | Correct audit findings across data boundaries, diagnostics, and result verification. [Notes](docs/releases/RELEASE_0.4.89.md) |
+| [0.4.88](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.88) | 2026-11-29 | Describe browser-provider limits in the catalogue and surface alternatives and diagnostic evidence. [Notes](docs/releases/RELEASE_0.4.88.md) |
+| [0.4.87](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.87) | 2026-11-28 | Bound trace viewing, media operations and observer behavior. [Notes](docs/releases/RELEASE_0.4.87.md) |
+| [0.4.86](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.86) | 2026-11-28 | Integrate scan and audit fixes for result boundaries, media evidence, and browser workflows. [Notes](docs/releases/RELEASE_0.4.86.md) |
+| [0.4.85](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.85) | 2026-11-28 | First tagged release. Harden browser and local processing and improve media, checkpoint, and result evidence. [Notes](docs/releases/RELEASE_0.4.85.md) |
 
 ## First GitHub source snapshot
 
@@ -36,7 +37,7 @@ Qualified locally on 24 November and imported into GitHub on 28 November
 2026. Added disposable browser scenarios, workflow observation and evidence
 export, and screenshot-bound pointer input. The import had no release tag.
 [Source snapshot](https://github.com/Draciste/DevAiAye/tree/f602cc0722cb1124f548f91f45e34a422e379c65) ·
-[Implementation notes](CUA_INSPIRED084.md).
+[Implementation notes](docs/CUA_INSPIRED084.md).
 
 ## Local development before the GitHub import
 

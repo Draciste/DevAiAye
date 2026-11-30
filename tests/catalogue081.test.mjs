@@ -27,6 +27,21 @@ test('public schema guide references resolve and lifecycle routes agree',()=>{
  assert.ok(existsSync(new URL('../'+wrapper.guide,import.meta.url)));
 });
 
+test('all catalogue methods, families and recipes resolve their guides from the release root',()=>{
+ const manifest=describeCatalogue({full:true});
+ const index=describeCatalogue();
+ const rows=[
+  ...manifest.items.map(item=>[item.id,item.guide]),
+  ...Object.entries(manifest.depth).map(([id,family])=>[id,family.guide]),
+  ...index.recipes.ids.map(id=>[id,recipe(id).guide]),
+  ['index',index.guidance]
+ ];
+ for(const [id,guide] of rows){
+  assert.ok(guide,id);
+  assert.ok(existsSync(new URL('../'+guide,import.meta.url)),id+' '+guide);
+ }
+});
+
 test('scoped extension catalogue marks native operations and gives bounded page alternatives',()=>{
  const provider='playwright-extension-pages';
  const describe=id=>describeCatalogue({id,provider,minimal:true}).item;
@@ -100,7 +115,7 @@ test('task aliases discover actual operations and optional recipes, including no
 test('recipe routes and typed schema placement derive from the actual current registry',()=>{
  for(const id of recipeIds){
   assert.ok(catalogueInputSchema.properties.recipe.enum.includes(id),id);
-  const r=recipe(id);assert.equal(r.guide,'CATALOGUE081.md');assert.ok(existsSync(new URL('../'+r.guide,import.meta.url)));
+  const r=recipe(id);assert.equal(r.guide,'docs/CATALOGUE081.md');assert.ok(existsSync(new URL('../'+r.guide,import.meta.url)));
   for(const step of r.steps){
    assert.equal(step.availableInCatalogue,true,step.method);
    const row=detail(step.method);assert.deepEqual(step.invoke,row.invoke,step.method);assert.equal(step.via,row.surface);assert.equal(step.typed,row.schemaAvailable);
@@ -117,7 +132,7 @@ test('recipe routes and typed schema placement derive from the actual current re
 
 test('compact and expanded access inspection retain the registered options surface',async()=>{
  const row=detail('browser.inspectAccessSurface081');assert.equal(row.family,'diagnostics');assert.equal(row.surface,'dev');assert.equal(row.schemaArgument,'options');
- assert.equal(row.guide,'SURFACES081.md');assert.equal(row.invoke.mcp.requestMethod,row.name);
+ assert.equal(row.guide,'docs/SURFACES081.md');assert.equal(row.invoke.mcp.requestMethod,row.name);
  assert.deepEqual(row.inputSchema,developerRegistry[row.name].inputSchema);
  const validate=ajv.compile(row.inputSchema),c={leases:new Map([[7,{}]])},seen=[];
  c.inspectAccessSurface081=async(tabId,options)=>{seen.push({tabId,options});return {action:'none',applicationVerification:'not-checked'};};

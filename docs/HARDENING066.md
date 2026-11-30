@@ -127,7 +127,7 @@ Discover only the relevant schema/guide through the existing catalogue, e.g.
 
 Limits stop processing at selected boundaries, not every allocation in a producer.
 From 0.4.26 selected Node paths reject native-detectable Proxy objects before reflection;
-[ATTACK067.md](ATTACK067.md) describes further event/output and PNG protections.
+[docs/ATTACK067.md](ATTACK067.md) describes further event/output and PNG protections.
 Already-materialized huge objects, browser-side Proxy reflection, blocking page
 getters, Chrome's own serialization, native codecs, GPU drivers, external processes
 and an OS kill/fatal runtime OOM cannot be made catchable by a JS `catch` block.

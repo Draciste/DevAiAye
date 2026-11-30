@@ -10,5 +10,5 @@
 - Reader, control and artifact guides point to the maintained test suite and
   identify historical qualification material.
 
-See [repository checks](REPOSITORY_CHECKS.md) and the
-[function catalogue](CATALOG.md) for scope and examples.
+See [repository checks](../REPOSITORY_CHECKS.md) and the
+[function catalogue](../../CATALOG.md) for scope and examples.
