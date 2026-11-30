@@ -48,6 +48,7 @@ jobs:
           archive=$(npm pack --pack-destination "$package_dir" --silent)
           tar -xf "$package_dir/$archive" -C "$package_dir"
           cd "$package_dir/package"
+          node bin/devaiaye.mjs version
           npm run setup
           node bin/devaiaye.mjs version
           node bin/devaiaye.mjs catalog --method local.inspectBrowserArtifact

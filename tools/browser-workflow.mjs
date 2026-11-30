@@ -5,7 +5,7 @@ import {mapVisualInput084,visualGeometry084,visualInput084Schema} from './visual
 import {requireCodePointText,withinCodePoints} from './utf16-slice.mjs';
 import {interactionHints063} from './interaction-hints063.mjs';
 import {select057,selectReceiptCode057,selectBySchema057,selectValueSchema057} from './browser-select057.mjs';
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {originalClaimGuard083} from './claim-guard083.mjs';
 import {dataProperty066} from './data-boundary066.mjs';
 import {unsatisfiedBaselineSchema078,validateAudit078} from './audit078.mjs';
@@ -13,7 +13,14 @@ import {fieldRuntimeSource,visibleTextPredicate} from './field-runtime.mjs';
 
 // Private evidence for projected reads. Keeping it off the result object also
 // keeps it out of stdout, retained artifacts and structural inspections.
-export const projectedReadSources=new WeakMap();
+import {projectedReadSources} from './result-completeness086.mjs';
+export {projectedReadSources};
+export const gridReadRecovery=Object.freeze({
+ grid_scope_required:'Select one DOM table, grid, row group, row or listbox. Use gridStructure for a selected cell and its row context.',
+ grid_document_changed:'Restart paging in the current document.',
+ grid_continuation_changed:'The selected root, page options or observed row order changed. Restart paging from the current scope.',
+ grid_continuation_unverified:'The traversal could not verify the preceding rows within the current bounds. Increase the node budget or start from a narrower scope.'
+});
 
 // Serialized independently into the page. Document hit testing retargets shadow
 // descendants to their host; descend available open roots before diagnosing overlays.
@@ -29,7 +36,7 @@ export function pointerHitRuntime082(el,x,y){
 import {describeTarget} from './target-description.mjs';
 import {postActionCode} from './post-action.mjs';
 import {schemaFailure082} from './schema-feedback082.mjs';
-import {actionRecovery076} from './feedback076.mjs';
+import {actionRecovery076,playwrightSelectorSyntaxError} from './feedback076.mjs';
 const positive=(v,name,max)=>{if(!Number.isSafeInteger(v)||v<1||v>max)throw new Error('Invalid '+name);};
 const selector=(value,name='selector')=>requireCodePointText(value,name,4096);
 const predicateReasons=['url-not-matched','selector-not-found','selector-ambiguous','count-mismatch','not-visible','text-not-matched','attribute-not-matched','value-not-matched','source-changed','observation-failed','text-read-incomplete','visible-text-incomplete','predicate-not-matched','already-satisfied','baseline-unknown','observation-after-deadline','observation-deadline'];
@@ -150,8 +157,7 @@ async function read(client,tabId,body,options,targetOptions){
  try{const code=await client.targetCode(tabId,body,targetOptions);stage='read-command';return await client.run(code,options);}
  catch(cause){
   const message=dataProperty066(cause,'message');
-  const invalidSelector=stage==='read-command'&&typeof message==='string'&&
-   /^locator\.\w+: Unexpected token [^\r\n]{1,256} while parsing css selector\b/i.test(message.slice(0,512));
+  const invalidSelector=stage==='read-command'&&playwrightSelectorSyntaxError(message);
   const err=Object.assign(Error(invalidSelector?'The provider rejected the CSS selector syntax.':'Read operation failed; no mutation was dispatched.',{cause}),{
    code:'READ_OPERATION_FAILED',tabId,effectUnknown:false,
    readDiagnostic:{stage,...(invalidSelector?{category:'invalid-selector'}:{}),claim:client.leases?.has?.(tabId)?'present-locally':'unverified'}
@@ -176,7 +182,7 @@ export function validateWaitForState(options={}){
 export const workflowSchemas={scrollPage:{type:'object',additionalProperties:false,properties:{id:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,96}$'},selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},rowWitness:{type:'object',additionalProperties:false,required:['selector','keyAttribute'],properties:{selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},keyAttribute:{type:'string',pattern:'^(?:id|aria-rowindex|data-[a-zA-Z0-9_-]{1,64})$'}}},deltaX:{type:'integer',minimum:-100000,maximum:100000},deltaY:{type:'integer',minimum:-100000,maximum:100000},timeoutMs:{type:'integer',minimum:1,maximum:30000},postcondition:{type:'object',additionalProperties:false,minProperties:1,properties:{selector:{type:'string',minLength:1,maxLength:4096},text:{type:'string',minLength:1,maxLength:4096},url:{type:'string',minLength:1,maxLength:8192},attribute:{type:'object',additionalProperties:false,required:['name','value'],properties:{name:{type:'string',pattern:'^[a-zA-Z_:][a-zA-Z0-9_.:-]{0,127}$'},value:{type:'string',maxLength:4096}}},value:{type:'string',maxLength:4096},count:{type:'integer',minimum:0,maximum:10000}}}},anyOf:[{required:['deltaX'],properties:{deltaX:{not:{const:0}}}},{required:['deltaY'],properties:{deltaY:{not:{const:0}}}}]}};
 export function validateReadPageOptions(options={}){
  validateAudit078('readPage',options);
- const {selector:sel='body',target:spec,exclude=[],includeFormValues=false,gridPage=null,collectControls=gridPage===null,maxNodes=10000,maxChars=16000,maxItems=100,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,visualInventory=0,widgetState=false,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw'}=options;
+ const {selector:sel='body',target:spec,exclude=[],includeFormValues=false,gridPage=null,collectControls=gridPage===null,maxNodes=10000,maxChars=16000,maxItems=100,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,visualInventory=0,visualTypes,widgetState=false,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw'}=options;
  selector(sel);
  if(!Array.isArray(exclude)||exclude.length>50)throw Error('Invalid exclude');
  exclude.forEach(s=>selector(s,'exclude'));
@@ -186,7 +192,10 @@ export function validateReadPageOptions(options={}){
  if(typeof relatedContext!=='boolean')throw Error('Invalid relatedContext');
  if(!['raw','path'].includes(urlMode))throw Error('Invalid readPage urlMode');
  positive(maxContextNodes,'maxContextNodes',10000);positive(maxContextChars,'maxContextChars',100000);
- return {locator:locatorSpec(spec,sel),defaultScope:options.selector===undefined&&spec===undefined,req:{selector:sel,exclude,includeFormValues,collectControls,maxNodes,maxChars,maxItems,independentBudgets:gridPage!==null||independentBudgets,gridStructure:gridPage!==null||gridStructure,visibility,frameOwnerHint,visualContentHint,visualInventory,gridPage,widgetState,relatedContext,maxContextNodes,maxContextChars,urlMode}};
+ const locator=locatorSpec(spec,sel);
+ const gridBinding=gridPage&&(gridPage.guardContinuation||gridPage.cursor)?
+  createHash('sha256').update(JSON.stringify([locator,exclude,visibility,gridPage.rows])).digest('hex'):null;
+ return {locator,defaultScope:options.selector===undefined&&spec===undefined,req:{selector:sel,exclude,includeFormValues,collectControls,maxNodes,maxChars,maxItems,independentBudgets:gridPage!==null||independentBudgets,gridStructure:gridPage!==null||gridStructure,visibility,frameOwnerHint,visualContentHint,visualInventory,visualTypes,gridPage,gridBinding,widgetState,relatedContext,maxContextNodes,maxContextChars,urlMode}};
 }
 export const workflowMethods={
  async preflight(tabId,options={},guard){
@@ -239,22 +248,24 @@ export const workflowMethods={
   const page=dataProperty066(acquired,'page');
   const result=page??acquired;
   if(result?.error){
-   const frameHint=result.childFrames>0? 'Use frameSummary with includeReadTargets and readFrame050 for a selected child document.':null;
+   const frameHint=result.error==='scope_not_found'&&result.childFrames>0? 'Use frameSummary with includeReadTargets and readFrame050 for a selected child document.':null;
    const e=new Error('Read failed: '+result.error+(frameHint?'. '+frameHint:''));
    Object.assign(e,{code:'READ_PAGE_'+result.error.toUpperCase(),effectUnknown:false,dispatch:'attempted-result-unusable',
-    diagnostic:{kind:'semantic-scope',reason:result.error,scope:acquired.scopeChoice,matches:result.matches,next:frameHint??(result.error==='grid_scope_required'?'Select one DOM table, grid or a row group within it.':result.error==='grid_document_changed'?'Restart paging in the current document.':'Check the explicit selector and the current document.')}});
+    diagnostic:{kind:'semantic-scope',reason:result.error,scope:acquired.scopeChoice,matches:result.matches,next:frameHint??(
+     result.error==='scope_ambiguous'?'Narrow the selector within the current document or choose an explicit nth match after verifying the intended element.':
+      Object.hasOwn(gridReadRecovery,result.error)?gridReadRecovery[result.error]:'Check the explicit selector and the current document.')}});
    throw e;
   }
   const nextSteps=[];const coverage=result?.coverage;
   if(coverage?.controlsOmitted)nextSteps.push({method:'browser.semanticControls',surface:'developer and library',reason:'Control metadata omitted; inspect the selected control scope without repeating all prose.',optionsHint:'Choose selectorDetail hints/none and includeContext/includeCandidates only when needed.',detail:'catalog --method browser.semanticControls'});
   if(coverage?.textOmitted||coverage?.endReason==='maxNodes'||coverage?.endReason==='maxChars')nextSteps.push({method:'browser.readPage',surface:'developer and library',reason:'Selected text or traversal incomplete; choose a narrower meaningful scope or explicit larger budget.',detail:'catalog --method browser.readPage'});
-  if(coverage?.representations?.grid?.complete===false)nextSteps.push({method:'browser.readPage',surface:'developer and library',reason:'Selected grid representation is incomplete. Choose a smaller row page, a narrower scope or a larger relevant budget.',detail:'catalog --method browser.readPage'});
+  if(coverage?.representations?.grid?.complete===false||coverage?.representations?.listbox?.complete===false)nextSteps.push({method:'browser.readPage',surface:'developer and library',reason:'Selected rows or options are incomplete. Choose a smaller page, a narrower scope or a larger relevant budget.',detail:'catalog --method browser.readPage'});
   const output={kind:'page-read',...result,scopeChoice:acquired.scopeChoice,...(nextSteps.length?{coverage:{...coverage,nextSteps}}:{})};
-  if(timing)return {value:output,sources:acquired.sources,rendererCapture:acquired.rendererCapture};
   if(req.urlMode==='path'&&page!==undefined){
    const sources=dataProperty066(acquired,'sources');
    if(Array.isArray(sources)&&sources.length===2)projectedReadSources.set(output,sources);
   }
+  if(timing)return {value:output,sources:acquired.sources,rendererCapture:acquired.rendererCapture};
   return output;
  },
  async waitForState(tabId,options){

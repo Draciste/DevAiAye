@@ -8,7 +8,7 @@ import {observation082Methods,retainObservation082,retainedObservationValue082,r
 import {accessSurface081Methods} from './access-surface081.mjs';
 import {field079Methods} from './field079.mjs';
 import {audit078Methods} from './audit078.mjs';
-import {recordWarnings076} from './feedback076.mjs';
+import {recordWarnings076,playwrightSelectorSyntaxError} from './feedback076.mjs';
 import {attachOptions077} from './connection077.mjs';
 import {types} from 'node:util';
 import {AsyncLocalStorage} from 'node:async_hooks';
@@ -809,13 +809,19 @@ export class BrowserAccess {
     const before=input.selector&&input.selectorWaitMs?await target.evaluate(identify):null;
     if(before!==null){
      try{
-      const observed=await target.waitForFunction(selector=>document.querySelector(selector)!==null,input.selector,{timeout:input.selectorWaitMs});
-      await observed.dispose();
+      const observed=await target.waitForFunction(selector=>{
+       try{return document.querySelector(selector)!==null;}
+       catch(error){if(error.name==='SyntaxError')return 'invalid-selector';throw error;}
+      },input.selector,{timeout:input.selectorWaitMs});
+      try{if(await observed.jsonValue()==='invalid-selector')return {error:'invalid-selector'};}
+      finally{await observed.dispose();}
      }catch(error){if(error.name!=='TimeoutError')throw error;}
     }
     return target.evaluate(({input,before})=>{
      if(before!==null&&before!==String(performance.timeOrigin))return {error:'source_changed'};
-     const matches=input.selector?document.querySelectorAll(input.selector):null;
+     let matches;
+     try{matches=input.selector?document.querySelectorAll(input.selector):null;}
+     catch(error){if(error.name==='SyntaxError')return {error:'invalid-selector'};throw error;}
      const count=matches?.length??Number(!!document.documentElement);
      if(count>1&&input.selection==='unique')return {error:'ambiguous-match',matches:count};
      const root=matches?matches[0]:document.documentElement;
@@ -825,7 +831,9 @@ export class BrowserAccess {
    const initial=await target.evaluate(()=>({document:String(performance.timeOrigin),selector:document.body?'body':':root'}));
    const chosen=input.selector||initial.selector;
    const locator=target.locator(chosen);
-   let count=await locator.count();
+   let count;
+   try{count=await locator.count();}
+   catch(error){if((${playwrightSelectorSyntaxError.toString()})(error.message))return {error:'invalid-selector'};throw error;}
    if(count===0&&input.selectorWaitMs){
     try{await locator.first().waitFor({state:'attached',timeout:input.selectorWaitMs});}
     catch(error){if(error.name!=='TimeoutError')throw error;}
@@ -853,6 +861,9 @@ export class BrowserAccess {
    }`),{admissionGuard:guard.check,maxOutputBytes:observationLimits.transportBytes});
   guard.check();
   if(collected?.error==='source_changed')throw Object.assign(Error('Document changed during observation; no snapshot or diff was produced.'),{code:'SOURCE_CHANGED',dispatch:'attempted-result-unusable',effectUnknown:false});
+  if(collected?.error==='invalid-selector')throw Object.assign(Error('The snapshot selector has invalid syntax.'),{
+   code:'OBSERVATION_INVALID_SELECTOR',dispatch:'attempted-result-unusable',effectUnknown:false,
+   diagnostic:{kind:'observation-selector',state:'unavailable',phase:'collection',reason:'invalid-selector',next:'Correct the selector and repeat on the same document.'}});
   if(['nodes','code-units','attributes','time'].includes(collected?.error))throw observationSourceLimit(collected.error);
   if(['no-match','ambiguous-match','selection-changed'].includes(collected?.error)){
    const reason=collected.error;

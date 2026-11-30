@@ -5,6 +5,7 @@ import {loadPublicSuffix} from './public-suffix.mjs';
 import {inspectRuntimeEnvironment} from './runtime-environment.mjs';
 import {hasConnectionToken077,connectionTokenState077} from './connection077.mjs';
 import {mediaToolNames,resolveMediaTool} from './media-toolchain.mjs';
+import {loadSharp} from './sharp-runtime.mjs';
 
 // Bound the read itself, including when the file grows after stat.
 async function manifestResult(file,limit=65536){
@@ -61,7 +62,7 @@ export function configSummary(raw){
 export const doctorMethods={
  async doctor(tabId,options={}){
   if(tabId!==undefined&&(!Number.isSafeInteger(tabId)||tabId<0))throw new Error('Invalid tab id');
-  if(!options||typeof options!=='object'||Array.isArray(options)||Object.keys(options).some(k=>!['browser','timeoutMs','configuration','versions','assets','cache','timings','environment','assetMaxAgeDays'].includes(k))||['browser','configuration','versions','assets','cache','timings','environment'].some(k=>options[k]!==undefined&&typeof options[k]!=='boolean'))throw new Error('Invalid doctor options');
+  if(!options||typeof options!=='object'||Array.isArray(options)||Object.keys(options).some(k=>!['browser','timeoutMs','configuration','versions','imageCodec','assets','cache','timings','environment','assetMaxAgeDays'].includes(k))||['browser','configuration','versions','imageCodec','assets','cache','timings','environment'].some(k=>options[k]!==undefined&&typeof options[k]!=='boolean'))throw new Error('Invalid doctor options');
   const assetMaxAgeDays=options.assetMaxAgeDays??7;if(typeof assetMaxAgeDays!=='number'||!Number.isFinite(assetMaxAgeDays)||assetMaxAgeDays<0||assetMaxAgeDays>3650)throw new Error('Invalid asset maximum age');
   const started=options.timings?performance.now():0, phases={};
   const phaseStart=options.timings?performance.now():0;
@@ -85,6 +86,19 @@ export const doctorMethods={
    checks[key]=result(state,{pin,locked,installed:present?actual:null,lockRead:{reason:lock.reason??(!locked?'missing-package-or-version':null),limitBytes:lock.limitBytes},basis:'local package manifests; not a file integrity or runtime check'});
   }
   checks.cliEntry=result(entry?'available':'unavailable',{basis:'local CLI entry file presence'});
+  if(options.versions||options.imageCodec){
+   let sharp;
+   try{sharp=loadSharp();}
+   catch(error){checks.imageCodec=result('unavailable',{code:error.code,basis:'local Sharp native module load',next:'Run npm run setup with optional dependencies enabled for this platform.'});}
+   if(sharp&&options.imageCodec){
+    try{
+     const pixel=Buffer.from([16,32,64,255]);
+     const png=await sharp(pixel,{raw:{width:1,height:1,channels:4}}).png().toBuffer();
+     const decoded=await sharp(png).raw().toBuffer();
+     checks.imageCodec=result(decoded.equals(pixel)?'verified':'failed',{basis:'local 1×1 RGBA → PNG → RGBA round trip',...(!decoded.equals(pixel)?{reason:'pixel-mismatch'}:{})});
+    }catch{checks.imageCodec=result('failed',{basis:'local PNG round trip',reason:'codec-operation-failed'});}
+   }else if(sharp)checks.imageCodec=result('loadable',{version:version(sharp.versions?.sharp),basis:'local Sharp native module load; image decoding and encoding not checked'});
+  }
   if(options.configuration){
    checks.admission=result('observed',{tokenPresent:hasConnectionToken077(this.env),tokenState:connectionTokenState077(this.env),basis:'current client/server environment only; credential value omitted',extensionAcceptance:'not-checked',meaning:'A launcher/stdio SDK may filter environment variables. Token presence is not agreement with the current extension token or proof of admission.'});
    const summary=configSummary(await manifest(path.join(root,'bridge.config.json')));checks.configuration=summary?result(summary.invalid.length||summary.unknownKeys?'warning':'available',{...summary,basis:'allowlisted local bridge.config.json; executable path and other values omitted'}):result('unavailable',{reason:'missing, unreadable, oversized or invalid local configuration'});

@@ -15,6 +15,11 @@ node bin/devaiaye.mjs schema browser.readPage
 
 Use `devaiaye_catalog` and `devaiaye_schema` for the same discovery over MCP. The catalogue indicates which operations are callable from CLI, MCP, or the Node library. It can be queried before attaching Chrome. Use `doctor` and scoped capability checks after configuration to establish actual availability.
 
+Recipe `surfaceCoverage` describes registration on the selected interface.
+With a declared provider, `providerCoverage` lists known unavailable native
+steps and scoped alternatives where available. Target access still requires
+live verification.
+
 For the scoped Playwright Extension provider, try `catalog --method browser.loadedResources --provider playwright-extension-pages --minimal` or the MCP catalogue with `id`, `provider` and `minimal: true`. A listed `requiredCapability` describes a prerequisite. Provider-specific results can offer a separate bounded observation with its own scope. See [connection capabilities](docs/EXTENSION092.md#available-methods).
 
 For small reads, use `readPage` or a scoped `extract`. Full MHTML and DOM

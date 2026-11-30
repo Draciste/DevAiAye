@@ -27,6 +27,7 @@ watch. `domainStateAfterCleanup` describes the coverage of that cleanup.
 await client.doctor(undefined, {environment:true}); // optional local VM/display/translation hints
 await client.doctor(); // local release, Node, pinned/locked/installed CLI/MCP
 await client.doctor(undefined, {configuration:true, versions:true});
+await client.doctor(undefined, {imageCodec:true}); // local tiny PNG round trip
 await client.doctor(undefined, {browser:true}); // existing session only
 await client.doctor(tabId, {configuration:true, versions:true}); // claimed target
 ```
@@ -34,6 +35,10 @@ await client.doctor(tabId, {configuration:true, versions:true}); // claimed targ
 CLI: `node tools/devaiaye.mjs doctor --request-file doctor.json [--output FRESH_JSON]` needs no session
 for offline checks. Request example: `{"configuration":true,"versions":true}`.
 For the existing browser use `--session OWN doctor TABID --request-file doctor.json`.
+The `imageCodec` check reports whether the local Sharp codec can encode
+and decode one RGBA pixel. `versions:true` reports whether it loads.
+The doctor command can complete successfully while an individual
+capability is unavailable.
 The target must already have a matching claim. The task facade also supports
 `{"kind":"doctor","options":{"configuration":true,"versions":true}}`.
 

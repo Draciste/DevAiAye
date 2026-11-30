@@ -211,7 +211,7 @@ export const scopedFieldRecipes069={
   {method:'browser.frameSummary',when:'when-the-map-is-embedded',options:{includeReadTargets:true,maxFrames:12},why:'Identify the child document that owns the map. A frame owner in the top DOM alone does not establish that mapping.'},
   {method:'browser.readFrame050',when:'with-the-selected-child-read-target',options:{visualInventory:12},why:'Pass the selected frames[].readTarget. Inspect its text and visual elements with that frame binding.'},
   {method:'browser.controlCandidates',when:'when-the-controls-are-in-the-claimed-page',why:'Choose a bounded map or toolbar region to inspect controls. Verify any later map action with independent state or pixels.'},
-  {method:'browser.diagnoseRoutes',options:{includePerformance:true},why:'Inspect the bounded links and existing resource-timing evidence in the claimed page. This route makes no new request and does not provide the richer library discoverRoutes collection.'}
+  {method:'browser.diagnoseRoutes',options:{includePerformance:true},why:'For an embedded map pass the selected frames[].readTarget as frameTarget. Without a frameTarget the method examines the top document. Only bounded declarations and existing Resource Timing are collected.'}
  ],
  'delayed-content':[
   {method:'browser.open',branch:'new-navigation',options:{waitUntil:'commit'},why:'Open once using ordinary navigation. Retain its owned tab ID, even if navigation needs reconciliation.'},

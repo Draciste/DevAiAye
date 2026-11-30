@@ -10,12 +10,13 @@ export const fieldRuntimeSource=`((request,root)=>(${fieldRuntime.toString()})(r
 
 // Runs in the page: never builds whole-region text before applying bounds.
 export function fieldRuntime(request,suppliedRoot,projectPath) {
- const {selector,exclude,maxNodes,maxChars,maxItems,includeFormValues,collectControls=true,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,visualInventory=0,gridPage=null,widgetState=false,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw'}=request;
+ const {selector,exclude,maxNodes,maxChars,maxItems,includeFormValues,collectControls=true,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,visualInventory=0,visualTypes,gridPage=null,gridBinding,widgetState=false,listboxOptions=false,activeOptionId=null,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw'}=request;
  let root; try { root=suppliedRoot||document.querySelector(selector); for(const s of exclude) document.querySelector(s); } catch { return {error:'invalid_selector'}; }
  if(suppliedRoot&&(suppliedRoot.ownerDocument!==document||suppliedRoot.isConnected===false))return {error:'source_changed'};
  if(!root)return {error:'scope_not_found'};
  const start=String(performance.timeOrigin), items=[], textParts=[]; let visited=0, chars=0, textChars=0, controlChars=0, truncated=false, endReason='end-of-scope', controlsOmitted=false, textOmitted=false, controlsCountOmitted=false, controlCharsOmitted=false, urlOmitted=false, frameOwners=0, visibleFrameOwners=0;
- if(gridPage?.expectedDocument!==undefined&&gridPage.expectedDocument!==start)return {error:'grid_document_changed'};
+ const expectedGridDocument=gridPage?.cursor?.document??gridPage?.expectedDocument;
+ if(expectedGridDocument!==undefined&&expectedGridDocument!==start)return {error:'grid_document_changed'};
  const visualElements={canvas:0,svg:0,video:0,embed:0,object:0};
  const urlValue=(value,base=location.href)=>{
   if(urlMode==='raw')return value;
@@ -31,16 +32,55 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
  const rendered=e=>{if(!e)return false;for(let n=e;n;n=parent(n)){const s=getComputedStyle(n);if(s.display==='none'||s.contentVisibility==='hidden')return false;if(s.display!=='contents'&&typeof n.checkVisibility==='function'&&!n.checkVisibility({contentVisibilityAuto:true,visibilityProperty:false,opacityProperty:false}))return false;if(n!==e&&n.tagName==='DETAILS'&&!n.open){let child=e;while(child&&parent(child)!==n)child=parent(child);if(!child||child!==Array.from(n.children||[]).find(c=>c.tagName==='SUMMARY'))return false;}}return true;};
  const layoutVisible=el=>{if(!el||!rendered(el))return false;const style=getComputedStyle(el),r=el.getBoundingClientRect();return style.visibility!=='hidden'&&style.visibility!=='collapse'&&(style.display==='contents'||r.width>0&&r.height>0);};
  const excludedAncestor=start=>{let n=start;const seen=new Set();while(n&&!seen.has(n)){seen.add(n);if(n.nodeType===1&&exclude.some(s=>n.matches(s)))return true;n=n.assignedSlot||n.parentNode||(n.getRootNode?.().host)||null;}return false;};
- if(excludedAncestor(root))return {identity:identity(),text:'',items:[],coverage:{visited:0,chars:0,truncated:false,endReason:'scope-excluded',omissions:['scope excluded'],formValues:'omitted',...urlCoverage}};
+ if(excludedAncestor(root)){
+  if(gridPage?.cursor)return {error:'grid_continuation_changed'};
+  return {identity:identity(),text:'',items:[],coverage:{visited:0,chars:0,truncated:false,endReason:'scope-excluded',omissions:['scope excluded'],formValues:'omitted',...urlCoverage}};
+ }
  const rows=[],gridRows=new Map(),gridCells=new Map(),gridOwners=new Map(),activeItems=[],visuals=[];
- const rowOffset=gridPage?.offset??0;
+ const rowOffset=gridPage?.cursor?.offset??gridPage?.offset??0;
  let gridOmitted=false,activeItemsOmitted=false,gridTextOmitted=false,rowOrdinal=0,moreRows=false,gridChars=0,visualOmitted=false;
  const rowRole='[role="row"],tr',cellRole='[role="cell"],[role="gridcell"],[role="columnheader"],[role="rowheader"],td,th';
  const meta=el=>{const value=el.getAttribute('aria-rowindex');return value!==null&&/^[0-9]{1,9}$/.test(value)?Number(value):null;};
  const gridSelector='[role="grid"],[role="treegrid"],[role="table"],table,[role="listbox"]';
  const pagedOwner=gridPage?root.closest(gridSelector):null;
- if(gridPage&&!pagedOwner)return {error:'grid_scope_required'};
+ const listbox=pagedOwner?.getAttribute('role')==='listbox'||listboxOptions&&root.getAttribute('role')==='listbox';
+ if(gridPage&&(!pagedOwner||root!==pagedOwner&&(listbox||!root.matches(rowRole+',thead,tbody,tfoot,[role="rowgroup"]'))))return {error:'grid_scope_required'};
  const boundedId=id=>id&&id.length<=128&&id.isWellFormed()?id:null;
+ const optionRows=[],optionElements=new Map(),optionRole='[role="option"]';
+ const listOwner=listbox?(pagedOwner??root):null;
+ const declaredActive=activeOptionId??boundedId(listOwner?.getAttribute('aria-activedescendant'));
+ // A bounded DOM fingerprint, for revision drift rather than authentication.
+ const fingerprint=(hash,value)=>{
+  for(let i=0;i<value.length;i++)hash=Math.imul(hash^value.charCodeAt(i),16777619);
+  return Math.imul(hash^65536,16777619);
+ };
+ let prefix=2166136261,witnessChars=0,witnessNodes=0,witnessComplete=true,nextPrefix=null,cursorMatched=false,gridScope=null;
+ if(gridBinding){
+  let node=root,address=2166136261,steps=0;
+  while(node){
+   if(++steps>128){witnessComplete=false;break;}
+   if(node.nodeType===11&&node.host){address=fingerprint(address,'shadow-root');node=node.host;continue;}
+   let index=0;
+   for(let prev=node.previousElementSibling;prev;prev=prev.previousElementSibling){
+    if(++steps>128){witnessComplete=false;break;}index++;
+   }
+   if(!witnessComplete)break;
+   address=fingerprint(address,JSON.stringify([node.localName,boundedId(node.getAttribute?.('id')),index]));
+   node=node.parentNode;
+  }
+  if(witnessComplete)gridScope=gridBinding+':'+(address>>>0).toString(16);
+  if(gridPage.cursor&&gridScope!==gridPage.cursor.scope)return {error:'grid_continuation_changed'};
+ }
+ const pagedEntry=()=> {
+  const ordinal=rowOrdinal++;
+  if(ordinal===rowOffset&&gridPage.cursor)
+   cursorMatched=witnessComplete&&(prefix>>>0).toString(16)===gridPage.cursor.prefix;
+  if(ordinal<rowOffset)return false;
+  if((listbox?optionRows:rows).length<gridPage.rows)return true;
+  moreRows=true;
+  if(witnessComplete)nextPrefix=(prefix>>>0).toString(16);
+  return false;
+ };
  const rememberGrid=grid=>{
   if(!grid||gridOwners.has(grid))return;
   if(gridOwners.size>=maxItems){gridOmitted=true;return;}
@@ -49,10 +89,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
  };
  const rememberRow=(node,contextOnly=false)=>{
   const grid=node.closest(gridSelector);
-  if(gridPage){
-   if(grid!==pagedOwner||rowOrdinal++<rowOffset)return;
-   if(rows.length===gridPage.rows){moreRows=true;return;}
-  }
+  if(gridPage&&(grid!==pagedOwner||!pagedEntry()))return;
   rememberGrid(grid);
   const owner=gridOwners.get(grid);
   if(owner&&!contextOnly)owner.visitedRows++;
@@ -96,7 +133,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
  };
  // A selected cell or descendant may need its containing row for identity.
  // Keep traversal at the original selected root, including its text budget.
- if(gridStructure&&!gridPage&&(visibility==='dom'||layoutVisible(root))){
+ if(gridStructure&&!gridPage&&!listbox&&(visibility==='dom'||layoutVisible(root))){
   const cell=root.closest(cellRole),row=cell?.closest(rowRole);
   if(row&&root.closest(gridSelector)===row.closest(gridSelector)&&cell.closest(gridSelector)===row.closest(gridSelector)){
    rememberRow(row,true);
@@ -107,7 +144,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
  while(node){
   if(visited>=maxNodes){truncated=true;endReason='maxNodes';break;}visited++;
   const omitted=skip(node)||(visibility==='css-visible'&&node.nodeType===1&&!rendered(node));
-  if(visualInventory&&!omitted&&node.nodeType===1&&visualTag.test(node.localName)){
+  if(visualInventory&&!omitted&&node.nodeType===1&&visualTag.test(node.localName)&&(!visualTypes||visualTypes.includes(node.localName))){
    const visible=layoutVisible(node);
    if(visibility==='dom'||visible){
     if(visuals.length===visualInventory)visualOmitted=true;
@@ -126,6 +163,11 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
    if(!p?.closest('input,textarea,select,option')&&visible){
     const raw=node.nodeValue;
     const cell=gridStructure?gridCells.get(p?.closest(cellRole)):null;
+    const option=listbox?optionElements.get(p?.closest(optionRole)):null;
+    if(option&&option.labelSource==='dom-text')for(const ch of raw){
+     if(gridChars===maxChars){gridTextOmitted=true;break;}
+     option.label+=ch;gridChars++;
+    }
     if(gridPage){
      if(cell)for(const ch of raw){if(gridChars===maxChars){gridTextOmitted=true;break;}cell.text+=ch;gridChars++;}
     }else{
@@ -135,13 +177,34 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
     }
    }
   }
-  if(gridStructure&&!omitted&&node.nodeType===1&&(visibility==='dom'||layoutVisible(node))){
+  if(listbox&&!omitted&&node.nodeType===1&&node.matches(optionRole)&&node.closest('[role="listbox"]')===listOwner&&(visibility==='dom'||layoutVisible(node))&&(!gridPage||pagedEntry())){
+   if(optionRows.length>=maxItems)gridOmitted=true;
+   else{
+    const state=key=>{const value=node.getAttribute(key);return value==='true'?true:value==='false'?false:null;};
+    const id=boundedId(node.getAttribute('id')),ariaLabel=node.getAttribute('aria-label');
+    let label='';
+    if(ariaLabel!==null)for(const ch of ariaLabel){if(gridChars===maxChars){gridTextOmitted=true;break;}label+=ch;gridChars++;}
+    const option={id,label,labelSource:ariaLabel===null?'dom-text':'aria-label',
+     labelReference:boundedId(node.getAttribute('aria-labelledby')),
+     selected:state('aria-selected'),checked:state('aria-checked'),disabled:state('aria-disabled'),active:declaredActive!==null&&id===declaredActive};
+    optionRows.push(option);optionElements.set(node,option);
+   }
+  }
+  if(gridStructure&&!listbox&&!omitted&&node.nodeType===1&&(visibility==='dom'||layoutVisible(node))){
    if(!gridPage&&node.matches(gridSelector))rememberGrid(node);
    if(node.matches(rowRole))rememberRow(node);
    else if(node.matches(cellRole))rememberCell(node);
    if(!gridPage)rememberActive(node);
   }
   if(moreRows){endReason='grid-page-boundary';break;}
+  if(gridScope&&witnessComplete&&!omitted){
+   const fields=node.nodeType===1?[node.localName,...['id','role','aria-rowindex','aria-label','aria-selected','aria-checked','aria-disabled'].map(attr=>node.getAttribute(attr))]:null;
+   if(fields?.some(value=>value!==null&&value.length>1024))witnessComplete=false;
+   const value=fields?(witnessComplete?JSON.stringify(fields):''):node.nodeType===3?node.nodeValue:'';
+   witnessChars+=value.length;
+   if(++witnessNodes>4096||witnessChars>100000)witnessComplete=false;
+   else prefix=fingerprint(prefix,value);
+  }
   if(collectControls&&!omitted&&node.nodeType===1&&(/^(A|INPUT|TEXTAREA|SELECT|BUTTON)$/.test(node.tagName)||node.isContentEditable===true&&node.hasAttribute('contenteditable'))&&(visibility==='dom'||layoutVisible(node))){
    if(items.length>=maxItems){truncated=true;controlsOmitted=true;controlsCountOmitted=true;if(!independentBudgets){endReason='maxItems';break;}}else{
    const o={tag:node.tagName.toLowerCase(),...(node.isContentEditable===true&&node.hasAttribute('contenteditable')?{contentEditable:true}:{})};
@@ -157,6 +220,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
   while(node&&node!==root&&!node.nextSibling)node=node.parentNode;
   if(node===root)break;node=node?.nextSibling;
  }
+ if(gridPage?.cursor&&!cursorMatched)return {error:endReason==='maxNodes'||!witnessComplete?'grid_continuation_unverified':'grid_continuation_changed'};
  let widget;
  if(widgetState){
   const tree=root.getRootNode();
@@ -170,9 +234,9 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
    const element=matches[0];
    if(excludedAncestor(element)){controls.push({id,state:'excluded'});continue;}
    const value=fieldRuntime({exclude,maxNodes:Math.min(maxNodes,300),maxChars:Math.min(maxChars,512),maxItems:Math.min(maxItems,16),
-    includeFormValues:false,collectControls:false,gridStructure:true,independentBudgets:true,visibility:'css-visible',urlMode:'path'},element,projectPath);
+    includeFormValues:false,collectControls:false,gridStructure:true,listboxOptions:true,activeOptionId:boundedId(root.getAttribute('aria-activedescendant')),independentBudgets:true,visibility:'css-visible',urlMode:'path'},element,projectPath);
    controls.push({id,state:value.error?'unavailable':'observed',layoutVisible:layoutVisible(element),box:box(element),
-    ...(value.error?{reason:value.error}:{text:value.text,grid:value.grid,coverage:value.coverage})});
+    ...(value.error?{reason:value.error}:{text:value.text,grid:value.grid,options:value.listboxOptions,coverage:value.coverage})});
   }
   const valueAllowed=includeFormValues&&/^(INPUT|TEXTAREA|SELECT)$/.test(root.tagName)&&root.type!=='password';
   widget={relatesBy:'same-tree aria-controls ID refs',id:boundedId(root.getAttribute('id')),
@@ -228,18 +292,23 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
  const gridReasons=[...(traversalStop&&!moreRows?[traversalStop]:[]),...(gridTextOmitted?['grid-text-limit']:[]),
   ...(gridOmitted?['grid-items-limit']:[]),...(activeItemsOmitted?['active-items-limit']:[])];
  const gridTruncated=gridReasons.length>0;
- const grid=gridStructure?{grid:{rows,owners:[...gridOwners.values()],activeItems,
+ const grid=gridStructure&&!listbox?{grid:{rows,owners:[...gridOwners.values()],activeItems,
   activeDescendant:!gridTruncated&&activeItems.length===1?activeItems[0].targetId:null,truncated:gridTruncated,
   scope:'Selected light DOM and retained text. Active-item links use DOM ownership or declared ARIA references. Browser accessibility-tree identity and dataset completeness remain unverified.'}}:{};
  const representations={dom:{complete:!truncated&&!moreRows,reason:domReasons[0]??null,...(gridPage?{scope:'Grid page only. General DOM prose omitted.'}:{}),...(domReasons.length>1?{reasons:domReasons}:{})},
-  ...(gridStructure?{grid:{complete:!gridTruncated,reasons:gridReasons}}:{})};
- const pagination=gridPage?{gridPage:{offset:rowOffset,returned:rows.length,visitedRows:rowOrdinal,cellTextChars:gridChars,
-  nextOffset:!gridTruncated&&moreRows?rowOffset+rows.length:null,document:start,hasMore:moreRows?true:traversalStop?null:false,
-  completeWithinPage:!gridTruncated,scope:'Ordered eligible DOM rows within the selected scope and visibility policy. Reuse the same scope/options on continuation. Same-document mutations may change row order. Virtual or server-side rows were not enumerated.'}}:{};
+  ...(gridStructure?{[listbox?'listbox':'grid']:{complete:!gridTruncated,reasons:gridReasons}}:{})};
+ const returned=(listbox?optionRows:rows).length;
+ const nextOffset=!gridTruncated&&moreRows&&rowOffset+returned<=100000?rowOffset+returned:null;
+ const pagination=gridPage?{gridPage:{offset:rowOffset,returned,visitedRows:rowOrdinal,cellTextChars:gridChars,
+  ...(listbox?{representation:'options'}:{}),nextOffset,document:start,hasMore:moreRows?true:traversalStop?null:false,
+  ...(gridBinding?{nextCursor:nextOffset!==null&&gridScope&&nextPrefix!==null?{offset:nextOffset,document:start,scope:gridScope,prefix:nextPrefix}:null,
+   cursorState:gridPage.cursor?'prefix-matched':'initial',...(nextOffset!==null&&(!gridScope||nextPrefix===null)?{cursorUnavailable:'witness-budget'}:{})}:{}),
+  ...(moreRows&&!gridTruncated&&nextOffset===null?{continuationUnavailable:'offset-limit'}:{}),
+  completeWithinPage:!gridTruncated,scope:listbox?'Ordered DOM options under the selected listbox. Labels are DOM text or aria-label. Only mounted options and local ARIA state are observed.':'Ordered eligible DOM rows within the selected scope and visibility policy. Reuse the same scope/options on continuation. Same-document mutations may change row order. Virtual or server-side rows were not enumerated.'}}:{};
  const inventory=visualInventory?{visualInventory:{items:visuals,complete:!visualOmitted&&!traversalStop,
   reasons:[...(visualOmitted?['item-limit']:[]),...(traversalStop?[traversalStop]:[])],
   scope:'Selected light DOM in this document. Boxes are CSS viewport coordinates, not proof of painted pixels or interaction. Inspect frameSummary for separate child documents.'}}:{};
- return {identity:sourceIdentity,text:textParts.join(''),...grid,...pagination,...inventory,...(widget?{widget}:{}),items,...(relatedContext?{relatedContext:context}:{}),coverage:{visited,chars,truncated:truncated||gridStructure&&gridTruncated,representations,omissions:['excluded nodes','script/style/template','password values','child frames','shadow roots'],formValues:includeFormValues?'included except passwords':'omitted',endReason,...urlCoverage, ...(independentBudgets?{textChars,controlChars,controlsOmitted,textOmitted,budgetPolicy:'independent text and control character budgets; maxItems bounds controls and each requested grid collection'}:{}),textPolicy:visibility==='dom'?'DOM text, including hidden text':'CSS layout-visible approximation including selected-root ancestors and closed details; aria-hidden and inert do not establish visual hiding; viewport intersection, occlusion, opacity, content-visibility:auto and accessibility are not established',...visualHint,...(frameOwnerHint?{frameOwnerHint:{count:frameOwners,layoutVisibleCount:visibleFrameOwners,scope:'visited selected DOM under current exclusion and visibility policy only',complete:endReason==='end-of-scope',nextMethods:[{method:'frameSummary',surface:'library and developer feature'},{method:'targetGraph',surface:'library and developer feature'},{method:'inspectFrames',surface:'library and developer feature'}],limits:'Counts do not bind owners to frames or establish frame content, accessibility, viewport intersection or OOPIF coverage.'}}:{})}};
+ return {identity:sourceIdentity,text:textParts.join(''),...grid,...pagination,...inventory,...(listbox?{listboxOptions:optionRows}:{}),...(widget?{widget}:{}),items,...(relatedContext?{relatedContext:context}:{}),coverage:{visited,chars,truncated:truncated||gridStructure&&gridTruncated,representations,omissions:['excluded nodes','script/style/template','password values','child frames','shadow roots'],formValues:includeFormValues?'included except passwords':'omitted',endReason,...urlCoverage, ...(independentBudgets?{textChars,controlChars,controlsOmitted,textOmitted,budgetPolicy:'independent text and control character budgets; maxItems bounds controls and each requested grid collection'}:{}),textPolicy:visibility==='dom'?'DOM text, including hidden text':'CSS layout-visible approximation including selected-root ancestors and closed details; aria-hidden and inert do not establish visual hiding; viewport intersection, occlusion, opacity, content-visibility:auto and accessibility are not established',...visualHint,...(frameOwnerHint?{frameOwnerHint:{count:frameOwners,layoutVisibleCount:visibleFrameOwners,scope:'visited selected DOM under current exclusion and visibility policy only',complete:endReason==='end-of-scope',nextMethods:[{method:'frameSummary',surface:'library and developer feature'},{method:'targetGraph',surface:'library and developer feature'},{method:'inspectFrames',surface:'library and developer feature'}],limits:'Counts do not bind owners to frames or establish frame content, accessibility, viewport intersection or OOPIF coverage.'}}:{})}};
 }
 
 // Serialized into the page. Conservative rendered-text policy, not an accessibility tree.

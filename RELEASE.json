@@ -1,15 +1,15 @@
 {
   "name": "DevAiAye",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "state": "qualified-scoped",
   "date": "2026-11-30",
   "entry": "tools/devaiaye.mjs",
   "library": "tools/browser-access.mjs",
   "vendorPins": "runtime/package-lock.json",
-  "scope": "Guide verification and scoped reading handoffs, retained observations, and fieldwork routes",
+  "scope": "Scoped read identity, completeness and recovery, guarded pagination, frame diagnostics and catalogue handoffs",
   "verification": "docs/REPOSITORY_CHECKS.md",
   "sessionOriginsVersion": 1,
-  "changes": "docs/releases/RELEASE_0.5.2.md",
+  "changes": "docs/releases/RELEASE_0.5.3.md",
   "localDependencyRefresh": {
     "date": "2026-11-28",
     "name": "@axe-core/playwright",

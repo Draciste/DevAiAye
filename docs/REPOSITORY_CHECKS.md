@@ -2,6 +2,17 @@
 
 For live browser coverage, choose scenarios from [DevAiAye Battleground](../DEVAIAYE_BATTLEGROUND.md) that exercise the changed behavior and its neighboring paths.
 
+## 0.5.3 qualification on Windows
+
+The checkout suite exercises compositional read contracts in disposable Chrome.
+It compares projected and full URLs, real source changes, partial visual and
+widget data, usable incomplete sequences, selected row and listbox scopes,
+continuation against a changed grid, and framed route evidence. Selector
+syntax, zero and multiple matches have independent assertions. The CLI and
+catalogue checks cover recipe validation, provider fallbacks, and local
+codec diagnostics. The hosted portability workflow provides scoped OS and
+Node version coverage separately.
+
 ## 0.5.2 qualification on Windows
 
 All 123 checkout tests passed with disposable Chrome and the local FFmpeg

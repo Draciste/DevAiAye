@@ -1,8 +1,9 @@
 import {setTimeout as sleep} from 'node:timers/promises';
 import {inspectData066,stringifyData066,dataProperty066,dataError066} from './data-boundary066.mjs';
-import {resultIncompleteness086,resultAcquisitionIdentities087,acquisitionIdentityConflicts087} from './result-completeness086.mjs';
+import {resultIncompleteness086,resultAcquisitionIdentities087,acquisitionIdentityConflicts087,projectedReadSources} from './result-completeness086.mjs';
 import {errorFeedback076,readFailureReceipt076,readLimitReceipt076} from './feedback076.mjs';
 import {workflowMethods} from './browser-workflow.mjs';
+import {projectFieldPathURL} from './field-runtime.mjs';
 
 // Only routes classified as read by browser-batch047; readBatch has a different signature.
 export const temporal084ReadMethods=Object.freeze(['readCompactBundle','runSiteAdapter','inspectCSSMedia','formSummary','semanticControls','extract','reader','readPage','pageHealth','loginSurface','sessionAuth','diagnoseRoutes','addonInventory']);
@@ -21,6 +22,8 @@ function number(x,min,max){if(!Number.isSafeInteger(x)||x<min||x>max)throw bad('
 function read(s,keys){plain(s,keys);const method=s.method??'readPage';if(!temporal084ReadMethods.includes(method))throw bad('Unsupported read method');const options=s.options??{};inspectData066(options,{maxBytes:262144,maxNodes:30000,maxDepth:24,phase:'input'});if(!options||Array.isArray(options)||typeof options!=='object')throw bad('Read options must be an object');return {kind:'read',method,options};}
 const active=new Set();
 const defaults={now:()=>performance.now(),wall:()=>Date.now(),sleep:ms=>sleep(ms)};
+const projected=step=>step.method==='readPage'&&step.options.urlMode==='path';
+const visibleURL=(url,project)=>typeof url==='string'&&project?projectFieldPathURL(url):url;
 export async function runTemporal084(client,tabId,input,mode,clock=defaults,{requiredOrigin}={}){
  inspectData066(input,{maxBytes:1048576,maxNodes:30000,maxDepth:24,phase:'input'});
  const keys=Object.keys(common), entry=mode==='delayedRead'?'delayMs':mode==='timedObservations'?'schedule':'steps';plain(input,[entry,...keys,...(mode==='timedObservations'?['timing']:[]),...(mode==='delayedRead'?['method','options']:[])]);
@@ -94,6 +97,7 @@ export async function runTemporal084(client,tabId,input,mode,clock=defaults,{req
     const target=step.timing==='offset'?start+step.atMs:step.timing==='after-previous'?clock.now()+step.atMs:clock.now();
     await waitUntil(target);
     const fusedRead=step.method==='readPage'&&client.readPage===workflowMethods.readPage;
+    const project=projected(step);
     let before=fusedRead?source:await ident(),after,rendererCapture;
     if(policy==='document'&&!same(source,before))throw error('TEMPORAL_SOURCE_CHANGED','Document changed before read');
     const captureStart=clock.now(),captureStartedAt=new Date(clock.wall()).toISOString();
@@ -114,7 +118,7 @@ export async function runTemporal084(client,tabId,input,mode,clock=defaults,{req
     catch(e){
      const {readFailure,limitFailure}=errorFeedback076(e);
      const receipt=readFailureReceipt076(readFailure);
-     records.push({index:i,kind:'read',method:step.method,status:'incomplete',reason:dataProperty066(e,'code',{inherit:true})??'TEMPORAL_READ_ERROR',captureStartedAt,captureStartMs:captureStart-start,epoch:before.document,url:before.url,
+     records.push({index:i,kind:'read',method:step.method,status:'incomplete',reason:dataProperty066(e,'code',{inherit:true})??'TEMPORAL_READ_ERROR',captureStartedAt,captureStartMs:captureStart-start,epoch:before.document,url:visibleURL(before.url,project),
       ...(receipt?{readFailure:receipt}:{}),...(limitFailure?{limitFailure}:{})});
      throw e;
     }
@@ -126,6 +130,8 @@ export async function runTemporal084(client,tabId,input,mode,clock=defaults,{req
      if(remainingBytes<1)throw dataError066('bytes-budget',{phase:'output',field:'remainingResultBytes',limit:0});
      const raw=stringifyData066(value,{maxBytes:remainingBytes,maxNodes:200000,maxDepth:64,phase:'output'});
      snapshot=JSON.parse(raw);
+     const rendererSources=projectedReadSources.get(value);
+     if(rendererSources)projectedReadSources.set(snapshot,rendererSources);
      acquisitionIdentities=resultAcquisitionIdentities087(snapshot);
      if(acquisitionIdentities.some(({identity})=>identity?.url!==undefined&&!sourceAllowed(identity.url)))throw sourceMismatch();
      bytes=Buffer.byteLength(raw);
@@ -164,9 +170,9 @@ export async function runTemporal084(client,tabId,input,mode,clock=defaults,{req
      captureStartedAt,captureEndedAt,captureStartMs:captureStart-start,captureEndMs:captureEnd-start,lateMs:Math.max(0,captureStart-target),
      ...(rendererCapture&&Number.isSafeInteger(rendererCapture.startedAt)&&Number.isSafeInteger(rendererCapture.endedAt)&&rendererCapture.endedAt>=rendererCapture.startedAt?{
       rendererCapture:{...rendererCapture,clock:'renderer Unix milliseconds',meaning:'DOM acquisition in the selected renderer. Host monotonic timing covers the complete command and transport.'}}:{}),
-     epoch:acquisitionConflict?captureIdentity.document:before.document,url:acquisitionConflict?captureIdentity.url:before.url,
-     ...(acquisitionConflict?{expectedEpoch:before.document,expectedUrl:before.url,acquisitionIdentities}:{}),
-     ...(changed?{endEpoch:after.document,endUrl:after.url}:{}),
+     epoch:acquisitionConflict?captureIdentity.document:before.document,url:visibleURL(acquisitionConflict?captureIdentity.url:before.url,project),
+     ...(acquisitionConflict?{expectedEpoch:before.document,expectedUrl:visibleURL(before.url,project),...(!project?{acquisitionIdentities}:{})}:{}),
+     ...(changed?{endEpoch:after.document,endUrl:visibleURL(after.url,project)}:{}),
      ...((reason||incompleteness.length)?{reason:reason??'underlying-result-incomplete',...(incompleteness.length?{incompleteness}:{})}:{}),
      ...(limitFailure?{limitFailure}:{}),
      ...(delivery==='available'?{result:snapshot}:{resultBytes:bytes})
@@ -180,7 +186,8 @@ export async function runTemporal084(client,tabId,input,mode,clock=defaults,{req
   }
  }catch(e){reason=dataProperty066(e,'code',{inherit:true})??'TEMPORAL_ERROR';}
  finally{active.delete(activeKey);}
- return {kind:'temporal084',status:reason||nestedIncomplete?'partial':'completed',batchIncomplete:!!reason||nestedIncomplete,reason:reason??(nestedIncomplete?'underlying-result-incomplete':null),startedAt,elapsedMs:clock.now()-start,sourcePolicy:policy,source:source??null,steps:records,remainingSteps:steps.length-records.length,resultBytes,limits:{timeoutMs:timeout,callTimeoutMs:callTimeout,maxResultBytes:maxBytes},meaning:'Times use the host monotonic clock. Calls are awaited even after their budget so another temporal probe is not started while one remains in flight. Results are local observations, not server proof.'};
+ const projectSource=steps.some(projected);
+ return {kind:'temporal084',status:reason||nestedIncomplete?'partial':'completed',batchIncomplete:!!reason||nestedIncomplete,reason:reason??(nestedIncomplete?'underlying-result-incomplete':null),startedAt,elapsedMs:clock.now()-start,sourcePolicy:policy,source:source?{...source,url:visibleURL(source.url,projectSource)}:null,steps:records,remainingSteps:steps.length-records.length,resultBytes,limits:{timeoutMs:timeout,callTimeoutMs:callTimeout,maxResultBytes:maxBytes},meaning:'Times use the host monotonic clock. Calls are awaited even after their budget so another temporal probe is not started while one remains in flight. Results are local observations, not server proof.'};
 }
 export const temporal084Methods={
  async delayedRead(tabId,o,control={}){return runTemporal084(this,tabId,o,'delayedRead',{...defaults,signal:control.signal},control);},

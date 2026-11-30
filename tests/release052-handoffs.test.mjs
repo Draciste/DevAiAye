@@ -15,6 +15,7 @@ import {describeCatalogue} from '../tools/function-catalogue.mjs';
 import {mcpErrorResult} from '../tools/mcp-result.mjs';
 import {observationUsage082} from '../tools/observation082.mjs';
 import {observationSourceLimit, observationLimits} from '../tools/observation-source.mjs';
+import {validateRecipe} from '../tools/source-recipes.mjs';
 
 const require = createRequire(new URL('../runtime/package.json', import.meta.url));
 const cli = (...args) => JSON.parse(execFileSync(process.execPath, [
@@ -67,6 +68,26 @@ test('read discovery and geospatial recipes preserve interface coverage in CLI',
  assert.deepEqual(scoped.steps.filter(step=>step.method).map(step=>step.method),[
   'browser.readPage','browser.frameSummary','browser.readFrame050','browser.controlCandidates','browser.diagnoseRoutes',
  ]);
+ const control=cli('catalog','--recipe','understand-control','--recipe-surface','mcp','--provider','playwright-extension-pages');
+ assert.equal(control.surfaceCoverage.complete,true);
+ assert.equal(control.providerCoverage.state,'known-gaps');
+ assert.ok(control.providerCoverage.unavailable.some(step=>step.method==='browser.inspectFrames'&&step.fallback?.request?.method==='frameSummary'));
+});
+
+test('doctor verifies the local codec on request and stored recipes validate bounded first pages', async () => {
+ const doctor=await new BrowserAccess('image-codec-diagnostic').doctor(undefined,{imageCodec:true});
+ const state=doctor.checks.imageCodec.state;
+ if(state==='unavailable')assert.throws(()=>require('sharp'));
+ else assert.equal(state,'verified');
+ const recipe={schemaVersion:1,id:'reader',host:'example.test',revision:1,expiresAt:'2035-01-01T00:00:00Z',
+  strategy:{kind:'read',options:{selector:'#grid',gridStructure:true,gridPage:{rows:4,guardContinuation:true},visualInventory:2,visualTypes:['canvas'],widgetState:true}},
+  assertions:[{path:['kind'],equals:'page-read'}]};
+ const context={sample:{kind:'page-read'}};
+ assert.equal(validateRecipe(recipe,context).valid,true);
+ recipe.strategy.options.gridPage={rows:4,offset:1,expectedDocument:'prior'};
+ assert.match(validateRecipe(recipe,context).failures[0],/first grid page/);
+ recipe.strategy.options.gridPage={rows:0};
+ assert.equal(validateRecipe(recipe,context).valid,false);
 });
 
 test('observation diagnostics preserve the decisive bounds for client recovery', () => {
@@ -111,18 +132,29 @@ test('retained Unicode diff uses the same-session handle and rolls back an unava
 
 test('scoped page operations preserve selection, XML identity, widget state, paging and renderer timing', {skip:process.env.DEVAIAYE_TEST_DISPOSABLE_CHROME!=='1',timeout:45000}, async t=>{
  const {chromium}=require('playwright-core');
+ const directory=await mkdtemp(join(tmpdir(),'devaiaye-handoff-'));
+ t.after(()=>rm(directory,{recursive:true,force:true}));
  const server=createServer((req,res)=>{
   if(req.url==='/child.xml'){
    res.writeHead(200,{'Content-Type':'application/xml; charset=utf-8'});
    res.end('<inventory><title>Kniha 42</title></inventory>');
    return;
   }
+  if(req.url==='/routes'){
+   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
+   res.end('<a href="/frame-only?test=private">Child link</a>');
+   return;
+  }
   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
   res.end('<!doctype html><main><p id="one" class="duplicate">First</p><p class="duplicate">Second</p>'+
    '<input id="query" role="combobox" aria-controls="choices" aria-expanded="true" value="Al">'+
-   '<table id="choices" role="grid"><tr><td>Alpha</td></tr><tr><td>Almond</td></tr><tr><td>Alpine</td></tr></table>'+
+   '<table id="choices" role="grid"><tr><td id="cell">Alpha</td></tr><tr><td>Almond</td></tr><tr><td>Alpine</td></tr></table>'+
+   '<table id="other"><tr><td>Different</td></tr></table><a href="/top-only">Parent link</a>'+
+   '<input id="list-query" role="combobox" aria-controls="options" aria-activedescendant="first-option">'+
+   '<input id="large-widget" aria-controls="choices a b c d">'+
+   '<div id="options" role="listbox"><div id="first-option" role="option" aria-selected="true">Česká</div><div role="option" aria-label="All other options">Other</div></div>'+
    '<canvas id="canvas" width="32" height="24"></canvas><svg width="20" height="25"></svg>'+
-   '<iframe src="/child.xml"></iframe></main>');
+   '<iframe src="/child.xml"></iframe><iframe src="/routes"></iframe></main>');
  });
  server.listen(0,'127.0.0.1');
  await once(server,'listening');
@@ -131,13 +163,19 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
  const browser=await chromium.launch({channel:'chrome',headless:true});
  t.after(()=>browser.close());
  const page=await browser.newPage();
- const client=new BrowserAccess('release-052-local-page');
+ if(process.platform==='darwin'){
+  const home=process.env.HOME;
+  process.env.HOME=directory;
+  t.after(()=>{if(home===undefined)delete process.env.HOME;else process.env.HOME=home;});
+ }
+ const client=new BrowserAccess('release-local-page',{env:{...process.env,DEVAIAYE_STATE_DIR:directory,LOCALAPPDATA:directory,XDG_STATE_HOME:directory}});
  client.leases.set(1,{claimGeneration:'fixture',connectionDocument:'fixture'});
+ client.info=async()=>({extensionVersion:'0.0.0',connectionDocument:'fixture'});
  client.targetCode=async(_tab,body)=>body;
  let runs=0;
  client.run=async code=>{runs++;return JSON.parse(JSON.stringify(await runInNewContext('(async target=>{'+code+'})')(page)));};
  client.identity=()=>page.evaluate(()=>({document:String(performance.timeOrigin),url:location.href}));
- await page.goto(origin);
+ await page.goto(origin+'/?synthetic=original#here');
  for(const source of ['dom','aria']){
   await assert.rejects(client.observe(1,{source,selector:'.absent'}),error=>{
    const r=mcpErrorResult(error);
@@ -147,6 +185,9 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
    return true;
   });
   assert.equal((await client.observe(1,{source,selector:'#one'})).coverage.matches,1);
+  for(const selectorWaitMs of [0,500])await assert.rejects(client.observe(1,{source,selector:'[',selectorWaitMs}),{
+   code:'OBSERVATION_INVALID_SELECTOR',effectUnknown:false
+  });
   await assert.rejects(client.observe(1,{source,selector:'.duplicate'}),{code:'OBSERVATION_SELECTOR_AMBIGUOUS'});
   assert.match((await client.observe(1,{source,selector:'.duplicate',selection:'first'})).items.join(' '),/First/);
   const id='late-'+source;
@@ -159,6 +200,9 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
  assert.deepEqual(visual.visualInventory.items.map(x=>x.tag),['canvas','svg']);
  assert.equal(visual.visualInventory.complete,false);
  assert.equal(visual.visualInventory.items[0].box.width,32);
+ const filtered=await client.readPage(1,{selector:'main',visualInventory:1,visualTypes:['canvas']});
+ assert.equal(filtered.visualInventory.complete,true);
+ assert.deepEqual(filtered.visualInventory.items.map(x=>x.id),['canvas']);
  const plain=await client.readPage(1,{selector:'main',maxChars:3,independentBudgets:true,collectControls:false});
  assert.equal(plain.coverage.endReason,'end-of-scope');
  assert.equal(plain.coverage.representations.dom.reason,'text-char-limit');
@@ -168,12 +212,40 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
  assert.equal(widget.widget.controls[0].layoutVisible,true);
  assert.deepEqual(widget.widget.controls[0].grid.rows.map(row=>row.cells[0].text),['Alpha','Almond','Alpine']);
  assert.equal((await client.readPage(1,{selector:'#query',widgetState:true})).widget.value,undefined);
+ await assert.rejects(client.readPage(1,{selector:'.duplicate'}),error=>{
+  assert.equal(error.code,'READ_PAGE_SCOPE_AMBIGUOUS');
+  assert.match(error.diagnostic.next,/current document/);
+  return true;
+ });
+ await assert.rejects(client.readPage(1,{selector:'#only-in-frame'}),error=>{
+  assert.equal(error.code,'READ_PAGE_SCOPE_NOT_FOUND');
+  assert.match(error.diagnostic.next,/frameSummary/);
+  return true;
+ });
+ await assert.rejects(client.readPage(1,{selector:'#cell',gridPage:{rows:1}}),{code:'READ_PAGE_GRID_SCOPE_REQUIRED'});
+ assert.equal((await client.readPage(1,{selector:'#cell',gridStructure:true})).grid.rows[0].cells[0].text,'Alpha');
+ const list=await client.readPage(1,{selector:'#options',gridPage:{rows:1,guardContinuation:true}});
+ assert.equal(list.gridPage.representation,'options');
+ assert.equal(list.listboxOptions[0].label,'Česká');
+ assert.equal(list.listboxOptions[0].selected,true);
+ const laterOptions=await client.readPage(1,{selector:'#options',gridPage:{rows:1,cursor:list.gridPage.nextCursor}});
+ assert.equal(laterOptions.listboxOptions[0].label,'All other options');
+ assert.equal(laterOptions.gridPage.hasMore,false);
+ const listWidget=await client.readPage(1,{selector:'#list-query',widgetState:true});
+ assert.equal(listWidget.widget.controls[0].options[0].active,true);
  const first=await client.readPage(1,{selector:'#choices',gridPage:{rows:2}});
  assert.deepEqual(first.grid.rows.map(row=>row.cells[0].text),['Alpha','Almond']);
  assert.equal(first.gridPage.nextOffset,2);
  const second=await client.readPage(1,{selector:'#choices',gridPage:{rows:2,offset:first.gridPage.nextOffset,expectedDocument:first.gridPage.document}});
  assert.deepEqual(second.grid.rows.map(row=>row.cells[0].text),['Alpine']);
  assert.equal(second.gridPage.hasMore,false);
+ const guarded=await client.readPage(1,{selector:'#choices',gridPage:{rows:2,guardContinuation:true}});
+ const cursor=guarded.gridPage.nextCursor;
+ assert.ok(cursor);
+ assert.equal((await client.readPage(1,{selector:'#choices',gridPage:{rows:2,cursor}})).grid.rows[0].cells[0].text,'Alpine');
+ await assert.rejects(client.readPage(1,{selector:'#other',gridPage:{rows:2,cursor}}),{code:'READ_PAGE_GRID_CONTINUATION_CHANGED'});
+ await page.locator('#choices').evaluate(el=>{el.insertRow(0).insertCell().textContent='Inserted';});
+ await assert.rejects(client.readPage(1,{selector:'#choices',gridPage:{rows:2,cursor}}),{code:'READ_PAGE_GRID_CONTINUATION_CHANGED'});
  const clipped=await client.readPage(1,{selector:'#choices',maxChars:2,gridPage:{rows:2}});
  assert.equal(clipped.gridPage.completeWithinPage,false);
  assert.equal(clipped.gridPage.nextOffset,null);
@@ -184,6 +256,14 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
  assert.match(xml.read.text,/Kniha 42/);
  const absent=await client.readFrame050(1,{target,selector:'body'});
  assert.equal(absent.reason,'selector-no-match');
+ assert.equal((await client.readFrame050(1,{target,selector:'['})).reason,'invalid-selector');
+ assert.equal((await client.readFrame050(1,{target,selector:'title'})).read.text,'Kniha 42');
+ const routeFrame=frames.find(row=>row.url?.endsWith('/routes')).readTarget;
+ const routes=await client.diagnoseRoutes(1,{frameTarget:routeFrame,details:true,includePerformance:true});
+ assert.equal(routes.state,'observed');
+ assert.equal(routes.coverage.requestsMade,0);
+ assert.ok(routes.items.some(row=>row.url.includes('/frame-only')&&!row.url.includes('private')));
+ assert.ok(routes.items.every(row=>!row.url.includes('/top-only')));
  const before=runs;
  const timed=await client.timedObservations(1,{schedule:[{atMs:0,options:{selector:'#one'}},{atMs:180,options:{selector:'#one'}}]});
  assert.equal(timed.status,'completed');
@@ -192,6 +272,45 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
   assert.equal(sample.result.text,'First');
   assert.ok(Number.isSafeInteger(sample.rendererCapture.startedAt));
  }
+ const projectedOptions={selector:'#one',urlMode:'path'};
+ const projected=await client.timedObservations(1,{schedule:[{atMs:0,options:projectedOptions},{atMs:1,options:projectedOptions}]});
+ assert.deepEqual(projected.steps.map(step=>step.result.text),['First','First']);
+ assert.equal(projected.status,'completed');
+ assert.doesNotMatch(JSON.stringify(projected),/synthetic=original|#here/);
+ const limited=await client.delayedRead(1,{delayMs:0,options:{selector:'main',visualInventory:1}});
+ assert.equal(limited.status,'partial');
+ assert.equal(limited.steps[1].result.visualInventory.complete,false);
+ const limitedWidget=await client.delayedRead(1,{delayMs:0,options:{selector:'#large-widget',widgetState:true}});
+ assert.equal(limitedWidget.status,'partial');
+ assert.equal(limitedWidget.steps[1].result.widget.refsOmitted,true);
+ const execute=(id,method,args)=>client.runWorkflow(1,{runId:id,full:true,plan:{preset:'read',steps:[
+  {id:'sample',kind:'read',method,args},
+  {id:'dependent',kind:'read',method:'readPage',args:{selector:'#one'},dependsOn:['sample']},
+ ]}});
+ for(const [id,method,args] of [['direct','readPage',projectedOptions],['timed','delayedRead',{delayMs:0,options:projectedOptions}]]){
+  const flow=await execute(id,method,args);
+  assert.equal(flow.status,'completed');
+  assert.equal(flow.full.steps[1].status,'completed');
+  assert.doesNotMatch(JSON.stringify(flow.full.steps[0].result),/synthetic=original|#here/);
+ }
+ const partial=await execute('limited','readPage',{selector:'main',visualInventory:1});
+ assert.deepEqual(partial.full.steps.map(step=>step.status),['partial','skipped-dependency']);
+ const bounded=await execute('grid','readPage',{selector:'#choices',gridPage:{rows:1}});
+ assert.equal(bounded.full.steps[0].result.gridPage.hasMore,true);
+ assert.deepEqual(bounded.full.steps.map(step=>step.status),['completed','completed']);
+ const run=client.run;
+ client.run=async(...args)=>{
+  const value=await run(...args);
+  await page.evaluate(()=>history.replaceState(null,'','/?synthetic=changed#here'));
+  return value;
+ };
+ const changed=await client.timedObservations(1,{schedule:[{atMs:0,options:projectedOptions},{atMs:1,options:projectedOptions}]});
+ assert.equal(changed.reason,'TEMPORAL_SOURCE_CHANGED');
+ assert.equal(changed.steps[0].status,'completed');
+ assert.notEqual(changed.steps[1].status,'completed');
+ client.run=run;
+ await page.locator('iframe[src="/routes"]').evaluate(el=>el.remove());
+ assert.equal((await client.diagnoseRoutes(1,{frameTarget:routeFrame})).state,'source-changed');
  await page.goto(origin+'/renewed');
  await assert.rejects(client.readPage(1,{selector:'#choices',gridPage:{rows:2,offset:2,expectedDocument:first.gridPage.document}}),{code:'READ_PAGE_GRID_DOCUMENT_CHANGED'});
 });

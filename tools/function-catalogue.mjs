@@ -303,7 +303,7 @@ function providerRoute(row,provider){
     : 'This provider exposes the assigned Playwright Pages without a separate CDP session. Use an authorized CDP-capable connection for the native result.'
  }};
  if(row.name==='findTargets')return {providerFit:{provider,state:'native-route-unavailable',...scopedTargetDiscovery100()}};
- if(['pageReadiness','observeContent','continueContent','closeContentObservation','navigationStatus072','frameSummary','readFrame050','waitAndRead068','scrollPage','routineAction','claimScopedPopup','readPage','release'].includes(row.name))return {providerFit:{provider,state:'scoped-page-route',meaning:'Uses the selected Playwright Page. Native events, independent CDP identity and server-side effects require separate evidence.'}};
+ if(['pageReadiness','observeContent','continueContent','closeContentObservation','navigationStatus072','frameSummary','readFrame050','diagnoseRoutes','waitAndRead068','scrollPage','routineAction','claimScopedPopup','readPage','release'].includes(row.name))return {providerFit:{provider,state:'scoped-page-route',meaning:'Uses the selected Playwright Page. Native events, independent CDP identity and server-side effects require separate evidence.'}};
  const navigation={action:'open',waitUntil:'commit',requires:['session','url'],
   preserves:['owned tab creation','navigation commit as the wait milestone'],omits:['progressive readiness observations','native navigation watch','continuation receipts']};
  const variants={
@@ -431,7 +431,11 @@ function describeCatalogueCore083(o={}){
     ...(row.resultHint?{resultHint:row.resultHint}:{}),...(row.resultContract?{resultContract:row.resultContract}:{})};
   });
   const excluded=o.recipeSurface==='mcp'?steps.filter(step=>step.method&&!step.invoke?.mcp):[];
+  const unavailable=steps.filter(step=>step.providerFit?.state==='native-route-unavailable');
   return {kind:'task-recipe069',id:o.recipe,guide:'docs/FIELD069.md',...recipe,steps:steps.filter(step=>!excluded.includes(step)),...(o.provider?{provider:o.provider}:{}),
+   ...(o.provider?{providerCoverage:{state:unavailable.length?'known-gaps':'no-known-native-gaps',
+    unavailable:unavailable.map(({method,providerFit})=>({method,...providerFit})),
+    meaning:'Declared provider fit only. Check registration, prerequisites and live target access separately.'}}:{}),
    ...(o.recipeSurface?{recipeSurface:o.recipeSurface,surfaceCoverage:{complete:excluded.length===0,excluded:excluded.map(({method,via})=>({method,via})),meaning:'Registration on MCP only. Read provider requirements and excluded steps before executing a reduced recipe.'}}:{}),
    ...(!o.provider&&Object.hasOwn(scopedFieldRecipes069,o.recipe)?{providerSelection:'Choose the actual provider. For a scoped Chrome connection, query this recipe with provider:playwright-extension-pages.'}:{}),
    availability:'Recipes are navigation, not provider qualification or mandatory execution.'};

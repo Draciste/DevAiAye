@@ -1,5 +1,8 @@
 import {scriptValue} from './script-data.mjs';
 import {safeResourceURL} from './browser-inspection.mjs';
+import {discoveryRuntime} from './browser-discovery.mjs';
+import {frameReadTarget,runSelectedFrame} from './browser-frame-summary050.mjs';
+import {inspectData066} from './data-boundary066.mjs';
 
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const methods=['get','put','post','delete','options','head','patch','trace'];
@@ -8,11 +11,16 @@ const clean=(raw,base)=>{try{if(typeof raw!=='string'||raw.length>4096)return nu
 const safeRel=x=>typeof x==='string'?x.toLowerCase().split(/\s+/).filter(v=>['alternate','canonical','next','prev','describedby','service','search','item','collection','license','enclosure'].includes(v)).slice(0,8).join(' ')||null:null;
 const safeType=x=>typeof x==='string'&&/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/i.test(x)&&x.length<=100?x.toLowerCase():null;
 const count=(x,key,max)=>{if(!Number.isSafeInteger(x)||x<1||x>max)throw Error('Invalid '+key);};
-export const routes046InputSchema=Object.freeze({type:'object',additionalProperties:false,properties:{openapiText:{type:'string',maxLength:1000000},linkHeaders:{type:'array',maxItems:100,items:{type:'string',maxLength:8192}},maxItems:{type:'integer',minimum:1,maximum:500},maxBytes:{type:'integer',minimum:4096,maximum:262144},maxNodes:{type:'integer',minimum:1,maximum:100000},includePerformance:{type:'boolean'},details:{type:'boolean'},responseHandle:{type:'object'}}});
+export const routes046InputSchema=Object.freeze({type:'object',additionalProperties:false,properties:{openapiText:{type:'string',maxLength:1000000},linkHeaders:{type:'array',maxItems:100,items:{type:'string',maxLength:8192}},maxItems:{type:'integer',minimum:1,maximum:500},maxBytes:{type:'integer',minimum:4096,maximum:262144},maxNodes:{type:'integer',minimum:1,maximum:100000},includePerformance:{type:'boolean'},details:{type:'boolean'},responseHandle:{type:'object'},frameTarget:frameReadTarget},not:{required:['frameTarget','responseHandle']}});
 export function validateRoutes046Input(input={}){
  if(!obj(input))throw Error('Invalid route diagnosis input');for(const k of Object.keys(input))if(!Object.hasOwn(routes046InputSchema.properties,k))throw Error('Unknown route diagnosis option: '+k);
  const o={maxItems:100,maxBytes:65536,maxNodes:10000,includePerformance:false,details:false,openapiText:'',linkHeaders:[],...input};count(o.maxItems,'maxItems',500);count(o.maxBytes,'maxBytes',262144);if(o.maxBytes<4096)throw Error('Invalid maxBytes');count(o.maxNodes,'maxNodes',100000);
- if(typeof o.openapiText!=='string'||Buffer.byteLength(o.openapiText)>1000000||!Array.isArray(o.linkHeaders)||o.linkHeaders.length>100||o.linkHeaders.some(x=>typeof x!=='string'||Buffer.byteLength(x)>8192)||typeof o.includePerformance!=='boolean'||typeof o.details!=='boolean'||(o.responseHandle!==undefined&&!obj(o.responseHandle)))throw Error('Invalid route diagnosis input');return o;
+ if(typeof o.openapiText!=='string'||Buffer.byteLength(o.openapiText)>1000000||!Array.isArray(o.linkHeaders)||o.linkHeaders.length>100||o.linkHeaders.some(x=>typeof x!=='string'||Buffer.byteLength(x)>8192)||typeof o.includePerformance!=='boolean'||typeof o.details!=='boolean'||(o.responseHandle!==undefined&&!obj(o.responseHandle)))throw Error('Invalid route diagnosis input');
+ if(o.frameTarget!==undefined){
+  if(o.responseHandle!==undefined||!obj(o.frameTarget))throw Error('Selected frame diagnosis requires a frame target and excludes tab-wide response handles');
+  inspectData066(o.frameTarget,{maxBytes:4096,maxNodes:64,maxDepth:5,phase:'input'});
+ }
+ return o;
 }
 // Conservative subset of RFC 8288: ignore anchored and malformed link-values; no dereference.
 function splitHeader(s){let parts=[],start=0,quote=false,angle=false,escape=false;for(let i=0;i<s.length;i++){const c=s[i];if(escape){escape=false;continue;}if(quote&&c==='\\'){escape=true;continue;}if(c==='"'&&!angle)quote=!quote;else if(!quote&&c==='<')angle=true;else if(!quote&&c==='>')angle=false;else if(c===','&&!quote&&!angle){parts.push(s.slice(start,i));start=i+1;}}if(quote||angle)return [];parts.push(s.slice(start));return parts;}
@@ -39,6 +47,35 @@ export function analyzeRoutes046({baseURL,openapiText='',linkHeaders=[],discover
  return {kind:'route-diagnosis',summary:counts,...(details?{items:routes}:{items:routes.slice(0,Math.min(10,routes.length)),omittedFromSummary:Math.max(0,routes.length-10)}),coverage:{truncated:truncated||!!discovery.coverage?.truncated,skipped,requestsMade:0,countBasis:'total, domDeclarations and uiDeclarations count retained evidence rows, including hidden DOM and multiple projections; unique fields count their redacted URL strings.',meaning:'Evidence describes declarations or observed traffic, not route access, permissions, correctness or UI completeness. A route without matching UI URL is not itself a defect.',limitations:'Exact redacted URL comparison only; different queries or fragments may appear equal; no template matching, external references, full OpenAPI validation, form control or submitter overrides, child frames, shadow roots or earlier traffic. URL paths can contain secrets; query and fragment values are redacted.'}};
 }
 function declarationsRuntime({maxNodes,maxItems}){let n=document.documentElement,visited=0,items=[],truncated=false;while(n&&visited<maxNodes&&items.length<maxItems){visited++;if(n.nodeType===1){const tag=n.tagName?.toLowerCase();if(tag==='a'||tag==='link'||tag==='form'){let raw=tag==='form'?(n.getAttribute('action')||location.href):n.getAttribute('href');if(raw&&raw.length<=4096){try{const u=new URL(raw,document.baseURI);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password){if(u.search)u.search='?<redacted>';if(u.hash)u.hash='#<redacted>';items.push({url:u.href,kind:tag==='a'?'link':tag==='link'?'link-rel':'form',method:tag==='form'?(n.getAttribute('method')||'get').slice(0,20):null,rel:(n.getAttribute('rel')||'').slice(0,100),type:(n.getAttribute('type')||'').slice(0,100),download:n.hasAttribute('download')});}}catch{}}} }if(n.firstChild){n=n.firstChild;continue;}while(n&&n!==document.documentElement&&!n.nextSibling)n=n.parentNode;if(n===document.documentElement){n=null;break;}n=n?.nextSibling;}if(n)truncated=true;return {items,truncated};}
-export function installRoutes046Methods(clientClass){clientClass.prototype.diagnoseRoutes=async function(tabId,input={}){const o=validateRoutes046Input(input);const before=await this.identity(tabId);const discovery=await this.discoverRoutes(tabId,{maxItems:o.maxItems,maxBytes:o.maxBytes,maxNodes:o.maxNodes,includePerformance:o.includePerformance,responseHandle:o.responseHandle});const dom=await this.run(await this.targetCode(tabId,`return target.evaluate(${declarationsRuntime.toString()},${scriptValue({maxNodes:o.maxNodes,maxItems:o.maxItems})});`));const after=await this.identity(tabId);if(before.url!==after.url||before.document!==after.document)throw Error('Diagnosis source document changed');const result=analyzeRoutes046({baseURL:before.url,openapiText:o.openapiText,linkHeaders:o.linkHeaders,discovery,declarations:dom.items,maxItems:o.maxItems,maxBytes:o.maxBytes,details:o.details});result.coverage.truncated||=dom.truncated;result.coverage.discovery={truncated:!!discovery.coverage?.truncated,scope:'existing discoverRoutes coverage applies'};return result;};}
+export function installRoutes046Methods(clientClass){
+ clientClass.prototype.diagnoseRoutes=async function(tabId,input={}){
+  const o=validateRoutes046Input(input);
+  const {maxNodes,maxItems,maxBytes,includePerformance,responseHandle,frameTarget}=o;
+  const analysis={openapiText:o.openapiText,linkHeaders:o.linkHeaders,maxItems,maxBytes,details:o.details};
+  if(frameTarget){
+   const frame=await runSelectedFrame(this,tabId,frameTarget,{maxNodes,maxItems,maxBytes:maxBytes-2048,includePerformance},
+    `options=>{
+     if(!['http:','https:'].includes(location.protocol)||location.href.length>8192)return {state:'unavailable'};
+     const url=new URL(location.href);url.username='';url.password='';url.search='';url.hash='';
+     return {state:'observed',baseURL:url.href,discovery:(${discoveryRuntime.toString()})(options)};
+    }`);
+   if(frame.state!=='observed')return {kind:'route-diagnosis',state:frame.state,frameTarget,
+    coverage:{scope:'selected-child-document',truncated:true,requestsMade:0},
+    next:frame.state==='source-changed'?'Refresh frameSummary and select the intended document again.':'Select an HTTP(S) child document with an available bounded URL.'};
+   const result=analyzeRoutes046({...analysis,baseURL:frame.baseURL,discovery:{items:frame.discovery.items,coverage:{truncated:frame.discovery.truncated}}});
+   result.coverage.discovery={truncated:frame.discovery.truncated,scope:'selected child document light DOM and optional resource timing',visitedNodes:frame.discovery.visited,performance:frame.discovery.performanceState};
+   return {...result,state:'observed',frameTarget};
+  }
+  const before=await this.identity(tabId);
+  const discovery=await this.discoverRoutes(tabId,{maxItems,maxBytes,maxNodes,includePerformance,responseHandle});
+  const dom=await this.run(await this.targetCode(tabId,`return target.evaluate(${declarationsRuntime.toString()},${scriptValue({maxNodes,maxItems})});`));
+  const after=await this.identity(tabId);
+  if(before.url!==after.url||before.document!==after.document)throw Error('Diagnosis source document changed');
+  const result=analyzeRoutes046({...analysis,baseURL:before.url,discovery,declarations:dom.items});
+  result.coverage.truncated||=dom.truncated;
+  result.coverage.discovery={truncated:!!discovery.coverage?.truncated,scope:'existing discoverRoutes coverage applies'};
+  return result;
+ };
+}
 
 

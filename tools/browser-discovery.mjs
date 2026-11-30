@@ -5,8 +5,8 @@ import {projectResourceURL,safeResourceURL} from './browser-inspection.mjs';
 const integer=(n,name,max)=>{if(!Number.isSafeInteger(n)||n<1||n>max)throw Error('Invalid '+name);};
 const bytes=x=>Buffer.byteLength(JSON.stringify(x));
 
-// Runs only in the main document of an explicitly claimed target. No source text is executed.
-function discoveryRuntime({maxNodes,maxItems,maxBytes,includePerformance}){
+// Runs in one explicitly selected document. No source text is executed.
+export function discoveryRuntime({maxNodes,maxItems,maxBytes,includePerformance}){
  const items=[];let visited=0,truncated=false;
  const safe=raw=>{try{const u=new URL(raw,document.baseURI);if(!['http:','https:'].includes(u.protocol))return null;u.username='';u.password='';if(u.search)u.search='?<redacted>';if(u.hash)u.hash='#<redacted>';return u.href;}catch{return null;}};
  function add(raw,kind,method){if(!raw)return;if(raw.length>8192){truncated=true;return;}const url=safe(raw);if(!url)return;const item={url,kind,method:method||null,evidence:kind==='performance'?'observed-resource':'declared-dom',verified:false};if(items.length>=maxItems||new TextEncoder().encode(JSON.stringify([...items,item])).length>maxBytes){truncated=true;return;}items.push(item);}

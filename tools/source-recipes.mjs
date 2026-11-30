@@ -14,7 +14,7 @@ const max=100000;
 const registryLimits={maxBytes:600000,maxDepth:24,maxNodes:30000};
 const idPattern=/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/;
 const optionKeys={
- read:new Set(['selector','target','exclude','includeFormValues','collectControls','maxNodes','maxChars','maxItems','independentBudgets','visibility','frameOwnerHint','visualContentHint','relatedContext','maxContextNodes','maxContextChars','urlMode']),
+ read:new Set(['selector','target','exclude','includeFormValues','collectControls','maxNodes','maxChars','maxItems','independentBudgets','visibility','frameOwnerHint','visualContentHint','visualInventory','visualTypes','gridStructure','gridPage','widgetState','relatedContext','maxContextNodes','maxContextChars','urlMode']),
  records:new Set(['rowSelector','scope','fields','stableKey','maxRows','maxChars','maxBytes','maxVisited','maxMs','maxFieldChars']),
  images:new Set(['selector','maxNodes','maxItems','maxChars','maxBytes']),
  manifest:new Set(['url','output','format','maxBytes','minIntervalMs','timeoutMs'])
@@ -28,7 +28,11 @@ function checkContext(host,now){
 const allowed=new Set(['schemaVersion','id','host','revision','expiresAt','description','strategy','assertions','evidence']);
 export function checkSourceRecipeStrategy(recipe){
  const {kind,options}=recipe.strategy;
- if(kind==='read')validateReadPageOptions(options);
+ if(kind==='read'){
+  validateReadPageOptions(options);
+  if(options.gridPage&&(options.gridPage.offset>0||options.gridPage.cursor||options.gridPage.expectedDocument!==undefined))
+   throw Error('A reusable recipe may request the first grid page. Use the live result to continue in the same claimed document.');
+ }
  else if(kind==='records')validateExtractOptions(options);
  else if(kind==='images')imageSourceOptions(options);
  else{

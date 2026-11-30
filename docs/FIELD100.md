@@ -67,18 +67,23 @@ and reuse the existing browser permissions and ownership records.
 - Select the scoped route with `provider:"playwright-extension-pages"` and
   `recipeSurface:"mcp"` if using that MCP connection. Use a small
   `visualInventory` count to list scoped visual-element and frame-owner boxes.
+  Add `visualTypes:["canvas","iframe"]` to spend that budget on relevant
+  types. Filtering occurs before the item limit.
   Follow `frameSummary` and the selected `readTarget` into embedded documents.
-  The scoped route uses passive `diagnoseRoutes`. Check the richer library
-  route independently when its additional coverage is needed.
+  Pass the same receipt as `diagnoseRoutes.frameTarget` for passive child
+  document discovery. A stale target returns `source-changed`; obtain a new
+  inventory. The selected-frame path does not use a tab-wide response handle.
 
 ## Widget state and tables
 
 Use `readPage` with `widgetState:true` on a selected control to read its
-declared `aria-controls` targets, layout visibility, and bounded grid text.
+declared `aria-controls` targets, layout visibility, bounded grid text and
+mounted listbox options. The option fields report local ARIA declarations
+and bounded DOM labels. For computed accessible names, use an ARIA snapshot.
 Use `includeFormValues:true` only when the selected value is needed. Compare
 the local state before and after the action when establishing a change.
 
-To read a large mounted table, select a table, grid or row group and pass
+To read a large mounted table, select a table, grid, row group or row and pass
 `gridPage:{rows:20}`. Use its returned `nextOffset` as `gridPage.offset` and
 `gridPage.document` as `gridPage.expectedDocument` with the same selection and
 visibility options. Check `completeWithinPage` and `hasMore`. If the page could
@@ -86,6 +91,30 @@ not be completed, adjust the row, node or text bounds before continuing.
 General DOM prose is omitted from this mode. This is pagination of mounted
 DOM rows, which can change without navigation. It does not enumerate
 unmounted virtual rows or server-side pages.
+
+For drift detection, opt in with `gridPage:{rows:20,guardContinuation:true}`,
+then pass `gridPage:{rows:20,cursor:previous.gridPage.nextCursor}` and keep
+the selection, visibility and exclusions. The cursor compares document,
+root, options and a bounded fingerprint of the preceding DOM. It may
+reject a changed or unverified prefix, and can be unavailable when the
+witness budget runs out. Restart from the current root if the prefix
+changed. This is a local drift check, not a transactional dataset snapshot.
+Stored source recipes can request the first page. Continue with the live
+receipt from that document.
+
+An ARIA listbox root uses the same bounds and continuation fields.
+`gridPage.representation:"options"` identifies its `listboxOptions`
+instead of table rows. A cell or cell descendant uses
+`gridStructure:true` to read its row context. `readFrame050` accepts
+`gridPage`, `widgetState` and `visualTypes` for the selected child document.
+
+For `timedObservations`, `delayedRead` and `runTimedCommands`, a
+`readPage` with `urlMode:"path"` projects the corresponding receipt URL
+as well as the read. The run source is projected if any scheduled read
+requests it. Source continuity still checks the exact acquired URL and
+document internally. A clipped requested visual inventory or widget
+returns a partial status. A complete grid page may have additional rows
+without making that page partial.
 
 [Playwright actionability](https://playwright.dev/docs/actionability)
 · [Playwright downloads](https://playwright.dev/docs/downloads)

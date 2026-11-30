@@ -311,3 +311,10 @@ export function errorFeedback076(raw,sanitize=s=>s){
  }
  return out;
 }
+// Playwright locators also accept non-CSS engines. Only classify the parser's
+// explicit selector error; transport failures retain their original semantics.
+export function playwrightSelectorSyntaxError(message){
+ if(typeof message!=='string')return false;
+ const prefix=message.slice(0,512);
+ return /^locator\.\w+: (?:(?:(?:Unexpected|Unsupported) token [^\r\n]{1,256}|Error) while parsing css selector\b|Malformed selector:|SyntaxError: Failed to execute 'querySelectorAll')/i.test(prefix);
+}

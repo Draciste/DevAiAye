@@ -5,6 +5,9 @@ const blocking=reason=>typeof reason==='string'&&/source|document[_. -]?changed|
 const dataDrift=v=>v.kind==='site-adapter061'&&Array.isArray(v.issues)&&v.issues.length>0&&v.issues.every(x=>typeof x==='string'&&(['recipe-drift','incomplete','duplicate-or-missing-record-key'].includes(x)||x.startsWith('field:')))||v.kind==='source-recipe-result'&&v.validation?.valid===false&&v.sourceBinding?.state==='matching-acquisition';
 const documentEnvelope=new Set(['page-health','login-surface046','session-auth-observation046','css-media-candidates']);
 const observationKinds=new Set(['content-observation084','progressive-open084']);
+// Raw renderer receipts stay process-local. Public URL projections never act as
+// source witnesses, and serialized data cannot opt into this registry.
+export const projectedReadSources=new WeakMap();
 function* children(v,path){
  if(v.kind==='progressive-open084'&&observationKinds.has(v.observation?.kind))yield {value:v.observation,path:path+'.observation'};
  // Untagged rows are traversed only in the known top-level projected result
@@ -23,6 +26,14 @@ export function resultIncompleteness086(result){
   const add=(reason,guard=guarded)=>gaps.push({path,reason,...(guard?{blocking:true}:{})});
   if(v.batchIncomplete===true)add('batch-incomplete');
   if(v.truncated===true||v.coverage?.truncated===true)add('truncated');
+  if(v.kind==='page-read'){
+   if(v.visualInventory?.complete===false)gaps.push({path:path+'.visualInventory',reason:'visual-inventory-incomplete'});
+   if(v.widget?.refsOmitted===true)gaps.push({path:path+'.widget',reason:'widget-references-omitted'});
+   if(v.widget?.valueTruncated===true)gaps.push({path:path+'.widget',reason:'widget-value-truncated'});
+   for(const [i,control] of (Array.isArray(v.widget?.controls)?v.widget.controls:[]).entries())
+    if(control?.coverage?.truncated===true||control?.state==='id-over-limit')
+     gaps.push({path:path+'.widget.controls/'+i,reason:'widget-control-incomplete'});
+  }
   for(const key of ['state','status'])if(incomplete.has(v[key]))add(v[key],guarded||(v[key]==='drift'?!dataDrift(v):blocking(v[key])));
   if(v.kind==='site-adapter061'&&Array.isArray(v.issues))for(const issue of v.issues)if(blocking(issue)&&issue!=='recipe-drift')add(issue,true);
   if(v.kind==='source-recipe-result'&&['changed','unknown'].includes(v.sourceBinding?.state))add('source-binding-'+v.sourceBinding.state,true);
@@ -51,7 +62,11 @@ export function resultIncompleteness086(result){
 export function resultAcquisitionIdentities087(result){
  const identities=[],stack=[{value:result,path:'result'}];
  while(stack.length){const {value:v,path}=stack.pop();if(!v||typeof v!=='object'||Array.isArray(v))continue;
-  for(const key of ['identity','identityAfter']){const i=v[key];if(typeof i==='string'&&i||i&&typeof i==='object'&&!Array.isArray(i)&&(typeof i.document==='string'||typeof i.url==='string'))identities.push({path:path+'.'+key,identity:i});}
+  const rendererSources=projectedReadSources.get(v);
+  if(rendererSources){
+   for(const [i,identity] of rendererSources.entries())
+    identities.push({path:path+(i===0?'.identity':'.identityAfter'),identity});
+  }else for(const key of ['identity','identityAfter']){const i=v[key];if(typeof i==='string'&&i||i&&typeof i==='object'&&!Array.isArray(i)&&(typeof i.document==='string'||typeof i.url==='string'))identities.push({path:path+'.'+key,identity:i});}
   if(documentEnvelope.has(v.kind)&&typeof v.document==='string')identities.push({path:path+'.document',identity:typeof v.url==='string'?{document:v.document,url:v.url}:v.document});
   if(v.kind==='content-observation084'){
    if(v.source?.identityState==='current-coherent-sample'&&v.source.identity)identities.push({path:path+'.source.identity',identity:v.source.identity});
@@ -70,5 +85,5 @@ export function resultAcquisitionIdentities087(result){
 }
 export function acquisitionIdentityConflicts087(identity,expected){
  if(typeof identity==='string')return !!identity&&identity!==expected.document;
- return !!identity&&typeof identity==='object'&&(typeof identity.document==='string'&&identity.document!==expected.document||typeof identity.url==='string'&&identity.url!==expected.url);
+ return !!identity&&typeof identity==='object'&&(typeof identity.document==='string'&&identity.document!==expected.document||identity.url===null||typeof identity.url==='string'&&identity.url!==expected.url);
 }

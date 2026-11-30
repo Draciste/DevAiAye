@@ -4,12 +4,43 @@ import {scriptValue} from './script-data.mjs';
 import {fieldRuntimeSource} from './field-runtime.mjs';
 import {originalClaimGuard083} from './claim-guard083.mjs';
 import {inspectData066} from './data-boundary066.mjs';
+import {gridReadRecovery,validateReadPageOptions} from './browser-workflow.mjs';
+import {audit078Schemas} from './audit078.mjs';
 
 const natural=(n,max)=>Number.isSafeInteger(n)&&n>=0&&n<=max;
 const frameDocument=`()=>String(performance.timeOrigin)`;
 const frameReadPath=`frame=>{const path=[];for(let child=frame,parent=child.parentFrame();parent;child=parent,parent=child.parentFrame()){const index=parent.childFrames().indexOf(child);if(index<0||index>1000||path.length===16)return null;path.unshift(index);}return path;}`;
 const frameRegistry=`const registryKey=Symbol.for('DevAiAye.frame-read050');
  const registry=target.context()[registryKey]??=( {ids:new WeakMap(),next:1} );`;
+
+export async function runSelectedFrame(client,tabId,selected,request,collect){
+ if(!selected||Object.keys(selected).some(key=>!Object.hasOwn(frameReadTarget.properties,key))||selected.tabId!==tabId||
+  !natural(selected.frameRef,Number.MAX_SAFE_INTEGER)||!selected.frameRef||!Array.isArray(selected.path)||!selected.path.length||
+  selected.path.length>16||selected.path.some(i=>!natural(i,1000))||
+  ![selected.document,selected.topDocument].every(x=>typeof x==='string'&&x.length>0&&x.length<=128))throw Error('Invalid frame read target');
+ const guard=originalClaimGuard083(client,tabId);
+ const code=await client.targetCode(tabId,`
+  ${frameRegistry}
+  const expected=${scriptValue(selected)},request=${scriptValue(request)},pathOf=(${frameReadPath});
+  const identify=${frameDocument},top=target.mainFrame(),topUrl=top.url();
+  if(await top.evaluate(identify)!==expected.topDocument)return {state:'source-changed'};
+  let frame=top;
+  for(const index of expected.path){frame=frame.childFrames()[index];if(!frame)return {state:'source-changed'};}
+  if(registry.ids.get(frame)!==expected.frameRef)return {state:'source-changed'};
+  const originalUrl=frame.url();
+  try{
+   const sample=await frame.evaluate(({request,expectedDocument})=>{
+    if(String(performance.timeOrigin)!==expectedDocument)return {state:'source-changed'};
+    return (${collect})(request);
+   },{request,expectedDocument:expected.document});
+   if(frame.isDetached()||frame.url()!==originalUrl||top.url()!==topUrl||JSON.stringify(pathOf(frame))!==JSON.stringify(expected.path)||await top.evaluate(identify)!==expected.topDocument||await frame.evaluate(identify)!==expected.document)return {state:'source-changed'};
+   return sample;
+  }catch(error){if(frame.isDetached()||frame.url()!==originalUrl||top.url()!==topUrl)return {state:'source-changed'};throw error;}`);
+ const out=await client.run(code,{admissionGuard:guard.check,timeoutMs:12000});
+ guard.check();
+ inspectData066(out,{maxBytes:262144,maxNodes:50000,phase:'output'});
+ return out;
+}
 
 // targetCode preserves the existing claimed-tab/native mapping. Both document checks
 // and the Playwright frame snapshot execute in the same target run.
@@ -55,39 +86,31 @@ export const frameSummaryMethods={
   return out;
  },
  async readFrame050(tabId,options={}){
-  inspectData066(options,{maxBytes:8192,maxNodes:64,maxDepth:6,phase:'input'});
+  inspectData066(options,{maxBytes:8192,maxNodes:128,maxDepth:8,phase:'input'});
   if(!options||Object.keys(options).some(key=>!Object.hasOwn(frameSummarySchemas.readFrame050.properties,key)))throw Error('Invalid frame read options');
-  const {target,selector,maxNodes=3000,maxChars=8000,maxItems=50,gridStructure=false,collectControls=true,independentBudgets=false,visibility='dom',visualInventory=0}=options;
-  if(!target||Object.keys(target).some(key=>!Object.hasOwn(frameReadTarget.properties,key))||target.tabId!==tabId||!natural(target.frameRef,Number.MAX_SAFE_INTEGER)||!target.frameRef||!Array.isArray(target.path)||!target.path.length||target.path.length>16||target.path.some(i=>!natural(i,1000))||![target.document,target.topDocument].every(x=>typeof x==='string'&&x.length>0&&x.length<=128)||selector!==undefined&&(typeof selector!=='string'||!selector.trim()||selector.length>1024)||!natural(maxNodes,10000)||!maxNodes||!natural(maxChars,32000)||!maxChars||!natural(maxItems,200)||!maxItems||!natural(visualInventory,24))throw Error('Invalid frame read target or bounds');
-  if([gridStructure,collectControls,independentBudgets].some(v=>typeof v!=='boolean')||!['dom','css-visible'].includes(visibility))throw Error('Invalid frame read representation');
-  const guard=originalClaimGuard083(this,tabId),req={selector:selector??null,exclude:[],maxNodes,maxChars,maxItems,includeFormValues:false,urlMode:'path',gridStructure,collectControls,independentBudgets,visibility,visualInventory};
-  const code=await this.targetCode(tabId,`
-   ${frameRegistry}
-   const expected=${scriptValue(target)},request=${scriptValue(req)},pathOf=(${frameReadPath});
-   const identify=${frameDocument},top=target.mainFrame();
-   if(await top.evaluate(identify)!==expected.topDocument)return {state:'source-changed'};
-   let frame=top;
-   for(const index of expected.path){frame=frame.childFrames()[index];if(!frame)return {state:'source-changed'};}
-   if(registry.ids.get(frame)!==expected.frameRef)return {state:'source-changed'};
-   const originalUrl=frame.url();
-   const sample=await frame.evaluate(({request,expectedDocument})=>{
-    if(String(performance.timeOrigin)!==expectedDocument)return {state:'source-changed'};
-    const root=request.selector===null?document.body??document.documentElement:document.querySelector(request.selector);
+  const {target,maxNodes=3000,maxChars=8000,maxItems=50,...readOptions}=options;
+  const {selector}=readOptions;
+  if(selector!==undefined&&(typeof selector!=='string'||!selector.trim()||selector.length>1024)||!natural(maxNodes,10000)||!maxNodes||!natural(maxChars,32000)||!maxChars||!natural(maxItems,200)||!maxItems)throw Error('Invalid frame read bounds or selector');
+  const {req}=validateReadPageOptions({...readOptions,maxNodes,maxChars,maxItems,urlMode:'path'});
+  const out=await runSelectedFrame(this,tabId,target,{...req,selector:selector??null},`request=>{
+    let root;
+    try{root=request.selector===null?document.body??document.documentElement:document.querySelector(request.selector);}
+    catch(error){
+     if(error.name==='SyntaxError')return {state:'unavailable',reason:'invalid-selector',next:'Correct the CSS selector and repeat with the same frame target.'};
+     throw error;
+    }
     const scopeChoice={selection:request.selector!==null?'explicit':root===document.body&&root?'body':'document-root',contentType:document.contentType};
     if(!root)return {state:'scope-not-found',scopeChoice,reason:request.selector===null?'no-document-root':'selector-no-match'};
     const read=(${fieldRuntimeSource})(request,root);
     return read.error?{state:'unavailable',reason:read.error,scopeChoice}:{state:'observed',read,scopeChoice};
-   },{request,expectedDocument:expected.document});
-   if(frame.isDetached()||frame.url()!==originalUrl||JSON.stringify(pathOf(frame))!==JSON.stringify(expected.path)||await top.evaluate(identify)!==expected.topDocument||await frame.evaluate(identify)!==expected.document)return {state:'source-changed'};
-   return sample;`);
-  const out=await this.run(code,{admissionGuard:guard.check,timeoutMs:12000});guard.check();
-  inspectData066(out,{maxBytes:262144,maxNodes:20000,phase:'output'});
-  return {kind:'frame-read050',...out,target,scope:'Read-only light DOM of the selected frame document. The frame reference belongs to the originating Playwright connection. Re-inventory after a source change.'};
+   }`);
+  return {kind:'frame-read050',...out,...(Object.hasOwn(gridReadRecovery,out.reason)?{next:gridReadRecovery[out.reason]}:{}),
+   target,scope:'Read-only light DOM of the selected frame document. The frame reference belongs to the originating Playwright connection. Re-inventory after a source change.'};
  }
 };
-const frameReadTarget={type:'object',additionalProperties:false,required:['tabId','frameRef','path','document','topDocument'],properties:{tabId:{type:'integer',minimum:0},frameRef:{type:'integer',minimum:1,maximum:Number.MAX_SAFE_INTEGER},path:{type:'array',minItems:1,maxItems:16,items:{type:'integer',minimum:0,maximum:1000}},document:{type:'string',minLength:1,maxLength:128},topDocument:{type:'string',minLength:1,maxLength:128}}};
+export const frameReadTarget={type:'object',additionalProperties:false,required:['tabId','frameRef','path','document','topDocument'],properties:{tabId:{type:'integer',minimum:0},frameRef:{type:'integer',minimum:1,maximum:Number.MAX_SAFE_INTEGER},path:{type:'array',minItems:1,maxItems:16,items:{type:'integer',minimum:0,maximum:1000}},document:{type:'string',minLength:1,maxLength:128},topDocument:{type:'string',minLength:1,maxLength:128}}};
 const frameBound=maximum=>({type:'integer',minimum:1,maximum});
 export const frameSummarySchemas={
  frameSummary:{type:'object',properties:{provider:{enum:['playwright','both']},maxFrames:frameBound(1000),includeReadTargets:{type:'boolean'}},allOf:[{if:{properties:{includeReadTargets:{const:true}},required:['includeReadTargets']},then:{properties:{maxFrames:frameBound(24)}}}],additionalProperties:false},
- readFrame050:{type:'object',properties:{target:frameReadTarget,selector:{type:'string',minLength:1,maxLength:1024,pattern:'\\S'},maxNodes:frameBound(10000),maxChars:frameBound(32000),maxItems:frameBound(200),gridStructure:{type:'boolean'},collectControls:{type:'boolean'},independentBudgets:{type:'boolean'},visibility:{enum:['dom','css-visible']},visualInventory:{type:'integer',minimum:0,maximum:24}},required:['target'],additionalProperties:false}
+ readFrame050:{type:'object',properties:{target:frameReadTarget,selector:{type:'string',minLength:1,maxLength:1024,pattern:'\\S'},maxNodes:frameBound(10000),maxChars:frameBound(32000),maxItems:frameBound(200),gridStructure:{type:'boolean'},collectControls:{type:'boolean'},independentBudgets:{type:'boolean'},visibility:{enum:['dom','css-visible']},visualInventory:audit078Schemas.readPage.properties.visualInventory,visualTypes:audit078Schemas.readPage.properties.visualTypes,gridPage:audit078Schemas.readPage.properties.gridPage,widgetState:{type:'boolean'}},required:['target'],additionalProperties:false}
 };
