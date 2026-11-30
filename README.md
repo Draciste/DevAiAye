@@ -35,7 +35,7 @@ More than just another browser Dev Tool. Built for AI agents to browse websites,
 
 - **Browser control and navigation.** Find navigation elements, icon-only buttons, forms, and other hard-to-identify controls using labels, layout, nearby context, and visual evidence. Work with tabs, frames, dialogs, and popups. [Control discovery](FIELDWORK090.md)
 - **Web research and data extraction.** Read and compare pages, tables, and documents. Inspect archives, map and GIS portals, satellite imagery viewers, and media-rich applications. Track downloads and capture screenshots or source artifacts for later analysis. [Extraction](MINING_WORKFLOWS.md) · [Maps and GIS](MAP053.md) · [Downloads and resources](ACCESS_WORKFLOWS.md)
-- **Lower overhead and token use.** DevAiAye helps AI agents process online information more efficiently by extracting relevant page sections, returning compact structured results, and reusing saved evidence across steps. Full diagnostics and original artifacts remain available when the task calls for more detail. [Token-aware browser workflows](MINING_WORKFLOWS.md)
+- **Lower overhead and token use.** Where the task allows, DevAiAye can read just the relevant sections or fields, return compact structured results, and reuse saved evidence across steps. Targeted reads can reduce work in the browser, while compact results give the agent less to process even when the underlying capture is larger. If a result is incomplete or unexpected, or the task calls for deeper investigation, the agent can request full diagnostics, raw observations, and original artifacts where available. Coverage and omissions help the agent judge whether the result is sufficient before relying on it. [Token-aware browser workflows](MINING_WORKFLOWS.md) · [Diagnostics](DIAGNOSTICS_AND_DISCOVERY.md)
 - **Unusual site behavior.** Investigate redirects, delayed content, expired sessions, overlays, hidden or duplicate elements, and differences between screen and print rendering. Recheck the same tab on a schedule when its content is still changing. [Page behavior](MECHANICS058.md) · [Timed observations](TEMPORAL084.md) · [Print comparison](PRINT059.md)
 - **Threat indicators and diagnostics.** Surface signs of suspicious or disruptive behavior for review. Inspect console errors, network traces, extension interference, and browser or runtime configuration. Reports show the evidence, uncertainty, and scope of each observation. [Diagnostics](DIAGNOSTICS_AND_DISCOVERY.md) · [Disruption signals](ATTACK067.md)
 - **Deobfuscation assistance.** Decode common encoding and compression layers, inspect source maps, and analyze JavaScript strings and simple expressions without executing the decoded script. [Static analysis](DATAMINING057.md#bounded-decoding-and-static-javascript-analysis)
@@ -86,6 +86,16 @@ OS, and installed dependencies. Connecting to an existing Chrome session require
 the Playwright Extension in the selected profile. A separate disposable test mode
 uses installed Playwright builds of Chromium, Firefox, or WebKit. Use the generated
 catalogue and scoped diagnostics to check what is available in your environment.
+
+## Optional tools
+
+**Ad and tracker blocking.** We recommend basic ad and tracker blocking in the
+browser DevAiAye uses. Ads, trackers, and unrelated widgets add work for the
+browser, and irrelevant content that reaches the AI can increase token use and
+cost. uBlock Origin is an effective option on browsers that support it. On
+current Chrome, uBlock Origin Lite is the compatible option.
+[uBlock Origin overview (unofficial)](https://ublockorigin.com/) ·
+[uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home)
 
 ## Upstream credits
 
