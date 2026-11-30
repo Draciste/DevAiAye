@@ -12,6 +12,7 @@ import {promisify} from 'node:util';
 import {classifyAssetAddress} from '../tools/asset-network-policy.mjs';
 import {openNodeAsset} from '../tools/asset-transfer.mjs';
 import {deriveMediaArtifact,inspectMediaArtifact,inspectMP4Boxes} from '../tools/media-artifacts.mjs';
+import {resolveMediaTool} from '../tools/media-toolchain.mjs';
 import {validateExtracted} from '../tools/parity-artifacts.mjs';
 import {validateExtractedRecords062,validatePageToolArgs062} from '../tools/schema-validation062.mjs';
 
@@ -141,15 +142,12 @@ test('extraction worker has a deadline and both schema-validation routes remain 
 
 async function nativeMediaTools(t){
  const env={ffmpeg:process.env.DEVAIAYE_TEST_FFMPEG,ffprobe:process.env.DEVAIAYE_TEST_FFPROBE};
- let config={};
- if(!env.ffmpeg||!env.ffprobe){
-  try{config=JSON.parse((await readFile(new URL('../runtime/media-tools.local.json',import.meta.url),'utf8')).replace(/^\uFEFF/,''));}
-  catch(error){if(error.code!=='ENOENT')throw error;}
- }
- const tools={ffmpeg:env.ffmpeg??config.ffmpeg,ffprobe:env.ffprobe??config.ffprobe};
- for(const tool of Object.values(tools)){
-  if(!tool||!path.isAbsolute(tool)||!(await lstat(tool).catch(()=>null))?.isFile()){
-   t.skip('An optional local FFprobe and FFmpeg with fd protocol are required');
+ const tools={};
+ for(const [name,override] of Object.entries(env)){
+  try{tools[name]=await resolveMediaTool(override,name);}
+  catch(error){
+   if(override||error.code!=='MEDIA_TOOL_UNAVAILABLE')throw error;
+   t.skip('Run npm run setup to install the native media toolchain');
    return;
   }
  }
@@ -169,7 +167,8 @@ test('native media toolchain permits a normal single-file probe, full decode and
  const file=path.join(directory,'single.wav'),output=path.join(directory,'single-copy.mka');
  await writeFile(file,Buffer.concat([header,Buffer.alloc(1600)]));
  const probe=await inspectMediaArtifact({
-  file,...tools,decode:true,acknowledgeCost:true,expected:{format:'wav',audioTracks:1,duration:0.1}
+  file,ffmpeg:process.env.DEVAIAYE_TEST_FFMPEG,ffprobe:process.env.DEVAIAYE_TEST_FFPROBE,
+  decode:true,acknowledgeCost:true,expected:{format:'wav',audioTracks:1,duration:0.1}
  });
  assert.equal(probe.structure.state,'parsed');
  assert.deepEqual(probe.structure.configuration.protocolWhitelist,['fd']);

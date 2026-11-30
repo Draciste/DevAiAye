@@ -1,4 +1,4 @@
-# Native audits and optional Lighthouse
+# Native audits and Lighthouse
 
 Use these when they help the task. No startup audit, mandatory score, extra
 installation, browser launch or automatic expensive fallback is implied.
@@ -40,13 +40,13 @@ still reads complete JSON and artifacts can contain private data. Nothing is
 uploaded. Manual, informative, not-applicable, unknown and error states remain
 separate. Numerical scores are scores, not a correctness/security certificate.
 
-## Optional official provider
+## Official Lighthouse provider
 
-Lighthouse is an `optionalDependency`, loaded only for its provider operations.
-`local.planLighthouseAudit` works without a browser and returns explicit
-unavailability if the provider is absent. No automatic install or transport
-fallback occurs. Current pin: Lighthouse 13.6.0; Node >=22.19. Local result readers
-and ordinary DevAiAye remain usable without it.
+The standard `npm run setup` installs Lighthouse from the runtime lockfile.
+DevAiAye loads it on demand for Lighthouse operations. `local.planLighthouseAudit`
+works without a browser and reports when the installed provider is unavailable.
+Use `npm run setup` to repair a missing dependency. See the runtime manifest for
+the current pin. Running an audit requires a separately selected browser connection.
 
 The standard setup also installs optional native packages used by Sharp.
 An installation with `npm ci --omit=optional` can leave the Sharp JavaScript

@@ -1,6 +1,6 @@
 {
   "name": "devaiaye-runtime",
-  "version": "0.4.95",
+  "version": "0.4.96",
   "private": true,
   "dependencies": {
     "@axe-core/playwright": "4.14.1",
@@ -13,13 +13,11 @@
     "ajv": "8.20.0",
     "entities": "9.0.0",
     "fast-xml-parser": "5.12.1",
+    "lighthouse": "13.6.0",
     "parse5": "8.1.1",
     "pixelmatch": "8.0.0",
     "playwright-core": "1.65.1",
     "pngjs": "7.0.0",
     "sharp": "0.35.5"
-  },
-  "optionalDependencies": {
-    "lighthouse": "13.6.0"
   }
 }

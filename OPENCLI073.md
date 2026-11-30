@@ -51,7 +51,7 @@ Browser library methods and typed `dev TAB_ID --request-file JSON` /
   refs, geometry and source checks. Does not mutate page DOM for annotation. Main
   document only; labels can overlap and frames visible in pixels are not enumerated.
   Source checks before/after mitigate races, not atomic visual identity proof.
-  A missing [native image codec](LIGHTHOUSE064.md#optional-official-provider)
+  A missing [native image codec](LIGHTHOUSE064.md#official-lighthouse-provider)
   returns `IMAGE_CODEC_UNAVAILABLE` before reading or capturing the tab.
 - `targetDiagnostics073(tabId,{selector?,reference?,originalContext?,suggest?,
   maxCandidates?,maxBytes?})` joins preflight, five point-in-time occlusion samples

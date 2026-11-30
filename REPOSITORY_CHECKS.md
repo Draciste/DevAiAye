@@ -1,5 +1,12 @@
 # Repository checks
 
+## 0.4.96 qualification on Windows
+
+Windows x64 setup installed Lighthouse and verified the pinned FFmpeg/ffprobe
+archive and executables. All 111 checkout tests passed with disposable Chrome
+and the standard media toolchain, including probe, decode, and remux tests.
+The same media setup reuses the installed pair on subsequent runs.
+
 ## 0.4.95 qualification on Windows
 
 All 111 checkout tests passed with disposable Chrome and native FFmpeg and
@@ -88,5 +95,6 @@ also be started manually for a branch or tag. Verify the run's commit before
 relying on the result. The release checks compare the tag, the project and
 runtime package metadata, and the CLI and MCP versions. The matrix runs the checkout suite on
 GitHub-hosted Windows, Linux and macOS. A separate Linux job uses the minimum
-Node version and checks the packaged CLI. Live browser and native media
-coverage depend on the provider and optional tools on each platform.
+Node version and checks the packaged CLI. Standard setup supplies the media
+toolchain for its native tests. Live browser coverage depends on the selected
+provider and installed browser on each platform.

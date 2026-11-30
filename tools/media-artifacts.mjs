@@ -1,12 +1,12 @@
 import {parseJSON066} from './data-boundary066.mjs';
 import {execFile,spawn} from 'node:child_process';
 import {promisify} from 'node:util';
-import {open,lstat,readFile,mkdtemp,link,unlink,rmdir} from 'node:fs/promises';
+import {open,lstat,mkdtemp,link,unlink,rmdir} from 'node:fs/promises';
 import {constants} from 'node:fs';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
-import {fileURLToPath} from 'node:url';
-const exec=promisify(execFile),ROOT=fileURLToPath(new URL('../',import.meta.url));
+import {resolveMediaTool as executable} from './media-toolchain.mjs';
+const exec=promisify(execFile);
 const versionCache=new Map();
 const gib=1024**3,maxMediaBytes=64*gib;
 const validBytes=n=>Number.isSafeInteger(n)&&n>=1&&n<=maxMediaBytes;
@@ -31,7 +31,6 @@ async function toolVersion(tool,deadline){
  }catch{}
  return {state:'unavailable',reason:'Version output missing or version command exceeded its budget.'};
 }
-async function executable(given,key){let file=given;if(!file)try{const config=JSON.parse((await readFile(path.join(ROOT,'runtime/media-tools.local.json'),'utf8')).replace(/^\uFEFF/,''));if(config.platform===`${process.platform==='win32'?'windows':process.platform}-${process.arch}`)file=config[key];}catch{}if(!file||!path.isAbsolute(file)||(await lstat(file)).isSymbolicLink())throw Error('Explicit trusted local '+key+' executable unavailable');return file;}
 
 // Deliberately exclude playlist, concatenation, image sequence and project
 // formats. The inherited descriptor enables seeking without a file protocol.

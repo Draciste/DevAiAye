@@ -11,6 +11,7 @@ implementation notes and verification records.
 
 | Version | Published (UTC) | Main changes |
 | --- | --- | --- |
+| [0.4.96](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.96) | 2026-11-30 | Install Lighthouse, FFmpeg and ffprobe as standard setup dependencies and expose their presence in diagnostics. [Notes](RELEASE_0.4.96.md) |
 | [0.4.95](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.95) | 2026-11-29 | Check the Sharp codec before screenshot or tile assembly work. Explain incomplete image dimensions and optional native packages. [Notes](RELEASE_0.4.95.md) |
 | [0.4.94](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.94) | 2026-11-29 | Unify CLI, MCP, package and runtime version reporting and automatically test release tags. [Notes](RELEASE_0.4.94.md) |
 | [0.4.93](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.93) | 2026-11-29 | Publish connection guidance and fix links emitted by expanded CLI help. [Notes](RELEASE_0.4.93.md) |

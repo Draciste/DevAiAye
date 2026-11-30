@@ -75,7 +75,15 @@ npm test
 Keep npm optional dependencies enabled for the standard setup. Sharp uses
 platform-specific optional packages for image annotations, tile assembly and
 some image metadata. A setup with `--omit=optional` can disable these image
-features. See [native image dependencies](LIGHTHOUSE064.md#optional-official-provider).
+features. See [native image dependencies](LIGHTHOUSE064.md#official-lighthouse-provider).
+
+`npm run setup` installs **Lighthouse**, **FFmpeg**, and **ffprobe** as standard
+dependencies. Lighthouse is installed from the npm lockfile. The two media
+executables are downloaded for the current platform, checked against pinned
+SHA-256 hashes, and installed under `runtime/toolchains/`. Setup uses the system
+`tar` and requires no administrator access or global `PATH` changes. Rerun setup
+after updating DevAiAye to pick up changed pins. An unchanged media build is
+reused. [Installation and updates](PORTABILITY.md#standard-diagnostic-dependencies)
 
 For an existing Chrome profile, install the official [Playwright Extension](https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm) and follow the [browser connection guide](CONNECTION077.md). For Codex or another MCP client, use the [example MCP configuration](mcp.config.example.toml). It starts the same checkout as the CLI.
 
@@ -100,11 +108,6 @@ browser, and irrelevant content that reaches the AI can increase token use and
 cost. [uBlock Origin](https://github.com/gorhill/uBlock) is an effective option
 on browsers that support it. On current Chrome, uBlock Origin Lite is the
 compatible option.
-
-**Lighthouse and local media tools.** Add Lighthouse for its official audit
-reports and trace analysis. DevAiAye also offers its own scoped page checks.
-FFmpeg and ffprobe enable local media inspection for supported files.
-[Lighthouse and native checks](LIGHTHOUSE064.md) · [Media workflows](RICH040_WORKFLOWS.md)
 
 ## Upstream credits
 

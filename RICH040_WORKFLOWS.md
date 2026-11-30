@@ -289,12 +289,11 @@ artifact hashes; missing layers stay missing and it does not infer causation.
 
 ## Installation, maintenance and actual qualification
 
-Runtime adds exact `fast-xml-parser` 5.12.0 (DASH XML, with size/structure limits,
-DTD/entity rejection). Separate local FFmpeg/ffprobe 9.0.2 is configured in
-`runtime/media-tools.local.json`; no PATH change and no replacement of Playwright's
-version-matched media helper. Other machines can pass absolute compatible tool
-paths or create their own local config. Maintain through official matching builds,
-verify at acquisition and relevant final functional boundary, not every call.
+The runtime lockfile pins `fast-xml-parser` for bounded DASH XML processing.
+`npm run setup` installs a compatible local FFmpeg/ffprobe pair. Media operations
+can use those executables directly. Explicit absolute paths and existing compatible
+`runtime/media-tools.local.json` overrides are also supported. Playwright's own
+version-matched media helper is separate. See [installation and updates](PORTABILITY.md#standard-diagnostic-dependencies).
 Real-framework fixtures use separately pinned Three, MapLibre, Plotly and Cytoscape
 in `tests/vendor`; these are not loaded into ordinary target sites.
 

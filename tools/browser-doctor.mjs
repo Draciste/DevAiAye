@@ -4,6 +4,7 @@ import {performance} from 'node:perf_hooks';
 import {loadPublicSuffix} from './public-suffix.mjs';
 import {inspectRuntimeEnvironment} from './runtime-environment.mjs';
 import {hasConnectionToken077,connectionTokenState077} from './connection077.mjs';
+import {mediaToolNames,resolveMediaTool} from './media-toolchain.mjs';
 
 // Bound the read itself, including when the file grows after stat.
 async function manifestResult(file,limit=65536){
@@ -92,6 +93,16 @@ export const doctorMethods={
    checks.environment=result('available',{platform:process.platform,architecture:process.arch,locale,cwdRelation,stateMode:mode,transportGraceMs:Number.isSafeInteger(this.transportGraceMs)&&this.transportGraceMs>=0&&this.transportGraceMs<=60000?this.transportGraceMs:null,extensionTokenPresent:hasConnectionToken077(this.env),sessionConfigured:typeof this.session==='string'&&this.session.length>0,leaseCount:this.leases instanceof Map?this.leases.size:null,basis:'local process and client state; no secret values or paths'});
   }
   if(options.versions){
+   const runtime=path.join(root,'runtime');
+   const lighthouse=await manifest(path.join(runtime,'node_modules','lighthouse','package.json'));
+   const lighthousePin=version(config?.dependencies?.lighthouse),lighthouseInstalled=version(lighthouse?.version);
+   checks.lighthouse=result(!lighthouseInstalled?'missing':lighthousePin===lighthouseInstalled?'matched':'mismatch',{
+    pin:lighthousePin,installed:lighthouseInstalled,basis:'local package manifests; module execution not checked'
+   });
+   const present=await Promise.all(mediaToolNames.map(name=>resolveMediaTool(undefined,name,runtime).then(()=>true,()=>false)));
+   checks.mediaTools=result(present.every(Boolean)?'available':'incomplete',{
+    ...Object.fromEntries(mediaToolNames.map((name,index)=>[name,present[index]])),basis:'configured or managed executable file presence; execution not checked'
+   });
    const locations={direct:'node_modules/playwright-core',cli:'node_modules/@playwright/cli/node_modules/playwright-core',mcp:'node_modules/@playwright/mcp/node_modules/playwright-core'};
    const cores=Object.fromEntries(await Promise.all(Object.entries(locations).map(async([key,location])=>{
     const pkg=await manifest(path.join(root,'runtime',location,'package.json'));

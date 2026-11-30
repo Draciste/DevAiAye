@@ -94,6 +94,26 @@ virtualized and explicit software paths. API exposure and SystemInfo feature
 labels are not executed-workload proof; a CPU WebGPU adapter can complete work
 while the summary still says unavailable_software. Preserve that distinction.
 
+## Standard diagnostic dependencies
+
+Run `npm run setup` after installing or updating DevAiAye. npm installs the pinned
+Lighthouse version. The installer uses `tar` to extract a matching FFmpeg/ffprobe
+pair into the checkout's ignored `runtime/toolchains/` directory. It checks the
+archive digests, launches each executable, and checks the `fd` input protocol
+used for local media inspection. The platform map covers x64 and ARM64 on
+Windows, glibc-based Linux, and macOS. Binaries come from the pinned
+[FFmpeg-Builds releases](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases)
+and [Martin Riedl's macOS builds](https://ffmpeg.martin-riedl.de/). Chrome,
+Lighthouse's browser connection, and Playwright's media helper are separate.
+
+For updates, refresh the Lighthouse version and lockfile together and keep the
+archive URLs and SHA-256 digests in `tools/media-toolchain.mjs` in sync. Prefer
+builds from a retained release. A changed digest gets a new install directory.
+Use `node bin/devaiaye.mjs doctor --request-file FILE` with
+`{"browser":false,"versions":true}` to inspect dependency presence without
+connecting to Chrome. The media inspection result reports the version of the
+tool it actually invoked.
+
 ## Slow emulation and independent time budgets
 
 Keep browser action deadlines, observer lifetimes, whole-workflow limits, outer

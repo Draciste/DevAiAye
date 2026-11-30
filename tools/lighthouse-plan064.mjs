@@ -19,13 +19,13 @@ export async function resolveLighthouseEndpoint064(endpoint,{allowHTTPS=false,al
 }
 export function lighthouseLocation064(){
   try{return {available:true,entry:req.resolve('lighthouse'),version:req('lighthouse/package.json').version};}
-  catch{return {available:false,reason:'Optional compatible Lighthouse provider is not installed; ordinary browser operations and offline result queries remain available.'};}
+  catch{return {available:false,reason:'The Lighthouse dependency is not installed. Run npm run setup from the DevAiAye checkout.'};}
 }
 export async function loadLighthouse064(){
   const p=lighthouseLocation064();
   if(!p.available)throw lhFail064('PROVIDER_UNAVAILABLE',p.reason);
   try{return {api:await import(pathToFileURL(p.entry).href),...p};}
-  catch{throw lhFail064('PROVIDER_UNAVAILABLE','Optional Lighthouse provider could not load; check Node and provider compatibility.');}
+  catch{throw lhFail064('PROVIDER_UNAVAILABLE','Lighthouse could not load; check the installed dependencies and Node version.');}
 }
 export function validateLighthouseOptions064(o={}){
   const mode=o.mode??'navigation',profile=o.profile??'observed',storage=o.storage??'preserve';
