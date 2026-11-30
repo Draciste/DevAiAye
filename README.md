@@ -92,10 +92,9 @@ catalogue and scoped diagnostics to check what is available in your environment.
 **Ad and tracker blocking.** We recommend basic ad and tracker blocking in the
 browser DevAiAye uses. Ads, trackers, and unrelated widgets add work for the
 browser, and irrelevant content that reaches the AI can increase token use and
-cost. uBlock Origin is an effective option on browsers that support it. On
-current Chrome, uBlock Origin Lite is the compatible option.
-[uBlock Origin overview (unofficial)](https://ublockorigin.com/) ·
-[uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home)
+cost. [uBlock Origin](https://github.com/gorhill/uBlock) is an effective option
+on browsers that support it. On current Chrome, uBlock Origin Lite is the
+compatible option.
 
 ## Upstream credits
 
