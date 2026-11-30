@@ -6,7 +6,7 @@ import {browserActionForMethod, libraryMethodForAction} from './browser-entry-co
 import {peer074Schemas,peer074OfflineSchemas,peer074Families} from './peer074.mjs';
 import {opencli073Schemas,opencli073OfflineSchemas,opencli073Families} from './opencli073.mjs';
 import {googleChrome071OfflineSchemas} from './googlechrome071.mjs';
-import {fieldRecipes069,fieldResultHints069,fieldResultContracts079} from './field-recipes069.mjs';
+import {fieldRecipes069,fieldResultHints069,fieldResultContracts079,scopedFieldRecipes069} from './field-recipes069.mjs';
 import {fieldEvidence069Schemas} from './field-evidence069.mjs';
 import {lighthouse064Dispatch} from './lighthouse-provider064.mjs';
 import {expansion062Schemas,expansion062OfflineSchemas} from './evidence-expansion062.mjs';
@@ -300,7 +300,7 @@ function providerRoute(row,provider){
     : 'This provider exposes the assigned Playwright Pages without a separate CDP session. Use an authorized CDP-capable connection for the native result.'
  }};
  if(row.name==='findTargets')return {providerFit:{provider,state:'native-route-unavailable',...scopedTargetDiscovery100()}};
- if(['pageReadiness','observeContent','continueContent','navigationStatus072','frameSummary','readFrame050','waitAndRead068'].includes(row.name))return {providerFit:{provider,state:'scoped-page-route',meaning:'Uses the selected Playwright Page. Native events, independent CDP identity and server-side effects require separate evidence.'}};
+ if(['pageReadiness','observeContent','continueContent','closeContentObservation','navigationStatus072','frameSummary','readFrame050','waitAndRead068','scrollPage','routineAction','claimScopedPopup','readPage','release'].includes(row.name))return {providerFit:{provider,state:'scoped-page-route',meaning:'Uses the selected Playwright Page. Native events, independent CDP identity and server-side effects require separate evidence.'}};
  const navigation={action:'open',waitUntil:'commit',requires:['session','url'],
   preserves:['owned tab creation','navigation commit as the wait milestone'],omits:['progressive readiness observations','native navigation watch','continuation receipts']};
  const variants={
@@ -391,7 +391,7 @@ function depthRoutes080(depth,rows,surface){
 }
 const noCatalogueFields = (...fields) => ({not:{anyOf:fields.map(field => ({required:[field]}))}});
 const catalogueModeRules = [
- {if:{required:['provider']},then:{required:['id']}},
+ {if:{required:['provider']},then:{anyOf:[{required:['id']},{required:['recipe']}]}},
  {if:{required:['id']},then:{...noCatalogueFields('query','family','surface','offset','limit','recipe'),properties:{full:{const:false}}}},
  {if:{required:['recipe']},then:{...noCatalogueFields('query','family','surface','offset','limit','id'),properties:{full:{const:false},minimal:{const:false}}}},
  {if:{required:['full'],properties:{full:{const:true}}},then:noCatalogueFields('offset','limit')},
@@ -399,7 +399,7 @@ const catalogueModeRules = [
 ];
 function describeCatalogueCore083(o={}){
  fields(o,['query','family','surface','id','offset','limit','full','recipe','minimal','provider']);
- if(o.provider!==undefined && (o.provider!=='playwright-extension-pages'||!o.id))throw Error('Provider comparison requires an exact method and a known provider');
+ if(o.provider!==undefined && (o.provider!=='playwright-extension-pages'||!o.id&&!o.recipe))throw Error('Provider comparison requires an exact method or recipe and a known provider');
  for(const key of ['query','family','surface','id'])if(o[key]!==undefined&&(typeof o[key]!=='string'||!o[key].trim()||!withinCodePoints(o[key],256)))
   throw Object.assign(new TypeError('Invalid catalogue filter'),{code:'INVALID_CATALOGUE_INPUT',dispatch:'not-attempted',effectUnknown:false});
  if(o.minimal!==undefined&&typeof o.minimal!=='boolean')throw Error('Invalid minimal flag');
@@ -409,7 +409,25 @@ function describeCatalogueCore083(o={}){
  if(o.family!==undefined&&!Object.hasOwn(families,o.family))throw Error('Unknown catalogue family');if(o.surface!==undefined&&!['dev','parity','library','cli'].includes(o.surface))throw Error('Unknown catalogue surface');
  for(const [k,max] of [['offset',100000],['limit',40]])if(o[k]!==undefined&&(!Number.isSafeInteger(o[k])||o[k]<(k==='limit'?1:0)||o[k]>max))throw Error('Invalid catalogue page');
  const all=registry(),coverage=catalogueCoverage();
- if(o.recipe!==undefined){if(typeof o.recipe!=='string'||!Object.hasOwn(fieldRecipes069,o.recipe)||['query','family','surface','id','offset','limit'].some(k=>o[k]!==undefined)||o.full===true)throw Error('Select one known recipe without other filters');const recipe=structuredClone(fieldRecipes069[o.recipe]);return {kind:'task-recipe069',id:o.recipe,guide:'FIELD069.md',...recipe,steps:recipe.steps.map(step=>{if(!step.method)return step;const row=all.find(x=>x.id===step.method);return {...step,availableInCatalogue:!!row,...(row?{via:row.surface,typed:row.schemaAvailable,...(row.inputSchema?{schemaArgument:row.schemaArgument,inputFields:Object.keys(row.inputSchema.properties??{}),requiredFields:[...(row.inputSchema.required??[])]}:{}),detail:'catalog --method '+row.id,invoke:structuredClone(row.invoke),...(row.resultHint?{resultHint:row.resultHint}:{}),...(row.resultContract?{resultContract:row.resultContract}:{})}:{})};}),availability:'Recipes are navigation, not provider qualification or mandatory execution.'};}
+ if(o.recipe!==undefined){
+  if(typeof o.recipe!=='string'||!Object.hasOwn(fieldRecipes069,o.recipe)||['query','family','surface','id','offset','limit'].some(k=>o[k]!==undefined)||o.full===true)throw Error('Select one known recipe without other filters');
+  const recipe=structuredClone(fieldRecipes069[o.recipe]);
+  const variant=o.provider&&Object.hasOwn(scopedFieldRecipes069,o.recipe)?scopedFieldRecipes069[o.recipe]:null;
+  const steps=(variant?structuredClone(variant):recipe.steps).map(step=>{
+   if(!step.method)return step;
+   const row=all.find(x=>x.id===step.method);
+   if(!row)return {...step,availableInCatalogue:false};
+   const route=variant&&step.method==='browser.open'?{providerFit:{provider:o.provider,state:'scoped-page-route',
+    meaning:'This recipe uses ordinary open, followed by a separate Page observation.'}}:providerRoute(row,o.provider);
+   return {...step,availableInCatalogue:true,via:row.surface,typed:row.schemaAvailable,
+    ...(row.inputSchema?{schemaArgument:row.schemaArgument,inputFields:Object.keys(row.inputSchema.properties??{}),requiredFields:[...(row.inputSchema.required??[])]}:{}),
+    detail:'catalog --method '+row.id,invoke:structuredClone(row.invoke),...route,
+    ...(row.resultHint?{resultHint:row.resultHint}:{}),...(row.resultContract?{resultContract:row.resultContract}:{})};
+  });
+  return {kind:'task-recipe069',id:o.recipe,guide:'FIELD069.md',...recipe,steps,...(o.provider?{provider:o.provider}:{}),
+   ...(!o.provider&&Object.hasOwn(scopedFieldRecipes069,o.recipe)?{providerSelection:'Choose the actual provider. For a scoped Chrome connection, query this recipe with provider:playwright-extension-pages.'}:{}),
+   availability:'Recipes are navigation, not provider qualification or mandatory execution.'};
+ }
  if(o.id){if(o.query||o.family||o.surface||o.offset!==undefined||o.limit!==undefined)throw Error('Select exact ID or filters, not both');const requested=o.id.replace(/^browser\./,'');const alias=libraryMethodForAction(requested);let matches=all.filter(x=>x.id===(alias!==requested?'browser.'+alias:o.id));if(!matches.length)matches=all.filter(x=>x.name===o.id);if(matches.length!==1)throw Error(matches.length?'Ambiguous method; use exact catalogue ID':'Unknown catalogue ID');const item=matches[0];return {kind:'function-detail',item:{...structuredClone(item),...providerRoute(item,o.provider)},...(alias!==requested?{requestedId:o.id}:{}),...(o.minimal?{}:{depth:depthRoutes080(families[item.family],all)}),schema:item.schemaAvailable?'included':'not-available; method implementation/guide authoritative',availability:'not-probed',warning:methodWarning(item),familyBoundary:families[item.family].boundary};}
  const filtered=all.filter(x=>(!o.family||x.family===o.family)&&(!o.surface||x.surface===o.surface)&&(!o.query||matchesQuery(o.query,`${x.id} ${x.family} ${x.guide} ${families[x.family].purpose} ${aliases[x.id]??''}`)));
  const suggestions=o.query&&!filtered.length?all.map(x=>({x,score:o.query.toLowerCase().split(/\s+/).filter(t=>t.length>2&&(`${x.id} ${aliases[x.id]??''}`).toLowerCase().includes(t)).length})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,5).map(({x})=>({id:x.id,detail:'catalog --method '+x.id,meaning:'Partial-word suggestion only; not an exact query match or automatic execution'})):[];
@@ -421,4 +439,4 @@ function describeCatalogueCore083(o={}){
 }
 export function describeCatalogue(o={}){inspectData066(o,{maxBytes:262144,phase:'input'});if(o.runtime!==undefined&&typeof o.runtime!=='boolean')throw Error('Invalid runtime flag');const {runtime,...request}=o;const result=describeCatalogueCore083(request);return runtime?{...result,runtimeIdentity:runtimeIdentity083()}:result;}
 const catalogueText={type:'string',minLength:1,maxLength:256,pattern:'\\S'};
-export const catalogueInputSchema={allOf:catalogueModeRules,type:'object',additionalProperties:false,properties:{provider:{enum:['playwright-extension-pages'],description:'Opt-in compatibility guidance for an exact method and caller-identified provider; no live probe.'},minimal:{type:'boolean',description:'Exact method detail without redundant family-depth routes; method schema and boundaries remain.'},runtime:{type:'boolean',description:'Opt-in running version/source identity and current disk selector; may disclose local installation path. No browser contact.'},query:catalogueText,family:{enum:Object.keys(families)},surface:{enum:['dev','parity','library','cli']},id:catalogueText,recipe:{enum:Object.keys(fieldRecipes069)},offset:{type:'integer',minimum:0,maximum:100000},limit:{type:'integer',minimum:1,maximum:40},full:{type:'boolean'}}};
+export const catalogueInputSchema={allOf:catalogueModeRules,type:'object',additionalProperties:false,properties:{provider:{enum:['playwright-extension-pages'],description:'Opt-in compatibility guidance for an exact method or recipe and caller-identified provider; no live probe.'},minimal:{type:'boolean',description:'Exact method detail without redundant family-depth routes; method schema and boundaries remain.'},runtime:{type:'boolean',description:'Opt-in running version/source identity and current disk selector; may disclose local installation path. No browser contact.'},query:catalogueText,family:{enum:Object.keys(families)},surface:{enum:['dev','parity','library','cli']},id:catalogueText,recipe:{enum:Object.keys(fieldRecipes069)},offset:{type:'integer',minimum:0,maximum:100000},limit:{type:'integer',minimum:1,maximum:40},full:{type:'boolean'}}};

@@ -3,7 +3,7 @@
 import {scriptValue} from './script-data.mjs';
 import {prefixUTF16} from './utf16-slice.mjs';
 
-export async function extensionPageProvider092(page,{action,binding,tabId,creationId,background,verifyAbsent,automaticAdmission,closeWitness},prefix=prefixUTF16){
+export async function extensionPageProvider092(page,{action,binding,tabId,creationId,background,verifyAbsent,automaticAdmission,closeWitness,popupRef,claimGeneration},prefix=prefixUTF16){
  const context=page.context(),key=Symbol.for('DevAiAye.extension-page-provider092');
  const fail=(code,message,attempted=false)=>({ok:false,error:{code,message,attempted}});
  const visible=()=>context.pages().filter(candidate=>!candidate.isClosed()&&/^(https?:|about:blank$|file:)/.test(candidate.url()));
@@ -62,6 +62,13 @@ export async function extensionPageProvider092(page,{action,binding,tabId,creati
   bootstrap:state.bootstrap?.state??'ownership-unverified',creationCapacity:{used:state.creations.size,limit:128,remaining:128-state.creations.size}
  }};
  const target=pages().find(p=>state.ids.get(p)===tabId);
+ if(action==='popup.resolve'){
+  const observed=state.popups?.get(popupRef);
+  if(!observed||observed.expiresAt<=Date.now()||!target||observed.opener!==target
+     ||observed.generation!==claimGeneration||!pages().includes(observed.page))
+   return fail('POPUP_NOT_CURRENT','Popup reference expired, was released, or is outside the original Playwright Page scope');
+  return {ok:true,result:{tabId:idFor(observed.page),openerTabId:tabId,connectionDocument:binding}};
+ }
  if(action==='tabs'){
   const result=await Promise.all(pages().map(async p=>{
    const u=new URL(p.url());
@@ -126,6 +133,25 @@ export async function extensionPageProvider092(page,{action,binding,tabId,creati
   return closeResult({closed:true,nativeTabClosure:'unverified',...(verifyAbsent?{verification:verification()}:{} )});
  }
  return fail('PROVIDER_CAPABILITY_UNAVAILABLE','This operation requires a browser capability unavailable on the connected Playwright page provider');
+}
+
+// Serialized only in the provider command realm. Page objects never enter a receipt.
+export function rememberScopedPopups092(opener,popups,nonce,expected){
+ const context=opener.context(),state=context[Symbol.for('DevAiAye.extension-page-provider092')];
+ if(!expected||!state||state.binding!==expected.binding||state.ids.get(opener)!==expected.tabId
+    ||opener.isClosed()||state.released.has(opener))return [];
+ state.popups??=new Map();
+ const now=Date.now(),expiresAt=now+120000;
+ for(const [ref,entry] of state.popups)if(entry.expiresAt<=now||entry.page.isClosed())state.popups.delete(ref);
+ const eligible=context.pages(),references=[];
+ for(const [index,page] of popups.entries()){
+  if(page.isClosed()||state.released.has(page)||!eligible.includes(page)||!/^(https?:|about:blank$|file:)/.test(page.url()))continue;
+  if(state.popups.size>=64)break;
+  const ref=nonce+':'+index;
+  state.popups.set(ref,{page,opener,generation:expected.generation,expiresAt});
+  references.push({ref,expiresAtUTC:new Date(expiresAt).toISOString()});
+ }
+ return references;
 }
 
 export function extensionPageTarget092(binding,tabId,body,documentSeed){

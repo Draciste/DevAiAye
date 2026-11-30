@@ -202,3 +202,16 @@ fieldRecipes069['geospatial-fieldwork']={purpose:'Distinguish map presentation, 
  {method:'browser.downloadMediaAsset',why:'For an authorized known GET, acquire one bounded capabilities, metadata or image representation. Verify format, dimensions, time scope and response completeness before interpreting it.'},
  {method:'browser.navigationStatus072',why:'If the original navigation reported a native download, inspect its existing receipt and file before any further request.'}
 ],limits:'Keep visual export, catalogue metadata and original measured data distinct. A viewport does not establish data coverage, rights or licence.'};
+
+export const scopedFieldRecipes069={
+ 'delayed-content':[
+  {method:'browser.open',branch:'new-navigation',options:{waitUntil:'commit'},why:'Open once using ordinary navigation. Retain its owned tab ID, even if navigation needs reconciliation.'},
+  ...fieldRecipes069['delayed-content'].steps.slice(1)
+ ],
+ 'popup-continuation':[
+  {method:'browser.routineAction',why:'Use an explicit observePopupMs on the one intended action. Reconcile an uncertain outcome before repeating.'},
+  {method:'browser.claimScopedPopup',when:'only-with-a-current-returned-reference',why:'Pass the selected popupObservation.references[].ref on the original opener claim.'},
+  {method:'browser.readPage',when:'only-on-borrowed-popup',why:'Use the tabId from the explicit claim to read the new window.'},
+  {method:'browser.release',when:'when-done-with-the-borrowed-popup',why:'Release the claim and leave the borrowed window open.'}
+ ]
+};

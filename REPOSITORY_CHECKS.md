@@ -2,6 +2,18 @@
 
 For live browser coverage, choose scenarios from [DevAiAye Battleground](DEVAIAYE_BATTLEGROUND.md) that exercise the changed behavior and its neighboring paths.
 
+## 0.4.98 qualification on Windows
+
+All 115 checkout tests passed with disposable Chrome and the installed media
+toolchain. A separate run through the scoped Playwright Extension on system
+Chrome exercised late and root selectors, a grid item limit, ancestor clipping,
+and popup observation, borrowed claim, reading and expiry when the fixture
+closed. A controlled empty HTTP 403 response was recorded with original-attempt
+scope after the navigation command failed. The server counted one request and
+current document status stayed unknown. Cleanup confirmed Playwright Page
+closure and bootstrap closure. Native tab-group state was outside that provider's
+visibility.
+
 ## 0.4.97 qualification on Windows
 
 All 112 checkout tests passed with disposable Chrome and the installed media

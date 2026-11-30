@@ -1,15 +1,15 @@
 {
   "name": "DevAiAye",
-  "version": "0.4.97",
+  "version": "0.4.98",
   "state": "qualified-scoped",
   "date": "2026-11-30",
   "entry": "tools/devaiaye.mjs",
   "library": "tools/browser-access.mjs",
   "vendorPins": "runtime/package-lock.json",
-  "scope": "Battleground readiness, navigation evidence, scoped frame reads and control diagnostics",
+  "scope": "Provider-aware navigation, evidence and popup continuation",
   "verification": "REPOSITORY_CHECKS.md",
   "sessionOriginsVersion": 1,
-  "changes": "RELEASE_0.4.97.md",
+  "changes": "RELEASE_0.4.98.md",
   "localDependencyRefresh": {
     "date": "2026-11-28",
     "name": "@axe-core/playwright",

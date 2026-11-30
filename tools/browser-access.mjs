@@ -18,6 +18,7 @@ import {opencli073Methods} from './opencli073.mjs';
 import {navigation072Methods} from './browser-navigation072.mjs';
 import {commandObservation072,projectCommandObservation072} from './command-observation072.mjs';
 import {makeNavigationReceipt072,saveNavigationReceipt072} from './navigation-receipt072.mjs';
+import {openResponse072} from './open-response072.mjs';
 import {downloadHandoff072} from './navigation-assessment072.mjs';
 import {googleChrome071Methods,cleanupVitals071} from './googlechrome071.mjs';
 import {fieldDownload069Methods} from './browser-field-download069.mjs';
@@ -699,22 +700,18 @@ export class BrowserAccess {
   const guard=originalClaimGuard083(this,lease.tabId,{requireOwned:true});
   const originalLease={...lease};
   const startedAtUTC=now();let navResult,navigationStarted=false;
-   try{const navigationCode=await this.targetCode(lease.tabId,`const response=await target.goto(${scriptValue(url, json)},{timeout:${scriptValue(timeoutMs)},waitUntil:${scriptValue(waitUntil, json)}});
-    const metadataWarnings=[];
-    const observe=(method,read=()=>response[method]())=>{
-     try{if(typeof response[method]==='function')return read();}
-     catch{metadataWarnings.push('response-'+method+'-failed');return null;}
-     metadataWarnings.push('response-'+method+'-unavailable');return null;
-    };
-    const headers=response?observe('headers'):null;
-    const mainResponse=response?{status:observe('status'),url:observe('url'),fromServiceWorker:observe('fromServiceWorker'),retryAfter:headers?.['retry-after']??null,challengeHeader:headers?headers['cf-mitigated']==='challenge'?'challenge':Object.hasOwn(headers,'cf-mitigated')?'other':'absent':'unavailable'}:null;
-    try{const navigationSnapshot=await target.evaluate(()=>({url:location.href,document:String(performance.timeOrigin)}));return {navigated:true,navigationSnapshot,mainResponse,metadataWarnings};}
-    catch{return {navigated:true,navigationSnapshot:null,snapshotUnavailable:true,mainResponse,metadataWarnings};}`);guard.check();navigationStarted=true;navResult=await this.run(navigationCode,{timeoutMs:timeoutMs+3000,admissionGuard:guard.check});
+   try{const navigationCode=await this.targetCode(lease.tabId,`return await (${openResponse072.toString()})(target,${scriptValue(url,json)},${scriptValue({timeout:timeoutMs,waitUntil},json)});`);guard.check();navigationStarted=true;navResult=await this.run(navigationCode,{timeoutMs:timeoutMs+3000,admissionGuard:guard.check});
+   if(navResult?.navigated===false&&navResult.mainResponse?.source==='same-page-navigation-event'){
+    const code=typeof navResult.navigationErrorCode==='string'&&/^ERR_[A-Z0-9_]{1,100}$/.test(navResult.navigationErrorCode)?navResult.navigationErrorCode:null;
+    throw Object.assign(Error(code??'Navigation command returned an error'),{commandObservation:{kind:'command-observation072',resultEnvelopeReceived:true,commandErrorObserved:true,
+     navigationOperation:'goto',navigationErrorCode:code,cancellationUnknown:true}});
+   }
    if(navResult?.navigated!==true)throw Error('Navigation command result unavailable.');
   }
   catch(cause){
    const refused=!navigationStarted||['not-attempted','not-dispatched'].includes(cause.dispatch)&&cause.effectUnknown!==true;
-   const receipt=makeNavigationReceipt072({session:guard.session,lease:originalLease,requestedUrl:url,startedAtUTC,error:cause,notDispatched:refused});
+   const receipt=makeNavigationReceipt072({session:guard.session,lease:originalLease,requestedUrl:url,startedAtUTC,error:cause,notDispatched:refused,
+    result:!refused&&navResult?.navigated===false&&navResult.mainResponse?.source==='same-page-navigation-event'?navResult:null});
    const saved=await saveNavigationReceipt072(this,receipt);
    const download=refused?null:downloadHandoff072(receipt,receipt);
    const summary=refused?'Navigation was not dispatched; owned tab remains. ':download?

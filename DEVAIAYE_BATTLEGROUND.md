@@ -133,3 +133,15 @@ stand-in for a clock, browser event or native API, including in disposable runs.
   scroll, compare offset and visible row keys separately. For an edit or switch,
   check the supported input and its observed result. Include relevant localized
   labels, and use the same words in ordinary content as a false-positive control.
+- **Explicit targets and compact results.** Compare exact selector matches with
+  an independent document query, including a root selector and a match beyond
+  the general snapshot limit. In grids and scroll witnesses, distinguish a
+  changed offset, ancestor clipping, the row-key cap, and the selected control
+  or grid that owns an active item. Check the summary and detail of the same
+  result where either can drive the next decision.
+- **Continuation and capability.** If a recipe offers waiting or popup
+  follow-up, check its usable branch on the actual provider. For a budgeted
+  continuation, retain the original handle and count fresh probe attempts.
+  Compare capture on and off or a larger budget when that changes admission,
+  and observe the terminal case. For popup identity, use same-URL windows
+  and a closed window when the workflow claims it can continue in one.

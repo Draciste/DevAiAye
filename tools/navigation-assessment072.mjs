@@ -11,7 +11,7 @@ const iso=x=>{if(typeof x!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d
 const str=x=>typeof x==='string'&&x.length>0&&x.length<=1024;
 const nullableString={type:['string','null']};
 const hashSchema={type:'string',pattern:'^[a-f0-9]{64}$'};
-export const navigationReceipt072Schema={type:'object',required:['kind','version','attemptId','session','tabId','connectionDocument','requestedOrigin','requestedUrlHash','startedAtUTC','finishedAtUTC','commandOutcome','committedDocument','committedUrlHash','response','commandObservation'],properties:{kind:{const:'navigation-receipt072'},version:{const:1},attemptId:{type:'string',minLength:1,maxLength:1024},session:{type:'string',minLength:1,maxLength:1024},tabId:{type:'integer',minimum:0},connectionDocument:{type:'string',minLength:1,maxLength:1024},requestedOrigin:nullableString,requestedUrlHash:hashSchema,startedAtUTC:{type:'string',format:'date-time'},finishedAtUTC:{type:'string',format:'date-time'},commandOutcome:{enum:navigationOutcomes072},snapshotState:{const:'unavailable'},committedDocument:nullableString,committedUrlHash:{anyOf:[hashSchema,{type:'null'}]},metadataWarnings:{type:'array',maxItems:16,items:{type:'string',maxLength:128}},response:{anyOf:[{type:'null'},{type:'object',required:['status','fromServiceWorker','urlOrigin','urlHash'],properties:{status:{type:['integer','null'],minimum:100,maximum:599},fromServiceWorker:{type:['boolean','null']},urlOrigin:{type:['string','null'],maxLength:8192},urlHash:{anyOf:[hashSchema,{type:'null'}]},retryAfter:{type:['string','null'],maxLength:256},retryAfterTruncated:{type:'boolean'},challengeHeader:{enum:challengeHeaderStates072}}}]},commandObservation:{anyOf:[{type:'null'},{type:'object',required:['resultEnvelopeReceived','commandErrorObserved','navigationErrorCode','cancellationUnknown'],properties:{resultEnvelopeReceived:{type:'boolean'},commandErrorObserved:{type:['boolean','null']},navigationErrorCode:{anyOf:[{type:'null'},{type:'string',pattern:'^ERR_[A-Z0-9_]{1,100}$'}]},cancellationUnknown:{const:true}}}]}}};
+export const navigationReceipt072Schema={type:'object',required:['kind','version','attemptId','session','tabId','connectionDocument','requestedOrigin','requestedUrlHash','startedAtUTC','finishedAtUTC','commandOutcome','committedDocument','committedUrlHash','response','commandObservation'],properties:{kind:{const:'navigation-receipt072'},version:{const:1},attemptId:{type:'string',minLength:1,maxLength:1024},session:{type:'string',minLength:1,maxLength:1024},tabId:{type:'integer',minimum:0},connectionDocument:{type:'string',minLength:1,maxLength:1024},requestedOrigin:nullableString,requestedUrlHash:hashSchema,startedAtUTC:{type:'string',format:'date-time'},finishedAtUTC:{type:'string',format:'date-time'},commandOutcome:{enum:navigationOutcomes072},snapshotState:{const:'unavailable'},committedDocument:nullableString,committedUrlHash:{anyOf:[hashSchema,{type:'null'}]},metadataWarnings:{type:'array',maxItems:16,items:{type:'string',maxLength:128}},response:{anyOf:[{type:'null'},{type:'object',required:['status','fromServiceWorker','urlOrigin','urlHash'],properties:{status:{type:['integer','null'],minimum:100,maximum:599},fromServiceWorker:{type:['boolean','null']},urlOrigin:{type:['string','null'],maxLength:8192},urlHash:{anyOf:[hashSchema,{type:'null'}]},retryAfter:{type:['string','null'],maxLength:256},retryAfterTruncated:{type:'boolean'},challengeHeader:{enum:challengeHeaderStates072},source:{const:'same-page-navigation-event'}}}]},commandObservation:{anyOf:[{type:'null'},{type:'object',required:['resultEnvelopeReceived','commandErrorObserved','navigationErrorCode','cancellationUnknown'],properties:{resultEnvelopeReceived:{type:'boolean'},commandErrorObserved:{type:['boolean','null']},navigationErrorCode:{anyOf:[{type:'null'},{type:'string',pattern:'^ERR_[A-Z0-9_]{1,100}$'}]},cancellationUnknown:{const:true}}}]}}};
 function retryHint(response,warnings,referenceAtUTC){
  const raw=response?.retryAfter;
  if(typeof raw!=='string'){
@@ -37,6 +37,8 @@ export function receiptAssessment(receipt,context,identity,frame,requestedUrl,re
  if(typeof r!=='object'||Array.isArray(r)||r.kind!=='navigation-receipt072'||r.version!==1||!str(r.attemptId)||!str(r.session)||!Number.isSafeInteger(r.tabId)||!str(r.connectionDocument)||!hex(r.requestedUrlHash)||!iso(r.startedAtUTC)||!iso(r.finishedAtUTC)||Date.parse(r.finishedAtUTC)<Date.parse(r.startedAtUTC)||!navigationOutcomes072.includes(r.commandOutcome)||(r.snapshotState!==undefined&&r.snapshotState!=='unavailable')||!(r.committedDocument===null||str(r.committedDocument))||!(r.committedUrlHash===null||hex(r.committedUrlHash))||!(r.requestedOrigin===null||typeof r.requestedOrigin==='string'&&r.requestedOrigin.length<=8192)||!(v===null||v&&typeof v==='object'&&!Array.isArray(v)&&(v.status===null||Number.isInteger(v.status)&&v.status>=100&&v.status<=599)&&(v.fromServiceWorker===null||typeof v.fromServiceWorker==='boolean')&&(v.urlHash===null||hex(v.urlHash))&&(v.urlOrigin===null||typeof v.urlOrigin==='string'&&v.urlOrigin.length<=8192)&&(v.challengeHeader===undefined||challengeHeaderStates072.includes(v.challengeHeader))&&(v.retryAfter===undefined||v.retryAfter===null||typeof v.retryAfter==='string'&&v.retryAfter.length<=256)&&(v.retryAfterTruncated===undefined||typeof v.retryAfterTruncated==='boolean')&&!(v.retryAfterTruncated===true&&(v.retryAfter===null||v.retryAfter===undefined)))||!(o===null||o&&typeof o==='object'&&!Array.isArray(o)&&typeof o.resultEnvelopeReceived==='boolean'&&(o.commandErrorObserved===null||typeof o.commandErrorObserved==='boolean')&&(o.navigationErrorCode===null||typeof o.navigationErrorCode==='string'&&/^ERR_[A-Z0-9_]{1,100}$/.test(o.navigationErrorCode))&&o.cancellationUnknown===true))return {state:'invalid',source:receiptSource};
  if(!context||!str(context.session)||!str(context.connectionDocument)||!Number.isSafeInteger(context.tabId)||!str(context.attemptId)||r.session!==context.session||r.tabId!==context.tabId||r.connectionDocument!==context.connectionDocument||r.attemptId!==context.attemptId)return {state:'foreign-or-stale',source:receiptSource};
  if(requestedUrl!==null&&hashURL(requestedUrl)!==r.requestedUrlHash)return {state:'request-mismatch',source:receiptSource};
+ if(v?.source!==undefined&&(v.source!=='same-page-navigation-event'||r.commandOutcome!=='reported-error'||!(v.status>=400&&v.status<=599)))
+  return {state:'invalid',source:receiptSource};
  if(r.commandOutcome==='completed'){
   const snapshotState=r.snapshotState==='unavailable'||!r.committedDocument||!r.committedUrlHash?'unavailable':'recorded';
   const metadataWarnings=projectNavigationWarnings072(r.metadataWarnings);
@@ -53,7 +55,14 @@ export function receiptAssessment(receipt,context,identity,frame,requestedUrl,re
    meaning:'The original operation recorded that this navigation did not dispatch. The current document and any later navigation are separate observations.'};
  }
  const matchesUnreachable=!!frame?.unreachableUrl&&hashURL(frame.unreachableUrl)===r.requestedUrlHash;
- return {state:matchesUnreachable&&errFrame(frame)?'partial-error-frame-match':'attempt-only',source:receiptSource,attemptId:r.attemptId,commandOutcome:r.commandOutcome,commandObservation:o?{resultEnvelopeReceived:o.resultEnvelopeReceived,commandErrorObserved:o.commandErrorObserved,navigationErrorCode:o.navigationErrorCode,downloadCandidate:o.resultEnvelopeReceived===true&&o.commandErrorObserved===true&&o.downloadCandidate===true,cancellationUnknown:o.cancellationUnknown}:null,meaning:'Reported command observation only; no confirmed frame/loader correlation or current cause. Matching unreachable URL is partial evidence, not proof.'};
+ const responseSource=v?.source;
+ const observedResponse=responseSource==='same-page-navigation-event'?{
+  recordedAttemptStatus:v.status,recordedResponseSource:responseSource,
+  ...(v.challengeHeader?{challengeHeader:{state:v.challengeHeader,source:responseSource,scope:'original-attempt'}}:{}),
+  retryAfter:retryHint(v,projectNavigationWarnings072(r.metadataWarnings),r.finishedAtUTC)
+ }:{};
+ return {state:matchesUnreachable&&errFrame(frame)?'partial-error-frame-match':'attempt-only',source:receiptSource,attemptId:r.attemptId,commandOutcome:r.commandOutcome,commandObservation:o?{resultEnvelopeReceived:o.resultEnvelopeReceived,commandErrorObserved:o.commandErrorObserved,navigationErrorCode:o.navigationErrorCode,downloadCandidate:o.resultEnvelopeReceived===true&&o.commandErrorObserved===true&&o.downloadCandidate===true,cancellationUnknown:o.cancellationUnknown}:null,...observedResponse,
+  meaning:responseSource?'Direct response event was observed during the failed command. Current document binding remains unestablished.':'Reported command observation only; no confirmed frame/loader correlation or current cause. Matching unreachable URL is partial evidence, not proof.'};
 }
 export function downloadHandoff072(attempt,receipt){
  const observed=attempt?.commandObservation;
@@ -75,6 +84,12 @@ export function projectNavigationSourceChange072(value){
   if(str(id))attempt.attemptId=id;
   if(navigationOutcomes072.includes(command))attempt.commandOutcome=command;
   if(status===null||Number.isInteger(status)&&status>=100&&status<=599)attempt.recordedAttemptStatus=status;
+  if(get('recordedResponseSource')==='same-page-navigation-event'&&command==='reported-error'&&Number.isInteger(status)&&status>=400&&status<=599)
+   attempt.recordedResponseSource='same-page-navigation-event';
+  const challengeHeader=get('challengeHeader'),headerState=dataProperty066(challengeHeader,'state');
+  const headerSource=command==='completed'?'goto-response':attempt.recordedResponseSource;
+  if(headerSource&&challengeHeaderStates072.includes(headerState)&&dataProperty066(challengeHeader,'source')===headerSource)
+   attempt.challengeHeader={state:headerState,source:headerSource,scope:'original-attempt'};
   if(['recorded','unavailable'].includes(snapshot))attempt.snapshotState=snapshot;
   const warnings=projectNavigationWarnings072(get('metadataWarnings'));
   if(warnings.length)attempt.metadataWarnings=warnings;
@@ -98,8 +113,13 @@ export function accessObservation072({page,status,attempt,hints=[],browserError=
  if(page?.verificationPageHint===true)observed.push({type:'verification-interstitial-candidate',source:'visible-title-message-and-widget'});
  if(page?.widget===true)observed.push({type:'verification-widget-present',source:'visible-provider-frame'});
  if(status===401||status===403||status===429)observed.push({type:httpNavigationState072(status),source:'current-document-navigation-timing'});
- if(attempt?.challengeHeader?.state==='challenge')observed.push({type:'challenge-header',source:'goto-response',scope:'original-attempt',binding:attempt.state});
- return {state:observed.find(signal=>signal.scope!=='original-attempt')?.type??'unknown',hints:[...hints,...observed],
+ if(attempt?.challengeHeader?.state==='challenge')observed.push({type:'challenge-header',source:attempt.challengeHeader.source,scope:'original-attempt',binding:attempt.state});
+ const header=attempt?.challengeHeader?.state;
+ const originalAttemptAccess={state:header==='challenge'?'challenge-observed':header==='absent'?'challenge-header-absent':'not-established',
+  scope:'original-attempt',binding:attempt?.state??'unavailable'};
+ const goalConflict=page?.goal?.state==='observed'&&(page.clientWarning===true||page.verificationPageHint===true);
+ return {state:observed.find(signal=>signal.scope!=='original-attempt')?.type??'unknown',originalAttemptAccess,
+  ...(goalConflict?{goalConflict:'target-observed-alongside-a-page-warning-candidate'}:{}),hints:[...hints,...observed],
   meaning:'Page signals are bounded observations. A widget alone does not establish a gate. Goto response headers describe the original attempt. Native warning UI is separate.'};
 }
 

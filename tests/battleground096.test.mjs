@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
-import { once } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import { BrowserAccess } from '../tools/browser-access.mjs';
-import { makeNavigationReceipt072 } from '../tools/navigation-receipt072.mjs';
+import { makeNavigationReceipt072, projectNavigationReceipt072 } from '../tools/navigation-receipt072.mjs';
+import { extensionPageProvider092 } from '../tools/extension-page-provider092.mjs';
+import { describeCatalogue } from '../tools/function-catalogue.mjs';
+import { createReadiness084Coordinator } from '../tools/browser-readiness084.mjs';
+import { openResponse072 } from '../tools/open-response072.mjs';
+import { projectNavigationSourceChange072, receiptAssessment } from '../tools/navigation-assessment072.mjs';
 
 const require = createRequire(new URL('../runtime/package.json', import.meta.url));
 const skipped = process.env.DEVAIAYE_TEST_DISPOSABLE_CHROME !== '1';
@@ -14,6 +19,9 @@ test('Battleground controls separate provider result, document, target, and effe
   const pages = new Map([
     ['/ready', '<h1 id="goal">Ready on this page</h1>'],
     ['/warning', '<main><h1>Certifikát nelze ověřit</h1><button>Zpátky do bezpečí</button></main>'],
+    ['/warning-with-goal', '<main><h1>Certificate guide</h1><button>Back to safety</button><p id="goal">Requested reference</p></main>'],
+    ['/late-goal', '<i></i>'.repeat(1700) + '<main id="goal">Late in the tree</main>'],
+    ['/late-second', '<p class="same">Early</p>' + '<i></i>'.repeat(1700) + '<p class="same">Late</p>'],
     ['/denied', '<h1>Access denied</h1>'],
     ['/challenge', '<h1>Access denied</h1>'],
     ['/rate', '<h1>Too many requests</h1>'],
@@ -25,11 +33,16 @@ test('Battleground controls separate provider result, document, target, and effe
       <div id="sticky"><div id="keep" data-key="same">same</div><div style="height:350px"></div></div>
       <button id="same" hidden>Duplicate</button><button id="other">Duplicate</button>
       <button role="switch" aria-checked="true" id="switch">Switch</button>
-      <div role="grid" aria-rowcount="300"><div role="row" aria-rowindex="9"><span role="gridcell">Apple</span><span role="gridcell">Fruit</span></div></div>
+      <input aria-activedescendant="outside"><span id="outside">Unrelated</span>
+      <div id="grid" role="grid" aria-rowcount="300" aria-activedescendant="inside"><div role="row" aria-rowindex="9"><span role="gridcell">Apple</span><span id="inside" role="gridcell">Fruit</span></div></div>
       <div contenteditable="true" aria-label="Editable test surface">Sample</div>
       <dialog open><button>Povolit jenom nezbytné</button><button>Povolit všechny</button></dialog>
       <a href="/ready" target="_blank" id="popup">Open fixture</a>
       <button id="alert" onclick="alert('fixture')">Open alert</button>`],
+    ['/clipped', `<div style="height:15px;overflow:hidden"><div id="scroll" style="height:150px;overflow:auto">
+      <div style="height:45px"></div><div style="height:150px" data-key="clipped-one">One</div>
+      <div style="height:70px"></div><div style="height:150px" data-key="clipped-two">Two</div></div></div>
+      <div id="many" style="height:150px;overflow:auto">${Array.from({length:30},(_,i)=>`<div data-key="r${i}" style="height:4px">${i}</div>`).join('')}<div style="height:100px"></div></div>`],
   ]);
   const server = createServer((request, response) => {
     const route = request.url;
@@ -46,9 +59,18 @@ test('Battleground controls separate provider result, document, target, and effe
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await require('playwright-core').chromium.launch({ channel: 'chrome', headless: true });
   t.after(() => browser.close());
-  const page = await browser.newPage(), binding = 'fixture-page-provider';
+  const page = await browser.newPage(), binding = 'b'.repeat(64);
   const client = new BrowserAccess('battleground-regression');
-  client.leases.set(7, { connectionDocument: binding, owned: true, creationId: 'fixture-nav' });
+  client.leases.set(7, { connectionDocument: binding, owned: true, creationId: 'fixture-nav',claimGeneration:'fixture-lease' });
+  await extensionPageProvider092(page,{action:'bind',binding});
+  page.context()[Symbol.for('DevAiAye.extension-page-provider092')].ids.set(page,7);
+  client.pageProviderCall092=async (action,binding,options)=>{
+    const value=await extensionPageProvider092(page,{...options,action,binding});
+    if(!value.ok)throw Object.assign(Error(value.error.message),{code:value.error.code});
+    return value.result;
+  };
+  client.info=()=>client.pageProviderCall092('info',binding);
+  client.persistLeases=async()=>{};
   client.pageProviderBinding092 = async () => binding;
   client.targetCode = async (_tab, body) => body;
   client.bridgeCall = async () => assert.fail('Scoped tests may not request native transport');
@@ -76,6 +98,9 @@ test('Battleground controls separate provider result, document, target, and effe
   const targeted = await client.waitAndRead068(7, { selector: '#goal', text: 'Ready on this page' });
   assert.equal(targeted.state, 'matched');
   assert.equal(targeted.commandClock, 'nondecreasing-wall-clock');
+  for(const goalSelector of ['html',':scope']){
+    assert.deepEqual((await client.navigationStatus072(7,{receipt,goalSelector})).taskPostcondition,{state:'observed',count:1});
+  }
   await page.evaluate(() => { document.querySelector('#goal').remove(); setTimeout(() => {
     const goal = document.createElement('p'); goal.id = 'goal'; goal.textContent = 'Delayed goal'; document.body.append(goal);
   }, 180); });
@@ -86,11 +111,20 @@ test('Battleground controls separate provider result, document, target, and effe
   assert.equal(warning.navigationOutcome.transport.status, 200);
   assert.equal(warning.contentGate.state, 'client-warning-candidate');
   assert.equal(warning.taskPostcondition.state, 'not-observed');
+  receipt=await open('/warning-with-goal');
+  assert.equal((await client.navigationStatus072(7,{receipt,goalSelector:'#goal'})).contentGate.goalConflict,'target-observed-alongside-a-page-warning-candidate');
+  receipt=await open('/late-goal');
+  const late=await client.navigationStatus072(7,{receipt,goalSelector:'#goal'});
+  assert.deepEqual(late.taskPostcondition,{state:'observed',count:1});
+  assert.equal(late.coverage.pageSample,'partial');
+  receipt=await open('/late-second');
+  assert.deepEqual((await client.navigationStatus072(7,{receipt,goalSelector:'.same'})).taskPostcondition,{state:'ambiguous',count:2});
   for (const [route, header, state] of [['/challenge', 'challenge', 'http-forbidden'], ['/denied', 'absent', 'http-forbidden'], ['/rate', 'absent', 'http-rate-limited']]) {
     receipt = await open(route);
     const observation = await client.navigationStatus072(7, { receipt, includePage: true });
     assert.equal(observation.navigationOutcome.attempt.challengeHeader.state, header);
     assert.equal(observation.contentGate.state, state);
+    assert.equal(observation.contentGate.originalAttemptAccess.state,header==='challenge'?'challenge-observed':'challenge-header-absent');
     if (route === '/rate') assert.equal(observation.navigationOutcome.attempt.retryAfter.deltaSeconds, 17);
   }
   await open('/ready');
@@ -113,6 +147,12 @@ test('Battleground controls separate provider result, document, target, and effe
   const read = await client.readPage(7, { gridStructure: true });
   assert.deepEqual(read.grid.rows[0].cells.map(cell => cell.text), ['Apple', 'Fruit']);
   assert.equal(read.grid.owners[0].declaredRows, 300);
+  assert.equal(read.grid.activeDescendant,'inside');
+  assert.deepEqual(read.grid.activeItems.map(item=>[item.sourceId,item.targetId,item.relation]),[['grid','inside','grid-owner']]);
+  const partialGrid=await client.readPage(7,{selector:'#grid',gridStructure:true,maxItems:1});
+  assert.equal(partialGrid.coverage.truncated,true);
+  assert.equal(partialGrid.coverage.representations.dom.complete,true);
+  assert.deepEqual(partialGrid.coverage.representations.grid.reasons,['grid-items-limit']);
   assert.ok(read.items.some(item => item.contentEditable));
   const access = await client.inspectAccessSurface081(7, { includeHeuristics: true });
   assert.ok(access.candidates.some(item => item.suggestedIntent === 'necessary-only-candidate'));
@@ -131,4 +171,98 @@ test('Battleground controls separate provider result, document, target, and effe
   const popup = (await client.routineAction(7, { kind: 'click', target: { selector: '#popup' }, observePopupMs: 500 })).result;
   assert.equal(popup.popupObservation.state, 'observed');
   assert.equal(page.context().pages().length, 2);
+  const secondPopup=(await client.routineAction(7,{kind:'click',target:{selector:'#popup'},observePopupMs:200})).result;
+  const firstRef=popup.popupObservation.references[0].ref,secondRef=secondPopup.popupObservation.references[0].ref;
+  const handoffA=await client.claimScopedPopup(7,{ref:firstRef});
+  const handoffB=await client.claimScopedPopup(7,{ref:secondRef});
+  assert.notEqual(handoffA.lease.tabId,handoffB.lease.tabId);
+  assert.equal(handoffA.lease.owned,false);
+  await page.context().pages()[1].close();
+  await assert.rejects(client.claimScopedPopup(7,{ref:firstRef}),{code:'POPUP_NOT_CURRENT'});
+  await assert.rejects(client.claimScopedPopup(handoffB.lease.tabId,{ref:secondRef}),{code:'POPUP_NOT_CURRENT'});
+  await open('/clipped');
+  const clipped=(await client.scrollPage(7,{selector:'#scroll',deltaY:220,timeoutMs:800,rowWitness})).result;
+  assert.equal(clipped.geometry.after.y,220);
+  assert.deepEqual(clipped.rowProgress.before,[]);
+  assert.deepEqual(clipped.rowProgress.after,[]);
+  assert.equal(clipped.rowProgress.state,'unverified');
+  const capped=(await client.scrollPage(7,{selector:'#many',deltaY:2,timeoutMs:600,rowWitness})).result;
+  assert.equal(capped.rowProgress.coverage.before.reason,'row-key-cap');
+  assert.equal(capped.rowProgress.coverage.complete,false);
+});
+
+test('an expensive optional capture cannot block an affordable readiness probe on the same handle',async()=>{
+  let time=0,ready=false;
+  const id={url:'https://example.test/',document:'fixture'};
+  const c={session:'fixture',leases:new Map([[7,{connectionDocument:'fixture'}]]),pageProviderBinding092:async()=> 'fixture'};
+  const coordinator=createReadiness084Coordinator({now:()=>time,sleep:async ms=>{time+=ms;},sensors:{
+    async probe(_c,_s,ctx){
+      return ctx.command('fixture-probe',async()=>{
+        time+=1000;
+        return {before:id,after:id,readyState:'complete',goal:{matched:ready},markers:{},refresh:[],hints:[],coverage:{truncated:false}};
+      });
+    },
+    async identity(){return id;},
+    async capture(){time+=2500;return {identity:id,coverage:{truncated:false},text:'fixture'};}
+  }}).methods;
+  const first=await coordinator.observeContent.call(c,7,{goal:{selector:'p'},capture:true,watch:false,callBudgetMs:5500,totalBudgetMs:18000});
+  assert.equal(first.content.state,'captured');
+  const handle=first.continuation.handle;
+  ready=true;
+  const next=await coordinator.continueContent.call(c,handle,{callBudgetMs:2200});
+  assert.equal(next.task.state,'matched-at-sample');
+  assert.equal(next.stopReason,'insufficient-capture-budget');
+  assert.ok(next.coverage.samplesThisCall>0);
+  assert.deepEqual(next.continuation.recovery.probeOnly,{capture:false});
+  const recovered=await coordinator.continueContent.call(c,handle,{callBudgetMs:2200,capture:false});
+  assert.equal(recovered.state,'usable');
+  assert.equal(recovered.continuation,null);
+});
+
+test('scoped recipes compose ordinary navigation and explicit borrowed popup handoff',()=>{
+  const provider='playwright-extension-pages';
+  const observe=describeCatalogue({provider,recipe:'delayed-content'});
+  assert.deepEqual(observe.steps.slice(0,2).map(step=>step.method),['browser.open','browser.observeContent']);
+  const popup=describeCatalogue({provider,recipe:'popup-continuation'});
+  assert.deepEqual(popup.steps.map(step=>step.method),['browser.routineAction','browser.claimScopedPopup','browser.readPage','browser.release']);
+  assert.ok([...popup.steps,...observe.steps].every(step=>step.availableInCatalogue&&step.providerFit?.state==='scoped-page-route'));
+  assert.equal(describeCatalogue({recipe:'delayed-content'}).steps[0].method,'browser.openProgressive');
+});
+
+test('a failed open retains a single direct main-frame error response, without replay',async()=>{
+  const target=new EventEmitter(),frame={},url='https://example.test/missing';
+  target.mainFrame=()=>frame;
+  const makeResponse=(responseFrame,method='GET')=>({
+    status:()=>403,url:()=>url,headers:()=>({'cf-mitigated':'challenge'}),fromServiceWorker:()=>false,
+    request:()=>({isNavigationRequest:()=>true,frame:()=>responseFrame,method:()=>method,url:()=>url,redirectedFrom:()=>null})
+  });
+  const failure=Error('page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE');
+  let requests=0;
+  target.goto=async()=>{
+    requests++;
+    target.emit('response',makeResponse({}));
+    target.emit('response',makeResponse(frame,'POST'));
+    target.emit('response',makeResponse(frame));
+    throw failure;
+  };
+  const observed=await openResponse072(target,url,{});
+  assert.equal(requests,1);
+  assert.equal(target.listenerCount('response'),0);
+  const context={session:'s',connectionDocument:'c',tabId:7,attemptId:'a'};
+  const commandObservation={kind:'command-observation072',resultEnvelopeReceived:true,commandErrorObserved:true,navigationErrorCode:observed.navigationErrorCode,cancellationUnknown:true};
+  const receipt=makeNavigationReceipt072({session:'s',lease:{creationId:'a',connectionDocument:'c',tabId:7},
+    requestedUrl:url,startedAtUTC:new Date().toISOString(),error:{commandObservation},result:observed});
+  for(const record of [receipt,projectNavigationReceipt072(receipt)]){
+    const attempt=receiptAssessment(record,context,null,null,url,'local-navigation-receipt');
+    assert.equal(attempt.state,'attempt-only');
+    assert.equal(attempt.recordedAttemptStatus,403);
+    assert.equal(attempt.challengeHeader.source,'same-page-navigation-event');
+    const changed=projectNavigationSourceChange072({state:'source-changed',stage:'final-identity',attempt});
+    assert.equal(changed.attempt.recordedResponseSource,'same-page-navigation-event');
+    assert.deepEqual(changed.attempt.challengeHeader,{state:'challenge',source:'same-page-navigation-event',scope:'original-attempt'});
+  }
+  target.goto=async()=>{requests++;target.emit('response',makeResponse(frame));target.emit('response',makeResponse(frame));throw failure;};
+  await assert.rejects(openResponse072(target,url,{}),failure);
+  assert.equal(requests,2);
+  assert.equal(target.listenerCount('response'),0);
 });

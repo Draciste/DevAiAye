@@ -56,9 +56,12 @@ or frame-tree change. Results cover the selected light DOM within the read bound
 
 `scrollPage({selector,deltaX,deltaY,postcondition,rowWitness,timeoutMs})` scrolls a unique
 container, or the viewport when selector is omitted. It uses DOM `scrollBy`, not
-a native wheel event. Returned geometry proves only immediate position; an
-row witness (`{selector,keyAttribute}`) can sample visible row keys before and
-after dispatch. An explicit postcondition can verify a specific application goal.
+a native wheel event. Returned geometry measures immediate position. A
+row witness (`{selector,keyAttribute}`) samples CSS-visible keys with positive
+viewport intersection after ancestor clipping. Check `rowProgress.coverage`
+when interpreting the sample. No sampled rows leaves row progress unverified,
+even if the offset changed. An explicit postcondition can verify a specific
+application goal.
 Preconditions such as a missing or ambiguous container are reported before scroll.
 Unknown effects
 are journaled and must be reconciled before replay. No implicit force input.

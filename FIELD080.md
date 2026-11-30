@@ -110,9 +110,12 @@ promise unavailable original detail or suppress effect uncertainty.
 ## Popup, evidence and caller work
 
 `popup-continuation` links existing popup observation/claim/cleanup and exact
-owned-creation reconciliation. Borrowed is not owned, opener/timing is not proof
-of causality, and scheduled Welcome cleanup is not observed absence. No forced
-close across connections and no automatic ownership promotion or handoff.
+owned-creation reconciliation. With provider `playwright-extension-pages`,
+the recipe instead uses the action's observed Page reference, explicit
+`claimScopedPopup`, and release of the borrowed claim. See [connection
+scope and expiry](EXTENSION092.md#available-methods). Opener/timing alone does
+not prove causality. Scheduled Welcome cleanup and observed absence remain
+separate.
 
 `offer-and-source-evidence` keeps suboffers as their actual units of observation,
 with parent association, raw quantity/price/time units and acquired representation.

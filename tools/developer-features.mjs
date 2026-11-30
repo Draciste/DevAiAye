@@ -82,7 +82,7 @@ tabMethods.push('mediaInfo','sampleMedia','startMediaObserver','mediaCapabilitie
 handleMethods.push('readMediaObserver','closeMediaObserver','readWebAudioGraph','closeWebAudioGraph','closeAssetReader');
 tabMethods.push('openRichAppObserver');handleMethods.push('readRichAppObserver','closeRichAppObserver');
 handleMethods.push('reconcileDebugStart','abandonDebugStart');
-tabMethods.push('routineAction','fillForm','armDialog','findTargets','armPopups','routineSnapshot','captureParityVisual','auditParityAccessibility','captureParityHeap','startParityActionTrace','testStorage','testClipboard','testStateCapabilities','startTestMock','listTestMocks','removeTestMock');
+tabMethods.push('routineAction','claimScopedPopup','fillForm','armDialog','findTargets','armPopups','routineSnapshot','captureParityVisual','auditParityAccessibility','captureParityHeap','startParityActionTrace','testStorage','testClipboard','testStateCapabilities','startTestMock','listTestMocks','removeTestMock');
 handleMethods.push('dialogStatus','resolveDialog','closeDialogWatch','popupStatus','claimPopup','closePopupWatch','stopParityActionTrace');
 tabMethods.push('loginSurface','addonInventory','addonOperation','addonInterference','sessionAuth','acquireFocusLease','diagnoseRoutes');
 tabMethods.push('captureBrowserWindow','setDisplayProfile','testResponsive');

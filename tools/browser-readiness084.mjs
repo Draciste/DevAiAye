@@ -241,6 +241,7 @@ export function createReadiness084Coordinator({now=()=>performance.now(),sleep=m
   if(busyClients.has(c)||s.busy)throw fail('READINESS_BUSY','An observation call is already running on this client; no parallel sensor commands were dispatched');
   busyClients.add(c);s.busy=true;s.callCommands=0;s.commandAttempts=0;s.callSensors=0;s.callCustomSensors=0;s.phaseCosts={};const callStart=now(),callEnd=Math.max(callStart,Math.min(s.deadline,callStart+call.callBudgetMs)),ctx=context(s,callEnd);let decision=null,content=null,cleanup={state:'not-required'},terminal=false;
   let goalObservationEnd=-1;
+  const samplesBefore=s.samples;
   try{
    s.admission=null;s.currentSample=false;s.sourceMismatch=null;
    let recentNativeEvents;
@@ -250,8 +251,8 @@ export function createReadiness084Coordinator({now=()=>performance.now(),sleep=m
    s.scoped=!!binding;
    if(s.scoped&&s.options.watch)s.watchCoverage={state:'unsupported',code:'PROVIDER_CAPABILITY_UNAVAILABLE'};
    do{
-    const cycleReserve=s.cost.cycleMs+(call.capture?captureEstimate(s):0);
-    if(s.cost.cycleMs>0&&ctx.remaining()<cycleReserve){s.admission={phase:'next-observation-cycle',remainingMs:ctx.remaining(),observedCostMs:cycleReserve,basis:'completed-cycle-and-optional-capture-cost',predictionGuarantee:false};decision={...(decision??{state:'pending',task:{state:'unknown'}}),reason:'insufficient-cycle-budget',wait:false};break;}
+    const cycleReserve=s.cost.cycleMs;
+    if(cycleReserve>0&&ctx.remaining()<cycleReserve){s.admission={phase:'next-observation-cycle',remainingMs:ctx.remaining(),observedCostMs:cycleReserve,basis:'completed-observation-cycle-cost',predictionGuarantee:false};decision={...(decision??{state:'pending',task:{state:'unknown'}}),reason:'insufficient-cycle-budget',wait:false};break;}
     const cycleStart=now();
     s.assessment=null;s.currentSample=false;
     s.phase='native-state';s.native=await sensor(s,'native',()=>providers.native(c,s,ctx));check(s);
@@ -389,6 +390,19 @@ export function createReadiness084Coordinator({now=()=>performance.now(),sleep=m
    const verification={...(decision.verification??{state:'unknown'}),episodes:s.verificationEpisodes.map(e=>({...e,postGraceSample:e.postGraceSample?{...e.postGraceSample}:null,evidence:[...e.evidence],elapsedMs:Math.max(0,(e.endElapsedMs??now()-s.started)-e.startElapsedMs)})),droppedEpisodes:s.verificationDropped,episodeClock:'host-monotonic-elapsed-ms',historyMeaning:'Observed marker/candidate episodes and subsequent goal observations only; no solver, actor or server verification outcome is established.'};
    const full={kind:'content-observation084',state:decision.state,stopReason:decision.reason,...(decision.sourceContinuity?{sourceContinuity:decision.sourceContinuity}:{}),task:decision.task??{state:'unknown'},transition:decision.transition??{state:'unknown'},verification,...(decision.failure?{failure:decision.failure}:{}),source:{tabId:s.tabId,documentEpoch:s.documentEpoch,routeRevision:s.routeRevision,identity:s.identity,identityState:s.currentSample?'current-coherent-sample':'last-coherent-sample-or-unavailable',originalClaim:'exact-object-and-generation',sourceChanges:s.transitions},assessment:s.assessment??null,native:s.native??null,content,budget:budget(s,callStart,callEnd,call.callBudgetMs),diagnostics:{clockOrigin:'observation-start-host-monotonic',sourceBindingMismatch:s.sourceMismatch??null,sensorTimes:structuredClone(s.sensorTimes),phaseCosts:structuredClone(s.phaseCosts),nativeAgeMs:s.sensorTimes.native?Math.max(0,now()-s.started-s.sensorTimes.native.endedElapsedMs):null,meaning:'Each sensor has its own observation interval; native metadata and later DOM evidence need not be simultaneous. Transport durations do not establish site CPU cost.'},continuation:shouldEnd?null:{handle:handle(s),method:'continueContent',next:'observe-live-same-tab',repeatOriginalAction:false,reload:false,remainingTotalMs:Math.max(0,s.deadline-now())},next:shouldEnd?'ended':'live-reobserve-or-close',coverage:{provider:s.scoped?'playwright-extension-pages':'native-sensors',pageRealm:s.scoped?'scoped-main-world':'isolated-or-injected-sensor',samples:s.samples,crossedSamples:s.crossedSamples,nativeEvents:s.watchCoverage??{state:'not-armed'},documentWatch:'not-used',continuousHistory:false,responseHeaders:'not-observed',pageTimers:'not-observed',contentAtomicity:'not-claimed',owner:'this-process-and-client-instance'},cleanup,limits};full.suggestions=decision.reason==='incomplete-probe'?[{method:'pageReadiness',options:{maxNodes:Math.min(20000,s.options.maxNodes*2)},reason:'Selected light-DOM probe hit its coverage bound; choose a larger bound or narrower source.'},{method:'extractSubtree',reason:'Explicit frame/open-shadow source reading; select the source and inspect coverage.'}]:decision.task?.state==='not-yet-matched'?[{method:'waitAndRead068',reason:'Consider an explicit target contract or frame/subtree read if the goal lies outside main light DOM; no automatic fallback.'}]:[];
    if(verification.candidateObserved&&!full.continuation)full.suggestions.push({method:'pageReadiness',reason:'A possible verification control was visible. Reobserve the same tab if the requested content is still missing.'});
+   if(full.continuation&&['insufficient-cycle-budget','insufficient-probe-budget','insufficient-command-budget','insufficient-capture-budget'].includes(decision.reason)){
+    const minimum=Math.ceil(s.admission?.observedCostMs??s.cost.cycleMs);
+    const estimatedCallBudgetMs=Math.ceil(Math.max(minimum,s.cost.cycleMs+(call.capture?captureEstimate(s):0)));
+    const remaining=Math.floor(full.budget.remainingTotalMs);
+    full.continuation.recovery={
+     reason:decision.reason,newSample:full.source.identityState==='current-coherent-sample',
+     estimatedMinimumMs:minimum,estimateGuarantee:false,
+     ...(estimatedCallBudgetMs>call.callBudgetMs&&estimatedCallBudgetMs<=remaining&&estimatedCallBudgetMs<=300000
+       ?{longerCall:{callBudgetMs:estimatedCallBudgetMs}}:{}),
+     ...(call.capture&&s.cost.cycleMs<=remaining?{probeOnly:{capture:false}}:{})
+    };
+   }
+   full.coverage.samplesThisCall=s.samples-samplesBefore;
    if(decision.task?.navigationPredicate==='not-matched'){
     full.suggestions.push({method:'observeContent',options:{expectedURL:s.options.expectedURL},reason:'The current sample comes from another route. Observe the requested URL with the same goal and markers before using this result.'});
    }

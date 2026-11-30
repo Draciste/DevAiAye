@@ -24,3 +24,8 @@ selected frame with `readFrame050`. For virtual lists, use
 row selector and key attribute as `rowWitness` to `scrollPage`. Keep offset
 changes, observed keys and complete dataset export as distinct evidence.
 
+For a structured grid read via `readPage` with `gridStructure:true`, check
+`coverage.representations.grid` separately from DOM coverage. The grid's
+`activeItems` identify the observed owner or declared relationship. Use
+`visitedRows` for rows inspected and `observedRows` for rows retained.
+

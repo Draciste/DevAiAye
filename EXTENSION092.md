@@ -55,6 +55,12 @@ For frame content, use `frameSummary` with `includeReadTargets: true`, then
 pass one returned target to `readFrame050` on the same claimed tab. Natively
 armed dialog and popup watches are separate capabilities. Use an explicit
 `routineAction` dialog disposition or `observePopupMs` for a single scoped action.
+When the popup is available to the same Playwright connection, the action can
+return a short-lived reference (two minutes) in `popupObservation.references`.
+Pass its `ref` to `browser.claimScopedPopup` using the original opener handle.
+Read the returned borrowed tab and release that claim when done. The reference
+identifies an observed Page, including when multiple popups share a URL. A
+partial or unavailable reference set leaves the remaining popups unclaimed.
 
 Automatic attachment can enroll its initial blank Page for cleanup before
 detaching. The detach receipt's `bootstrap` field reports what happened,

@@ -34,28 +34,56 @@ const positive=(v,name,max)=>{if(!Number.isSafeInteger(v)||v<1||v>max)throw new 
 const selector=(value,name='selector')=>requireCodePointText(value,name,4096);
 const predicateReasons=['url-not-matched','selector-not-found','selector-ambiguous','count-mismatch','not-visible','text-not-matched','attribute-not-matched','value-not-matched','source-changed','observation-failed','text-read-incomplete','visible-text-incomplete','predicate-not-matched','already-satisfied','baseline-unknown','observation-after-deadline','observation-deadline'];
 // A bounded read of visible row keys. The action never traverses the dataset.
-function scrollRowSample(root,witness){
+async function scrollRowSample(root,witness,waitMs){
  const identity={url:location.href,document:String(performance.timeOrigin)};
  if(!root||!root.isConnected)return {...identity,state:'source-changed',keys:[]};
  try{root.matches(witness.selector);}catch{return {...identity,state:'invalid-selector',keys:[]};}
  const clip=root===document.scrollingElement?{top:0,left:0,right:innerWidth,bottom:innerHeight}:root.getBoundingClientRect();
- const walker=document.createTreeWalker(root,NodeFilter.SHOW_ELEMENT),keys=[];
- let node,visited=0,missing=false;
- while(visited++<2000&&keys.length<25&&(node=walker.nextNode())){
+ const walker=document.createTreeWalker(root,NodeFilter.SHOW_ELEMENT),candidates=[];
+ let node,visited=0,limit=null;
+ while((node=walker.nextNode())){
+  if(visited>=2000){limit='node-cap';break;}
+  visited++;
   if(!node.matches(witness.selector))continue;
   const box=node.getBoundingClientRect();
   if(box.width<=0||box.height<=0||box.right<=Math.max(0,clip.left)||box.left>=Math.min(innerWidth,clip.right)||box.bottom<=Math.max(0,clip.top)||box.top>=Math.min(innerHeight,clip.bottom)||node.checkVisibility?.({opacityProperty:true,visibilityProperty:true,contentVisibilityAuto:true})===false)continue;
+  if(candidates.length===100){limit='intersection-candidate-cap';break;}
+  candidates.push(node);
+ }
+ if(candidates.length&&typeof IntersectionObserver!=='function')return {...identity,state:'unavailable',keys:[],coverage:{reason:'intersection-observer-unavailable'}};
+ const intersections=candidates.length?await new Promise(resolve=>{
+  const seen=new Map();
+  const settle=value=>{clearTimeout(timer);observer.disconnect();resolve(value);};
+  const observer=new IntersectionObserver(entries=>{
+   for(const entry of entries)seen.set(entry.target,entry.isIntersecting&&entry.intersectionRect.width>0&&entry.intersectionRect.height>0);
+   if(seen.size===candidates.length)settle(seen);
+  });
+  const timer=setTimeout(()=>settle(null),waitMs);
+  for(const candidate of candidates)observer.observe(candidate);
+ }):new Map();
+ if(!intersections)return {...identity,state:'unavailable',keys:[],coverage:{reason:'intersection-timeout'}};
+ if(!root.isConnected||identity.url!==location.href||identity.document!==String(performance.timeOrigin))return {...identity,state:'source-changed',keys:[]};
+ const keys=[];
+ let unstable=false;
+ for(const node of candidates){
+  if(!root.contains(node)){unstable=true;continue;}
+  if(!intersections.get(node))continue;
   const key=node.getAttribute(witness.keyAttribute);
-  if(!key||key.length>128||!key.isWellFormed()||keys.includes(key)){missing=true;continue;}
+  if(!key||key.length>128||!key.isWellFormed()||keys.includes(key)){unstable=true;continue;}
+  if(keys.length===25){limit??='row-key-cap';break;}
   keys.push(key);
  }
- return {...identity,state:keys.length&&!missing?'observed':'unavailable',keys};
+ return {...identity,state:unstable?'unavailable':'observed',keys,
+  coverage:{complete:!limit&&!unstable,reason:unstable?'unstable-or-duplicate-key':limit,visited,intersectionCandidates:candidates.length}};
 }
-function scrollWithinPage(element,{witness,deltaX,deltaY,viewport},sampleRows){
+async function scrollWithinPage(element,{witness,deltaX,deltaY,viewport,waitMs,remainingMs},sampleRows){
  const root=viewport?document.scrollingElement:element,rect=viewport?null:element.getBoundingClientRect();
  if(!root||!root.isConnected||rect&&!(rect.width>0&&rect.height>0))return {refused:'no-layout-box'};
- const rows=witness?sampleRows(root,witness):null;
+ const deadline=performance.now()+remainingMs;
+ const rows=witness?await sampleRows(root,witness,waitMs):null;
  if(rows?.state==='invalid-selector')return {refused:rows.state};
+ if(!root.isConnected||rows?.state==='source-changed')return {refused:'container-gone'};
+ if(witness&&performance.now()>=deadline)return {refused:'deadline-before-scroll'};
  const before={x:root.scrollLeft,y:root.scrollTop};
  const geometry={coordinateSystem:'main-frame viewport CSS pixels',viewport:{width:innerWidth,height:innerHeight},container:rect?{x:rect.x,y:rect.y,width:rect.width,height:rect.height}:null,before};
  (viewport?window:element).scrollBy({left:deltaX,top:deltaY,behavior:'instant'});
@@ -349,14 +377,14 @@ return {${selection?'selection,':''}verified:true,dispatch:'completed',postcondi
   const code=`async target=>{${actionClockCode}
    const p=${scriptValue(post??null)},witness=${scriptValue(rowWitness??null)},selector=${scriptValue(sel??null)},deadline=now()+${timeoutMs},receipt=${scriptValue(receipt)};
    const refuse=(reason,count)=>({verified:false,preScrollReceipt:receipt,reason,count});
-   const sampleRows=(${scrollRowSample.toString()});
    const move=(element,args)=> (${scrollWithinPage.toString()})(element,args,(${scrollRowSample.toString()}));
    let element;
    try{
     if(selector!==null){const loc=target.locator(selector),count=await loc.count();if(count!==1)return refuse(count===0?'container-not-found':'container-ambiguous',count);
      const remaining=Math.floor(deadline-now());if(remaining<=0)return refuse('deadline-before-scroll');
      element=await loc.elementHandle({timeout:Math.max(1,Math.min(1000,remaining))});if(!element)return refuse('container-gone');}
-    const args={witness,deltaX:${deltaX},deltaY:${deltaY},viewport:!element};
+    const waitMs=()=>Math.max(1,Math.min(250,Math.floor(deadline-now())));
+    const args={witness,deltaX:${deltaX},deltaY:${deltaY},viewport:!element,waitMs:waitMs(),remainingMs:Math.max(0,deadline-now())};
     const moved=element?await element.evaluate(move,args):await target.evaluate(args=>(${scrollWithinPage.toString()})(null,args,(${scrollRowSample.toString()})),args);
     if(moved.refused)return refuse(moved.refused);
     const {geometry,rows}=moved;geometry.moved=geometry.before.x!==geometry.after.x||geometry.before.y!==geometry.after.y;
@@ -365,7 +393,8 @@ return {${selection?'selection,':''}verified:true,dispatch:'completed',postcondi
     if(witness){
      let latest=null,observedChange=false;
      if(rows.state==='observed'&&now()<deadline)try{do{
-      latest=element?await element.evaluate(sampleRows,witness):await target.evaluate(w=>(${scrollRowSample.toString()})(document.scrollingElement,w),witness);
+      const request={witness,waitMs:waitMs()};
+      latest=element?await element.evaluate((root,{witness,waitMs})=>(${scrollRowSample.toString()})(root,witness,waitMs),request):await target.evaluate(({witness,waitMs})=>(${scrollRowSample.toString()})(document.scrollingElement,witness,waitMs),request);
       if(latest.document!==rows.document||latest.url!==rows.url||latest.state!=='observed')break;
       if(now()>=deadline)break;
       if(JSON.stringify(latest.keys)!==JSON.stringify(rows.keys)){observedChange=true;break;}
@@ -373,7 +402,11 @@ return {${selection?'selection,':''}verified:true,dispatch:'completed',postcondi
       const remaining=deadline-now();if(remaining<=0)break;await pause(Math.min(100,remaining));
      }while(now()<deadline);}catch{}
      const comparable=latest?.state==='observed'&&latest.document===rows.document&&latest.url===rows.url;
-     base.rowProgress={state:observedChange?'keys-changed':comparable&&JSON.stringify(latest.keys)===JSON.stringify(rows.keys)?'keys-unchanged-at-sample':'unverified',before:rows.keys,after:comparable?latest.keys:null,scope:'Bounded samples of rendered row keys; not dataset completeness or causality.'};
+     const complete=comparable&&rows.coverage?.complete&&latest.coverage?.complete;
+     const same=comparable&&JSON.stringify(latest.keys)===JSON.stringify(rows.keys);
+     base.rowProgress={state:observedChange?(complete?'keys-changed':'partial-samples-differ'):same&&rows.keys.length?(complete?'keys-unchanged-at-sample':'partial-samples-agree'):'unverified',
+      before:rows.keys,after:comparable?latest.keys:null,coverage:{complete:!!complete,before:rows.coverage??null,after:latest?.coverage??null},
+      scope:'CSS-visible row keys with positive viewport intersection after ancestor clipping. Occlusion, dataset completeness and causality remain unverified.'};
     }
     if(!p)return base;
     if(check.matched)return {...base,applicationPostcondition:'observed',causality:'not-established',coverage:{frame:'main',openShadowRoots:'included by Playwright CSS selectors',closedShadowRoots:'not covered',childFrames:'not covered'}};

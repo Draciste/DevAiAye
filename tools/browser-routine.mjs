@@ -7,6 +7,7 @@ import {projectCommandObservation072} from './command-observation072.mjs';
 import {scopedControlCapability100} from './scoped-control-capability100.mjs';
 import {dataProperty066} from './data-boundary066.mjs';
 import {randomUUID} from 'node:crypto';
+import {rememberScopedPopups092} from './extension-page-provider092.mjs';
 import {createRequire} from 'node:module';
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 const integer=(v,n,max)=>{if(!Number.isSafeInteger(v)||v<1||v>max)throw Error('Invalid '+n);};
@@ -197,10 +198,14 @@ async function observeFormSource(client,tabId,original,guard,deadline){
 export const routineMethods={
  async routineAction(tabId,o={}){
   const timeout=actionSpec(o),dialog=o.dialog??null,popupMs=o.observePopupMs??0;
+  const guard=popupMs&&this.leases?.has(tabId)?originalClaimGuard083(this,tabId):null;
+  const expected=guard&&typeof guard.generation==='string'?{binding:guard.connection,tabId,generation:guard.generation}:null;
+  const popupRegistration=expected
+   ?`popupCount?(${rememberScopedPopups092.toString()})(target,popups,${scriptValue(randomUUID())},${scriptValue(expected)}):[]`
+   :'[]';
   const code=`async target=>{
-   const dialogs=[],pending=[];let popupCount=0,resolvePopup;
-   const popupReady=new Promise(resolve=>{resolvePopup=resolve;});
-   const onPopup=()=>{popupCount=Math.min(1000,popupCount+1);resolvePopup(true);};
+   const dialogs=[],pending=[],popups=[];let popupCount=0;
+   const onPopup=page=>{popupCount=Math.min(1000,popupCount+1);if(popups.length<8)popups.push(page);};
    const onDialog=d=>{
     const entry={type:d.type(),disposition:${scriptValue(dialog?.action??'')},state:'resolving'};
     dialogs.push(entry);
@@ -213,15 +218,40 @@ export const routineMethods={
     ${command(o,timeout)};
     await Promise.all(pending);
     if(dialogs.some(d=>d.state==='failed'))throw Error('Dialog resolution failed');
-    if(${popupMs}&&!popupCount)await Promise.race([popupReady,target.waitForTimeout(${popupMs})]);
+    if(${popupMs})await target.waitForTimeout(${popupMs});
+    const references=${popupRegistration};
     return {verified:true,dispatch:'command-completed',applicationPostcondition:'not-checked',dialogs,
-     ...(${popupMs}?{popupObservation:{state:popupCount?'observed':'not-observed',count:popupCount,scope:'Playwright Page popup events during this action and its bounded follow-up. No tab was claimed or closed.'}}:{}),
+     ...(${popupMs}?{popupObservation:{state:popupCount?'observed':'not-observed',count:popupCount,references,
+      referenceCoverage:references.length===popupCount?'all-observed':references.length?'partial':'unavailable',
+      scope:'Playwright Page popup events during this action and its bounded follow-up. No tab was claimed or closed.'}}:{}),
      navigation:${scriptValue(['back','forward','reload'].includes(o.kind))}?'document may have changed':'not-assumed'};
    }finally{
     if(${!!dialog})target.off('dialog',onDialog);
     if(${popupMs})target.off('popup',onPopup);
    }}`;
-  return this.effect(tabId,{...(o.id?{id:o.id}:{}),summary:`Routine ${o.kind} input`,code,...(popupMs?{timeoutMs:timeout+popupMs+5000}:{})});
+  return this.effect(tabId,{...(o.id?{id:o.id}:{}),summary:`Routine ${o.kind} input`,code,...(popupMs?{timeoutMs:timeout+popupMs+5000}:{})},guard??undefined);
+ },
+ async claimScopedPopup(tabId,{ref}={}){
+  const guard=originalClaimGuard083(this,tabId);
+  await this.verifyOriginalWatchClaim(guard);
+  const binding=await this.pageProviderBinding092?.();
+  if(binding!==guard.connection||!binding||typeof guard.generation!=='string')
+   throw fail('PROVIDER_CAPABILITY_UNAVAILABLE','Scoped popup handoff requires the original Playwright Page connection and claim');
+  guard.check();
+  const association=await this.pageProviderCall092('popup.resolve',binding,{tabId,popupRef:ref,claimGeneration:guard.generation},{admissionGuard:guard.check});
+  guard.check();
+  if(!Number.isSafeInteger(association?.tabId)||association.openerTabId!==tabId||association.connectionDocument!==binding||this.leases.get(association.tabId)?.owned===true)
+   throw fail('POPUP_NOT_CURRENT','Popup handoff is unavailable for this claim');
+  const previous=this.leases.get(association.tabId);
+  const lease=await this.claim(association.tabId,{owned:false},guard.check);
+  try{await this.persistLeases(association.tabId);}catch(error){
+   if(this.leases.get(association.tabId)===lease){
+    if(previous)this.leases.set(association.tabId,previous);
+    else this.leases.delete(association.tabId);
+   }
+   throw error;
+  }
+  return {kind:'routine-popup-handoff',association,lease,ownership:'borrowed'};
  },
  async fillForm(tabId,options={}){
   allowed(options,['id','scope','stages','timeoutMs','scopeMode','valueVerification']);
@@ -490,6 +520,7 @@ const field=obj({target:targetSchema,kind:{enum:['fill','select','check','unchec
 const duration=obj({ttlMs:positive(3600000)});
 export const routineSchemas=Object.freeze({
  routineAction:action,
+ claimScopedPopup:obj({ref:{type:'string',pattern:'^[a-f0-9-]{36}:[0-7]$'}},['ref'],false),
  fillForm:obj({scopeMode:{enum:['subtree','form-associated'],description:'Native form-associated listed controls only, excluding input type=image; target nth applies after owner filtering.'},valueVerification:{enum:['observe','require-match'],description:'Observe immediate field readback or stop if it cannot be matched. Neither mode verifies persistence.'},id:{type:'string',pattern:'^[A-Za-z0-9_-]{1,90}$'},scope:str(),stages:{type:'array',minItems:1,maxItems:10,items:{type:'array',minItems:1,maxItems:50,items:field}},timeoutMs:positive(30000)},['scope','stages'],false),
  armDialog:duration,dialogStatus:handle,resolveDialog:obj({seq:positive(Number.MAX_SAFE_INTEGER),action:{enum:['accept','dismiss']},promptText:{type:'string',maxLength:10000}},['seq','action']),closeDialogWatch:handle,
  findTargets:obj({selector:{anyOf:[str(512),{type:'null'}]},scope:str(512),frameId:str(),field:{type:'string',pattern:'^(text|value|attr:[A-Za-z_:][A-Za-z0-9_.:-]{0,127})$'},match:{type:['string','null']},role:{anyOf:[str(64),{type:'null'}]},name:{anyOf:[str(2048),{type:'null'}]},depth:{type:'integer',minimum:0,maximum:100},boxes:{type:'boolean'},maxItems:{...positive(100),default:25},scanLimit:positive(10000),maxMs:positive(5000),maxValueChars:positive(10000),ttlMs:{type:'integer',minimum:1000,maximum:3600000}},[],false),

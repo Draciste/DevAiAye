@@ -115,6 +115,10 @@ query returned no records. Predicate correlation does not establish action
 causality, query freshness or server truth.
 
 For `capture:true`, check `content.completeness` separately from readiness.
+The first affordable probe can run independently of a more expensive capture.
+On a budget stop check `coverage.samplesThisCall` and `continuation.recovery`
+for whether this call sampled, the observed cost, and applicable continuation
+options such as reusing the same handle with `capture:false`.
 `content.acquiredIdentity` identifies the acquisition, with expected and end
 identities when relevant. Full and compact results retain this evidence. A source
 change across the current probe is reported as `sourceContinuity:'crossed-probe'`.

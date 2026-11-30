@@ -7,6 +7,9 @@ Response status, URL, service-worker flag and the `Retry-After` header are read
 independently. A failed or unavailable accessor leaves the available fields intact
 and produces a bounded `metadataWarnings` entry. A response may have `status: null`
 or `urlHash: null` when the corresponding observation could not be used.
+If goto fails after a unique direct matching main-frame GET reports a 4xx or
+5xx Page response, the receipt can retain that event as
+`same-page-navigation-event`. The recorded status describes the attempt.
 
 When the original claim changes after the navigation command returns,
 `OPEN_CLAIM_CHANGED_AFTER_NAVIGATION` carries the original receipt and its persistence status.
@@ -37,9 +40,12 @@ A disagreement between acquired identities raises `NAVIGATION_SOURCE_CHANGED`.
 including recorded status and Retry-After where available. A replaced claim
 raises `CLAIM_CHANGED` and withholds the attempt and continuation evidence.
 `includePage:true` adds bounded DOM hints, including visible warning or
-verification candidates. `goalSelector` checks a unique visible element in that
-sample. The original response's `challengeHeader` and the current DOM evidence
-have separate scopes. `full:true` warns before acquisition and preserves available native/frame/
+verification candidates. `goalSelector` independently checks the CSS selector
+in the sampled document and reports incomplete work if its budget is exceeded.
+`contentGate.originalAttemptAccess` distinguishes a recorded challenge, a
+checked response without the challenge header, and an unestablished result.
+`contentGate.goalConflict` records a visible target alongside a page warning
+candidate. `full:true` warns before acquisition and preserves available native/frame/
 document data up to maxBytes (1 KiB..16 MiB). No raw
 trace, other-profile inventory or native browser UI capture occurs implicitly.
 CLI/MCP: developer route with method navigationStatus072 and selected tab/options.
