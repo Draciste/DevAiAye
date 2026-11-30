@@ -30,6 +30,7 @@ import {browserPopup068Methods} from './browser-popup068.mjs';
 import {browserSource068Methods} from './browser-source068.mjs';
 import {valueEnvironment066Methods} from './browser-value-context066.mjs';
 import {inspectData066,stringifyData066,parseJSON066} from './data-boundary066.mjs';
+import {inspectObservationSource,observationLines,observationLimits,observationSourceLimit} from './observation-source.mjs';
 import {browserApplication065Methods} from './browser-application065.mjs';
 import {virtualView065Methods} from './browser-virtual065.mjs';
 import {browserAudit064Methods} from './browser-audit064.mjs';
@@ -792,13 +793,28 @@ export class BrowserAccess {
   if(retainOriginal)validateResultDeliveryPolicy(retention);
   if(typeof retainOriginal!=='boolean')throw Error('retainOriginal must be boolean');
   if(!['aria','dom'].includes(source))throw new Error('Unsupported snapshot source');
+  if(maxItems!==undefined&&(!Number.isSafeInteger(maxItems)||maxItems<0))throw RangeError('maxItems must be a non-negative safe integer');
   const guard=originalClaimGuard083(this,tabId);
-  const collected=await this.run(await this.targetCode(tabId,source==='dom'?`return target.evaluate(sel=>{const el=sel?document.querySelector(sel):document.documentElement;if(!el)throw new Error('Selector not found');return {document:String(performance.timeOrigin),text:el.outerHTML};},${scriptValue(selector, json)});`:`const before=await target.evaluate(()=>String(performance.timeOrigin));const chosen=${scriptValue(selector, json)}||await target.evaluate(()=>document.body?'body':document.documentElement?':root':'body');const text=await target.locator(chosen).ariaSnapshot();const after=await target.evaluate(()=>String(performance.timeOrigin));if(before!==after)return {error:'source_changed'};return {document:after,text};`),{admissionGuard:guard.check});
+  const args=scriptValue({selector,source,limits:observationLimits},json);
+  const collected=await this.run(await this.targetCode(tabId,`const input=${args};
+   const inspect=${inspectObservationSource.toString()};
+   if(input.source==='dom')return target.evaluate(input=>(${inspectObservationSource.toString()})(input.selector?document.querySelector(input.selector):document.documentElement,input),input);
+   const chosen=input.selector||await target.evaluate(()=>document.body?'body':document.documentElement?':root':'body');
+   const locator=target.locator(chosen);
+   const first=await locator.evaluate(inspect,input);
+   if(first.error)return first;
+   const text=await locator.ariaSnapshot();
+   if(text.length>input.limits.codeUnits)return {error:'code-units'};
+   const after=await target.evaluate(()=>String(performance.timeOrigin));
+   if(first.document!==after)return {error:'source_changed'};
+   return {document:after,text};`),{admissionGuard:guard.check,maxOutputBytes:observationLimits.transportBytes});
   guard.check();
   if(collected?.error==='source_changed'){const e=new Error('Document changed during observation; no snapshot or diff was produced.');e.code='SOURCE_CHANGED';throw e;}
+  if(['nodes','code-units','attributes','time'].includes(collected?.error))throw observationSourceLimit(collected.error);
+  if(collected?.error==='no-match')throw Error('Selector not found');
   if(typeof collected?.document!=='string'||typeof collected?.text!=='string')throw new Error('Invalid observation result');
   const lease=guard.lease,documentKey=hash(`${lease.connectionDocument}:${tabId}:${collected.document}`);
-  const lines=collected.text.split(/\r?\n/).flatMap(line=>line.length<=1000?[line]:line.match(/[\s\S]{1,1000}/gu)||['']);
+  const lines=observationLines(collected.text);
   const sourceIdentity={hash:hash(Buffer.from(collected.text,'utf16le')),encoding:'utf-16le',codeUnits:collected.text.length};
   const snapshot=createSnapshot({documentKey,items:lines,selector,source,sourceComplete:true,mode,previous,maxItems:maxItems??(mode==='compact'?40:Math.max(lines.length,1))});
   const full=retainOriginal||artifact?createSnapshot({documentKey,items:lines,selector,source,sourceComplete:true,mode:'full',maxItems:Math.max(lines.length,1)}):null;
@@ -812,7 +828,7 @@ export class BrowserAccess {
    view.coverage.basis=source==='aria'?'Accessible representation of selected main-frame region':'Serialized DOM of selected main-frame region';
    view.coverage.omissions=source==='aria'?['inaccessible DOM','closed shadow internals','child-frame contents not separately collected']:['shadow roots','child-frame document contents','runtime JS state'];
   }
-  snapshot.cost={collection:'full selected representation before output bound; use extract for source-bounded fields',billedTokens:'unknown'};
+  snapshot.cost={collection:'bounded selected representation before item projection',sourceLimits:observationLimits,billedTokens:'unknown'};
   if(retainOriginal||artifact)full.originalText=collected.text;
   if(retainOriginal)snapshot.retainedOriginal=retainObservation082(this,{...full,capturedAt:new Date().toISOString()},retention);
   if(artifact)snapshot.artifact=await writeSnapshotArtifact(full,path.resolve(artifact));

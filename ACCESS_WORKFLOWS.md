@@ -75,8 +75,8 @@ Use the provider reported by the session. See [EXTENSION092.md](EXTENSION092.md)
 | Need | Method | Cost and limits |
 |---|---|---|
 | Ordinary navigation, input, page reads | Official CLI or BrowserAccess | Existing grants and owned/claimed tabs |
-| Small relevant output | observe compact/diff | Explicit filtering/truncation; diff requires matching source/document |
-| Full chosen source | observe full + artifact | ARIA/serialized DOM is not the complete browser state |
+| Small relevant output | observe compact/diff | Explicit filtering and source budgets. Diff requires matching source/document. |
+| Full chosen source | observe full + artifact | Scoped ARIA or serialized DOM, subject to the same source budgets. |
 | Layout, flattened shadow tree and documents | captureDOM | Compact metadata by default; full raw JSON optional; browser/frame coverage varies |
 | Page archive including supported frames/shadow content | captureArchive | MHTML; potentially sensitive, browser buffers before local size check |
 | Printable document | capturePDF | Page.printToPDF stream; renderer/platform support varies |
@@ -123,6 +123,13 @@ node tools/devaiaye.mjs --session own-task fetch TABID https://example.com/data 
 node tools/devaiaye.mjs --session own-task capture dom TABID --output dom.json
 node tools/devaiaye.mjs --session own-task capture archive TABID --output page.mhtml
 ```
+
+Observation checks the selected region before collection. Its source budget
+is 10,000 nodes, 20,000 attributes, and 1 Mi UTF-16 code units. The collected
+text also has a 20,000-item limit before hashing or retention. On
+`OBSERVATION_SOURCE_LIMIT`, select a smaller region or use `readPage` or
+`extract` to collect bounded fields. Playwright still produces the ARIA
+representation in its browser-side driver before its text length is known.
 
 Library example (same installed Node runtime, no extra dependencies):
 

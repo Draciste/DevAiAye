@@ -11,6 +11,7 @@ implementation notes and verification records.
 
 | Version | Published (UTC) | Main changes |
 | --- | --- | --- |
+| [0.5.0](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.0) | 2026-11-30 | Check media download destinations before connecting and bound snapshot collection before hashing and retention. [Notes](RELEASE_0.5.0.md) |
 | [0.4.99](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.99) | 2026-11-30 | Visible goals, redirect evidence, scoped grid coverage, literal readiness recovery, borrowed MCP release, and input diagnostics. [Notes](RELEASE_0.4.99.md) |
 | [0.4.98](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.98) | 2026-11-30 | Clipped scroll witnesses, exact navigation goals, separate readiness and capture budgets, explicit grid evidence, and scoped popup handoff. [Notes](RELEASE_0.4.98.md) |
 | [0.4.97](https://github.com/Draciste/DevAiAye/releases/tag/v0.4.97) | 2026-11-30 | Scoped readiness, navigation and access evidence, frame reading, visible-row and control diagnostics, and Battleground. [Notes](RELEASE_0.4.97.md) |

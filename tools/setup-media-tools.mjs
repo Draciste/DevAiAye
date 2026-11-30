@@ -3,22 +3,23 @@ import { createHash } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { chmod, lstat, mkdir, mkdtemp, realpath, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { Readable, Transform } from 'node:stream';
+import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import { loadLighthouse064 } from './lighthouse-plan064.mjs';
 import { installedMediaDirectory, mediaBuild, mediaFileName, mediaRoot, mediaToolNames, resolveMediaTool } from './media-toolchain.mjs';
+import { openNodeAsset } from './asset-transfer.mjs';
 
 const exec = promisify(execFile);
 const processOptions = { windowsHide: true, timeout: 10_000, maxBuffer: 64 * 1024 };
 const maxArchiveBytes = 256 * 1024 * 1024;
 
 async function download({ url, sha256 }, output) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(300_000) });
-  if (!response.ok || !response.body || new URL(response.url).protocol !== 'https:') {
-    await response.body?.cancel();
-    throw new Error(`Media archive download failed (HTTP ${response.status}): ${url}`);
-  }
+  const origin = new URL(url).origin;
+  const allowedOrigins = origin === 'https://github.com'
+    ? [origin, 'https://release-assets.githubusercontent.com']
+    : ['https://ffmpeg.martin-riedl.de'];
+  const response = await openNodeAsset(url, { allowedOrigins, timeoutMs: 300_000 });
   const hash = createHash('sha256');
   let bytes = 0;
   const verify = new Transform({ transform(chunk, encoding, done) {
@@ -27,7 +28,12 @@ async function download({ url, sha256 }, output) {
     hash.update(chunk);
     done(null, chunk);
   } });
-  await pipeline(Readable.fromWeb(response.body), verify, createWriteStream(output, { flags: 'wx' }));
+  try {
+    if (response.status !== 200) throw new Error(`Media archive download failed (HTTP ${response.status}): ${url}`);
+    await pipeline(response.body, verify, createWriteStream(output, { flags: 'wx' }));
+  } finally {
+    await response.close();
+  }
   if (hash.digest('hex') !== sha256) throw new Error(`SHA-256 mismatch for ${url}`);
 }
 

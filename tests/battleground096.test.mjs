@@ -96,6 +96,16 @@ test('Battleground controls separate provider result, document, target, and effe
   };
 
   let receipt = await open('/ready');
+  const observed=await client.observe(7,{source:'aria',selector:'text=Ready on this page'});
+  assert.equal(observed.coverage.sourceComplete,true);
+  assert.match(observed.items.join('\n'),/Ready on this page/);
+  const markup=await client.observe(7,{source:'dom',selector:'#goal'});
+  assert.match(markup.items[0],/Ready on this page/);
+  await page.locator('#goal').evaluate(el=>{el.textContent='a'.repeat(1050000);});
+  for(const source of ['dom','aria']){
+   await assert.rejects(client.observe(7,{source,selector:'#goal'}),{code:'OBSERVATION_SOURCE_LIMIT'});
+  }
+  receipt=await open('/ready');
   assert.equal((await client.navigationStatus072(7, { receipt, goalSelector: '#goal' })).taskPostcondition.state, 'observed');
   assert.equal((await client.pageReadiness(7, { goal: { selector: '#goal' } })).state, 'usable');
   const targeted = await client.waitAndRead068(7, { selector: '#goal', text: 'Ready on this page' });

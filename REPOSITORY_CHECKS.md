@@ -2,6 +2,14 @@
 
 For live browser coverage, choose scenarios from [DevAiAye Battleground](DEVAIAYE_BATTLEGROUND.md) that exercise the changed behavior and its neighboring paths.
 
+## 0.5.0 qualification on Windows
+
+All 117 checkout tests passed with disposable Chrome and the installed media
+toolchain. Observation tests cover DOM and ARIA admission, Playwright locator
+syntax, exact line limits, Unicode, and recovery on the same page. The pinned
+Windows archive route returned archive bytes through the approved GitHub
+release-asset host using the destination-checked Node transport.
+
 ## 0.4.99 qualification on Windows
 
 All 116 checkout tests passed with disposable Chrome and the installed media

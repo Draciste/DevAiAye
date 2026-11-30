@@ -17,6 +17,15 @@ import {readArtifact,writeArtifact} from '../tools/local-artifacts.mjs';
 import {lookupSourceMap} from '../tools/profile-analysis.mjs';
 import {discoverDataCandidates} from '../tools/source-adapters.mjs';
 import {inlineMappedLocations061} from '../tools/source-map061-identity.mjs';
+import {observationLines,observationLimits} from '../tools/observation-source.mjs';
+
+test('bounded observation line framing preserves CRLF, Unicode and exact limits',()=>{
+ assert.deepEqual(observationLines('Čau\r\n🏹\n'),['Čau','🏹','']);
+ const first='x'.repeat(999)+'🏹';
+ assert.deepEqual(observationLines(first+'!'),[first,'!']);
+ assert.equal(observationLines('\n'.repeat(observationLimits.items-1)).length,observationLimits.items);
+ assert.throws(()=>observationLines('\n'.repeat(observationLimits.items)),{code:'OBSERVATION_SOURCE_LIMIT'});
+});
 
 test('recon compares complete metadata and reads only complete source-map directives',()=>{
  const baseURL='https://example.com/',url=baseURL+'data.json';
