@@ -34,12 +34,18 @@ More than just another browser Dev Tool. Built for AI agents to browse websites,
 ## DevAiAye capabilities
 
 - **Browser control and navigation.** Find navigation elements, icon-only buttons, forms, and other hard-to-identify controls using labels, layout, nearby context, and visual evidence. Work with tabs, frames, dialogs, and popups. [Control discovery](FIELDWORK090.md)
-- **Web research and data extraction.** Read and compare pages, tables, and documents. Inspect archives, map and GIS portals, satellite imagery viewers, and media-rich applications. Track downloads and capture screenshots or source artifacts for later analysis. [Extraction](MINING_WORKFLOWS.md) · [Maps and GIS](MAP053.md) · [Downloads and resources](ACCESS_WORKFLOWS.md)
+- **Session, tab, and sign-in state.** Keep work bound to the selected profile and tab, detect focus changes when an action depends on it, and clean up task-owned tabs. Inspect signs that a page requires sign-in, that a session may have expired, or that a verification screen is still present. [Browser connection](CONNECTION077.md) · [Sign-in and focus](SERVICE046_WORKFLOWS.md#sign-in-and-expiry) · [Access screens](SURFACES081.md)
+- **Web research and data extraction.** Read and compare pages, tables, and documents. Traverse paginated or virtualized results within the chosen scope, retain source references, and compare records across runs. [Extraction](MINING_WORKFLOWS.md)
+- **Routes beyond the visible interface.** Look for advertised APIs and page tools, structured data, export hints, and resources the browser actually loaded. An agent can use these observations to choose a more direct route and check what access it requires. [Route discovery](DIAGNOSTICS_AND_DISCOVERY.md#available-routes-outside-the-visible-ui)
+- **Archives, maps, and rich web applications.** Look for archive viewer manifests such as IIIF, inspect map layers and imagery dates, and collect evidence from selected canvas, 3D, and media views. Reports describe which view or resources were actually observed. [Archives and viewers](MINING_WORKFLOWS.md#discovery-and-optional-expensive-paths) · [Maps and GIS](MAP053.md) · [Rich applications](RICH040_WORKFLOWS.md)
 - **Lower overhead and token use.** Where the task allows, DevAiAye can read just the relevant sections or fields, return compact structured results, and reuse saved evidence across steps. Targeted reads can reduce work in the browser, while compact results give the agent less to process even when the underlying capture is larger. If a result is incomplete or unexpected, or the task calls for deeper investigation, the agent can request full diagnostics, raw observations, and original artifacts where available. Coverage and omissions help the agent judge whether the result is sufficient before relying on it. [Token-aware browser workflows](MINING_WORKFLOWS.md) · [Diagnostics](DIAGNOSTICS_AND_DISCOVERY.md)
-- **Unusual site behavior.** Investigate redirects, delayed content, expired sessions, overlays, hidden or duplicate elements, and differences between screen and print rendering. Recheck the same tab on a schedule when its content is still changing. [Page behavior](MECHANICS058.md) · [Timed observations](TEMPORAL084.md) · [Print comparison](PRINT059.md)
-- **Threat indicators and diagnostics.** Surface signs of suspicious or disruptive behavior for review. Inspect console errors, network traces, extension interference, and browser or runtime configuration. Reports show the evidence, uncertainty, and scope of each observation. [Diagnostics](DIAGNOSTICS_AND_DISCOVERY.md) · [Disruption signals](ATTACK067.md)
-- **Deobfuscation assistance.** Decode common encoding and compression layers, inspect source maps, and analyze JavaScript strings and simple expressions without executing the decoded script. [Static analysis](DATAMINING057.md#bounded-decoding-and-static-javascript-analysis)
-- **Batch workflows and recovery.** Run repeatable tasks, save checkpoints, and reconcile uncertain outcomes before retrying. Choose targeted reads for routine work or fuller diagnostics and original artifacts when the evidence calls for them. [Batch workflows](BATCH047_WORKFLOWS.md) · [Function catalogue](CATALOG.md)
+- **Unusual site behavior and action outcomes.** Investigate redirects, delayed content, overlays, hidden or duplicate elements, and differences between screen and print rendering. Schedule follow-up reads of the same tab and check an action against an expected change in the page. [Page behavior](MECHANICS058.md) · [Timed observations](TEMPORAL084.md) · [Action outcomes](FIELDWORK090.md) · [Print comparison](PRINT059.md)
+- **Screenshots and responsive testing.** Capture a viewport, full page, element, or region. Compare layouts across mobile and desktop profiles and inspect what changed. A separate window capture can include browser chrome when supported and selected through the share picker. [Visual testing](VISUAL051.md)
+- **Downloads and media verification.** Track download progress and verify the resulting file. For supported HLS and DASH streams, inventory declared tracks and segments, collect selected assets, and report gaps in the capture. Inspect saved media for format, tracks, and duration with local tools where available. [Downloads and resources](ACCESS_WORKFLOWS.md#downloads-observation-action-actual-effect) · [Media workflows](RICH040_WORKFLOWS.md#full-selected-media-and-dependency-acquisition)
+- **Debugging, performance, and accessibility.** On supported connections, inspect console and network activity, record action traces, and use source maps and logpoints to investigate scripts. Check accessibility with axe, investigate slow loading and layout shifts, or reproduce test conditions with scoped request mocks and HAR replay in a disposable browser. [Developer workflows](COMMUNITY030_WORKFLOWS.md#debugging-and-observer-cost-c10-c13c15) · [Action traces and test controls](PARITY045_WORKFLOWS.md#implemented-scope) · [Performance diagnostics](GOOGLECHROME071.md#attributed-performance-observations)
+- **Environment diagnostics and threat indicators.** Inspect browser, runtime, and connection capabilities, including graphics support where observable. Look for signs of extension interference or suspicious and disruptive page behavior. Reports include the scope and uncertainty of observations. [Environment diagnostics](DIAGNOSTICS_AND_DISCOVERY.md#environment-configuration-and-versions) · [Extension interference](SERVICE046_WORKFLOWS.md#add-on-interference-with-loading) · [Disruption signals](ATTACK067.md)
+- **Offline evidence and deobfuscation.** Reopen saved captures and extracted records to compare evidence without revisiting the site. Inspect local HTML, JavaScript, PDFs, and fonts. Decode supported encoding and compression layers and analyze JavaScript strings and simple expressions without executing the decoded script. [Saved evidence](MINING_WORKFLOWS.md#local-artefacts-queries-and-keyed-differences) · [Offline inspection](ARTIFACT059.md) · [Static analysis](DATAMINING057.md#bounded-decoding-and-static-javascript-analysis)
+- **Batch workflows and recovery.** Combine reads, waits, and actions in repeatable workflows. Check progress, pause or cancel owned runs, and resume from saved checkpoints. Inspect uncertain effects before retrying an action. [Batch workflows](BATCH047_WORKFLOWS.md) · [Function catalogue](CATALOG.md)
 
 ## Project purpose
 
@@ -66,11 +72,10 @@ node bin/devaiaye.mjs schema browser.readPage
 npm test
 ```
 
-Keep npm optional dependencies enabled for the standard setup. Lighthouse is
-an optional provider. Sharp uses platform-specific optional packages for
-image annotations, tile assembly and some image metadata. A setup with
-`--omit=optional` can disable these image features too. See
-[Lighthouse and native dependencies](LIGHTHOUSE064.md#optional-official-provider).
+Keep npm optional dependencies enabled for the standard setup. Sharp uses
+platform-specific optional packages for image annotations, tile assembly and
+some image metadata. A setup with `--omit=optional` can disable these image
+features. See [native image dependencies](LIGHTHOUSE064.md#optional-official-provider).
 
 For an existing Chrome profile, install the official [Playwright Extension](https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm) and follow the [browser connection guide](CONNECTION077.md). For Codex or another MCP client, use the [example MCP configuration](mcp.config.example.toml). It starts the same checkout as the CLI.
 
@@ -95,6 +100,11 @@ browser, and irrelevant content that reaches the AI can increase token use and
 cost. [uBlock Origin](https://github.com/gorhill/uBlock) is an effective option
 on browsers that support it. On current Chrome, uBlock Origin Lite is the
 compatible option.
+
+**Lighthouse and local media tools.** Add Lighthouse for its official audit
+reports and trace analysis. DevAiAye also offers its own scoped page checks.
+FFmpeg and ffprobe enable local media inspection for supported files.
+[Lighthouse and native checks](LIGHTHOUSE064.md) · [Media workflows](RICH040_WORKFLOWS.md)
 
 ## Upstream credits
 
