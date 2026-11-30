@@ -1,10 +1,12 @@
-import {assessNavigation072,downloadHandoff072,receiptAssessment} from './navigation-assessment072.mjs';
+import {assessNavigation072,downloadHandoff072,receiptAssessment,accessObservation072,httpNavigationState072} from './navigation-assessment072.mjs';
 import {readBoundedJSON} from './bounded-json.mjs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {inspectData066} from './data-boundary066.mjs';
 import {originalClaimGuard083} from './claim-guard083.mjs';
-export const navigationStatus072Schema={type:'object',additionalProperties:false,properties:{requestedUrl:{type:['string','null'],maxLength:8192},includePage:{type:'boolean'},full:{type:'boolean'},maxBytes:{type:'integer',minimum:1024,maximum:16777216},receipt:{type:['object','null'],description:'Caller-supplied assertion; omitted loads current local receipt'}}};
+import {sampleNavigationPage072} from './navigation-page-sample072.mjs';
+import {scriptValue} from './script-data.mjs';
+export const navigationStatus072Schema={type:'object',additionalProperties:false,properties:{requestedUrl:{type:['string','null'],maxLength:8192},includePage:{type:'boolean'},goalSelector:{type:'string',minLength:1,maxLength:1024,pattern:'\\S'},full:{type:'boolean'},maxBytes:{type:'integer',minimum:1024,maximum:16777216},receipt:{type:['object','null'],description:'Caller-supplied assertion; omitted loads current local receipt'}}};
 const same=(a,b)=>a?.url===b?.url&&a?.document===b?.document;
 const identityAvailable=value=>typeof value?.url==='string'&&typeof value?.document==='string'&&value.document.length>0;
 const frameAvailable=value=>typeof value?.id==='string'&&typeof value?.loaderId==='string'&&typeof value?.url==='string';
@@ -12,8 +14,9 @@ export const navigation072Methods={
  async navigationStatus072(tabId,options={}){
   inspectData066(options,{maxBytes:16777216,maxNodes:200000,maxDepth:64});
   if(!Number.isSafeInteger(tabId)||tabId<0||!options||typeof options!=='object'||Array.isArray(options))throw Error('Invalid navigation request');
-  for(const k of Object.keys(options))if(!['requestedUrl','includePage','full','maxBytes','receipt'].includes(k))throw Error('Unknown navigation option: '+k);
-  const {requestedUrl=null,includePage=false,full=false,maxBytes=1048576}=options;
+  for(const k of Object.keys(options))if(!Object.hasOwn(navigationStatus072Schema.properties,k))throw Error('Unknown navigation option: '+k);
+  const {requestedUrl=null,goalSelector,includePage=goalSelector!==undefined,full=false,maxBytes=1048576}=options;
+  if(goalSelector!==undefined&&(typeof goalSelector!=='string'||!goalSelector.trim()||goalSelector.length>1024||!includePage))throw Error('Invalid navigation goal selector');
   if(requestedUrl!==null&&(typeof requestedUrl!=='string'||requestedUrl.length>8192||requestedUrl.length===0))throw Error('Invalid requestedUrl');
   if(typeof includePage!=='boolean'||typeof full!=='boolean')throw Error('Invalid navigation option');
   if(!Number.isSafeInteger(maxBytes)||maxBytes<1024||maxBytes>16777216)throw Error('Invalid maxBytes');
@@ -29,21 +32,28 @@ export const navigation072Methods={
    throw Object.assign(Error(message),{code:'NAVIGATION_SOURCE_CHANGED',tabId,dispatch:'not-attempted',effectUnknown:false,
     navigationSourceChange:{state:'source-changed',stage,attempt:receiptAssessment(receipt,context,null,null,requestedUrl,receiptSource)}});
   };
-  const fallback=(identity,sensor)=>{
+  const fallback=(identity,sensor,page=null)=>{
    guard.check();
    const attempt=receiptAssessment(receipt,context,identity,null,requestedUrl,receiptSource);
    const download=downloadHandoff072(attempt,receipt);
+   const status=Number.isInteger(page?.status)&&page.status>=100&&page.status<=599?page.status:null;
    const result={kind:'navigation-assessment072',version:1,
     navigationOutcome:{state:identity?(identity.url==='about:blank'?'blank-document':'document-observed'):'current-document-unavailable',
      source:identity?'scoped-playwright-page':sensor?'current-observation-unavailable':'saved-navigation-attempt',attempt,download,
-     transport:{state:'unknown',status:null,source:'native-observation-unavailable'}},
-    contentGate:{state:'unknown',hints:[]},taskPostcondition:{state:'not-checked'},
+     transport:{state:httpNavigationState072(status),status,source:status===null?'native-observation-unavailable':'scoped-page-navigation-timing'}},
+    contentGate:accessObservation072({page,status,attempt}),taskPostcondition:page?.goal??{state:'not-checked'},
     next:[...(download?[download.next]:[]),'Inspect the current scoped page on the same tab if available; the receipt describes only the original attempt.'],
-    coverage:{receiptRead,nativeUI:'not-observed',httpStatus:'not-observed',navigationAttempt:attempt.state,networkErrors:'not-consulted',
-     pageSample:includePage?(sensor?'unavailable':'not-collected-on-scoped-route'):'not-requested',...(sensor?{currentObservation:{state:'unavailable',sensor}}:{}),effectsDispatched:false},
+    coverage:{receiptRead,nativeUI:'not-observed',httpStatus:status===null?'not-observed':'scoped-page-navigation-timing',navigationAttempt:attempt.state,networkErrors:'not-consulted',
+     pageSample:page?(page.textSampleComplete?'observed':'partial'):includePage?(sensor?'unavailable':'not-collected-on-scoped-route'):'not-requested',...(sensor?{currentObservation:{state:'unavailable',sensor}}:{}),effectsDispatched:false},
     source:{tabId,session,connectionDocument:guard.connection,document:identity?.document??null,frameId:null,loaderId:null}};
-   if(full){inspectData066({identity,receipt,requestedUrl},{maxBytes,maxNodes:200000,maxDepth:64,phase:'output'});result.raw={identity,receipt,requestedUrl};}
+   if(full){inspectData066({identity,receipt,requestedUrl,page},{maxBytes,maxNodes:200000,maxDepth:64,phase:'output'});result.raw={identity,receipt,requestedUrl,page};}
    return result;
+  };
+  const readPageSample=async()=>{
+   const code=await this.targetCode(tabId,`return target.evaluate(${sampleNavigationPage072.toString()},${scriptValue(goalSelector??null)});`);
+   const sample=await this.run(code,{admissionGuard:guard.check});
+   inspectData066(sample,{maxBytes:32768,maxNodes:512,maxDepth:8,phase:'output'});
+   return sample;
   };
   let binding;
   try{binding=await this.pageProviderBinding092?.();}catch{return fallback(null,'provider-binding');}
@@ -51,7 +61,13 @@ export const navigation072Methods={
   if(binding===guard.connection){
    let identity=null;
    try{const observed=await this.identity(tabId);if(identityAvailable(observed))identity=observed;}catch{}
-   return fallback(identity,identity?null:'initial-identity');
+   if(!identity||!includePage)return fallback(identity,identity?null:'initial-identity');
+   let page;
+   try{page=await readPageSample();}catch{return fallback(identity,'page-sample');}
+   guard.check();
+   if(!identityAvailable(page?.before)||!identityAvailable(page?.after))return fallback(identity,'page-sample');
+   if(!same(identity,page.before)||!same(identity,page.after))sourceChanged('page-sample','Document changed during scoped page observation');
+   return fallback(identity,null,page);
   }
   let before,tab,tree;
   try{before=await this.identity(tabId);}catch{return fallback(null,'initial-identity');}
@@ -79,9 +95,9 @@ export const navigation072Methods={
   if(currentResponse.state==='observed'&&(currentResponse.document!==before.document||currentResponse.url!==before.url))sourceChanged('isolated-navigation-timing','Navigation source changed during isolated timing observation');
   let page=null;
   if(includePage){
-   try{page=await this.run(await this.targetCode(tabId,`return target.evaluate(()=>{const w=document.createTreeWalker(document.body||document.documentElement,NodeFilter.SHOW_TEXT);let n=0,text=0,x;while(n<100&&(x=w.nextNode())){n++;text+=Math.min(x.nodeValue?.length||0,4096);}return {document:String(performance.timeOrigin),passwordInputs:document.querySelector('input[type="password"]')?1:0,frameElements:document.querySelector('frame,iframe')?1:0,bodyTextLength:text,textSampleComplete:!x};});`));}catch{return fallback(null,'page-sample');}
+   try{page=await readPageSample();}catch{return fallback(null,'page-sample');}
    if(typeof page?.document!=='string')return fallback(null,'page-sample');
-   if(page.document!==before.document)sourceChanged('page-sample','Document changed during page observation');
+   if(!same(before,page.before)||!same(before,page.after))sourceChanged('page-sample','Document changed during page observation');
   }
   guard.check();
   let treeAfter,after;

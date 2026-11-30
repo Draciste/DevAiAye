@@ -7,7 +7,7 @@ import {parse,parseExpressionAt,version as acornVersion} from '../runtime/node_m
 import {decodeHTML,decodeHTMLAttribute} from '../runtime/node_modules/entities/dist/index.js';
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const text=b=>new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(b);
-const bounded=b=>{if(b.length>p.maxOutputBytes)throw Error('Layer exceeds maxOutputBytes');return b;};
+const bounded=b=>{if(b.length>p.maxOutputBytes)throw Object.assign(Error('Layer exceeds maxOutputBytes'),{code:'OUTPUT_LIMIT'});return b;};
 const encode=s=>bounded(Buffer.from(s,'utf8'));
 function scalarString(s){if(!s.isWellFormed?.()&&/[\uD800-\uDFFF]/u.test(s)){for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);if(c>=0xd800&&c<=0xdbff){const n=s.charCodeAt(++i);if(!(n>=0xdc00&&n<=0xdfff))throw Error('Invalid unpaired Unicode surrogate');}else if(c>=0xdc00&&c<=0xdfff)throw Error('Invalid unpaired Unicode surrogate');}}return s;}
 function base64(s,url=false){const alphabet=url?/^[A-Za-z0-9_-]*={0,2}$/:/^[A-Za-z0-9+/]*={0,2}$/;if(!alphabet.test(s)||s.length%4===1||s.includes('=')&&s.length%4!==0)throw Error('Malformed base64 alphabet or padding');const b=Buffer.from(s,url?'base64url':'base64');if(b.toString(url?'base64url':'base64').replace(/=+$/,'')!==s.replace(/=+$/,''))throw Error('Noncanonical base64 trailing bits');return bounded(b);}
@@ -22,7 +22,7 @@ function decode(b,codec){
  if(codec==='rot13')return encode(s.replace(/[a-zA-Z]/g,c=>String.fromCharCode(c.charCodeAt(0)+(c.toLowerCase()<='m'?13:-13))));
  if(codec==='json-string'){const v=JSON.parse(s);if(typeof v!=='string')throw Error('JSON string literal required');return encode(scalarString(v));}
  if(codec==='js-string'){const n=parseExpressionAt(s,0,{ecmaVersion:'latest'});if(n.type!=='Literal'||typeof n.value!=='string'||s.slice(n.end).trim())throw Error('One complete JS string literal required');return encode(scalarString(n.value));}
- throw Error('Unsupported transform');
+ throw Object.assign(Error('Unsupported transform'),{code:'UNSUPPORTED_TRANSFORM'});
 }
 function unicode(s){let index=0,total=0;const findings=[];for(const c of s){const cp=c.codePointAt(0);let type=null;if(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C]/u.test(c))type='bidi-control';else if(/\p{Default_Ignorable_Code_Point}/u.test(c))type='default-ignorable';if(type){total++;if(findings.length<p.maxItems)findings.push({utf16Index:index,codePoint:'U+'+cp.toString(16).toUpperCase().padStart(4,'0'),type});}index+=c.length;}return {findings,total,truncated:total>findings.length,meaning:'Annotations only; legitimate script controls are possible. No normalization or full UTS39 confusable analysis.'};}
 function constant(n,depth=0){if(depth>24)return undefined;let v;
@@ -52,11 +52,18 @@ function javascript(s){
 }
 try{
  let b=Buffer.from(p.bytes);const transforms=[];
- for(const codec of p.steps){const parent={sha256:sha(b),bytes:b.length};b=decode(b,codec);transforms.push({codec,parent,derived:{sha256:sha(b),bytes:b.length}});}
+ for(const [offset,codec] of p.steps.entries()){
+  const parent={sha256:sha(b),bytes:b.length};
+  try{b=decode(b,codec);}catch(error){
+   const reason=['OUTPUT_LIMIT','ERR_BUFFER_TOO_LARGE'].includes(error?.code)?'output-limit':error?.code==='UNSUPPORTED_TRANSFORM'?'unsupported-transform':'invalid-input-for-transform';
+   throw Object.assign(Error('Transform '+(offset+1)+' ('+codec+') failed: '+reason+'; no partial output saved'),{layerFailure:true});
+  }
+  transforms.push({codec,parent,derived:{sha256:sha(b),bytes:b.length}});
+ }
  let decodedText=null;try{decodedText=text(b);}catch{}
  let analysis={state:decodedText===null?'binary':'text',unicode:decodedText===null?null:unicode(decodedText)},out=b;
  if(p.analyze==='javascript'){if(decodedText===null)throw Error('JavaScript input must be strict UTF-8');analysis={...javascript(decodedText),unicode:unicode(decodedText)};if(p.needOutput)out=bounded(Buffer.from(JSON.stringify(analysis,null,2)));delete analysis.expanded;}
  if(p.analyze==='html'){if(decodedText===null)throw Error('HTML input must be strict UTF-8');const {inspectHTMLSource058}=await import('./html-source058.mjs');analysis=inspectHTMLSource058(decodedText,{maxItems:p.maxItems,includePreviews:p.includePreviews});if(p.needOutput)out=bounded(Buffer.from(JSON.stringify(analysis,null,2)));}
  if(p.analyze==='source-map'){if(decodedText===null)throw Error('Source map must be strict UTF-8');const m=parseJSON066(decodedText,{maxBytes:Math.max(1,Buffer.byteLength(decodedText)),phase:'artifact'});if(m?.version!==3||!Array.isArray(m.sources)||m.sources.some(x=>x!==null&&typeof x!=='string')||m.sourcesContent!==undefined&&(!Array.isArray(m.sourcesContent)||m.sourcesContent.some(x=>x!==null&&typeof x!=='string')))throw Error('Unsupported source map; basic version 3 sources required');if(m.sections)throw Error('Indexed source maps require existing dedicated tooling');if(m.sourcesContent!==undefined&&m.sourcesContent.length!==m.sources.length)throw Error('Source map sources/content lengths disagree');if(p.sourceIndex!==undefined&&p.sourceIndex>=m.sources.length)throw Error('Selected source index is outside declared sources');const sources=m.sources.slice(0,p.maxItems).map((name,index)=>({index,name:name===null?null:sliceUTF16(name,0,512),nameTruncated:(name?.length??0)>512,embedded:typeof m.sourcesContent?.[index]==='string'}));analysis={state:'metadata-parsed',sources,sourceCount:m.sources.length,truncated:sources.length<m.sources.length,meaning:'Map-claimed source names/content; no network or filesystem source resolution, mapping correctness not verified'};if(p.sourceIndex!==undefined){const v=m.sourcesContent?.[p.sourceIndex];if(typeof v!=='string')throw Error('Selected embedded source unavailable');out=encode(scalarString(v));analysis.selectedSource=p.sourceIndex;}else if(p.needOutput)out=bounded(Buffer.from(JSON.stringify(analysis,null,2)));}
  const result={transforms,derived:{sha256:sha(b),bytes:b.length,strictUTF8:decodedText!==null},analysis,...(p.needOutput?{outputBytes:out}: {})};parentPort.postMessage({ok:true,result});
-}catch{parentPort.postMessage({ok:false,error:'Analysis rejected: malformed/unsupported input or exceeded resource/decoding bound; no partial output saved'});}
+}catch(error){parentPort.postMessage({ok:false,error:error?.layerFailure===true?error.message:'Analysis rejected: malformed/unsupported input or exceeded resource/decoding bound; no partial output saved'});}

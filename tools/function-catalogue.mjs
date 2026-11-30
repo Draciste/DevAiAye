@@ -234,6 +234,7 @@ const aliases={
  'browser.semanticResolve':'reference ref resolve ovladac reference detail',
  'browser.scrollPage':'scroll scrolling wheel viewport container DOM-scrollBy rolovat posun kontejner',
  'browser.frameSummary':'frames iframe consent cookie banner captcha human verification provider top site execution frame ramce souhrn',
+ 'browser.readFrame050':'frames iframe frameset read selected document nested frame ramce cist',
  'browser.releaseDirectoryUpload':'upload directory lifetime copies cleanup release uvolnit kopie adresar',
  'browser.directoryUploadStatus':'upload directory retained copies cleanup stav kopie',
  'browser.semanticOptions':'options select moznosti vyber fondy',
@@ -268,7 +269,10 @@ const nativeRequirements={
  'browser.stopParityActionTrace':{capability:'legacy-connection-page'},
  'browser.retrieveResource':{capability:'cdp.send',commands:['Page.getFrameTree','Runtime.evaluate']},
  'browser.exportBlob':{capability:'cdp.send',commands:['Runtime.evaluate','IO.resolveBlob','IO.read']},
- 'browser.streamResponse':{capability:'legacy-response-bridge'}
+ 'browser.streamResponse':{capability:'legacy-response-bridge'},
+ 'browser.inspectFrames':{capability:'cdp.send',commands:['Page.getFrameTree'],fallback:{action:'dev',request:{method:'frameSummary',options:{includeReadTargets:true}},requires:['session','tabId'],preserves:['assigned Playwright frame hierarchy','targets for readFrame050'],omits:['CDP frame IDs and native frame diagnostics']}},
+ 'browser.armDialog':{capability:'cdp.send',commands:['Page.enable'],fallback:{method:'browser.routineAction',requires:['session','tabId','explicit dialog disposition'],omits:['persistent native watch','browser security UI']}},
+ 'browser.armPopups':{capability:'watch.open',fallback:{method:'browser.routineAction',requires:['session','tabId','explicit observePopupMs'],omits:['persistent native opener watch','popup ownership or a claim']}}
 };
 const cliNativeTargets={
  'cli.resources':['browser.loadedResources'],
@@ -296,13 +300,11 @@ function providerRoute(row,provider){
     : 'This provider exposes the assigned Playwright Pages without a separate CDP session. Use an authorized CDP-capable connection for the native result.'
  }};
  if(row.name==='findTargets')return {providerFit:{provider,state:'native-route-unavailable',...scopedTargetDiscovery100()}};
- const read={action:'dev',request:{method:'readPage',options:{}},requires:['session','tabId'],
-  preserves:['current bounded document text and controls'],omits:['readiness classification','goal and marker checks','observations across time','continuation receipts']};
+ if(['pageReadiness','observeContent','continueContent','navigationStatus072','frameSummary','readFrame050','waitAndRead068'].includes(row.name))return {providerFit:{provider,state:'scoped-page-route',meaning:'Uses the selected Playwright Page. Native events, independent CDP identity and server-side effects require separate evidence.'}};
  const navigation={action:'open',waitUntil:'commit',requires:['session','url'],
   preserves:['owned tab creation','navigation commit as the wait milestone'],omits:['progressive readiness observations','native navigation watch','continuation receipts']};
  const variants={
   open:{condition:'progressive:true',fallback:navigation},openProgressive:{fallback:navigation},
-  pageReadiness:{fallback:read},observeContent:{fallback:read},
   scriptSources:{},sourceWindow074:{},openCDPTools074:{}
  };
  if(!Object.hasOwn(variants,row.name))return {providerFit:{provider,state:'not-qualified'}};

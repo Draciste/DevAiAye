@@ -1,3 +1,4 @@
+import {targetClock as actionClockCode} from './target-clock.mjs';
 import {scriptValue} from './script-data.mjs';
 import {projectFailedPreflight} from './error-redaction.mjs';
 import {mapVisualInput084,visualGeometry084,visualInput084Schema} from './visual-input084.mjs';
@@ -32,6 +33,34 @@ import {actionRecovery076} from './feedback076.mjs';
 const positive=(v,name,max)=>{if(!Number.isSafeInteger(v)||v<1||v>max)throw new Error('Invalid '+name);};
 const selector=(value,name='selector')=>requireCodePointText(value,name,4096);
 const predicateReasons=['url-not-matched','selector-not-found','selector-ambiguous','count-mismatch','not-visible','text-not-matched','attribute-not-matched','value-not-matched','source-changed','observation-failed','text-read-incomplete','visible-text-incomplete','predicate-not-matched','already-satisfied','baseline-unknown','observation-after-deadline','observation-deadline'];
+// A bounded read of visible row keys. The action never traverses the dataset.
+function scrollRowSample(root,witness){
+ const identity={url:location.href,document:String(performance.timeOrigin)};
+ if(!root||!root.isConnected)return {...identity,state:'source-changed',keys:[]};
+ try{root.matches(witness.selector);}catch{return {...identity,state:'invalid-selector',keys:[]};}
+ const clip=root===document.scrollingElement?{top:0,left:0,right:innerWidth,bottom:innerHeight}:root.getBoundingClientRect();
+ const walker=document.createTreeWalker(root,NodeFilter.SHOW_ELEMENT),keys=[];
+ let node,visited=0,missing=false;
+ while(visited++<2000&&keys.length<25&&(node=walker.nextNode())){
+  if(!node.matches(witness.selector))continue;
+  const box=node.getBoundingClientRect();
+  if(box.width<=0||box.height<=0||box.right<=Math.max(0,clip.left)||box.left>=Math.min(innerWidth,clip.right)||box.bottom<=Math.max(0,clip.top)||box.top>=Math.min(innerHeight,clip.bottom)||node.checkVisibility?.({opacityProperty:true,visibilityProperty:true,contentVisibilityAuto:true})===false)continue;
+  const key=node.getAttribute(witness.keyAttribute);
+  if(!key||key.length>128||!key.isWellFormed()||keys.includes(key)){missing=true;continue;}
+  keys.push(key);
+ }
+ return {...identity,state:keys.length&&!missing?'observed':'unavailable',keys};
+}
+function scrollWithinPage(element,{witness,deltaX,deltaY,viewport},sampleRows){
+ const root=viewport?document.scrollingElement:element,rect=viewport?null:element.getBoundingClientRect();
+ if(!root||!root.isConnected||rect&&!(rect.width>0&&rect.height>0))return {refused:'no-layout-box'};
+ const rows=witness?sampleRows(root,witness):null;
+ if(rows?.state==='invalid-selector')return {refused:rows.state};
+ const before={x:root.scrollLeft,y:root.scrollTop};
+ const geometry={coordinateSystem:'main-frame viewport CSS pixels',viewport:{width:innerWidth,height:innerHeight},container:rect?{x:rect.x,y:rect.y,width:rect.width,height:rect.height}:null,before};
+ (viewport?window:element).scrollBy({left:deltaX,top:deltaY,behavior:'instant'});
+ return {geometry:{...geometry,after:{x:root.scrollLeft,y:root.scrollTop}},rows};
+}
 // Runs inside the provider callback on its clock. A sample at the deadline is late.
 async function pollPostcondition(matches,now,deadline,pause){
  let observed;
@@ -44,7 +73,6 @@ async function pollPostcondition(matches,now,deadline,pause){
  }
  return {reason:observed?.reason??'observation-deadline'};
 }
-const actionClockCode=`const now=typeof performance==='object'&&typeof performance?.now==='function'?()=>performance.now():()=>Date.now();const pause=typeof setTimeout==='function'?ms=>new Promise(r=>setTimeout(r,ms)):ms=>target.waitForTimeout(ms);`;
 function checkPostconditionResult(result,receipt,mode){
  if(result?.postconditionReceipt!==receipt)return;
  const {baselineSatisfied}=result;
@@ -117,20 +145,20 @@ export function validateWaitForState(options={}){
   assertions({selector:sel,text,attribute,value,count});if(text!==undefined&&(typeof text!=='string'||!text||!withinCodePoints(text,4096)||!sel))throw new Error('Text requires a selector');if(expectedURL!==undefined&&(typeof expectedURL!=='string'||!expectedURL||!withinCodePoints(expectedURL,8192)))throw new Error('Invalid expectedURL');if(!sel&&!expectedURL&&!ready&&!empty&&!error&&!login&&!challenge&&!loading)throw new Error('At least one predicate required');positive(timeoutMs,'timeoutMs',30000);positive(pollMs,'pollMs',5000);
   return {selector:sel,text,attribute,value,count,expectedURL,ready,empty,error,login,challenge,loading,timeoutMs,pollMs};
 }
-export const workflowSchemas={scrollPage:{type:'object',additionalProperties:false,properties:{id:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,96}$'},selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},deltaX:{type:'integer',minimum:-100000,maximum:100000},deltaY:{type:'integer',minimum:-100000,maximum:100000},timeoutMs:{type:'integer',minimum:1,maximum:30000},postcondition:{type:'object',additionalProperties:false,minProperties:1,properties:{selector:{type:'string',minLength:1,maxLength:4096},text:{type:'string',minLength:1,maxLength:4096},url:{type:'string',minLength:1,maxLength:8192},attribute:{type:'object',additionalProperties:false,required:['name','value'],properties:{name:{type:'string',pattern:'^[a-zA-Z_:][a-zA-Z0-9_.:-]{0,127}$'},value:{type:'string',maxLength:4096}}},value:{type:'string',maxLength:4096},count:{type:'integer',minimum:0,maximum:10000}}}},anyOf:[{required:['deltaX'],properties:{deltaX:{not:{const:0}}}},{required:['deltaY'],properties:{deltaY:{not:{const:0}}}}]}};
+export const workflowSchemas={scrollPage:{type:'object',additionalProperties:false,properties:{id:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,96}$'},selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},rowWitness:{type:'object',additionalProperties:false,required:['selector','keyAttribute'],properties:{selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},keyAttribute:{type:'string',pattern:'^(?:id|aria-rowindex|data-[a-zA-Z0-9_-]{1,64})$'}}},deltaX:{type:'integer',minimum:-100000,maximum:100000},deltaY:{type:'integer',minimum:-100000,maximum:100000},timeoutMs:{type:'integer',minimum:1,maximum:30000},postcondition:{type:'object',additionalProperties:false,minProperties:1,properties:{selector:{type:'string',minLength:1,maxLength:4096},text:{type:'string',minLength:1,maxLength:4096},url:{type:'string',minLength:1,maxLength:8192},attribute:{type:'object',additionalProperties:false,required:['name','value'],properties:{name:{type:'string',pattern:'^[a-zA-Z_:][a-zA-Z0-9_.:-]{0,127}$'},value:{type:'string',maxLength:4096}}},value:{type:'string',maxLength:4096},count:{type:'integer',minimum:0,maximum:10000}}}},anyOf:[{required:['deltaX'],properties:{deltaX:{not:{const:0}}}},{required:['deltaY'],properties:{deltaY:{not:{const:0}}}}]}};
 export function validateReadPageOptions(options={}){
  validateAudit078('readPage',options);
- const {selector:sel='body',target:spec,exclude=[],includeFormValues=false,collectControls=true,maxNodes=10000,maxChars=16000,maxItems=100,independentBudgets=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw'}=options;
+ const {selector:sel='body',target:spec,exclude=[],includeFormValues=false,collectControls=true,maxNodes=10000,maxChars=16000,maxItems=100,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw'}=options;
  selector(sel);
  if(!Array.isArray(exclude)||exclude.length>50)throw Error('Invalid exclude');
  exclude.forEach(s=>selector(s,'exclude'));
  if(typeof includeFormValues!=='boolean'||typeof collectControls!=='boolean')throw Error('Invalid readPage options');
  positive(maxNodes,'maxNodes',100000);positive(maxChars,'maxChars',100000);positive(maxItems,'maxItems',1000);
- if(typeof independentBudgets!=='boolean'||!['dom','css-visible'].includes(visibility)||typeof frameOwnerHint!=='boolean'||typeof visualContentHint!=='boolean')throw Error('Invalid readPage options');
+ if(typeof independentBudgets!=='boolean'||typeof gridStructure!=='boolean'||!['dom','css-visible'].includes(visibility)||typeof frameOwnerHint!=='boolean'||typeof visualContentHint!=='boolean')throw Error('Invalid readPage options');
  if(typeof relatedContext!=='boolean')throw Error('Invalid relatedContext');
  if(!['raw','path'].includes(urlMode))throw Error('Invalid readPage urlMode');
  positive(maxContextNodes,'maxContextNodes',10000);positive(maxContextChars,'maxContextChars',100000);
- return {locator:locatorSpec(spec,sel),req:{selector:sel,exclude,includeFormValues,collectControls,maxNodes,maxChars,maxItems,independentBudgets,visibility,frameOwnerHint,visualContentHint,relatedContext,maxContextNodes,maxContextChars,urlMode}};
+ return {locator:locatorSpec(spec,sel),req:{selector:sel,exclude,includeFormValues,collectControls,maxNodes,maxChars,maxItems,independentBudgets,gridStructure,visibility,frameOwnerHint,visualContentHint,relatedContext,maxContextNodes,maxContextChars,urlMode}};
 }
 export const workflowMethods={
  async preflight(tabId,options={},guard){
@@ -139,7 +167,7 @@ export const workflowMethods={
   const locator=locatorSpec(spec,sel);positive(maxCandidates,'maxCandidates',100);if(typeof describe!=='boolean')throw new Error('Invalid describe');
   const result=await read(this,tabId,`const identify=${guard?'readTrustedTarget':'async()=>null'};
    const before=${Boolean(guard)}?await identify():null;
-   const loc=${locator};const count=await loc.count(),candidates=[];for(let i=0;i<Math.min(count,${maxCandidates});i++){const item=loc.nth(i);const visible=await item.isVisible(),enabled=await item.isEnabled(),editable=await item.isEditable().catch(()=>false),box=await item.boundingBox();const hit=await item.evaluate(el=>{const detail=${describe}?{description:(${describeTarget.toString()})(el)}:{};detail.interactionHints=(${interactionHints063.toString()})(el);const r=el.getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height/2;if(x<0||y<0||x>=innerWidth||y>=innerHeight)return {...detail,inViewport:false,centerHit:null};return {...detail,inViewport:true,...(${pointerHitRuntime082.toString()})(el,x,y)};});candidates.push({index:i,visible,enabled,disabled:!enabled,editable,box,...hit});}const after=before?await identify():null;
+   const loc=${locator};const count=await loc.count(),candidates=[];for(let i=0;i<Math.min(count,${maxCandidates});i++){const item=loc.nth(i);const visible=await item.isVisible(),enabled=await item.isEnabled(),editable=await item.isEditable().catch(()=>false),box=await item.boundingBox();const hit=await item.evaluate(el=>{const detail=${describe}?{description:(${describeTarget.toString()})(el)}:{};detail.interactionHints=(${interactionHints063.toString()})(el);const r=el.getBoundingClientRect();if(!(r.width>0&&r.height>0))return {...detail,inViewport:null,centerHit:null,hitTest:{state:'no-layout-box'}};const x=r.left+r.width/2,y=r.top+r.height/2;if(x<0||y<0||x>=innerWidth||y>=innerHeight)return {...detail,inViewport:false,centerHit:null};return {...detail,inViewport:true,...(${pointerHitRuntime082.toString()})(el,x,y)};});candidates.push({index:i,visible,enabled,disabled:!enabled,editable,box,...hit,...(hit.interactionHints?.inputCapabilities?{inputCapabilities:hit.interactionHints.inputCapabilities}:{})});}const after=before?await identify():null;
    return {kind:'preflight',source:after,sourceChanged:!!before&&(before.document!==after.document||before.url!==after.url),count,candidates,truncated:count>${maxCandidates},url:target.url(),meaning:'Point-in-time evidence; Playwright checks actionability at dispatch.'};`,guard?{admissionGuard:guard.check,sensitiveCode:true}:undefined,guard?{trustedDocument:true}:undefined);
   if(result?.count===0&&!result.sourceChanged){
    const simpleSelector=spec===undefined||(spec.selector!==undefined&&spec.within===undefined&&spec.nth===undefined);
@@ -159,10 +187,10 @@ export const workflowMethods={
    const page=${fieldRuntimeSource}(req,root);
    return {page,sources:[before,source()]};
   }` : `(root,req)=>${fieldRuntimeSource}(req,root)`;
-  const acquired=await read(this,tabId,`const loc=${locator};const count=await loc.count();if(count!==1)return {error:count?'scope_ambiguous':'scope_not_found'};return loc.evaluate(${evaluate},${scriptValue(req)});`,transport);
+  const acquired=await read(this,tabId,`const loc=${locator};const count=await loc.count();if(count!==1)return {error:count?'scope_ambiguous':'scope_not_found',frameset:count===0&&await target.evaluate(()=>document.body?.tagName==='FRAMESET')};return loc.evaluate(${evaluate},${scriptValue(req)});`,transport);
   const page=dataProperty066(acquired,'page');
   const result=req.urlMode==='path'?page??Object.fromEntries(Object.entries(acquired??{}).filter(([key])=>key!=='sources')):acquired;
-  if(result?.error){const e=new Error('Read failed: '+result.error);e.code='READ_PAGE_'+result.error.toUpperCase();throw e;}const nextSteps=[];const coverage=result?.coverage;
+  if(result?.error){const e=new Error('Read failed: '+result.error+(result.frameset?'. Use frameSummary with includeReadTargets and readFrame050 for a selected document.':''));e.code='READ_PAGE_'+result.error.toUpperCase();throw e;}const nextSteps=[];const coverage=result?.coverage;
   if(coverage?.controlsOmitted)nextSteps.push({method:'browser.semanticControls',surface:'developer and library',reason:'Control metadata omitted; inspect the selected control scope without repeating all prose.',optionsHint:'Choose selectorDetail hints/none and includeContext/includeCandidates only when needed.',detail:'catalog --method browser.semanticControls'});
   if(coverage?.textOmitted||coverage?.endReason==='maxNodes'||coverage?.endReason==='maxChars')nextSteps.push({method:'browser.readPage',surface:'developer and library',reason:'Selected text or traversal incomplete; choose a narrower meaningful scope or explicit larger budget.',detail:'catalog --method browser.readPage'});
   const output={kind:'page-read',...result,...(nextSteps.length?{coverage:{...coverage,nextSteps}}:{})};
@@ -175,8 +203,7 @@ export const workflowMethods={
  async waitForState(tabId,options){
   const req=validateWaitForState(options);
   return read(this,tabId,`const p=${scriptValue(req)};
-const now=typeof performance==='object'&&typeof performance?.now==='function'?()=>performance.now():()=>Date.now();
-const pause=typeof setTimeout==='function'?ms=>new Promise(r=>setTimeout(r,ms)):ms=>target.waitForTimeout(ms);
+${actionClockCode}
 const started=now(),end=started+p.timeoutMs;
 let last,original;
 const coverage={selectorEngine:'playwright-locator',frame:'main',openShadowRoots:'included by Playwright CSS selectors',closedShadowRoots:'not covered',childFrames:'not covered',markerLimitPerSelector:1000,markerSample:'successive reads; not one atomic DOM snapshot'};
@@ -310,13 +337,52 @@ return {${selection?'selection,':''}verified:true,dispatch:'completed',postcondi
    throw e;
   }
  },
- async scrollPage(tabId,{id,selector:sel,deltaX=0,deltaY=0,postcondition:post,timeoutMs=10000}={}){
+ async scrollPage(tabId,{id,selector:sel,deltaX=0,deltaY=0,postcondition:post,rowWitness,timeoutMs=10000}={}){
   if(id!==undefined&&(typeof id!=='string'||!/^[a-zA-Z0-9_-]{1,96}$/.test(id)))throw Error('Invalid operation id');
   if(sel!==undefined)selector(sel);for(const delta of [deltaX,deltaY])if(!Number.isSafeInteger(delta)||Math.abs(delta)>100000)throw Error('Invalid scroll delta');
   if(deltaX===0&&deltaY===0)throw Error('A nonzero scroll delta is required');positive(timeoutMs,'timeoutMs',30000);if(post!==undefined)postcondition(post);
+  if(rowWitness!==undefined){
+   if(!rowWitness||Object.keys(rowWitness).some(k=>!['selector','keyAttribute'].includes(k))||typeof rowWitness.selector!=='string'||typeof rowWitness.keyAttribute!=='string'||! /^(?:id|aria-rowindex|data-[a-zA-Z0-9_-]{1,64})$/.test(rowWitness.keyAttribute))throw Error('Invalid row witness');
+   selector(rowWitness.selector,'row witness selector');
+  }
   const receipt='DEVAIAYE_SCROLL_'+randomUUID().replaceAll('-','');
-  const code=`async target=>{${actionClockCode}const p=${scriptValue(post??null)},deadline=now()+${timeoutMs};const matches=()=> (${observePostcondition075.toString()})(target,p,${visibleTextPredicate.toString()});let geometry;const move=el=>{const root=el||document.scrollingElement,rect=el?.getBoundingClientRect();const before={x:root.scrollLeft,y:root.scrollTop};const viewport={width:innerWidth,height:innerHeight};const box=rect?{x:rect.x,y:rect.y,width:rect.width,height:rect.height}:null;if(el&&(!rect.width||!rect.height))throw Error('Scroll container has no geometry');(el||window).scrollBy({left:${deltaX},top:${deltaY},behavior:'instant'});return {coordinateSystem:'main-frame viewport CSS pixels',viewport,container:box,before,after:{x:root.scrollLeft,y:root.scrollTop}};};if(${scriptValue(sel??null)}!==null){const loc=target.locator(${scriptValue(sel??null)});if(await loc.count()!==1)throw Error('Scroll container must be unique');geometry=await loc.evaluate(move);}else geometry=await target.evaluate(()=>{const root=document.scrollingElement;const before={x:root.scrollLeft,y:root.scrollTop};window.scrollBy({left:${deltaX},top:${deltaY},behavior:'instant'});return {coordinateSystem:'main-frame viewport CSS pixels',viewport:{width:innerWidth,height:innerHeight},container:null,before,after:{x:root.scrollLeft,y:root.scrollTop}};});if(!p)return {verified:true,dispatch:'completed',applicationPostcondition:'not-checked',method:'DOM scrollBy',geometry};const check=await (${pollPostcondition.toString()})(matches,now,deadline,pause);if(check.matched)return {verified:true,dispatch:'completed',applicationPostcondition:'observed',causality:'not-established',method:'DOM scrollBy',geometry,coverage:{frame:'main',openShadowRoots:'included by Playwright CSS selectors',closedShadowRoots:'not covered',childFrames:'not covered'}};return {verified:false,postconditionReceipt:${scriptValue(receipt)},baselineSatisfied:null,reason:check.reason};}`;
-  try{return await this.effect(tabId,{...(id===undefined?{}:{id}),summary:'Scroll selected container or viewport',code,...(post===undefined?{}:{timeoutMs:Math.max(30000,timeoutMs+5000)})},undefined,undefined,{checkActionResult:result=>checkPostconditionResult(result,receipt,'state')});}
+  const code=`async target=>{${actionClockCode}
+   const p=${scriptValue(post??null)},witness=${scriptValue(rowWitness??null)},selector=${scriptValue(sel??null)},deadline=now()+${timeoutMs},receipt=${scriptValue(receipt)};
+   const refuse=(reason,count)=>({verified:false,preScrollReceipt:receipt,reason,count});
+   const sampleRows=(${scrollRowSample.toString()});
+   const move=(element,args)=> (${scrollWithinPage.toString()})(element,args,(${scrollRowSample.toString()}));
+   let element;
+   try{
+    if(selector!==null){const loc=target.locator(selector),count=await loc.count();if(count!==1)return refuse(count===0?'container-not-found':'container-ambiguous',count);
+     const remaining=Math.floor(deadline-now());if(remaining<=0)return refuse('deadline-before-scroll');
+     element=await loc.elementHandle({timeout:Math.max(1,Math.min(1000,remaining))});if(!element)return refuse('container-gone');}
+    const args={witness,deltaX:${deltaX},deltaY:${deltaY},viewport:!element};
+    const moved=element?await element.evaluate(move,args):await target.evaluate(args=>(${scrollWithinPage.toString()})(null,args,(${scrollRowSample.toString()})),args);
+    if(moved.refused)return refuse(moved.refused);
+    const {geometry,rows}=moved;geometry.moved=geometry.before.x!==geometry.after.x||geometry.before.y!==geometry.after.y;
+    const base={verified:true,dispatch:'completed',applicationPostcondition:'not-checked',method:'DOM scrollBy',geometry};
+    const check=p?await (${pollPostcondition.toString()})(()=> (${observePostcondition075.toString()})(target,p,${visibleTextPredicate.toString()}),now,deadline,pause):null;
+    if(witness){
+     let latest=null,observedChange=false;
+     if(rows.state==='observed'&&now()<deadline)try{do{
+      latest=element?await element.evaluate(sampleRows,witness):await target.evaluate(w=>(${scrollRowSample.toString()})(document.scrollingElement,w),witness);
+      if(latest.document!==rows.document||latest.url!==rows.url||latest.state!=='observed')break;
+      if(now()>=deadline)break;
+      if(JSON.stringify(latest.keys)!==JSON.stringify(rows.keys)){observedChange=true;break;}
+      if(!geometry.moved)break;
+      const remaining=deadline-now();if(remaining<=0)break;await pause(Math.min(100,remaining));
+     }while(now()<deadline);}catch{}
+     const comparable=latest?.state==='observed'&&latest.document===rows.document&&latest.url===rows.url;
+     base.rowProgress={state:observedChange?'keys-changed':comparable&&JSON.stringify(latest.keys)===JSON.stringify(rows.keys)?'keys-unchanged-at-sample':'unverified',before:rows.keys,after:comparable?latest.keys:null,scope:'Bounded samples of rendered row keys; not dataset completeness or causality.'};
+    }
+    if(!p)return base;
+    if(check.matched)return {...base,applicationPostcondition:'observed',causality:'not-established',coverage:{frame:'main',openShadowRoots:'included by Playwright CSS selectors',closedShadowRoots:'not covered',childFrames:'not covered'}};
+    return {...base,verified:false,postconditionReceipt:receipt,baselineSatisfied:null,reason:check.reason};
+   }finally{if(element)await element.dispose().catch(()=>{});}}`;
+  try{return await this.effect(tabId,{...(id===undefined?{}:{id}),summary:'Scroll selected container or viewport',code,...(!post&&!rowWitness?{}:{timeoutMs:Math.max(30000,timeoutMs+5000)})},undefined,undefined,{checkActionResult:result=>{
+   if(result?.preScrollReceipt===receipt&&['container-not-found','container-ambiguous','no-layout-box','invalid-selector','deadline-before-scroll','container-gone'].includes(result.reason))throw Object.assign(Error('Scroll was not dispatched: '+result.reason+'. Use findScrollContainers078 to inspect the current scope.'),{code:'SCROLL_PRECONDITION_FAILED',dispatch:'not-attempted',effectUnknown:false,targetDiagnostic:{stage:'target-before-action',count:result.count}});
+   checkPostconditionResult(result,receipt,'state');
+  }});}
   catch(e){if(e?.stage==='application-verification')e.tabId=tabId;else if(e?.effectUnknown===true){e.tabId=tabId;e.actionFollowup='same-tab-read';}throw e;}
  },
  async tabRoles(){

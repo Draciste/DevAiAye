@@ -1,5 +1,16 @@
 # Repository checks
 
+For live browser coverage, choose scenarios from [DevAiAye Battleground](DEVAIAYE_BATTLEGROUND.md) that exercise the changed behavior and its neighboring paths.
+
+## 0.4.97 qualification on Windows
+
+All 112 checkout tests passed with disposable Chrome and the installed media
+toolchain. In the system Chrome, the scoped Playwright Extension connection
+also confirmed a targeted wait, a ready goal, a scroll refused before dispatch,
+HTTP 200 with a warning in place of the goal, and a targeted child-frame read.
+These observations used controlled pages. The scoped cleanup confirmed Page
+closure, with native tab-group state outside its visibility.
+
 ## 0.4.96 qualification on Windows
 
 Windows x64 setup installed Lighthouse and verified the pinned FFmpeg/ffprobe

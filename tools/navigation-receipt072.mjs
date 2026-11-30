@@ -16,6 +16,7 @@ export function projectNavigationWarnings072(value){
  }
  return warnings;
 }
+export const challengeHeaderStates072=['challenge','other','absent','unavailable'];
 export const navigationOutcomes072=['completed','reported-error','unknown','not-dispatched'];
 export function makeNavigationReceipt072({session,lease,requestedUrl,startedAtUTC,finishedAtUTC=new Date().toISOString(),result=null,error=null,notDispatched=false}){
  const commandObservation=error&&!notDispatched?projectCommandObservation072(error.commandObservation):null;
@@ -28,7 +29,7 @@ export function makeNavigationReceipt072({session,lease,requestedUrl,startedAtUT
  if(response&&!responseHash)metadataWarnings.push('unusable-response-url; response cannot be correlated');
  if(committedHash&&responseHash&&committedHash!==responseHash)metadataWarnings.push('response-url-differs-from-later-document; fragment or subsequent navigation requires separate assessment');
  const retryAfter=typeof response?.retryAfter==='string'?response.retryAfter.slice(0,256):null;
- return {kind:'navigation-receipt072',version:1,attemptId:lease.creationId,session,tabId:lease.tabId,connectionDocument:lease.connectionDocument,requestedOrigin:origin(requestedUrl),requestedUrlHash:digest(requestedUrl),startedAtUTC,finishedAtUTC,commandOutcome:notDispatched?'not-dispatched':error?(commandObservation?.commandErrorObserved===true?'reported-error':'unknown'):'completed',committedDocument:typeof doc?.document==='string'&&doc.document.length<=128?doc.document:null,committedUrlHash:committedHash,response:!response?null:{status,fromServiceWorker:typeof response.fromServiceWorker==='boolean'?response.fromServiceWorker:null,urlOrigin:origin(response.url),urlHash:responseHash,retryAfter,retryAfterTruncated:typeof response.retryAfter==='string'&&response.retryAfter.length>256},commandObservation:commandObservation??null,...(result?.snapshotUnavailable===true?{snapshotState:'unavailable'}:{}),metadataWarnings,responseBinding:'Response returned by goto and a later document snapshot; no loader/document binding is asserted.'};
+ return {kind:'navigation-receipt072',version:1,attemptId:lease.creationId,session,tabId:lease.tabId,connectionDocument:lease.connectionDocument,requestedOrigin:origin(requestedUrl),requestedUrlHash:digest(requestedUrl),startedAtUTC,finishedAtUTC,commandOutcome:notDispatched?'not-dispatched':error?(commandObservation?.commandErrorObserved===true?'reported-error':'unknown'):'completed',committedDocument:typeof doc?.document==='string'&&doc.document.length<=128?doc.document:null,committedUrlHash:committedHash,response:!response?null:{status,fromServiceWorker:typeof response.fromServiceWorker==='boolean'?response.fromServiceWorker:null,urlOrigin:origin(response.url),urlHash:responseHash,retryAfter,retryAfterTruncated:typeof response.retryAfter==='string'&&response.retryAfter.length>256,...(challengeHeaderStates072.includes(response.challengeHeader)?{challengeHeader:response.challengeHeader}:{})},commandObservation:commandObservation??null,...(result?.snapshotUnavailable===true?{snapshotState:'unavailable'}:{}),metadataWarnings,responseBinding:'Response returned by goto and a later document snapshot; no loader/document binding is asserted.'};
 }
 export async function saveNavigationReceipt072(client,receipt){
  const filename=path.join(client.dir,'navigation-'+receipt.tabId+'.json');
@@ -49,6 +50,6 @@ export function projectNavigationReceipt072(value){
  const o=get('requestedOrigin');if(typeof o==='string'&&o.length<=8192)out.requestedOrigin=origin(o);
  const observation=get('commandObservation');out.commandObservation=observation===null?null:projectCommandObservation072(observation)??null;
  const response=get('response'),p=k=>dataProperty066(response,k),status=p('status');out.response=null;
- if(status===null||Number.isInteger(status)&&status>=100&&status<=599){const h=p('urlHash'),u=p('urlOrigin'),sw=p('fromServiceWorker'),ra=p('retryAfter'),rt=p('retryAfterTruncated');out.response={status,fromServiceWorker:typeof sw==='boolean'?sw:null,urlOrigin:typeof u==='string'&&u.length<=8192?origin(u):null,urlHash:typeof h==='string'&&/^[a-f0-9]{64}$/.test(h)?h:null,retryAfter:typeof ra==='string'&&ra.length<=256?ra:null,retryAfterTruncated:rt===true};}
+ if(status===null||Number.isInteger(status)&&status>=100&&status<=599){const h=p('urlHash'),u=p('urlOrigin'),sw=p('fromServiceWorker'),ra=p('retryAfter'),rt=p('retryAfterTruncated');out.response={status,fromServiceWorker:typeof sw==='boolean'?sw:null,urlOrigin:typeof u==='string'&&u.length<=8192?origin(u):null,urlHash:typeof h==='string'&&/^[a-f0-9]{64}$/.test(h)?h:null,retryAfter:typeof ra==='string'&&ra.length<=256?ra:null,retryAfterTruncated:rt===true,...(challengeHeaderStates072.includes(p('challengeHeader'))?{challengeHeader:p('challengeHeader')}:{})};}
  return out;
 }

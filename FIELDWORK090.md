@@ -16,3 +16,11 @@ On a scoped Page relay, select an ordinary `open` milestone and use
 `tabs.update` and can arm observation before navigation. A `commit`
 milestone alone cannot recover pre-navigation observations.
 
+Use `navigationStatus072` with a `goalSelector` to independently sample the
+requested control or document, even when the navigation reports HTTP 200.
+For a frameset, inventory read targets with `frameSummary` and read the
+selected frame with `readFrame050`. For virtual lists, use
+`findScrollContainers078`, select the intended container, then pass a trusted
+row selector and key attribute as `rowWitness` to `scrollPage`. Keep offset
+changes, observed keys and complete dataset export as distinct evidence.
+

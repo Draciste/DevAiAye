@@ -92,6 +92,7 @@ For an existing Chrome profile, install the official [Playwright Extension](http
 - [Function catalogue](CATALOG.md) for tasks, exact argument schemas, and availability.
 - [Archives and data extraction](MINING_WORKFLOWS.md), [maps and GIS](MAP053.md), [media and rich applications](RICH040_WORKFLOWS.md), and [downloads and resources](ACCESS_WORKFLOWS.md).
 - [Diagnostics](DIAGNOSTICS_AND_DISCOVERY.md), [batch workflows](BATCH047_WORKFLOWS.md), and [portability](PORTABILITY.md).
+- [DevAiAye Battleground](DEVAIAYE_BATTLEGROUND.md) for challenging live sites and regression scenarios.
 - [Release metadata](RELEASE.json) and [initial repository validation](REPOSITORY_CHECKS.md).
 
 Browser capabilities vary with the Chrome build, connection, granted permissions,

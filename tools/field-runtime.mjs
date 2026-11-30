@@ -10,7 +10,7 @@ export const fieldRuntimeSource=`((request,root)=>(${fieldRuntime.toString()})(r
 
 // Runs in the page: never builds whole-region text before applying bounds.
 export function fieldRuntime(request,suppliedRoot,projectPath) {
- const {selector,exclude,maxNodes,maxChars,maxItems,includeFormValues,collectControls=true,independentBudgets=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw'}=request;
+ const {selector,exclude,maxNodes,maxChars,maxItems,includeFormValues,collectControls=true,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw'}=request;
  let root; try { root=suppliedRoot||document.querySelector(selector); for(const s of exclude) document.querySelector(s); } catch { return {error:'invalid_selector'}; }
  if(suppliedRoot&&(suppliedRoot.ownerDocument!==document||suppliedRoot.isConnected===false))return {error:'source_changed'};
  if(!root)return {error:'scope_not_found'};
@@ -31,16 +31,51 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
  const layoutVisible=el=>{if(!el||!rendered(el))return false;const style=getComputedStyle(el),r=el.getBoundingClientRect();return style.visibility!=='hidden'&&style.visibility!=='collapse'&&(style.display==='contents'||r.width>0&&r.height>0);};
  const excludedAncestor=start=>{let n=start;const seen=new Set();while(n&&!seen.has(n)){seen.add(n);if(n.nodeType===1&&exclude.some(s=>n.matches(s)))return true;n=n.assignedSlot||n.parentNode||(n.getRootNode?.().host)||null;}return false;};
  if(excludedAncestor(root))return {identity:identity(),text:'',items:[],coverage:{visited:0,chars:0,truncated:false,endReason:'scope-excluded',omissions:['scope excluded'],formValues:'omitted',...urlCoverage}};
+ const rows=[],gridRows=new Map(),gridCells=new Map(),gridOwners=new Map();
+ let gridOmitted=false,activeOption=null;
+ const rowRole='[role="row"],tr',cellRole='[role="cell"],[role="gridcell"],[role="columnheader"],[role="rowheader"],td,th';
+ const meta=el=>{const value=el.getAttribute('aria-rowindex');return value!==null&&/^[0-9]{1,9}$/.test(value)?Number(value):null;};
+ const gridSelector='[role="grid"],[role="treegrid"],[role="table"],table,[role="listbox"]';
+ const rememberGrid=grid=>{
+  if(!grid||gridOwners.has(grid))return;
+  if(gridOwners.size>=maxItems){gridOmitted=true;return;}
+  const declared=grid.getAttribute('aria-rowcount');
+  gridOwners.set(grid,{index:gridOwners.size,declaredRows:declared!==null&&/^(?:-1|[0-9]{1,9})$/.test(declared)?Number(declared):null,observedRows:0});
+ };
  let node=root;
  while(node){
   if(visited>=maxNodes){truncated=true;endReason='maxNodes';break;}visited++;
   const omitted=skip(node)||(visibility==='css-visible'&&node.nodeType===1&&!rendered(node));
   if(visualContentHint&&!omitted&&node.nodeType===1){const tag=node.tagName.toLowerCase();if(Object.hasOwn(visualElements,tag)&&(visibility==='dom'||layoutVisible(node)))visualElements[tag]++;}
   if(frameOwnerHint&&!omitted&&node.nodeType===1&&/^(IFRAME|FRAME)$/.test(node.tagName)){frameOwners++;if(layoutVisible(node))visibleFrameOwners++;}
-  if(!omitted&&node.nodeType===3){const p=node.parentElement;let visible=visibility==='dom'||layoutVisible(p);if(visible&&visibility==='css-visible'&&typeof document.createRange==='function'){const range=document.createRange();range.selectNodeContents(node);visible=Array.from(range.getClientRects()).some(r=>r.width>0&&r.height>0);range.detach?.();}if(!p?.closest('input,textarea,select,option')&&visible){const v=clip(node.nodeValue,true);if(v)textParts.push(v);}}
-  if(collectControls&&!omitted&&node.nodeType===1&&/^(A|INPUT|TEXTAREA|SELECT|BUTTON)$/.test(node.tagName)&&(visibility==='dom'||layoutVisible(node))){
+  if(!omitted&&node.nodeType===3){const p=node.parentElement;let visible=visibility==='dom'||layoutVisible(p);if(visible&&visibility==='css-visible'&&typeof document.createRange==='function'){const range=document.createRange();range.selectNodeContents(node);visible=Array.from(range.getClientRects()).some(r=>r.width>0&&r.height>0);range.detach?.();}if(!p?.closest('input,textarea,select,option')&&visible){const v=clip(node.nodeValue,true);if(v){textParts.push(v);if(gridStructure){const cell=gridCells.get(p?.closest(cellRole));if(cell)cell.text+=v;}}}}
+  if(gridStructure&&!omitted&&node.nodeType===1&&(visibility==='dom'||layoutVisible(node))){
+   if(node.matches(gridSelector))rememberGrid(node);
+   if(node.matches(rowRole)){
+    const grid=node.closest(gridSelector);
+    rememberGrid(grid);
+    if(rows.length>=maxItems||grid&&!gridOwners.has(grid)){gridOmitted=true;}
+    else{
+     const owner=gridOwners.get(grid);
+     if(owner)owner.observedRows++;
+     const row={grid:owner?.index??null,rowIndex:meta(node),cells:[]};
+     rows.push(row);gridRows.set(node,row);
+    }
+   }else if(node.matches(cellRole)){
+    const row=gridRows.get(node.closest(rowRole));
+    if(row&&gridCells.size<maxItems){
+     const cell={role:node.getAttribute('role')?.slice(0,32)??node.tagName.toLowerCase(),text:''};
+     row.cells.push(cell);gridCells.set(node,cell);
+    }else if(row)gridOmitted=true;
+   }
+   if(activeOption===null&&node.hasAttribute('aria-activedescendant')){
+    const id=node.getAttribute('aria-activedescendant');
+    if(id&&id.length<=128)activeOption=id.toWellFormed();
+   }
+  }
+  if(collectControls&&!omitted&&node.nodeType===1&&(/^(A|INPUT|TEXTAREA|SELECT|BUTTON)$/.test(node.tagName)||node.isContentEditable===true&&node.hasAttribute('contenteditable'))&&(visibility==='dom'||layoutVisible(node))){
    if(items.length>=maxItems){truncated=true;controlsOmitted=true;if(!independentBudgets){endReason='maxItems';break;}}else{
-   const o={tag:node.tagName.toLowerCase()};
+   const o={tag:node.tagName.toLowerCase(),...(node.isContentEditable===true&&node.hasAttribute('contenteditable')?{contentEditable:true}:{})};
    for(const key of ['id','name','type','role','aria-label','href','title']){const v=node.getAttribute(key);if(v!==null)o[key]=clip(key==='href'?urlValue(v,document.baseURI||location.href):v);}
    if(node.tagName==='A'&&node.href)o.resolvedHref=clip(urlValue(node.href));
    if(includeFormValues&&/^(INPUT|TEXTAREA|SELECT)$/.test(node.tagName)&&String(node.getAttribute('type')||'').toLowerCase()!=='password')o.value=clip(node.value);
@@ -93,7 +128,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
  const end=String(performance.timeOrigin);
  if(start!==end)return {error:'document_changed'};
  const visualHint=visualContentHint?{visualContentHint:{counts:visualElements,count:Object.values(visualElements).reduce((a,b)=>a+b,0),complete:endReason==='end-of-scope',scope:'visited selected light DOM under current exclusion and visibility policy only',limits:'Element presence does not establish visible pixels, text poverty, loaded media, application state or full visual coverage. No extra traversal, screenshot or model probe was performed.',nextMethods:[{method:'captureVisual',surface:'library and developer feature'},{method:'visualSourceBundle079',surface:'library and developer feature'},{method:'applicationState',surface:'library and developer feature',reason:'Select a known application/model adapter only when useful.'}]}}:{};
- return {identity:identity(),text:textParts.join(''),items,...(relatedContext?{relatedContext:context}:{}),coverage:{visited,chars,truncated,omissions:['excluded nodes','script/style/template','password values','child frames','shadow roots'],formValues:includeFormValues?'included except passwords':'omitted',endReason,...urlCoverage, ...(independentBudgets?{textChars,controlChars,controlsOmitted,textOmitted,budgetPolicy:'independent text and control character budgets; maxItems applies to controls only'}:{}),textPolicy:visibility==='dom'?'DOM text, including hidden text':'CSS layout-visible approximation including selected-root ancestors and closed details; aria-hidden and inert do not establish visual hiding; viewport intersection, occlusion, opacity, content-visibility:auto and accessibility are not established',...visualHint,...(frameOwnerHint?{frameOwnerHint:{count:frameOwners,layoutVisibleCount:visibleFrameOwners,scope:'visited selected DOM under current exclusion and visibility policy only',complete:endReason==='end-of-scope',nextMethods:[{method:'frameSummary',surface:'library and developer feature'},{method:'targetGraph',surface:'library and developer feature'},{method:'inspectFrames',surface:'library and developer feature'}],limits:'Counts do not bind owners to frames or establish frame content, accessibility, viewport intersection or OOPIF coverage.'}}:{})}};
+ return {identity:identity(),text:textParts.join(''),...(gridStructure?{grid:{rows,owners:[...gridOwners.values()],activeDescendant:activeOption,truncated:truncated||gridOmitted,scope:'Selected light DOM and retained text; dataset completeness and active-option ownership are separate.'}}:{}),items,...(relatedContext?{relatedContext:context}:{}),coverage:{visited,chars,truncated,omissions:['excluded nodes','script/style/template','password values','child frames','shadow roots'],formValues:includeFormValues?'included except passwords':'omitted',endReason,...urlCoverage, ...(independentBudgets?{textChars,controlChars,controlsOmitted,textOmitted,budgetPolicy:'independent text and control character budgets; maxItems applies to controls only'}:{}),textPolicy:visibility==='dom'?'DOM text, including hidden text':'CSS layout-visible approximation including selected-root ancestors and closed details; aria-hidden and inert do not establish visual hiding; viewport intersection, occlusion, opacity, content-visibility:auto and accessibility are not established',...visualHint,...(frameOwnerHint?{frameOwnerHint:{count:frameOwners,layoutVisibleCount:visibleFrameOwners,scope:'visited selected DOM under current exclusion and visibility policy only',complete:endReason==='end-of-scope',nextMethods:[{method:'frameSummary',surface:'library and developer feature'},{method:'targetGraph',surface:'library and developer feature'},{method:'inspectFrames',surface:'library and developer feature'}],limits:'Counts do not bind owners to frames or establish frame content, accessibility, viewport intersection or OOPIF coverage.'}}:{})}};
 }
 
 // Serialized into the page. Conservative rendered-text policy, not an accessibility tree.

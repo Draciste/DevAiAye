@@ -23,12 +23,13 @@ function locator(target,base='target'){
 }
 const kinds=['click','hover','doubleClick','rightClick','uncheck','focus','press','keyDown','keyUp','drag','back','forward','reload'];
 function actionSpec(o){
- allowed(o,['id','kind','target','destination','key','timeoutMs','dialog']);if(!kinds.includes(o.kind))throw Error('Invalid action kind');
+ allowed(o,['id','kind','target','destination','key','timeoutMs','dialog','observePopupMs']);if(!kinds.includes(o.kind))throw Error('Invalid action kind');
  if(o.id!==undefined&&!/^[A-Za-z0-9_-]{1,96}$/.test(o.id))throw Error('Invalid id');const timeout=o.timeoutMs??10000;integer(timeout,'timeoutMs',30000);
  const nav=['back','forward','reload'].includes(o.kind),keyboard=['keyDown','keyUp'].includes(o.kind);
  if(!nav&&!keyboard)locator(o.target);else if(o.target!==undefined)throw Error('Unexpected target');
  if(o.kind==='drag')locator(o.destination);else if(o.destination!==undefined)throw Error('Unexpected destination');
  if(['press','keyDown','keyUp'].includes(o.kind))string(o.key,'key',256);else if(o.key!==undefined)throw Error('Unexpected key');
+ if(o.observePopupMs!==undefined)integer(o.observePopupMs,'observePopupMs',5000);
  if(o.dialog!==undefined){allowed(o.dialog,['action','promptText']);if(!['accept','dismiss'].includes(o.dialog.action))throw Error('Invalid dialog action');if(o.dialog.promptText!==undefined&&(o.dialog.action!=='accept'||typeof o.dialog.promptText!=='string'||o.dialog.promptText.length>10000))throw Error('Invalid prompt text');}
  return timeout;
 }
@@ -195,9 +196,32 @@ async function observeFormSource(client,tabId,original,guard,deadline){
 }
 export const routineMethods={
  async routineAction(tabId,o={}){
-  const timeout=actionSpec(o);const dialog=o.dialog??null;
-  const code=`async target=>{let dialogs=[];let pending=[];const handler=d=>{const entry={type:d.type(),disposition:${scriptValue(dialog?.action??'')},state:'resolving'};dialogs.push(entry);const p=(${scriptValue(dialog?.action)}==='accept'?d.accept(${scriptValue(dialog?.promptText)}):d.dismiss()).then(()=>{entry.state='resolved'},()=>{entry.state='failed'});pending.push(p);};if(${!!dialog})target.on('dialog',handler);try{${command(o,timeout)};await Promise.all(pending);if(dialogs.some(d=>d.state==='failed'))throw Error('Dialog resolution failed');return {verified:true,dispatch:'command-completed',applicationPostcondition:'not-checked',dialogs,navigation:${scriptValue(['back','forward','reload'].includes(o.kind))}?'document may have changed':'not-assumed'};}finally{if(${!!dialog})target.off('dialog',handler);}}`;
-  return this.effect(tabId,{...(o.id?{id:o.id}:{}),summary:`Routine ${o.kind} input`,code});
+  const timeout=actionSpec(o),dialog=o.dialog??null,popupMs=o.observePopupMs??0;
+  const code=`async target=>{
+   const dialogs=[],pending=[];let popupCount=0,resolvePopup;
+   const popupReady=new Promise(resolve=>{resolvePopup=resolve;});
+   const onPopup=()=>{popupCount=Math.min(1000,popupCount+1);resolvePopup(true);};
+   const onDialog=d=>{
+    const entry={type:d.type(),disposition:${scriptValue(dialog?.action??'')},state:'resolving'};
+    dialogs.push(entry);
+    const operation=(${scriptValue(dialog?.action)}==='accept'?d.accept(${scriptValue(dialog?.promptText)}):d.dismiss()).then(()=>{entry.state='resolved'},()=>{entry.state='failed'});
+    pending.push(operation);
+   };
+   if(${!!dialog})target.on('dialog',onDialog);
+   if(${popupMs})target.on('popup',onPopup);
+   try{
+    ${command(o,timeout)};
+    await Promise.all(pending);
+    if(dialogs.some(d=>d.state==='failed'))throw Error('Dialog resolution failed');
+    if(${popupMs}&&!popupCount)await Promise.race([popupReady,target.waitForTimeout(${popupMs})]);
+    return {verified:true,dispatch:'command-completed',applicationPostcondition:'not-checked',dialogs,
+     ...(${popupMs}?{popupObservation:{state:popupCount?'observed':'not-observed',count:popupCount,scope:'Playwright Page popup events during this action and its bounded follow-up. No tab was claimed or closed.'}}:{}),
+     navigation:${scriptValue(['back','forward','reload'].includes(o.kind))}?'document may have changed':'not-assumed'};
+   }finally{
+    if(${!!dialog})target.off('dialog',onDialog);
+    if(${popupMs})target.off('popup',onPopup);
+   }}`;
+  return this.effect(tabId,{...(o.id?{id:o.id}:{}),summary:`Routine ${o.kind} input`,code,...(popupMs?{timeoutMs:timeout+popupMs+5000}:{})});
  },
  async fillForm(tabId,options={}){
   allowed(options,['id','scope','stages','timeoutMs','scopeMode','valueVerification']);
@@ -460,7 +484,7 @@ const obj=(properties={},required=[],additionalProperties=true)=>({type:'object'
 const opId={type:'string',pattern:'^[A-Za-z0-9_-]{1,96}$'};
 const handle={type:'object',description:'Handle returned by the matching arm operation and bound to an active claim.'};
 const dialog=obj({action:{enum:['accept','dismiss']},promptText:{type:'string',maxLength:10000}},['action'],false);dialog.allOf=[{if:{required:['promptText']},then:{properties:{action:{const:'accept'}}}}];
-const action=obj({id:opId,kind:{enum:kinds},target:targetSchema,destination:targetSchema,key:str(256),timeoutMs:positive(30000),dialog},['kind'],false);
+const action=obj({id:opId,kind:{enum:kinds},target:targetSchema,destination:targetSchema,key:str(256),timeoutMs:positive(30000),observePopupMs:positive(5000),dialog},['kind'],false);
 action.allOf=[{if:{properties:{kind:{enum:['back','forward','reload','keyDown','keyUp']}}},then:{not:{required:['target']}},else:{required:['target']}},{if:{properties:{kind:{const:'drag'}}},then:{required:['destination']},else:{not:{required:['destination']}}},{if:{properties:{kind:{enum:['press','keyDown','keyUp']}}},then:{required:['key']},else:{not:{required:['key']}}}];
 const field=obj({target:targetSchema,kind:{enum:['fill','select','check','uncheck']},value:selectValueSchema057,by:selectBySchema057,fillMethod:{enum:['playwright','native-dom'],description:'Fill only. Explicit native value setter and synthetic events for a supported text control; no automatic fallback.'}},['target','kind'],false);field.allOf=[{if:{properties:{kind:{enum:['fill','select']}}},then:{required:['value']},else:{not:{required:['value']}}},{if:{properties:{kind:{const:'select'}}},else:{not:{required:['by']}}},{if:{properties:{kind:{const:'fill'}}},then:{properties:{value:{type:'string'}}},else:{not:{required:['fillMethod']}}}];
 const duration=obj({ttlMs:positive(3600000)});

@@ -1,11 +1,21 @@
 import {projectResourceURL} from './browser-inspection.mjs';
 import {prefixUTF16} from './utf16-slice.mjs';
+import {scriptValue} from './script-data.mjs';
+import {fieldRuntimeSource} from './field-runtime.mjs';
+import {originalClaimGuard083} from './claim-guard083.mjs';
+import {inspectData066} from './data-boundary066.mjs';
+
+const natural=(n,max)=>Number.isSafeInteger(n)&&n>=0&&n<=max;
+const frameDocument=`()=>String(performance.timeOrigin)`;
+const frameReadPath=`frame=>{const path=[];for(let child=frame,parent=child.parentFrame();parent;child=parent,parent=child.parentFrame()){const index=parent.childFrames().indexOf(child);if(index<0||index>1000||path.length===16)return null;path.unshift(index);}return path;}`;
+const frameRegistry=`const registryKey=Symbol.for('DevAiAye.frame-read050');
+ const registry=target.context()[registryKey]??=( {ids:new WeakMap(),next:1} );`;
 
 // targetCode preserves the existing claimed-tab/native mapping. Both document checks
 // and the Playwright frame snapshot execute in the same target run.
 export const frameSummaryMethods={
- async frameSummary(tabId,{provider='playwright',maxFrames=200}={}){
-  if(!['playwright','both'].includes(provider)||!Number.isSafeInteger(maxFrames)||maxFrames<1||maxFrames>1000)throw Error('Invalid frame summary options');
+ async frameSummary(tabId,{provider='playwright',includeReadTargets=false,maxFrames=includeReadTargets?16:200}={}){
+  if(!['playwright','both'].includes(provider)||typeof includeReadTargets!=='boolean'||!natural(maxFrames,includeReadTargets?24:1000)||maxFrames===0)throw Error('Invalid frame summary options');
   const code=`const before=await target.evaluate(()=>({url:location.href,document:String(performance.timeOrigin)}));
    const all=target.frames(),selected=all.slice(0,${maxFrames}),index=new Map(selected.map((f,i)=>[f,i]));
    const clip=(${prefixUTF16.toString()});
@@ -15,6 +25,20 @@ export const frameSummaryMethods={
      name:namePrefix.toWellFormed(),nameTruncated:namePrefix.length<name.length||!namePrefix.isWellFormed(),
      url:url.length<=8192?url.toWellFormed():null,transportUrlTruncated:url.length>8192};
    });
+   if(${includeReadTargets}){
+    ${frameRegistry}
+    const pathOf=(${frameReadPath});
+    await Promise.all(selected.map(async (frame,i)=>{
+     try{const path=pathOf(frame);if(!path||!path.length)return;
+      const url=frame.url();if(frames[i].url!==url)return;
+      const document=await frame.evaluate(${frameDocument});
+      if(!frame.isDetached()&&frame.url()===url&&JSON.stringify(pathOf(frame))===JSON.stringify(path)){
+       if(!registry.ids.has(frame))registry.ids.set(frame,registry.next++);
+       frames[i].readTarget={tabId:${tabId},frameRef:registry.ids.get(frame),path,document,topDocument:before.document};
+      }
+     }catch{}
+    }));
+   }
    const after=await target.evaluate(()=>({url:location.href,document:String(performance.timeOrigin)}));
    return {before,after,total:all.length,frames};`;
   const value=await this.run(await this.targetCode(tabId,code));
@@ -29,6 +53,39 @@ export const frameSummaryMethods={
    const limited=stack.length>0;out.provider='both';out.comparison={cdpFrameCount:count,cdpCountTruncated:limited,countRelation:limited?'unknown':count===value.total?'equal':'different',meaning:'Counts compare separate snapshots, not frame identities or equivalent coverage; target trees may differ and frames may change between observations.'};
   }
   return out;
+ },
+ async readFrame050(tabId,options={}){
+  inspectData066(options,{maxBytes:8192,maxNodes:64,maxDepth:6,phase:'input'});
+  if(!options||Object.keys(options).some(key=>!Object.hasOwn(frameSummarySchemas.readFrame050.properties,key)))throw Error('Invalid frame read options');
+  const {target,selector='body',maxNodes=3000,maxChars=8000,maxItems=50}=options;
+  if(!target||Object.keys(target).some(key=>!Object.hasOwn(frameReadTarget.properties,key))||target.tabId!==tabId||!natural(target.frameRef,Number.MAX_SAFE_INTEGER)||!target.frameRef||!Array.isArray(target.path)||!target.path.length||target.path.length>16||target.path.some(i=>!natural(i,1000))||![target.document,target.topDocument].every(x=>typeof x==='string'&&x.length>0&&x.length<=128)||typeof selector!=='string'||!selector.trim()||selector.length>1024||!natural(maxNodes,10000)||!maxNodes||!natural(maxChars,32000)||!maxChars||!natural(maxItems,200)||!maxItems)throw Error('Invalid frame read target or bounds');
+  const guard=originalClaimGuard083(this,tabId),req={selector,exclude:[],maxNodes,maxChars,maxItems,includeFormValues:false,urlMode:'path'};
+  const code=await this.targetCode(tabId,`
+   ${frameRegistry}
+   const expected=${scriptValue(target)},request=${scriptValue(req)},pathOf=(${frameReadPath});
+   const identify=${frameDocument},top=target.mainFrame();
+   if(await top.evaluate(identify)!==expected.topDocument)return {state:'source-changed'};
+   let frame=top;
+   for(const index of expected.path){frame=frame.childFrames()[index];if(!frame)return {state:'source-changed'};}
+   if(registry.ids.get(frame)!==expected.frameRef)return {state:'source-changed'};
+   const originalUrl=frame.url();
+   const sample=await frame.evaluate(({request,expectedDocument})=>{
+    if(String(performance.timeOrigin)!==expectedDocument)return {state:'source-changed'};
+    const root=document.querySelector(request.selector);
+    if(!root)return {state:'scope-not-found'};
+    const read=(${fieldRuntimeSource})(request,root);
+    return read.error?{state:'unavailable',reason:read.error}:{state:'observed',read};
+   },{request,expectedDocument:expected.document});
+   if(frame.isDetached()||frame.url()!==originalUrl||JSON.stringify(pathOf(frame))!==JSON.stringify(expected.path)||await top.evaluate(identify)!==expected.topDocument||await frame.evaluate(identify)!==expected.document)return {state:'source-changed'};
+   return sample;`);
+  const out=await this.run(code,{admissionGuard:guard.check,timeoutMs:12000});guard.check();
+  inspectData066(out,{maxBytes:262144,maxNodes:20000,phase:'output'});
+  return {kind:'frame-read050',...out,target,scope:'Read-only light DOM of the selected frame document. The frame reference belongs to the originating Playwright connection. Re-inventory after a source change.'};
  }
 };
-export const frameSummarySchemas={frameSummary:{type:'object',properties:{provider:{enum:['playwright','both']},maxFrames:{type:'integer',minimum:1,maximum:1000}},additionalProperties:false}};
+const frameReadTarget={type:'object',additionalProperties:false,required:['tabId','frameRef','path','document','topDocument'],properties:{tabId:{type:'integer',minimum:0},frameRef:{type:'integer',minimum:1,maximum:Number.MAX_SAFE_INTEGER},path:{type:'array',minItems:1,maxItems:16,items:{type:'integer',minimum:0,maximum:1000}},document:{type:'string',minLength:1,maxLength:128},topDocument:{type:'string',minLength:1,maxLength:128}}};
+const frameBound=maximum=>({type:'integer',minimum:1,maximum});
+export const frameSummarySchemas={
+ frameSummary:{type:'object',properties:{provider:{enum:['playwright','both']},maxFrames:frameBound(1000),includeReadTargets:{type:'boolean'}},allOf:[{if:{properties:{includeReadTargets:{const:true}},required:['includeReadTargets']},then:{properties:{maxFrames:frameBound(24)}}}],additionalProperties:false},
+ readFrame050:{type:'object',properties:{target:frameReadTarget,selector:{type:'string',minLength:1,maxLength:1024,pattern:'\\S'},maxNodes:frameBound(10000),maxChars:frameBound(32000),maxItems:frameBound(200)},required:['target'],additionalProperties:false}
+};

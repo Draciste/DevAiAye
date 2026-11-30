@@ -14,6 +14,12 @@ coordinator's own optional watcher and local handle. It does not close the tab.
 The readiness084 contract describes content evidence. Existing `readiness073`
 continues to diagnose connection, claim and capability health.
 
+On a scoped Playwright connection the coordinator samples the claimed Page.
+`coverage` identifies the Page observation and unavailable native sensors.
+Use `open` then `pageReadiness` or `observeContent` on that same tab for an
+explicit DOM goal. Continuous native navigation monitoring still requires a
+provider with native tab events.
+
 ## Example
 
 ```js

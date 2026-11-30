@@ -92,7 +92,7 @@ tabMethods.push('inspectPageState','observePageTransition','prepareCapture');
 tabMethods.push('inspectCaptureConstraints','inspectPageMechanics','inspectEventInterference','inspectDOMHazards','inspectCSSMedia','checkTargetSyntax','acquireFocusEmulation057');
 handleMethods.push('releaseFocusEmulation057','reconcileFocusEmulation057','reconcileMediaDownload');
 export const originalHandleRecovery = new Set(['releaseFocusLease','releaseFocusEmulation057','releaseDirectoryUpload']);
-tabMethods.push('verifyText','observeFormOutcome','formSummary','inspectSections','readSections','map053State','map053Action','readPage','preflight','actOn','waitForState','semanticAction','batchPreflight','runWorkflow','semanticControls','semanticOptions','semanticResolve','scrollPage','pointerGesture','frameSummary');
+tabMethods.push('verifyText','observeFormOutcome','formSummary','inspectSections','readSections','map053State','map053Action','readPage','preflight','actOn','waitForState','semanticAction','batchPreflight','runWorkflow','semanticControls','semanticOptions','semanticResolve','scrollPage','pointerGesture','frameSummary','readFrame050');
 handleMethods.push('checkFocusLease','guardedRoutineAction','releaseFocusLease');
 // One dispatch/description registry. Method-specific validation stays with its
 // implementation, rather than duplicating subtly different option schemas.

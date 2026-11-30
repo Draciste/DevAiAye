@@ -77,11 +77,19 @@ export function validateReadinessRequest084(input={}){return options(input);}
 
 const defaultSensors={
  async native(c,s,ctx){
+  if(s.scoped)return null;
   const tab=await ctx.command('native-state',t=>c.bridgeCall('native.call',{tabId:s.tabId,method:'tabs.get',args:[s.tabId],mode:'promise',expectedConnectionDocument:s.guard.connection},t));
   if(tab?.id!==s.tabId)throw fail('TARGET_UNAVAILABLE','Native tab identity unavailable');
   return {id:tab.id,url:typeof tab.url==='string'?tab.url.slice(0,8192):null,pendingUrl:typeof tab.pendingUrl==='string'?tab.pendingUrl.slice(0,8192):null,status:tab.status??'unknown',active:typeof tab.active==='boolean'?tab.active:null,frozen:typeof tab.frozen==='boolean'?tab.frozen:null,discarded:typeof tab.discarded==='boolean'?tab.discarded:null};
  },
  async probe(c,s,ctx){
+  const expression=`(${sampleReadiness084.toString()})(${scriptValue({goal:s.options.goal,markers:s.options.markers,maxNodes:s.options.maxNodes,budgetMs:s.options.budgetMs})},(${visibleTextPredicate.toString()}),(${verificationControl081.toString()}),(${prefixUTF16.toString()}))`;
+  if(s.scoped){
+   const code=await c.targetCode(s.tabId,`return target.evaluate(()=>${expression});`);
+   const sample=await ctx.command('scoped-page-probe',t=>c.run(code,t));
+   inspectData066(sample,{maxBytes:131072,maxNodes:10000,phase:'output'});
+   return sample;
+  }
   const send=(phase,method,params)=>ctx.command(phase,t=>c.bridgeCall('cdp.send',{tabId:s.tabId,method,params},t));
   const tree=await send('frame-identity','Page.getFrameTree',{}),frame=tree?.frameTree?.frame;
   if(!frame?.id||typeof frame.loaderId!=='string')throw fail('READINESS_SOURCE_UNAVAILABLE','Main document identity unavailable');
@@ -90,7 +98,6 @@ const defaultSensors={
   let world=s.world?.key===key?s.world.value:null;
   if(!world){world=await send('isolated-world','Page.createIsolatedWorld',{frameId:frame.id,worldName:'DevAiAye:readiness084:'+digest(s.guard.session).slice(0,16),grantUniveralAccess:false});s.world={key,value:world};}
   if(!Number.isSafeInteger(world?.executionContextId))throw fail('READINESS_SOURCE_UNAVAILABLE','Isolated observation context unavailable');
-  const expression=`(${sampleReadiness084.toString()})(${scriptValue({goal:s.options.goal,markers:s.options.markers,maxNodes:s.options.maxNodes,budgetMs:s.options.budgetMs})},(${visibleTextPredicate.toString()}),(${verificationControl081.toString()}),(${prefixUTF16.toString()}))`;
   let r;try{r=await send('page-probe','Runtime.evaluate',{contextId:world.executionContextId,expression,returnByValue:true,timeout:Math.max(1,Math.floor(ctx.remaining()))});}catch(e){s.world=null;throw e;}
   if(r?.exceptionDetails||!r?.result?.value){s.world=null;throw fail('READINESS_PROBE_FAILED','Current document probe failed');}
   const sample=r.result.value;inspectData066(sample,{maxBytes:131072,maxNodes:10000,phase:'output'});
@@ -104,6 +111,12 @@ const defaultSensors={
  async readWatch(c,s,ctx){return ctx.command('watch-read',t=>c.bridgeCall('watch.read',{handle:s.watch.handle,expectedConnectionDocument:s.guard.connection,after:s.watch.cursor,limit:32},t));},
  async closeWatch(c,s,ctx){return ctx.command('watch-close',t=>c.bridgeCall('watch.close',{handle:s.watch.handle,expectedConnectionDocument:s.guard.connection},t));},
  async identity(c,s,ctx){
+  if(s.scoped){
+   const code=await c.targetCode(s.tabId,'return target.evaluate(()=>({url:location.href,document:String(performance.timeOrigin)}));');
+   const result=await ctx.command('scoped-capture-identity',t=>c.run(code,t));
+   if(typeof result?.url!=='string'||typeof result?.document!=='string')throw fail('READINESS_SOURCE_UNAVAILABLE','Capture identity unavailable');
+   return result;
+  }
   const r=await ctx.command('capture-identity',t=>c.bridgeCall('cdp.send',{tabId:s.tabId,method:'Runtime.evaluate',params:{expression:'({url:location.href,document:String(performance.timeOrigin)})',returnByValue:true}},t));
   if(r?.exceptionDetails||!r?.result?.value)throw fail('READINESS_SOURCE_UNAVAILABLE','Capture identity unavailable');return r.result.value;
  },
@@ -163,7 +176,7 @@ export function createReadiness084Coordinator({now=()=>performance.now(),sleep=m
   const goalMatched=goalSpecified&&contentMatched&&urlMatched&&!incomplete;
   const explicitVerification=active.includes('challenge');
   const contentGoalSpecified=!!s.options.goal||!!s.options.markers.ready;
-  const observedCandidate=a.hints?.find(h=>['verification-control-candidate','verification-frame-candidate'].includes(h.kind));
+  const observedCandidate=a.hints?.find(h=>['verification-control-candidate','verification-frame-candidate','checking-interstitial-candidate'].includes(h.kind));
   const candidate=contentGoalSpecified&&goalMatched?null:observedCandidate;
   const verificationCandidate=!!candidate;
   const labelSource=candidate?.basis?.labelSource;
@@ -186,12 +199,15 @@ export function createReadiness084Coordinator({now=()=>performance.now(),sleep=m
   const nativeUnscoped=nativePending&&s.native?.url&&s.native.sourceBinding!=='same-url-document-unverified';
   const pendingHints=(a.hints??[]).filter(h=>['busy-declaration','checking-interstitial-candidate'].includes(h.kind)).map(h=>h.kind);
   const pending=verification||active.includes('loading')||declaredTransition||nativePending||pendingHints.length>0;
+  const status=a.navigationTiming?.state==='observed'?a.navigationTiming.status:null;
+  const refusal=status===401?'http-unauthorized':status===403?'http-forbidden':status===429?'http-rate-limited':status>=500?'http-server-error':null;
   let state='usable-provisional',reason='snapshot',terminal=false,wait=false;
   if(s.native?.discarded||s.native?.frozen){state='pending';reason=s.native.discarded?'native-discarded':'native-frozen';}
   else if(conflicts.length){state='pending';reason='marker-conflict';wait=true;}
   else if(active.includes('error')){state='failed-observed';reason='explicit-error-marker';terminal=true;}
   else if(verification){state=graceRemaining>0?'pending':explicitVerification?'needs-interaction':'usable-provisional';reason=graceRemaining>0?'verification-grace':explicitVerification?'verification-grace-ended':'verification-candidate-unresolved';wait=graceRemaining>0;}
   else if(active.includes('login')){state='needs-interaction';reason='explicit-login-marker';}
+  else if(refusal&&!goalMatched&&!pending){state='failed-observed';reason=refusal;terminal=true;}
   else if(active.includes('empty')&&!contentGoalSpecified&&!incomplete&&!pending){reason=urlMatched?'explicit-empty-marker':'empty-marker-other-route';}
   else if(goalMatched&&!pending){state='usable';reason='goal-observed';terminal=true;if(s.verification){s.verification.episode.endElapsedMs=observedElapsedMs;s.verification.episode.end='goal-observed';}s.verification=null;}
   else if(incomplete){state='observation-unavailable';reason='incomplete-probe';}
@@ -229,6 +245,10 @@ export function createReadiness084Coordinator({now=()=>performance.now(),sleep=m
    s.admission=null;s.currentSample=false;s.sourceMismatch=null;
    let recentNativeEvents;
    check(s);if(now()>=s.deadline||now()>=s.expires)throw fail('READINESS_EXPIRED','Observation deadline or TTL expired');
+   const binding=await c.pageProviderBinding092?.();check(s);
+   if(binding&&binding!==s.guard.connection)throw fail('CLAIM_CHANGED','Readiness provider does not match the original claim');
+   s.scoped=!!binding;
+   if(s.scoped&&s.options.watch)s.watchCoverage={state:'unsupported',code:'PROVIDER_CAPABILITY_UNAVAILABLE'};
    do{
     const cycleReserve=s.cost.cycleMs+(call.capture?captureEstimate(s):0);
     if(s.cost.cycleMs>0&&ctx.remaining()<cycleReserve){s.admission={phase:'next-observation-cycle',remainingMs:ctx.remaining(),observedCostMs:cycleReserve,basis:'completed-cycle-and-optional-capture-cost',predictionGuarantee:false};decision={...(decision??{state:'pending',task:{state:'unknown'}}),reason:'insufficient-cycle-budget',wait:false};break;}
@@ -236,7 +256,7 @@ export function createReadiness084Coordinator({now=()=>performance.now(),sleep=m
     s.assessment=null;s.currentSample=false;
     s.phase='native-state';s.native=await sensor(s,'native',()=>providers.native(c,s,ctx));check(s);
     if(now()>=Math.min(callEnd,s.deadline)){decision={state:'budget-exhausted',reason:'call-budget',wait:false};break;}
-    if(!single&&s.options.watch&&!s.watchAttempted){
+    if(!single&&!s.scoped&&s.options.watch&&!s.watchAttempted){
      s.watchAttempted=true;try{const watch=await providers.openWatch(c,s,ctx);check(s);if(!watch?.handle)throw fail('READINESS_WATCH_UNAVAILABLE','Native watch unavailable');s.watch={...watch,cursor:0};s.watchCoverage={state:'armed',event:'tabs.onUpdated',lateStart:true,dropped:0};}
      catch(e){if(['API_UNAVAILABLE','SCOPE_UNAVAILABLE','METHOD_RESTRICTED','READINESS_WATCH_UNAVAILABLE'].includes(e?.code))s.watchCoverage={state:'unsupported',code:boundedCode(e)};else throw e;}
     }
@@ -251,7 +271,7 @@ export function createReadiness084Coordinator({now=()=>performance.now(),sleep=m
      if(ended)s.watch=null;
     }
     if(s.native?.discarded===true||s.native?.frozen===true){decision={state:'pending',reason:s.native.discarded?'native-discarded':'native-frozen',wait:false,task:{state:'unknown'},transition:{state:'unknown'}};break;}
-    const probeReserve=Math.max(s.cost.probeMs,4*s.cost.commandMs);
+    const probeReserve=Math.max(s.cost.probeMs,(s.scoped?1:4)*s.cost.commandMs);
     if(probeReserve>0&&ctx.remaining()<probeReserve){s.admission={phase:'page-probe',remainingMs:ctx.remaining(),observedCostMs:probeReserve,basis:'completed-probe-or-four-command-cost',predictionGuarantee:false};decision={state:'pending',reason:'insufficient-probe-budget',wait:false,task:{state:'unknown'}};break;}
     s.phase='page-probe';const probeStart=now(),sample=await sensor(s,'probe',()=>providers.probe(c,s,ctx));check(s);s.cost.probeMs=Math.max(s.cost.probeMs,now()-probeStart);s.samples++;
      const a=assessReadiness084(sample);if(a.state==='source-changed'){s.crossedSamples++;decision={state:'pending',reason:'source-changed-during-probe',sourceContinuity:'crossed-probe',wait:true,task:{state:'unknown'}};}
@@ -367,7 +387,7 @@ export function createReadiness084Coordinator({now=()=>performance.now(),sleep=m
    if(shouldEnd)forget(c,s);
    if(decision.verification)decision.verification.graceRemainingMs=s.verification?Math.max(0,s.verification.episode.graceDeadlineElapsedMs-(now()-s.started)):0;
    const verification={...(decision.verification??{state:'unknown'}),episodes:s.verificationEpisodes.map(e=>({...e,postGraceSample:e.postGraceSample?{...e.postGraceSample}:null,evidence:[...e.evidence],elapsedMs:Math.max(0,(e.endElapsedMs??now()-s.started)-e.startElapsedMs)})),droppedEpisodes:s.verificationDropped,episodeClock:'host-monotonic-elapsed-ms',historyMeaning:'Observed marker/candidate episodes and subsequent goal observations only; no solver, actor or server verification outcome is established.'};
-   const full={kind:'content-observation084',state:decision.state,stopReason:decision.reason,...(decision.sourceContinuity?{sourceContinuity:decision.sourceContinuity}:{}),task:decision.task??{state:'unknown'},transition:decision.transition??{state:'unknown'},verification,...(decision.failure?{failure:decision.failure}:{}),source:{tabId:s.tabId,documentEpoch:s.documentEpoch,routeRevision:s.routeRevision,identity:s.identity,identityState:s.currentSample?'current-coherent-sample':'last-coherent-sample-or-unavailable',originalClaim:'exact-object-and-generation',sourceChanges:s.transitions},assessment:s.assessment??null,native:s.native??null,content,budget:budget(s,callStart,callEnd,call.callBudgetMs),diagnostics:{clockOrigin:'observation-start-host-monotonic',sourceBindingMismatch:s.sourceMismatch??null,sensorTimes:structuredClone(s.sensorTimes),phaseCosts:structuredClone(s.phaseCosts),nativeAgeMs:s.sensorTimes.native?Math.max(0,now()-s.started-s.sensorTimes.native.endedElapsedMs):null,meaning:'Each sensor has its own observation interval; native metadata and later DOM evidence need not be simultaneous. Transport durations do not establish site CPU cost.'},continuation:shouldEnd?null:{handle:handle(s),method:'continueContent',next:'observe-live-same-tab',repeatOriginalAction:false,reload:false,remainingTotalMs:Math.max(0,s.deadline-now())},next:shouldEnd?'ended':'live-reobserve-or-close',coverage:{samples:s.samples,crossedSamples:s.crossedSamples,nativeEvents:s.watchCoverage??{state:'not-armed'},documentWatch:'not-used',continuousHistory:false,responseHeaders:'not-observed',pageTimers:'not-observed',contentAtomicity:'not-claimed',owner:'this-process-and-client-instance'},cleanup,limits};full.suggestions=decision.reason==='incomplete-probe'?[{method:'pageReadiness',options:{maxNodes:Math.min(20000,s.options.maxNodes*2)},reason:'Selected light-DOM probe hit its coverage bound; choose a larger bound or narrower source.'},{method:'extractSubtree',reason:'Explicit frame/open-shadow source reading; select the source and inspect coverage.'}]:decision.task?.state==='not-yet-matched'?[{method:'waitAndRead068',reason:'Consider an explicit target contract or frame/subtree read if the goal lies outside main light DOM; no automatic fallback.'}]:[];
+   const full={kind:'content-observation084',state:decision.state,stopReason:decision.reason,...(decision.sourceContinuity?{sourceContinuity:decision.sourceContinuity}:{}),task:decision.task??{state:'unknown'},transition:decision.transition??{state:'unknown'},verification,...(decision.failure?{failure:decision.failure}:{}),source:{tabId:s.tabId,documentEpoch:s.documentEpoch,routeRevision:s.routeRevision,identity:s.identity,identityState:s.currentSample?'current-coherent-sample':'last-coherent-sample-or-unavailable',originalClaim:'exact-object-and-generation',sourceChanges:s.transitions},assessment:s.assessment??null,native:s.native??null,content,budget:budget(s,callStart,callEnd,call.callBudgetMs),diagnostics:{clockOrigin:'observation-start-host-monotonic',sourceBindingMismatch:s.sourceMismatch??null,sensorTimes:structuredClone(s.sensorTimes),phaseCosts:structuredClone(s.phaseCosts),nativeAgeMs:s.sensorTimes.native?Math.max(0,now()-s.started-s.sensorTimes.native.endedElapsedMs):null,meaning:'Each sensor has its own observation interval; native metadata and later DOM evidence need not be simultaneous. Transport durations do not establish site CPU cost.'},continuation:shouldEnd?null:{handle:handle(s),method:'continueContent',next:'observe-live-same-tab',repeatOriginalAction:false,reload:false,remainingTotalMs:Math.max(0,s.deadline-now())},next:shouldEnd?'ended':'live-reobserve-or-close',coverage:{provider:s.scoped?'playwright-extension-pages':'native-sensors',pageRealm:s.scoped?'scoped-main-world':'isolated-or-injected-sensor',samples:s.samples,crossedSamples:s.crossedSamples,nativeEvents:s.watchCoverage??{state:'not-armed'},documentWatch:'not-used',continuousHistory:false,responseHeaders:'not-observed',pageTimers:'not-observed',contentAtomicity:'not-claimed',owner:'this-process-and-client-instance'},cleanup,limits};full.suggestions=decision.reason==='incomplete-probe'?[{method:'pageReadiness',options:{maxNodes:Math.min(20000,s.options.maxNodes*2)},reason:'Selected light-DOM probe hit its coverage bound; choose a larger bound or narrower source.'},{method:'extractSubtree',reason:'Explicit frame/open-shadow source reading; select the source and inspect coverage.'}]:decision.task?.state==='not-yet-matched'?[{method:'waitAndRead068',reason:'Consider an explicit target contract or frame/subtree read if the goal lies outside main light DOM; no automatic fallback.'}]:[];
    if(verification.candidateObserved&&!full.continuation)full.suggestions.push({method:'pageReadiness',reason:'A possible verification control was visible. Reobserve the same tab if the requested content is still missing.'});
    if(decision.task?.navigationPredicate==='not-matched'){
     full.suggestions.push({method:'observeContent',options:{expectedURL:s.options.expectedURL},reason:'The current sample comes from another route. Observe the requested URL with the same goal and markers before using this result.'});

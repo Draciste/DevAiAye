@@ -706,7 +706,8 @@ export class BrowserAccess {
      catch{metadataWarnings.push('response-'+method+'-failed');return null;}
      metadataWarnings.push('response-'+method+'-unavailable');return null;
     };
-    const mainResponse=response?{status:observe('status'),url:observe('url'),fromServiceWorker:observe('fromServiceWorker'),retryAfter:observe('headers',()=>response.headers()['retry-after']??null)}:null;
+    const headers=response?observe('headers'):null;
+    const mainResponse=response?{status:observe('status'),url:observe('url'),fromServiceWorker:observe('fromServiceWorker'),retryAfter:headers?.['retry-after']??null,challengeHeader:headers?headers['cf-mitigated']==='challenge'?'challenge':Object.hasOwn(headers,'cf-mitigated')?'other':'absent':'unavailable'}:null;
     try{const navigationSnapshot=await target.evaluate(()=>({url:location.href,document:String(performance.timeOrigin)}));return {navigated:true,navigationSnapshot,mainResponse,metadataWarnings};}
     catch{return {navigated:true,navigationSnapshot:null,snapshotUnavailable:true,mainResponse,metadataWarnings};}`);guard.check();navigationStarted=true;navResult=await this.run(navigationCode,{timeoutMs:timeoutMs+3000,admissionGuard:guard.check});
    if(navResult?.navigated!==true)throw Error('Navigation command result unavailable.');

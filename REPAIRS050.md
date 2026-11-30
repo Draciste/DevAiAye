@@ -48,10 +48,19 @@ additionally compares the CDP count, not identities or equivalent coverage. URL
 paths can still be sensitive. Owner binding, sandbox and permission analysis are
 separate deeper routes; a short inventory does not replace them.
 
-`scrollPage({selector,deltaX,deltaY,postcondition,timeoutMs})` scrolls a unique
+For bounded frame content, call `frameSummary({includeReadTargets:true})` and
+pass a returned child `readTarget` as `readFrame050({target: readTarget})` on the
+same tab and connection. This can read a child of a frameset even when the
+main document has no body. Refresh the inventory after a document replacement
+or frame-tree change. Results cover the selected light DOM within the read bounds.
+
+`scrollPage({selector,deltaX,deltaY,postcondition,rowWitness,timeoutMs})` scrolls a unique
 container, or the viewport when selector is omitted. It uses DOM `scrollBy`, not
 a native wheel event. Returned geometry proves only immediate position; an
-explicit postcondition can check newly rendered row identity. Unknown effects
+row witness (`{selector,keyAttribute}`) can sample visible row keys before and
+after dispatch. An explicit postcondition can verify a specific application goal.
+Preconditions such as a missing or ambiguous container are reported before scroll.
+Unknown effects
 are journaled and must be reconciled before replay. No implicit force input.
 
 These methods are available through the library and the common CLI/MCP developer

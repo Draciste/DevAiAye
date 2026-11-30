@@ -21,9 +21,12 @@ change or HTTP fallback is introduced.
 ## On-demand status
 
 `browser.navigationStatus072(tabId, {requestedUrl?, includePage:false,
-full:false, maxBytes:1048576})` composes the existing own-claim identity,
-native tab status and CDP main frame. A bounded isolated-world navigation-timing
-read supplies the current main-document HTTP status when supported.
+goalSelector?, full:false, maxBytes:1048576})` correlates the current observation
+with the owned or borrowed claim and its original navigation receipt. A scoped
+Playwright connection can sample the claimed Page with `includePage:true`.
+Native tab and CDP frame data are collected on connections that support them.
+Navigation Timing can supply the current document's HTTP status when the timing
+entry matches that document's URL.
 If an identity, native-tab, frame-tree or requested page sensor is unavailable,
 `coverage.currentObservation` identifies the failed sensor and the validated
 receipt remains available as historical `attempt-only` evidence. Inspect the
@@ -33,8 +36,10 @@ A disagreement between acquired identities raises `NAVIGATION_SOURCE_CHANGED`.
 `navigationSourceChange.attempt` retains the original attempt's assessment,
 including recorded status and Retry-After where available. A replaced claim
 raises `CLAIM_CHANGED` and withholds the attempt and continuation evidence.
-`includePage:true` adds bounded weak DOM
-hints. `full:true` warns before acquisition and preserves original native/frame/
+`includePage:true` adds bounded DOM hints, including visible warning or
+verification candidates. `goalSelector` checks a unique visible element in that
+sample. The original response's `challengeHeader` and the current DOM evidence
+have separate scopes. `full:true` warns before acquisition and preserves available native/frame/
 document data up to maxBytes (1 KiB..16 MiB). No raw
 trace, other-profile inventory or native browser UI capture occurs implicitly.
 CLI/MCP: developer route with method navigationStatus072 and selected tab/options.

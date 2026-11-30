@@ -1,3 +1,4 @@
+import {targetClock} from './target-clock.mjs';
 import {scriptValue} from './script-data.mjs';
 import {fieldRuntimeSource,visibleTextPredicate} from './field-runtime.mjs';
 import {inspectData066} from './data-boundary066.mjs';
@@ -40,20 +41,21 @@ export const browserSource068Methods={async waitAndRead068(tabId,input={}){
  let dispatchedAt,returnedAt;
  try{
  const code=await this.targetCode(tabId,`
- const o=${scriptValue(o)},start=performance.now(),deadline=start+o.timeoutMs,origin=await target.evaluate(()=>({url:location.href,document:String(performance.timeOrigin)}));
+ ${targetClock}
+ const o=${scriptValue(o)},start=now(),deadline=start+o.timeoutMs,origin=await target.evaluate(()=>({url:location.href,document:String(performance.timeOrigin)}));
  const loc=target.locator(o.selector);let samples=0,last='not-ready';
  const identity=()=>target.evaluate(()=>({url:location.href,document:String(performance.timeOrigin)}));
  const changed=x=>x.url!==origin.url||x.document!==origin.document;
- const elapsed=()=>Math.max(0,performance.now()-start);
- const finish=(state,extra={})=>({kind:'source-read068',state,samples,rendererIdentity:origin,...extra,limits:'Main document only; selected CSS locator may pierce open shadow roots. No child frames or closed shadow roots. A sampled match is not semantic readiness, server truth or an observed transition; fieldRuntime coverage applies only to the bounded read. Deadlines are cooperative.'});
+ const elapsed=()=>Math.max(0,now()-start);
+ const finish=(state,extra={})=>({kind:'source-read068',state,samples,commandClock:hasMonotonicClock?'monotonic':'nondecreasing-wall-clock',rendererIdentity:origin,...extra,limits:'Main document only; selected CSS locator may pierce open shadow roots. No child frames or closed shadow roots. A sampled match is not semantic readiness, server truth or an observed transition; fieldRuntime coverage applies only to the bounded read. Deadlines are cooperative.'});
  try{do{
   if(changed(await identity()))return finish('source-changed');
   const count=await loc.count();samples++;
   if(changed(await identity()))return finish('source-changed');
   if(count>1)return finish('ambiguous');
   if(count===1){let h;try{
-   if(performance.now()>=deadline)return finish('timeout',{last,reason:'deadline-before-handle-acquisition'});
-   h=await loc.elementHandle({timeout:Math.max(1,Math.min(1000,deadline-performance.now()))});
+   if(now()>=deadline)return finish('timeout',{last,reason:'deadline-before-handle-acquisition'});
+   h=await loc.elementHandle({timeout:Math.max(1,Math.min(1000,deadline-now()))});
    if(!h)return finish('source-changed');
    const x=await h.evaluate((root,o)=>(${sample.toString()})(root,{o,read:${fieldRuntimeSource},visible:(${visibleTextPredicate.toString()})}),o);
    const sampleReceivedElapsedMs=elapsed();
@@ -61,16 +63,16 @@ export const browserSource068Methods={async waitAndRead068(tabId,input={}){
    if(x.state==='source-changed'||x.state==='incomplete')return finish(x.state,{reason:x.reason});
    if(x.state==='matched'||x.state==='partial'){
     const afterCount=await loc.count();if(afterCount!==1)return finish(afterCount>1?'ambiguous':'source-changed');
-    if(performance.now()>=deadline&&o.requireWithinCallBudget!==false)return finish('timeout',{last,reason:'deadline-before-source-recheck',timing:{sampleReceivedElapsedMs}});
-    const other=await loc.elementHandle({timeout:Math.max(1,Math.min(1000,deadline-performance.now()))});if(!other)return finish('source-changed');
+    if(now()>=deadline&&o.requireWithinCallBudget!==false)return finish('timeout',{last,reason:'deadline-before-source-recheck',timing:{sampleReceivedElapsedMs}});
+    const other=await loc.elementHandle({timeout:Math.max(1,Math.min(1000,deadline-now()))});if(!other)return finish('source-changed');
     let same;try{same=await h.evaluate((el,other)=>el===other&&el.isConnected,other);}finally{await other.dispose();}
     if(!same||changed(await identity())||x.read.identity.url!==origin.url||x.read.identity.document!==origin.document)return finish('source-changed',{acquiredIdentity:x.read.identity});
     return finish(x.state,{read:x.read,timing:{sampleReceivedElapsedMs,verificationCompletedElapsedMs:elapsed()}});
    }
    last=x.state;
   }finally{if(h)await h.dispose();}}
-  if(performance.now()>=deadline)break;
-  await new Promise(r=>setTimeout(r,Math.min(o.pollMs,Math.max(0,deadline-performance.now()))));
+  if(now()>=deadline)break;
+  await pause(Math.min(o.pollMs,Math.max(0,deadline-now())));
  }while(true);return finish('timeout',{last});}catch(e){throw e;}
  `);
  guard.check();
@@ -84,7 +86,7 @@ export const browserSource068Methods={async waitAndRead068(tabId,input={}){
  if(!same(before,after)||!same(before,rendererIdentity)||read&&!same(before,acquiredIdentity)){
   return {...base,state:'source-changed',reason:'source-binding-mismatch',source,sourceBinding:{expectedIdentity:before,rendererIdentity:rendererIdentity??null,acquiredIdentity:acquiredIdentity??null,endIdentity:after},bodyWithheld:true};
  }
- const timing={...sampleTiming,clock:'elapsed monotonic milliseconds; target verification and host receipt use separate origins',timeoutMs:o.timeoutMs,
+ const timing={...sampleTiming,clock:'elapsed milliseconds; command verification and host receipt use separate clocks',timeoutMs:o.timeoutMs,
   hostTransportReturnedElapsedMs:Math.max(0,returnedAt-dispatchedAt),hostSourceVerifiedElapsedMs:Math.max(0,performance.now()-dispatchedAt)};
  if(read&&(!Number.isFinite(timing.sampleReceivedElapsedMs)||!Number.isFinite(timing.verificationCompletedElapsedMs)||
   timing.sampleReceivedElapsedMs<0||timing.verificationCompletedElapsedMs<timing.sampleReceivedElapsedMs))

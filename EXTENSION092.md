@@ -45,9 +45,16 @@ native snapshot, CDP frame/resource IDs or resource bodies. Review the exact
 [catalogue entry](CATALOG.md) using the provider qualifier.
 
 For ordinary navigation that needs an early observation, use `open` with
-`waitUntil: "commit"`, then read or wait in the same page. The legacy
+`waitUntil: "commit"`, then read or wait in the same page. `pageReadiness` and
+`observeContent` can inspect it via the scoped Page. Use `navigationStatus072`
+with `includePage` or `goalSelector` for an access and document sample. The legacy
 progressive navigation event route and exact background creation are separate
 capabilities.
+
+For frame content, use `frameSummary` with `includeReadTargets: true`, then
+pass one returned target to `readFrame050` on the same claimed tab. Natively
+armed dialog and popup watches are separate capabilities. Use an explicit
+`routineAction` dialog disposition or `observePopupMs` for a single scoped action.
 
 Automatic attachment can enroll its initial blank Page for cleanup before
 detaching. The detach receipt's `bootstrap` field reports what happened,
