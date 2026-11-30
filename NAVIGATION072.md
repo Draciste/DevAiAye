@@ -7,9 +7,10 @@ Response status, URL, service-worker flag and the `Retry-After` header are read
 independently. A failed or unavailable accessor leaves the available fields intact
 and produces a bounded `metadataWarnings` entry. A response may have `status: null`
 or `urlHash: null` when the corresponding observation could not be used.
-If goto fails after a unique direct matching main-frame GET reports a 4xx or
-5xx Page response, the receipt can retain that event as
-`same-page-navigation-event`. The recorded status describes the attempt.
+If goto fails, a unique 4xx or 5xx Page response for that main-frame GET can
+be retained as `same-page-navigation-event`. It can follow up to 12 linked
+redirects originating at the requested URL. The optional `redirectCount`
+describes that chain and the status applies to the original attempt record.
 
 When the original claim changes after the navigation command returns,
 `OPEN_CLAIM_CHANGED_AFTER_NAVIGATION` carries the original receipt and its persistence status.
@@ -42,6 +43,12 @@ raises `CLAIM_CHANGED` and withholds the attempt and continuation evidence.
 `includePage:true` adds bounded DOM hints, including visible warning or
 verification candidates. `goalSelector` independently checks the CSS selector
 in the sampled document and reports incomplete work if its budget is exceeded.
+One match needs positive layout area and passes the CSS visibility check before
+the goal is observed. For an explicit open shadow tree, supply
+`goalShadowPath:["#outer-host","#inner-host"]` alongside the selector. Each
+path step must identify one host with an observable open root. See
+`coverage.goal` for scope. For a child document, use `frameSummary` and
+`readFrame050`. Goal observation and main-document HTTP status remain separate.
 `contentGate.originalAttemptAccess` distinguishes a recorded challenge, a
 checked response without the challenge header, and an unestablished result.
 `contentGate.goalConflict` records a visible target alongside a page warning

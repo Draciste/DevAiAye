@@ -119,6 +119,11 @@ The first affordable probe can run independently of a more expensive capture.
 On a budget stop check `coverage.samplesThisCall` and `continuation.recovery`
 for whether this call sampled, the observed cost, and applicable continuation
 options such as reusing the same handle with `capture:false`.
+When the current call budget is too short for the probe, `probeOnly` includes
+an estimated `callBudgetMs` as well. Apply the returned fields together. If the
+estimate exceeds the remaining total budget, `probeOnlyUnavailable` explains
+why that option was omitted. An estimate uses completed work and includes
+headroom. The continuation still enforces the actual deadlines.
 `content.acquiredIdentity` identifies the acquisition, with expected and end
 identities when relevant. Full and compact results retain this evidence. A source
 change across the current probe is reported as `sourceContinuity:'crossed-probe'`.

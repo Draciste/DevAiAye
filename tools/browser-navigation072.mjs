@@ -6,7 +6,9 @@ import {inspectData066} from './data-boundary066.mjs';
 import {originalClaimGuard083} from './claim-guard083.mjs';
 import {sampleNavigationPage072} from './navigation-page-sample072.mjs';
 import {scriptValue} from './script-data.mjs';
-export const navigationStatus072Schema={type:'object',additionalProperties:false,properties:{requestedUrl:{type:['string','null'],maxLength:8192},includePage:{type:'boolean'},goalSelector:{type:'string',minLength:1,maxLength:1024,pattern:'\\S'},full:{type:'boolean'},maxBytes:{type:'integer',minimum:1024,maximum:16777216},receipt:{type:['object','null'],description:'Caller-supplied assertion; omitted loads current local receipt'}}};
+const goalSelectorSchema={type:'string',minLength:1,maxLength:1024,pattern:'\\S'};
+const validGoalSelector=value=>typeof value==='string'&&!!value.trim()&&value.length<=1024;
+export const navigationStatus072Schema={type:'object',additionalProperties:false,properties:{requestedUrl:{type:['string','null'],maxLength:8192},includePage:{type:'boolean'},goalSelector:goalSelectorSchema,goalShadowPath:{type:'array',minItems:1,maxItems:8,items:goalSelectorSchema,description:'Ordered CSS host selectors from the main document through open shadow roots. Requires goalSelector.'},full:{type:'boolean'},maxBytes:{type:'integer',minimum:1024,maximum:16777216},receipt:{type:['object','null'],description:'Caller-supplied assertion; omitted loads current local receipt'}},dependencies:{goalShadowPath:['goalSelector']}};
 const same=(a,b)=>a?.url===b?.url&&a?.document===b?.document;
 const identityAvailable=value=>typeof value?.url==='string'&&typeof value?.document==='string'&&value.document.length>0;
 const frameAvailable=value=>typeof value?.id==='string'&&typeof value?.loaderId==='string'&&typeof value?.url==='string';
@@ -15,14 +17,22 @@ export const navigation072Methods={
   inspectData066(options,{maxBytes:16777216,maxNodes:200000,maxDepth:64});
   if(!Number.isSafeInteger(tabId)||tabId<0||!options||typeof options!=='object'||Array.isArray(options))throw Error('Invalid navigation request');
   for(const k of Object.keys(options))if(!Object.hasOwn(navigationStatus072Schema.properties,k))throw Error('Unknown navigation option: '+k);
-  const {requestedUrl=null,goalSelector,includePage=goalSelector!==undefined,full=false,maxBytes=1048576}=options;
-  if(goalSelector!==undefined&&(typeof goalSelector!=='string'||!goalSelector.trim()||goalSelector.length>1024||!includePage))throw Error('Invalid navigation goal selector');
+  const {requestedUrl=null,goalSelector,goalShadowPath,includePage=goalSelector!==undefined,full=false,maxBytes=1048576}=options;
+  if(goalSelector!==undefined&&(!validGoalSelector(goalSelector)||!includePage))throw Error('Invalid navigation goal selector');
+  if(goalShadowPath!==undefined&&(goalSelector===undefined||!Array.isArray(goalShadowPath)||goalShadowPath.length<1||goalShadowPath.length>8||!goalShadowPath.every(validGoalSelector)))throw Error('Invalid navigation goal shadow path');
   if(requestedUrl!==null&&(typeof requestedUrl!=='string'||requestedUrl.length>8192||requestedUrl.length===0))throw Error('Invalid requestedUrl');
   if(typeof includePage!=='boolean'||typeof full!=='boolean')throw Error('Invalid navigation option');
   if(!Number.isSafeInteger(maxBytes)||maxBytes<1024||maxBytes>16777216)throw Error('Invalid maxBytes');
   if(full)this.warn('Navigation full output includes original URLs and native metadata, which may contain sensitive information; no network trace will be started.');
   const lease=this.leases?.get(tabId),session=this.session;if(!lease?.connectionDocument||typeof session!=='string')throw Error('Active claimed tab and session required');
   const guard=originalClaimGuard083(this,tabId);
+  const withGoalCoverage=(result,page)=>{
+   if(goalSelector===undefined)return result;
+   result.coverage.goal={state:page?.goal?'sampled':'unavailable',scope:goalShadowPath?'selected-open-shadow-root':'main-document-light-dom',
+    visibility:'positive-layout-box-and-css-visibility',viewportIntersection:'not-checked',childFrames:'not-checked'};
+   if(page?.goal?.state==='not-observed'&&!goalShadowPath)result.next.push('If the target may be inside an open shadow root or a child frame, use a selected goalShadowPath, or frameSummary and readFrame050 for that frame.');
+   return result;
+  };
   let receipt=null,receiptSource='local-navigation-receipt',receiptRead='not-available';
   if(Object.hasOwn(options,'receipt')){receipt=options.receipt;receiptSource='caller-supplied';if(receipt!==null&&(typeof receipt!=='object'||Array.isArray(receipt)))throw Error('Invalid receipt option');if(receipt!==null)inspectData066(receipt,{maxBytes:1048576,maxNodes:200000,maxDepth:64});receiptRead=receipt===null?'not-provided':'provided';}
   else if(typeof this.dir==='string'){try{receipt=await readBoundedJSON(path.join(this.dir,'navigation-'+tabId+'.json'),{maxBytes:1048576});receiptRead='read';}catch(e){receiptRead=e?.code==='ENOENT'?'not-available':'unreadable-or-invalid';}}
@@ -47,10 +57,10 @@ export const navigation072Methods={
      pageSample:page?(page.textSampleComplete?'observed':'partial'):includePage?(sensor?'unavailable':'not-collected-on-scoped-route'):'not-requested',...(sensor?{currentObservation:{state:'unavailable',sensor}}:{}),effectsDispatched:false},
     source:{tabId,session,connectionDocument:guard.connection,document:identity?.document??null,frameId:null,loaderId:null}};
    if(full){inspectData066({identity,receipt,requestedUrl,page},{maxBytes,maxNodes:200000,maxDepth:64,phase:'output'});result.raw={identity,receipt,requestedUrl,page};}
-   return result;
+   return withGoalCoverage(result,page);
   };
   const readPageSample=async()=>{
-   const code=await this.targetCode(tabId,`return target.evaluate(${sampleNavigationPage072.toString()},${scriptValue(goalSelector??null)});`);
+   const code=await this.targetCode(tabId,`return target.evaluate(${sampleNavigationPage072.toString()},${scriptValue({goal:goalSelector??null,shadowPath:goalShadowPath??[]})});`);
    const sample=await this.run(code,{admissionGuard:guard.check});
    inspectData066(sample,{maxBytes:32768,maxNodes:512,maxDepth:8,phase:'output'});
    return sample;
@@ -115,6 +125,6 @@ export const navigation072Methods={
   result.coverage.receiptRead=receiptRead;
   result.source={tabId,session,connectionDocument:lease.connectionDocument,document:before.document,frameId:frame.id,loaderId:frame.loaderId};
   if(full){inspectData066({identity:before,tab,frameTree:tree,page,requestedUrl,receipt,timing:timingRaw},{maxBytes,maxNodes:200000,maxDepth:64,phase:'output'});result.raw={identity:before,tab,frameTree:tree,page,requestedUrl,receipt,timing:timingRaw};}
-  return result;
+  return withGoalCoverage(result,page);
  }
 };

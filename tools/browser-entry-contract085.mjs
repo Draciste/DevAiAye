@@ -5,7 +5,7 @@ export const browserActions085=Object.freeze(Object.fromEntries(Object.entries({
  open:{required:['url'],optional:['waitUntil','progressive','readiness','dispatchBudgetMs','navigationTimeoutMs']},
  tabs:{required:[],optional:[]},claim:{required:['tabId'],optional:[]},
  dev:{required:['request'],optional:['tabId']},
- closeOwned:{required:['tabId'],optional:['verifyAbsent']},detach:{required:[],optional:[]}
+ closeOwned:{required:['tabId'],optional:['verifyAbsent']},release:{required:['tabId'],optional:[]},detach:{required:[],optional:[]}
 }).map(([k,v])=>[k,Object.freeze({required:Object.freeze(['session','action',...v.required]),allowed:Object.freeze(['session','action',...v.required,...v.optional])})])));
 const libraryActions = new Map([['discover','tabs'], ['developerFeature','dev']]);
 export function browserActionForMethod(name) {
@@ -59,7 +59,7 @@ export function browserMcpInvocation085(action,{method,kind}={}){
  const exampleArguments={session:'session-id',action};
  if(action==='attach')exampleArguments.timeoutMs=45000;
  if(action==='open')Object.assign(exampleArguments,{url:'https://example.test/',navigationTimeoutMs:30000});
- if(['claim','closeOwned'].includes(action)||action==='dev'&&kind!=='global')exampleArguments.tabId=1;
+ if(['claim','closeOwned','release'].includes(action)||action==='dev'&&kind!=='global')exampleArguments.tabId=1;
  if(action==='dev')exampleArguments.request={method:method??'readPage'};
  return {
   tool:'devaiaye_browser',action,...(method?{requestMethod:method}:{}),

@@ -991,11 +991,12 @@ export class BrowserAccess {
   return {operation:op,result,reconciliationEvidence:op.identity.routeHash&&op.identity.claimGeneration?'original-route-and-claim':'legacy-record-limited'};
   }finally{await flight.release().catch(e=>this.warn('Operation single-flight cleanup failed: '+e.code));}
  }
- async release(tabId){
+ async release(tabId,{borrowedOnly=false}={}){
   await this.ensureSessionOrigin?.();
   const flight=await acquireSessionFlight(this.dir,'tab-lifecycle');
   try {
   const guard=originalClaimGuard083(this,tabId);
+  if(borrowedOnly&&guard.lease.owned!==false)throw Object.assign(Error('MCP release requires a borrowed claim. Use closeOwned for an owned test tab.'),{code:'RELEASE_BORROWED_REQUIRED',dispatch:'not-attempted',effectUnknown:false});
   const binding=await this.pageProviderBinding092();
   const code=binding?null:await this.targetCode(tabId,`return welcome.evaluate(async ({tabId})=>{const self=await chrome.tabs.getCurrent();const t=await chrome.tabs.get(tabId);if(self.groupId<0||t.groupId!==self.groupId)return {leaseReleased:true,browserDetached:false,requiresSessionDetach:true,closed:false};await chrome.tabs.ungroup(tabId);return {leaseReleased:true,browserDetached:true,closed:false};},{tabId:${tabId}});`);
   guard.check();

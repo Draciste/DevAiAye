@@ -271,6 +271,9 @@ const nativeRequirements={
  'browser.exportBlob':{capability:'cdp.send',commands:['Runtime.evaluate','IO.resolveBlob','IO.read']},
  'browser.streamResponse':{capability:'legacy-response-bridge'},
  'browser.inspectFrames':{capability:'cdp.send',commands:['Page.getFrameTree'],fallback:{action:'dev',request:{method:'frameSummary',options:{includeReadTargets:true}},requires:['session','tabId'],preserves:['assigned Playwright frame hierarchy','targets for readFrame050'],omits:['CDP frame IDs and native frame diagnostics']}},
+ 'browser.frameAccessibility073':{capability:'cdp.send',commands:['Page.getFrameTree','Accessibility.getFullAXTree'],fallback:{
+  action:'dev',request:{method:'frameSummary',options:{includeReadTargets:true}},requires:['session','tabId'],
+  preserves:['assigned Playwright frames','targets for selecting a bounded DOM read'],omits:['computed AX tree','exact backend-node associations']}},
  'browser.armDialog':{capability:'cdp.send',commands:['Page.enable'],fallback:{method:'browser.routineAction',requires:['session','tabId','explicit dialog disposition'],omits:['persistent native watch','browser security UI']}},
  'browser.armPopups':{capability:'watch.open',fallback:{method:'browser.routineAction',requires:['session','tabId','explicit observePopupMs'],omits:['persistent native opener watch','popup ownership or a claim']}}
 };
@@ -311,6 +314,7 @@ function providerRoute(row,provider){
  return {providerFit:{provider,state:'native-route-unavailable',...variants[row.name],meaning:'Based on declared provider. A DOM read observes the current document only; completion and native diagnostics require separate evidence.'}};
 }
 function methodWarning(row) {
+ if(row.name==='release')return 'MCP release accepts a borrowed claim and leaves the page open. On the scoped provider the underlying browser permission remains until disconnect or reassignment.';
  if(row.name==='retrieveResource') return 'NEW GET: isolated same-origin Fetch, with redirect refusal and a decoded output byte limit. Requires acknowledgeCost:true.';
  if(row.name==='pointerGesture') return families.interact.boundary;
  if(row.name==='exportObservedResponse') return 'Reads the observed response body; Chrome may allocate the whole body. A lost body cannot be recovered by this operation.';

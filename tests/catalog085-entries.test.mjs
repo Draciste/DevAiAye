@@ -26,7 +26,7 @@ test('actual stdio MCP returns qualified contracts and rejects missing or mispla
  const schema=(await client.listTools()).tools.find(tool=>tool.name==='devaiaye_browser').inputSchema;
  const ajv=new (req('ajv'))({strict:false});
  const validate=ajv.compile(schema);
- for(const action of ['attach','open','dev','closeOwned','detach','claim','tabs']){
+ for(const action of ['attach','open','dev','closeOwned','release','detach','claim','tabs']){
   const contract=value(await call('devaiaye_schema',{method:'browser.'+action}));
   assert.equal(contract.mcp.action,action);
   assert.equal(validate(contract.mcp.exampleArguments),true,JSON.stringify(validate.errors));

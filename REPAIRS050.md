@@ -53,6 +53,10 @@ pass a returned child `readTarget` as `readFrame050({target: readTarget})` on th
 same tab and connection. This can read a child of a frameset even when the
 main document has no body. Refresh the inventory after a document replacement
 or frame-tree change. Results cover the selected light DOM within the read bounds.
+Set `gridStructure:true` to read a structured grid in that selected frame.
+`visibility`, `collectControls`, and `independentBudgets` have the same
+purpose as in `readPage`. The frame selection uses the first CSS selector
+match in the identified document.
 
 `scrollPage({selector,deltaX,deltaY,postcondition,rowWitness,timeoutMs})` scrolls a unique
 container, or the viewport when selector is omitted. It uses DOM `scrollBy`, not
@@ -62,6 +66,8 @@ viewport intersection after ancestor clipping. Check `rowProgress.coverage`
 when interpreting the sample. No sampled rows leaves row progress unverified,
 even if the offset changed. An explicit postcondition can verify a specific
 application goal.
+A later timed-out probe can leave an earlier coherent result in `after`.
+`coverage.afterStopReason` identifies that boundary.
 Preconditions such as a missing or ambiguous container are reported before scroll.
 Unknown effects
 are journaled and must be reconciled before replay. No implicit force input.

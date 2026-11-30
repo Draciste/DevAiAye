@@ -44,7 +44,7 @@ const delivery=createResultDelivery();
 const conventions=createConventions078();
 const server=new Server({name:'devaiaye',version:DEVAIAYE_VERSION},{capabilities:{tools:{}}});
 const tools=[{name:'devaiaye_catalog',description:'Small task-family index by default; bounded search/list, exact route and schema detail on demand. full=true is HIGH OUTPUT. No browser access.',inputSchema:catalogueInputSchema},{name:'devaiaye_schema',description:'Small index or one exact JSON input contract by unique bare name or qualified schema ID, including catalogue invoke.mcp.schemaId; full=true lists typed contracts when method is omitted. No browser action.',inputSchema:structuredClone(parityQuerySchema)},
- {name:'devaiaye_browser',description:'Existing Chrome session: attach, open owned page, dev method, close owned page or detach. See devaiaye_schema with mcp.browser.attach, browser.open or browser.dev for MCP arguments. Requires current authorization. No implicit attach/profile/cloud transfer.',inputSchema:browserMcpInputSchema085()},
+ {name:'devaiaye_browser',description:'Existing Chrome session: attach, open or close an owned page, release a borrowed claim, run a dev method or detach. Inspect the exact MCP action with devaiaye_schema. Requires current authorization. No implicit attach/profile/cloud transfer.',inputSchema:browserMcpInputSchema085()},
  {name:'devaiaye_artifact',description:'Local artifacts and optional explicitly selected browser diagnostics. Consult method schema: Lighthouse and heap capture contact an authorized provider and can affect it; offline analysis does not.',inputSchema:{type:'object',required:['method','request'],properties:{method:{enum:Object.keys(parityArtifactDispatch)},request:{type:'object'}},additionalProperties:false}}];
 tools.push({name:'devaiaye_result',description:'Retained output: show process retention usage (mode:stats), read original JSON chunks, inspect shape, select path/fields/filter with bounded paging, export complete JSON to explicit fresh local output, or release. No operation replay/browser call. Process-local 10-minute TTL. Queries parse the retained JSON locally; full original remains available.',inputSchema:resultToolSchema});
 // Selection concerns delivery of this result only; methods still own acquisition limits.
@@ -115,7 +115,12 @@ server.setRequestHandler(CallToolRequestSchema,async({params},{signal})=>{
     }
     else if(a.action==='detach'){result=await client.detach();if(result?.dispatch!=='not-attempted'&&clients.get(a.session)===client)clients.delete(a.session);}
     else if(a.action==='dev'&&developerRegistry[a.request?.method]?.kind==='global')result=await client.developerFeature(a.tabId,a.request);
-    else {if(!Number.isSafeInteger(a.tabId)||(!client.leases.has(a.tabId)&&!(a.action==='dev'&&originalHandleRecovery.has(a.request?.method))))throw Error('Use an explicitly claimed or MCP-opened tab');if(a.action==='closeOwned')result=await client.closeOwned(a.tabId,{verifyAbsent:a.verifyAbsent??false});else result=await client.developerFeature(a.tabId,a.request,{signal});}
+    else {
+     if(!Number.isSafeInteger(a.tabId)||(!client.leases.has(a.tabId)&&!(a.action==='dev'&&originalHandleRecovery.has(a.request?.method))))throw Error('Use an explicitly claimed or MCP-opened tab');
+     if(a.action==='closeOwned')result=await client.closeOwned(a.tabId,{verifyAbsent:a.verifyAbsent??false});
+     else if(a.action==='release')result=await client.release(a.tabId,{borrowedOnly:true});
+     else result=await client.developerFeature(a.tabId,a.request,{signal});
+    }
    }
    }finally{leave();}
   });

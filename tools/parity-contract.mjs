@@ -6,7 +6,7 @@ import {resultDeliveryPolicySchema} from './result-delivery049.mjs';
 import {conventionsSchema078} from './conventions078.mjs';
 const lifecycleGuides={
  attach:'CONNECTION077.md', open:'NAVIGATION072.md', tabs:'EXTENSION092.md',
- claim:'EXTENSION092.md', dev:'CATALOG.md', closeOwned:'LIFECYCLE083.md',
+ claim:'EXTENSION092.md', dev:'CATALOG.md', closeOwned:'LIFECYCLE083.md', release:'EXTENSION092.md',
  detach:'CONNECTION077.md'
 };
 const mcpLifecycle=Object.fromEntries(Object.keys(browserActions085).map(action=>{

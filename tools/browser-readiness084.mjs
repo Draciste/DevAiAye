@@ -394,12 +394,17 @@ export function createReadiness084Coordinator({now=()=>performance.now(),sleep=m
     const minimum=Math.ceil(s.admission?.observedCostMs??s.cost.cycleMs);
     const estimatedCallBudgetMs=Math.ceil(Math.max(minimum,s.cost.cycleMs+(call.capture?captureEstimate(s):0)));
     const remaining=Math.floor(full.budget.remainingTotalMs);
+    const measuredProbeMs=Math.max(s.cost.cycleMs,s.cost.probeMs,(s.scoped?1:4)*s.cost.commandMs);
+    const probeBudgetMs=Math.ceil(measuredProbeMs+Math.max(10,measuredProbeMs*0.1));
+    const probeFits=probeBudgetMs<=remaining&&probeBudgetMs<=300000;
     full.continuation.recovery={
      reason:decision.reason,newSample:full.source.identityState==='current-coherent-sample',
      estimatedMinimumMs:minimum,estimateGuarantee:false,
      ...(estimatedCallBudgetMs>call.callBudgetMs&&estimatedCallBudgetMs<=remaining&&estimatedCallBudgetMs<=300000
        ?{longerCall:{callBudgetMs:estimatedCallBudgetMs}}:{}),
-     ...(call.capture&&s.cost.cycleMs<=remaining?{probeOnly:{capture:false}}:{})
+     ...(call.capture?probeFits
+       ?{probeOnly:{capture:false,...(probeBudgetMs>call.callBudgetMs?{callBudgetMs:probeBudgetMs}:{})}}
+       :{probeOnlyUnavailable:'estimated-probe-does-not-fit-remaining-budget'}:{})
     };
    }
    full.coverage.samplesThisCall=s.samples-samplesBefore;

@@ -2,6 +2,18 @@
 
 For live browser coverage, choose scenarios from [DevAiAye Battleground](DEVAIAYE_BATTLEGROUND.md) that exercise the changed behavior and its neighboring paths.
 
+## 0.4.99 qualification on Windows
+
+All 116 checkout tests passed with disposable Chrome and the installed media
+toolchain. In system Chrome, a separate stdio MCP run through the scoped
+Playwright Extension checked a zero-area goal, an explicit open shadow root,
+selected cell and child-frame reads, and independent coverage for grid and
+DOM output. It released a borrowed popup and confirmed that the page stayed
+open and the opener remained usable. A 302 followed by an empty 403 produced
+one original-attempt receipt and one server request per hop. The current
+document status remained unknown. The provider confirmed Page and bootstrap
+closure. Native Chrome tab-group state was outside its visibility.
+
 ## 0.4.98 qualification on Windows
 
 All 115 checkout tests passed with disposable Chrome and the installed media

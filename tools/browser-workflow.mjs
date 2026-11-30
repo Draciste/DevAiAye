@@ -203,8 +203,13 @@ export const workflowMethods={
     method:simpleSelector?'browser.waitForState':'browser.preflight',
     tabId,
     reason:'Zero matches at this instant. If the control is still loading, observe the same tab again after a bounded wait.'
-   }};
+   },alternatives:[
+    {method:'browser.semanticControls',reason:'Find candidates by role, name or nearby context on the current page.'},
+    {method:'browser.frameSummary',options:{includeReadTargets:true},reason:'If the control is embedded, select the actual child document before reading it.'}
+   ]};
   }
+  if(result?.candidates?.some(candidate=>candidate.hitTest?.state==='unknown-retargeted'))
+   return {...result,visualFollowup:{method:'browser.captureVisual',reason:'Center-point hit testing could not resolve the retargeted element. A selected viewport capture can show its visual context.'}};
   return result;
  },
  async readPage(tabId,options,transport){
@@ -221,6 +226,7 @@ export const workflowMethods={
   if(result?.error){const e=new Error('Read failed: '+result.error+(result.frameset?'. Use frameSummary with includeReadTargets and readFrame050 for a selected document.':''));e.code='READ_PAGE_'+result.error.toUpperCase();throw e;}const nextSteps=[];const coverage=result?.coverage;
   if(coverage?.controlsOmitted)nextSteps.push({method:'browser.semanticControls',surface:'developer and library',reason:'Control metadata omitted; inspect the selected control scope without repeating all prose.',optionsHint:'Choose selectorDetail hints/none and includeContext/includeCandidates only when needed.',detail:'catalog --method browser.semanticControls'});
   if(coverage?.textOmitted||coverage?.endReason==='maxNodes'||coverage?.endReason==='maxChars')nextSteps.push({method:'browser.readPage',surface:'developer and library',reason:'Selected text or traversal incomplete; choose a narrower meaningful scope or explicit larger budget.',detail:'catalog --method browser.readPage'});
+  if(coverage?.representations?.grid?.complete===false)nextSteps.push({method:'browser.readPage',surface:'developer and library',reason:'Selected grid representation is incomplete. Use its reasons to choose a narrower row/cell or the relevant budget.',detail:'catalog --method browser.readPage'});
   const output={kind:'page-read',...result,...(nextSteps.length?{coverage:{...coverage,nextSteps}}:{})};
   if(req.urlMode==='path'&&page!==undefined){
    const sources=dataProperty066(acquired,'sources');
@@ -391,12 +397,15 @@ return {${selection?'selection,':''}verified:true,dispatch:'completed',postcondi
     const base={verified:true,dispatch:'completed',applicationPostcondition:'not-checked',method:'DOM scrollBy',geometry};
     const check=p?await (${pollPostcondition.toString()})(()=> (${observePostcondition075.toString()})(target,p,${visibleTextPredicate.toString()}),now,deadline,pause):null;
     if(witness){
-     let latest=null,observedChange=false;
+     let latest=null,observedChange=false,afterStopReason=null;
      if(rows.state==='observed'&&now()<deadline)try{do{
       const request={witness,waitMs:waitMs()};
-      latest=element?await element.evaluate((root,{witness,waitMs})=>(${scrollRowSample.toString()})(root,witness,waitMs),request):await target.evaluate(({witness,waitMs})=>(${scrollRowSample.toString()})(document.scrollingElement,witness,waitMs),request);
-      if(latest.document!==rows.document||latest.url!==rows.url||latest.state!=='observed')break;
-      if(now()>=deadline)break;
+      const sample=element?await element.evaluate((root,{witness,waitMs})=>(${scrollRowSample.toString()})(root,witness,waitMs),request):await target.evaluate(({witness,waitMs})=>(${scrollRowSample.toString()})(document.scrollingElement,witness,waitMs),request);
+      if(sample.document!==rows.document||sample.url!==rows.url||sample.state==='source-changed'){latest=sample;break;}
+      if(sample.coverage?.reason==='intersection-timeout'&&latest){afterStopReason='later-intersection-timeout';break;}
+      if(now()>=deadline&&sample.state==='observed'){afterStopReason='probe-outside-budget';break;}
+      latest=sample;
+      if(latest.state!=='observed')break;
       if(JSON.stringify(latest.keys)!==JSON.stringify(rows.keys)){observedChange=true;break;}
       if(!geometry.moved)break;
       const remaining=deadline-now();if(remaining<=0)break;await pause(Math.min(100,remaining));
@@ -405,7 +414,7 @@ return {${selection?'selection,':''}verified:true,dispatch:'completed',postcondi
      const complete=comparable&&rows.coverage?.complete&&latest.coverage?.complete;
      const same=comparable&&JSON.stringify(latest.keys)===JSON.stringify(rows.keys);
      base.rowProgress={state:observedChange?(complete?'keys-changed':'partial-samples-differ'):same&&rows.keys.length?(complete?'keys-unchanged-at-sample':'partial-samples-agree'):'unverified',
-      before:rows.keys,after:comparable?latest.keys:null,coverage:{complete:!!complete,before:rows.coverage??null,after:latest?.coverage??null},
+      before:rows.keys,after:comparable?latest.keys:null,coverage:{complete:!!complete,before:rows.coverage??null,after:latest?.coverage??null,...(afterStopReason?{afterStopReason}:{})},
       scope:'CSS-visible row keys with positive viewport intersection after ancestor clipping. Occlusion, dataset completeness and causality remain unverified.'};
     }
     if(!p)return base;

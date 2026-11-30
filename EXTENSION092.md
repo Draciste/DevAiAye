@@ -58,9 +58,19 @@ armed dialog and popup watches are separate capabilities. Use an explicit
 When the popup is available to the same Playwright connection, the action can
 return a short-lived reference (two minutes) in `popupObservation.references`.
 Pass its `ref` to `browser.claimScopedPopup` using the original opener handle.
-Read the returned borrowed tab and release that claim when done. The reference
+Use `/lease/tabId` in the result to read the borrowed Page and release that
+same claim when done. With MCP, call `devaiaye_browser` with the same session,
+`action:"release"`, and that tab ID. It accepts borrowed claims and leaves
+the Page open. The receipt separates claim release from permission removal.
+Other claims stay available. The reference
 identifies an observed Page, including when multiple popups share a URL. A
 partial or unavailable reference set leaves the remaining popups unclaimed.
+
+`routineAction` accepts `diagnoseInput:true` for a selected target. It records
+document visibility, focus and available center-hit evidence before the action.
+The sample may be unavailable and does not determine stability or the cause of
+an uncertain command. Inspect the original tab and any popup before replay.
+Use explicit focus options on an appropriate action if a focus change is wanted.
 
 Automatic attachment can enroll its initial blank Page for cleanup before
 detaching. The detach receipt's `bootstrap` field reports what happened,

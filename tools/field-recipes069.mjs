@@ -113,7 +113,8 @@ Object.assign(fieldRecipes069,{
   {method:'browser.semanticControls',why:'Discover within the current small scope; prefer hints/none and add candidates/context only if needed. Inspect disabled/custom controls rather than assuming native select semantics.'},
   {method:'browser.fillForm',why:'For dependent SPA controls choose a single field, inspect sourceRelation and valueMatch, then bind the next action. After navigation reconcile via read-only evidence before writing again.'},
   {method:'browser.navigationStatus072',why:'Observe document/URL changes separately; original source guards are not relaxed.'},
-  {method:'browser.waitForState',why:'Wait for the actually chosen next-control/result predicate, inspect it again, and deliberately start a fresh bound operation only if justified.'}],limits:'No blind continuation after FORM_SOURCE_CHANGED, uncertain effects or a mismatched selection; no automatic Enter-to-click conversion or universal numeric filter meaning.'},
+  {method:'browser.waitForState',why:'Wait for the actually chosen next-control/result predicate, inspect it again, and deliberately start a fresh bound operation only if justified.'},
+  {method:'browser.probePopupOptions',when:'when-the-dependent-result-is-an-option-popup',why:'Use the selected control and verify the associated root, returned options and coverage before acting. For a grid widget, use a targeted readPage with gridStructure to check the rendered rows and source.'}],limits:'No blind continuation after FORM_SOURCE_CHANGED, uncertain effects or a mismatched selection; no automatic Enter-to-click conversion or universal numeric filter meaning.'},
  'popup-continuation':{purpose:'Observe a possible new viewer before deciding whether the original action needs reconciliation',guide:'FIELD080.md',tags:'popup opener viewer new tab borrowed ownership cleanup creation',steps:[
   {method:'browser.armPopups',why:'Open a scoped popup watch before the chosen action; retain the handle.'},
   {method:'browser.actOn',why:'Execute the one selected action with an explicit outcome condition; a popup may leave the original page unchanged. Reconcile an unmet/uncertain condition before repeating.'},
@@ -211,7 +212,7 @@ export const scopedFieldRecipes069={
  'popup-continuation':[
   {method:'browser.routineAction',why:'Use an explicit observePopupMs on the one intended action. Reconcile an uncertain outcome before repeating.'},
   {method:'browser.claimScopedPopup',when:'only-with-a-current-returned-reference',why:'Pass the selected popupObservation.references[].ref on the original opener claim.'},
-  {method:'browser.readPage',when:'only-on-borrowed-popup',why:'Use the tabId from the explicit claim to read the new window.'},
-  {method:'browser.release',when:'when-done-with-the-borrowed-popup',why:'Release the claim and leave the borrowed window open.'}
+  {method:'browser.readPage',when:'only-on-borrowed-popup',tabIdFrom:'/lease/tabId',why:'Use /lease/tabId from claimScopedPopup to read the borrowed window.'},
+  {method:'browser.release',when:'when-done-with-the-borrowed-popup',tabIdFrom:'/lease/tabId',why:'Release that borrowed claim on the same session and leave its Page open. Other claims remain active.'}
  ]
 };

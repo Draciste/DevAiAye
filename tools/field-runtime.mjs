@@ -14,17 +14,17 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
  let root; try { root=suppliedRoot||document.querySelector(selector); for(const s of exclude) document.querySelector(s); } catch { return {error:'invalid_selector'}; }
  if(suppliedRoot&&(suppliedRoot.ownerDocument!==document||suppliedRoot.isConnected===false))return {error:'source_changed'};
  if(!root)return {error:'scope_not_found'};
- const start=String(performance.timeOrigin), items=[], textParts=[]; let visited=0, chars=0, textChars=0, controlChars=0, truncated=false, endReason='end-of-scope', controlsOmitted=false, textOmitted=false, frameOwners=0, visibleFrameOwners=0;
+ const start=String(performance.timeOrigin), items=[], textParts=[]; let visited=0, chars=0, textChars=0, controlChars=0, truncated=false, endReason='end-of-scope', controlsOmitted=false, textOmitted=false, controlsCountOmitted=false, controlCharsOmitted=false, urlOmitted=false, frameOwners=0, visibleFrameOwners=0;
  const visualElements={canvas:0,svg:0,video:0,embed:0,object:0};
  const urlValue=(value,base=location.href)=>{
   if(urlMode==='raw')return value;
   const projected=(projectPath??projectFieldPathURL)(value,base);
-  if(projected===null){truncated=true;return '';}
+  if(projected===null){truncated=true;urlOmitted=true;return '';}
   return projected;
  };
  const identity=()=>({url:urlValue(location.href),document:start});
  const urlCoverage=urlMode==='path'?{urlProjection:'HTTP(S) origin and path; query, fragment and userinfo omitted. Other schemes retain scheme only. Page text and labels are unchanged.'}:{};
- const clip=(value,isText=false)=>{value=String(value??'');const room=Math.max(0,maxChars-(independentBudgets?(isText?textChars:controlChars):chars));let part='',used=0;for(const ch of value){if(used===room){truncated=true;if(isText)textOmitted=true;else controlsOmitted=true;break;}part+=ch;used++;}chars+=used;if(isText)textChars+=used;else controlChars+=used;return part;};
+ const clip=(value,isText=false)=>{value=String(value??'');const room=Math.max(0,maxChars-(independentBudgets?(isText?textChars:controlChars):chars));let part='',used=0;for(const ch of value){if(used===room){truncated=true;if(isText)textOmitted=true;else{controlsOmitted=true;controlCharsOmitted=true;}break;}part+=ch;used++;}chars+=used;if(isText)textChars+=used;else controlChars+=used;return part;};
  const skip=node=>node.nodeType===1&&(exclude.some(s=>node.matches(s))||/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(node.tagName));
  const parent=n=>n.assignedSlot||n.parentElement||n.getRootNode?.().host||null;
  const rendered=e=>{if(!e)return false;for(let n=e;n;n=parent(n)){const s=getComputedStyle(n);if(s.display==='none'||s.contentVisibility==='hidden')return false;if(s.display!=='contents'&&typeof n.checkVisibility==='function'&&!n.checkVisibility({contentVisibilityAuto:true,visibilityProperty:false,opacityProperty:false}))return false;if(n!==e&&n.tagName==='DETAILS'&&!n.open){let child=e;while(child&&parent(child)!==n)child=parent(child);if(!child||child!==Array.from(n.children||[]).find(c=>c.tagName==='SUMMARY'))return false;}}return true;};
@@ -32,7 +32,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
  const excludedAncestor=start=>{let n=start;const seen=new Set();while(n&&!seen.has(n)){seen.add(n);if(n.nodeType===1&&exclude.some(s=>n.matches(s)))return true;n=n.assignedSlot||n.parentNode||(n.getRootNode?.().host)||null;}return false;};
  if(excludedAncestor(root))return {identity:identity(),text:'',items:[],coverage:{visited:0,chars:0,truncated:false,endReason:'scope-excluded',omissions:['scope excluded'],formValues:'omitted',...urlCoverage}};
  const rows=[],gridRows=new Map(),gridCells=new Map(),gridOwners=new Map(),activeItems=[];
- let gridOmitted=false,activeItemsOmitted=false;
+ let gridOmitted=false,activeItemsOmitted=false,gridTextOmitted=false;
  const rowRole='[role="row"],tr',cellRole='[role="cell"],[role="gridcell"],[role="columnheader"],[role="rowheader"],td,th';
  const meta=el=>{const value=el.getAttribute('aria-rowindex');return value!==null&&/^[0-9]{1,9}$/.test(value)?Number(value):null;};
  const gridSelector='[role="grid"],[role="treegrid"],[role="table"],table,[role="listbox"]';
@@ -42,6 +42,26 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
   if(gridOwners.size>=maxItems){gridOmitted=true;return;}
   const declared=grid.getAttribute('aria-rowcount');
   gridOwners.set(grid,{index:gridOwners.size,id:boundedId(grid.getAttribute('id')),declaredRows:declared!==null&&/^(?:-1|[0-9]{1,9})$/.test(declared)?Number(declared):null,observedRows:0,visitedRows:0});
+ };
+ const rememberRow=(node,contextOnly=false)=>{
+  const grid=node.closest(gridSelector);
+  rememberGrid(grid);
+  const owner=gridOwners.get(grid);
+  if(owner&&!contextOnly)owner.visitedRows++;
+  if(rows.length>=maxItems||grid&&!owner){gridOmitted=true;return;}
+  if(owner&&!contextOnly)owner.observedRows++;
+  const row={grid:owner?.index??null,rowIndex:meta(node),cells:[],...(contextOnly?{contextOnly:true}:{})};
+  rows.push(row);
+  gridRows.set(node,row);
+ };
+ const rememberCell=(node,subtreeOnly=false)=>{
+  const row=gridRows.get(node.closest(rowRole));
+  if(!row)return;
+  if(gridCells.size>=maxItems){gridOmitted=true;return;}
+  const cell={role:node.getAttribute('role')?.slice(0,32)??node.tagName.toLowerCase(),text:'',
+   ...(subtreeOnly?{textScope:'selected-subtree'}:{})};
+  row.cells.push(cell);
+  gridCells.set(node,cell);
  };
  const rememberActive=node=>{
   const id=boundedId(node.getAttribute('aria-activedescendant'));
@@ -60,37 +80,43 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
   activeItems.push({grid:grid.index,sourceId:boundedId(node.getAttribute('id')),sourceRole:boundedId(node.getAttribute('role')),
    targetId:id,relation,focused:tree.activeElement===node});
  };
+ // A selected cell or descendant may need its containing row for identity.
+ // Keep traversal at the original selected root, including its text budget.
+ if(gridStructure&&(visibility==='dom'||layoutVisible(root))){
+  const cell=root.closest(cellRole),row=cell?.closest(rowRole);
+  if(row&&root.closest(gridSelector)===row.closest(gridSelector)&&cell.closest(gridSelector)===row.closest(gridSelector)){
+   rememberRow(row,true);
+   if(cell!==root)rememberCell(cell,true);
+  }
+ }
  let node=root;
  while(node){
   if(visited>=maxNodes){truncated=true;endReason='maxNodes';break;}visited++;
   const omitted=skip(node)||(visibility==='css-visible'&&node.nodeType===1&&!rendered(node));
   if(visualContentHint&&!omitted&&node.nodeType===1){const tag=node.tagName.toLowerCase();if(Object.hasOwn(visualElements,tag)&&(visibility==='dom'||layoutVisible(node)))visualElements[tag]++;}
   if(frameOwnerHint&&!omitted&&node.nodeType===1&&/^(IFRAME|FRAME)$/.test(node.tagName)){frameOwners++;if(layoutVisible(node))visibleFrameOwners++;}
-  if(!omitted&&node.nodeType===3){const p=node.parentElement;let visible=visibility==='dom'||layoutVisible(p);if(visible&&visibility==='css-visible'&&typeof document.createRange==='function'){const range=document.createRange();range.selectNodeContents(node);visible=Array.from(range.getClientRects()).some(r=>r.width>0&&r.height>0);range.detach?.();}if(!p?.closest('input,textarea,select,option')&&visible){const v=clip(node.nodeValue,true);if(v){textParts.push(v);if(gridStructure){const cell=gridCells.get(p?.closest(cellRole));if(cell)cell.text+=v;}}}}
+  if(!omitted&&node.nodeType===3){
+   const p=node.parentElement;
+   let visible=visibility==='dom'||layoutVisible(p);
+   if(visible&&visibility==='css-visible'&&typeof document.createRange==='function'){
+    const range=document.createRange();range.selectNodeContents(node);
+    visible=Array.from(range.getClientRects()).some(r=>r.width>0&&r.height>0);range.detach?.();
+   }
+   if(!p?.closest('input,textarea,select,option')&&visible){
+    const raw=node.nodeValue,v=clip(raw,true);
+    if(v)textParts.push(v);
+    const cell=gridStructure?gridCells.get(p?.closest(cellRole)):null;
+    if(cell){cell.text+=v;if(v!==raw)gridTextOmitted=true;}
+   }
+  }
   if(gridStructure&&!omitted&&node.nodeType===1&&(visibility==='dom'||layoutVisible(node))){
    if(node.matches(gridSelector))rememberGrid(node);
-   if(node.matches(rowRole)){
-    const grid=node.closest(gridSelector);
-    rememberGrid(grid);
-    const owner=gridOwners.get(grid);
-    if(owner)owner.visitedRows++;
-    if(rows.length>=maxItems||grid&&!gridOwners.has(grid)){gridOmitted=true;}
-    else{
-     if(owner)owner.observedRows++;
-     const row={grid:owner?.index??null,rowIndex:meta(node),cells:[]};
-     rows.push(row);gridRows.set(node,row);
-    }
-   }else if(node.matches(cellRole)){
-    const row=gridRows.get(node.closest(rowRole));
-    if(row&&gridCells.size<maxItems){
-     const cell={role:node.getAttribute('role')?.slice(0,32)??node.tagName.toLowerCase(),text:''};
-     row.cells.push(cell);gridCells.set(node,cell);
-    }else if(row)gridOmitted=true;
-   }
+   if(node.matches(rowRole))rememberRow(node);
+   else if(node.matches(cellRole))rememberCell(node);
    rememberActive(node);
   }
   if(collectControls&&!omitted&&node.nodeType===1&&(/^(A|INPUT|TEXTAREA|SELECT|BUTTON)$/.test(node.tagName)||node.isContentEditable===true&&node.hasAttribute('contenteditable'))&&(visibility==='dom'||layoutVisible(node))){
-   if(items.length>=maxItems){truncated=true;controlsOmitted=true;if(!independentBudgets){endReason='maxItems';break;}}else{
+   if(items.length>=maxItems){truncated=true;controlsOmitted=true;controlsCountOmitted=true;if(!independentBudgets){endReason='maxItems';break;}}else{
    const o={tag:node.tagName.toLowerCase(),...(node.isContentEditable===true&&node.hasAttribute('contenteditable')?{contentEditable:true}:{})};
    for(const key of ['id','name','type','role','aria-label','href','title']){const v=node.getAttribute(key);if(v!==null)o[key]=clip(key==='href'?urlValue(v,document.baseURI||location.href):v);}
    if(node.tagName==='A'&&node.href)o.resolvedHref=clip(urlValue(node.href));
@@ -144,13 +170,19 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
  const end=String(performance.timeOrigin);
  if(start!==end)return {error:'document_changed'};
  const visualHint=visualContentHint?{visualContentHint:{counts:visualElements,count:Object.values(visualElements).reduce((a,b)=>a+b,0),complete:endReason==='end-of-scope',scope:'visited selected light DOM under current exclusion and visibility policy only',limits:'Element presence does not establish visible pixels, text poverty, loaded media, application state or full visual coverage. No extra traversal, screenshot or model probe was performed.',nextMethods:[{method:'captureVisual',surface:'library and developer feature'},{method:'visualSourceBundle079',surface:'library and developer feature'},{method:'applicationState',surface:'library and developer feature',reason:'Select a known application/model adapter only when useful.'}]}}:{};
- const gridLoss=gridStructure&&(gridOmitted||activeItemsOmitted),gridTruncated=truncated||gridLoss;
+ const sourceIdentity=identity();
+ const traversalStop=endReason==='end-of-scope'?null:endReason;
+ const domReasons=[...(traversalStop?[traversalStop]:[]),...(textOmitted?['text-char-limit']:[]),
+  ...(controlCharsOmitted?['control-char-limit']:[]),...(controlsCountOmitted?['control-item-limit']:[]),...(urlOmitted?['url-projection-limit']:[])];
+ const gridReasons=[...(traversalStop?[traversalStop]:[]),...(gridTextOmitted?['grid-text-limit']:[]),
+  ...(gridOmitted?['grid-items-limit']:[]),...(activeItemsOmitted?['active-items-limit']:[])];
+ const gridTruncated=gridReasons.length>0;
  const grid=gridStructure?{grid:{rows,owners:[...gridOwners.values()],activeItems,
   activeDescendant:!gridTruncated&&activeItems.length===1?activeItems[0].targetId:null,truncated:gridTruncated,
   scope:'Selected light DOM and retained text. Active-item links use DOM ownership or declared ARIA references. Browser accessibility-tree identity and dataset completeness remain unverified.'}}:{};
- const representations=gridStructure?{representations:{dom:{complete:!truncated,reason:truncated?endReason:null},
-  grid:{complete:!gridTruncated,reasons:[...(truncated?[endReason]:[]),...(gridOmitted?['grid-items-limit']:[]),...(activeItemsOmitted?['active-items-limit']:[])]}}}:{};
- return {identity:identity(),text:textParts.join(''),...grid,items,...(relatedContext?{relatedContext:context}:{}),coverage:{visited,chars,truncated:truncated||gridLoss,...representations,omissions:['excluded nodes','script/style/template','password values','child frames','shadow roots'],formValues:includeFormValues?'included except passwords':'omitted',endReason,...urlCoverage, ...(independentBudgets?{textChars,controlChars,controlsOmitted,textOmitted,budgetPolicy:'independent text and control character budgets; maxItems bounds controls and each requested grid collection'}:{}),textPolicy:visibility==='dom'?'DOM text, including hidden text':'CSS layout-visible approximation including selected-root ancestors and closed details; aria-hidden and inert do not establish visual hiding; viewport intersection, occlusion, opacity, content-visibility:auto and accessibility are not established',...visualHint,...(frameOwnerHint?{frameOwnerHint:{count:frameOwners,layoutVisibleCount:visibleFrameOwners,scope:'visited selected DOM under current exclusion and visibility policy only',complete:endReason==='end-of-scope',nextMethods:[{method:'frameSummary',surface:'library and developer feature'},{method:'targetGraph',surface:'library and developer feature'},{method:'inspectFrames',surface:'library and developer feature'}],limits:'Counts do not bind owners to frames or establish frame content, accessibility, viewport intersection or OOPIF coverage.'}}:{})}};
+ const representations=gridStructure?{representations:{dom:{complete:!truncated,reason:domReasons[0]??null,...(domReasons.length>1?{reasons:domReasons}:{})},
+  grid:{complete:!gridTruncated,reasons:gridReasons}}}:{};
+ return {identity:sourceIdentity,text:textParts.join(''),...grid,items,...(relatedContext?{relatedContext:context}:{}),coverage:{visited,chars,truncated:truncated||gridStructure&&gridTruncated,...representations,omissions:['excluded nodes','script/style/template','password values','child frames','shadow roots'],formValues:includeFormValues?'included except passwords':'omitted',endReason,...urlCoverage, ...(independentBudgets?{textChars,controlChars,controlsOmitted,textOmitted,budgetPolicy:'independent text and control character budgets; maxItems bounds controls and each requested grid collection'}:{}),textPolicy:visibility==='dom'?'DOM text, including hidden text':'CSS layout-visible approximation including selected-root ancestors and closed details; aria-hidden and inert do not establish visual hiding; viewport intersection, occlusion, opacity, content-visibility:auto and accessibility are not established',...visualHint,...(frameOwnerHint?{frameOwnerHint:{count:frameOwners,layoutVisibleCount:visibleFrameOwners,scope:'visited selected DOM under current exclusion and visibility policy only',complete:endReason==='end-of-scope',nextMethods:[{method:'frameSummary',surface:'library and developer feature'},{method:'targetGraph',surface:'library and developer feature'},{method:'inspectFrames',surface:'library and developer feature'}],limits:'Counts do not bind owners to frames or establish frame content, accessibility, viewport intersection or OOPIF coverage.'}}:{})}};
 }
 
 // Serialized into the page. Conservative rendered-text policy, not an accessibility tree.

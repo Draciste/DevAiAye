@@ -27,5 +27,10 @@ changes, observed keys and complete dataset export as distinct evidence.
 For a structured grid read via `readPage` with `gridStructure:true`, check
 `coverage.representations.grid` separately from DOM coverage. The grid's
 `activeItems` identify the observed owner or declared relationship. Use
-`visitedRows` for rows inspected and `observedRows` for rows retained.
+`visitedRows` for rows inspected and `observedRows` for visited rows retained.
+Selecting a cell or its descendant can add a row marked `contextOnly` to
+identify the returned cell. Its text comes from the selection. A sub-scope
+inside the cell is marked `textScope:"selected-subtree"`. When using
+independent budgets a limit on control attributes can leave the grid complete.
+The grid reports its own cell-text and item limits separately.
 

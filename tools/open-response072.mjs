@@ -1,5 +1,5 @@
 // Serialized into the Playwright command realm. The listener observes only the
-// direct main-frame navigation of the selected Page and makes no extra request.
+// main-frame navigation of the selected Page and makes no extra request.
 export async function openResponse072(target,url,options){
  const metadataWarnings=[];
  const describe=response=>{
@@ -13,23 +13,36 @@ export async function openResponse072(target,url,options){
    retryAfter:headers?.['retry-after']??null,challengeHeader:headers?headers['cf-mitigated']==='challenge'?'challenge':Object.hasOwn(headers,'cf-mitigated')?'other':'absent':'unavailable'};
  };
  const withoutHash=value=>{const u=new URL(value);u.hash='';return u.href;};
+ const requested=withoutHash(url);
+ const redirectCount=request=>{
+  let hops=0;
+  for(let entry=request;entry;){
+   if(!entry.isNavigationRequest()||entry.frame()!==target.mainFrame()||entry.method()!=='GET')return null;
+   const previous=entry.redirectedFrom();
+   if(!previous)return withoutHash(entry.url())===requested?hops:null;
+   if(++hops>12)return null;
+   entry=previous;
+  }
+  return null;
+ };
  let candidate=null,ambiguous=false;
  const observeResponse=response=>{
   try{
    const request=response.request(),status=response.status();
-   if(!request.isNavigationRequest()||request.frame()!==target.mainFrame()||request.redirectedFrom()||request.method()!=='GET'
-      ||withoutHash(request.url())!==withoutHash(url)||withoutHash(response.url())!==withoutHash(url))return;
    if(status>=300&&status<=399)return;
+   if(withoutHash(response.url())!==withoutHash(request.url()))return;
+   const hops=redirectCount(request);
+   if(hops===null)return;
    if(candidate)ambiguous=true;
-   else candidate=response;
+   else candidate={response,status,hops};
   }catch{ /* Browser may omit the event or its frame identity. */ }
  };
  target.on('response',observeResponse);
  let response;
  try{response=await target.goto(url,options);}
  catch(error){
-  if(!candidate||ambiguous||candidate.status()<400||candidate.status()>599)throw error;
-  const mainResponse={...describe(candidate),source:'same-page-navigation-event'};
+  if(!candidate||ambiguous||candidate.status<400||candidate.status>599)throw error;
+  const mainResponse={...describe(candidate.response),source:'same-page-navigation-event',...(candidate.hops?{redirectCount:candidate.hops}:{})};
   if(!Number.isInteger(mainResponse.status)||!mainResponse.url)throw error;
   return {navigated:false,navigationErrorCode:/\bnet::(ERR_[A-Z0-9_]{1,100})\b/.exec(String(error?.message).slice(0,512))?.[1]??null,
    mainResponse,metadataWarnings};

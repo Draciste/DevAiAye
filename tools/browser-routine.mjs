@@ -24,10 +24,11 @@ function locator(target,base='target'){
 }
 const kinds=['click','hover','doubleClick','rightClick','uncheck','focus','press','keyDown','keyUp','drag','back','forward','reload'];
 function actionSpec(o){
- allowed(o,['id','kind','target','destination','key','timeoutMs','dialog','observePopupMs']);if(!kinds.includes(o.kind))throw Error('Invalid action kind');
+ allowed(o,['id','kind','target','destination','key','timeoutMs','dialog','observePopupMs','diagnoseInput']);if(!kinds.includes(o.kind))throw Error('Invalid action kind');
  if(o.id!==undefined&&!/^[A-Za-z0-9_-]{1,96}$/.test(o.id))throw Error('Invalid id');const timeout=o.timeoutMs??10000;integer(timeout,'timeoutMs',30000);
  const nav=['back','forward','reload'].includes(o.kind),keyboard=['keyDown','keyUp'].includes(o.kind);
  if(!nav&&!keyboard)locator(o.target);else if(o.target!==undefined)throw Error('Unexpected target');
+ if(o.diagnoseInput!==undefined&&(typeof o.diagnoseInput!=='boolean'||o.diagnoseInput&&!o.target))throw Error('Input diagnostics require a selected target');
  if(o.kind==='drag')locator(o.destination);else if(o.destination!==undefined)throw Error('Unexpected destination');
  if(['press','keyDown','keyUp'].includes(o.kind))string(o.key,'key',256);else if(o.key!==undefined)throw Error('Unexpected key');
  if(o.observePopupMs!==undefined)integer(o.observePopupMs,'observePopupMs',5000);
@@ -198,7 +199,23 @@ async function observeFormSource(client,tabId,original,guard,deadline){
 export const routineMethods={
  async routineAction(tabId,o={}){
   const timeout=actionSpec(o),dialog=o.dialog??null,popupMs=o.observePopupMs??0;
-  const guard=popupMs&&this.leases?.has(tabId)?originalClaimGuard083(this,tabId):null;
+  const guard=(popupMs||o.diagnoseInput)&&this.leases?.has(tabId)?originalClaimGuard083(this,tabId):null;
+  let diagnostic,source;
+  if(o.diagnoseInput){
+   diagnostic={kind:'routine-input',phase:'pre-action',state:'unavailable',stability:'not-observed'};
+   let measured;
+   try{measured=await this.preflight(tabId,{target:o.target,maxCandidates:1},guard??undefined);}catch{}
+   guard?.check();
+   if(typeof measured?.source?.document==='string'&&typeof measured.source.url==='string'&&!measured.sourceChanged){
+    source={effectDocument:measured.source.document,url:measured.source.url};
+    const item=measured.count===1?measured.candidates?.[0]:null;
+    const doc=item?.interactionHints?.document;
+    diagnostic={...diagnostic,state:'observed',matches:measured.count,
+     ...(item?{visible:item.visible??null,inViewport:item.inViewport??null}:{}),
+     ...(doc?{visibility:doc.visibility,hasFocus:doc.hasFocus}:{}),
+     ...(item?.hitTest?.state?{hitState:item.hitTest.state}:{})};
+   }
+  }
   const expected=guard&&typeof guard.generation==='string'?{binding:guard.connection,tabId,generation:guard.generation}:null;
   const popupRegistration=expected
    ?`popupCount?(${rememberScopedPopups092.toString()})(target,popups,${scriptValue(randomUUID())},${scriptValue(expected)}):[]`
@@ -229,7 +246,18 @@ export const routineMethods={
     if(${!!dialog})target.off('dialog',onDialog);
     if(${popupMs})target.off('popup',onPopup);
    }}`;
-  return this.effect(tabId,{...(o.id?{id:o.id}:{}),summary:`Routine ${o.kind} input`,code,...(popupMs?{timeoutMs:timeout+popupMs+5000}:{})},guard??undefined);
+  try{
+   const reply=await this.effect(tabId,{...(o.id?{id:o.id}:{}),summary:`Routine ${o.kind} input`,code,...(popupMs?{timeoutMs:timeout+popupMs+5000}:{})},guard??undefined,source);
+   return diagnostic?{...reply,inputDiagnostic:diagnostic}:reply;
+  }catch(error){
+   if(error?.effectUnknown===true){
+    error.tabId=tabId;
+    error.actionFollowup='same-tab-read';
+    error.diagnostic??={...(diagnostic??{kind:'routine-input',phase:'pre-action',state:'not-requested'}),
+     next:'Observe the original tab and any popup before repeating. Recorded visibility, focus and hit state do not establish the cause of the failure.'};
+   }
+   throw error;
+  }
  },
  async claimScopedPopup(tabId,{ref}={}){
   const guard=originalClaimGuard083(this,tabId);
@@ -514,8 +542,9 @@ const obj=(properties={},required=[],additionalProperties=true)=>({type:'object'
 const opId={type:'string',pattern:'^[A-Za-z0-9_-]{1,96}$'};
 const handle={type:'object',description:'Handle returned by the matching arm operation and bound to an active claim.'};
 const dialog=obj({action:{enum:['accept','dismiss']},promptText:{type:'string',maxLength:10000}},['action'],false);dialog.allOf=[{if:{required:['promptText']},then:{properties:{action:{const:'accept'}}}}];
-const action=obj({id:opId,kind:{enum:kinds},target:targetSchema,destination:targetSchema,key:str(256),timeoutMs:positive(30000),observePopupMs:positive(5000),dialog},['kind'],false);
+const action=obj({id:opId,kind:{enum:kinds},target:targetSchema,destination:targetSchema,key:str(256),timeoutMs:positive(30000),observePopupMs:positive(5000),dialog,diagnoseInput:{type:'boolean',description:'Read-only sample of the selected target, document visibility, focus and center hit before dispatch. No foreground change.'}},['kind'],false);
 action.allOf=[{if:{properties:{kind:{enum:['back','forward','reload','keyDown','keyUp']}}},then:{not:{required:['target']}},else:{required:['target']}},{if:{properties:{kind:{const:'drag'}}},then:{required:['destination']},else:{not:{required:['destination']}}},{if:{properties:{kind:{enum:['press','keyDown','keyUp']}}},then:{required:['key']},else:{not:{required:['key']}}}];
+action.allOf.push({if:{required:['diagnoseInput'],properties:{diagnoseInput:{const:true}}},then:{required:['target']}});
 const field=obj({target:targetSchema,kind:{enum:['fill','select','check','uncheck']},value:selectValueSchema057,by:selectBySchema057,fillMethod:{enum:['playwright','native-dom'],description:'Fill only. Explicit native value setter and synthetic events for a supported text control; no automatic fallback.'}},['target','kind'],false);field.allOf=[{if:{properties:{kind:{enum:['fill','select']}}},then:{required:['value']},else:{not:{required:['value']}}},{if:{properties:{kind:{const:'select'}}},else:{not:{required:['by']}}},{if:{properties:{kind:{const:'fill'}}},then:{properties:{value:{type:'string'}}},else:{not:{required:['fillMethod']}}}];
 const duration=obj({ttlMs:positive(3600000)});
 export const routineSchemas=Object.freeze({

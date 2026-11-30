@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import { BrowserAccess } from '../tools/browser-access.mjs';
+import { mcpErrorResult } from '../tools/mcp-result.mjs';
 import { makeNavigationReceipt072, projectNavigationReceipt072 } from '../tools/navigation-receipt072.mjs';
 import { extensionPageProvider092 } from '../tools/extension-page-provider092.mjs';
 import { describeCatalogue } from '../tools/function-catalogue.mjs';
@@ -18,6 +19,7 @@ const skipped = process.env.DEVAIAYE_TEST_DISPOSABLE_CHROME !== '1';
 test('Battleground controls separate provider result, document, target, and effect', { skip: skipped }, async t => {
   const pages = new Map([
     ['/ready', '<h1 id="goal">Ready on this page</h1>'],
+    ['/geometry', '<div id="shown" style="width:15px;height:10px"></div><div id="zero" style="width:0;height:0"></div><div id="host"></div><script>document.getElementById("host").attachShadow({mode:"open"}).innerHTML="<button id=shadow-goal>Go</button>"</script>'],
     ['/warning', '<main><h1>Certifikát nelze ověřit</h1><button>Zpátky do bezpečí</button></main>'],
     ['/warning-with-goal', '<main><h1>Certificate guide</h1><button>Back to safety</button><p id="goal">Requested reference</p></main>'],
     ['/late-goal', '<i></i>'.repeat(1700) + '<main id="goal">Late in the tree</main>'],
@@ -26,7 +28,8 @@ test('Battleground controls separate provider result, document, target, and effe
     ['/challenge', '<h1>Access denied</h1>'],
     ['/rate', '<h1>Too many requests</h1>'],
     ['/frames', '<!DOCTYPE html><frameset cols="50%,50%"><frame src="/child"></frame><frame src="/child"></frame></frameset>'],
-    ['/child', '<p>Frame content</p>'],
+    ['/child', '<p>Frame content</p><table id="frame-grid"><tr><td id="frame-cell">Alpha</td><td>Other</td></tr></table>'],
+    ['/grid-scope', '<main id="pane"><button title="Control attributes consume a separate character budget">B</button><table id="table"><tr><td id="cell">Alpha <em id="part">Share</em></td><td>Other</td></tr></table></main>'],
     ['/changed', '<p>Changed frame</p>'],
     ['/ui', `<style>#scroll,#sticky {height:90px;overflow:auto;position:relative} #keep {position:sticky;top:0}</style>
       <div id="scroll"><div data-key="first" style="height:200px">first</div><div data-key="second" style="height:200px">second</div></div>
@@ -105,6 +108,18 @@ test('Battleground controls separate provider result, document, target, and effe
     const goal = document.createElement('p'); goal.id = 'goal'; goal.textContent = 'Delayed goal'; document.body.append(goal);
   }, 180); });
   assert.equal((await client.observeContent(7, { goal: { selector: '#goal' }, policy: 'until-goal', pollMs: 30 })).state, 'usable');
+  await open('/geometry');
+  const zero=await client.navigationStatus072(7,{goalSelector:'#zero'});
+  assert.deepEqual(zero.taskPostcondition,{state:'not-observed',count:1});
+  assert.equal((await client.preflight(7,{selector:'#zero'})).candidates[0].visible,false);
+  assert.equal((await client.navigationStatus072(7,{goalSelector:'#shown'})).taskPostcondition.state,'observed');
+  const main=await client.navigationStatus072(7,{goalSelector:'#shadow-goal'});
+  assert.equal(main.taskPostcondition.count,0);
+  assert.equal(main.coverage.goal.scope,'main-document-light-dom');
+  const shadow=await client.navigationStatus072(7,{goalSelector:'#shadow-goal',goalShadowPath:['#host']});
+  assert.equal(shadow.taskPostcondition.state,'observed');
+  assert.equal(shadow.coverage.goal.scope,'selected-open-shadow-root');
+  assert.equal((await client.navigationStatus072(7,{goalSelector:'#shadow-goal',goalShadowPath:['#absent']})).taskPostcondition.state,'context-unavailable');
 
   receipt = await open('/warning');
   const warning = await client.navigationStatus072(7, { receipt, goalSelector: '#goal' });
@@ -135,9 +150,27 @@ test('Battleground controls separate provider result, document, target, and effe
   assert.equal(frames.length, 3);
   assert.notDeepEqual(frames[1].readTarget.path, frames[2].readTarget.path);
   assert.match((await client.readFrame050(7, { target: frames[2].readTarget })).read.text, /Frame content/);
+  const frameGrid=await client.readFrame050(7,{target:frames[2].readTarget,selector:'#frame-cell',gridStructure:true});
+  assert.equal(frameGrid.read.grid.rows[0].cells[0].text,'Alpha');
+  assert.equal(frameGrid.read.grid.rows[0].contextOnly,true);
   await page.frames()[2].goto(base + '/changed');
   assert.equal((await client.readFrame050(7, { target: frames[2].readTarget })).state, 'source-changed');
   assert.equal((await client.readFrame050(7, { target: frames[1].readTarget })).state, 'observed');
+
+  await open('/grid-scope');
+  for(const [selector,text] of [['#cell','Alpha Share'],['#part','Share']]){
+   const selected=await client.readPage(7,{selector,gridStructure:true});
+   assert.equal(selected.grid.rows[0].contextOnly,true);
+   assert.equal(selected.grid.rows[0].cells.length,1);
+   assert.equal(selected.grid.rows[0].cells[0].text,text);
+   assert.equal(selected.grid.rows[0].cells[0].textScope,selector==='#part'?'selected-subtree':undefined);
+   assert.equal(selected.coverage.representations.grid.complete,true);
+  }
+  const controlCap=await client.readPage(7,{selector:'#pane',gridStructure:true,maxChars:23,independentBudgets:true});
+  assert.deepEqual(controlCap.coverage.representations,{dom:{complete:false,reason:'control-char-limit'},grid:{complete:true,reasons:[]}});
+  assert.equal(controlCap.grid.rows[0].cells[1].text,'Other');
+  const textCap=await client.readPage(7,{selector:'#pane',gridStructure:true,maxChars:6,collectControls:false,independentBudgets:true});
+  assert.deepEqual(textCap.coverage.representations.grid,{complete:false,reasons:['grid-text-limit']});
 
   await open('/ui');
   const pf = await client.preflight(7, { selector: '#same' });
@@ -181,11 +214,26 @@ test('Battleground controls separate provider result, document, target, and effe
   await assert.rejects(client.claimScopedPopup(7,{ref:firstRef}),{code:'POPUP_NOT_CURRENT'});
   await assert.rejects(client.claimScopedPopup(handoffB.lease.tabId,{ref:secondRef}),{code:'POPUP_NOT_CURRENT'});
   await open('/clipped');
-  const clipped=(await client.scrollPage(7,{selector:'#scroll',deltaY:220,timeoutMs:800,rowWitness})).result;
+  const clipped=(await client.scrollPage(7,{selector:'#scroll',deltaY:220,timeoutMs:1800,rowWitness})).result;
   assert.equal(clipped.geometry.after.y,220);
   assert.deepEqual(clipped.rowProgress.before,[]);
   assert.deepEqual(clipped.rowProgress.after,[]);
   assert.equal(clipped.rowProgress.state,'unverified');
+  await open('/ui');
+  await page.evaluate(()=>{
+   let samples=0;
+   window.IntersectionObserver=class {
+    constructor(callback){this.callback=++samples<=2?callback:null;}
+    observe(target){queueMicrotask(()=>this.callback?.([{target,isIntersecting:true,intersectionRect:{width:1,height:1}}]));}
+    disconnect(){this.callback=null;}
+   };
+  });
+  const lateProbe=(await client.scrollPage(7,{selector:'#sticky',deltaY:150,timeoutMs:1800,rowWitness})).result;
+  assert.deepEqual(lateProbe.rowProgress.before,['same']);
+  assert.deepEqual(lateProbe.rowProgress.after,['same']);
+  assert.equal(lateProbe.rowProgress.state,'keys-unchanged-at-sample');
+  assert.equal(lateProbe.rowProgress.coverage.afterStopReason,'later-intersection-timeout');
+  await open('/clipped');
   const capped=(await client.scrollPage(7,{selector:'#many',deltaY:2,timeoutMs:600,rowWitness})).result;
   assert.equal(capped.rowProgress.coverage.before.reason,'row-key-cap');
   assert.equal(capped.rowProgress.coverage.complete,false);
@@ -214,9 +262,13 @@ test('an expensive optional capture cannot block an affordable readiness probe o
   assert.equal(next.stopReason,'insufficient-capture-budget');
   assert.ok(next.coverage.samplesThisCall>0);
   assert.deepEqual(next.continuation.recovery.probeOnly,{capture:false});
-  const recovered=await coordinator.continueContent.call(c,handle,{callBudgetMs:2200,capture:false});
-  assert.equal(recovered.state,'usable');
-  assert.equal(recovered.continuation,null);
+  const short=await coordinator.continueContent.call(c,handle,{callBudgetMs:500});
+  assert.equal(short.coverage.samplesThisCall,0);
+  assert.ok(short.continuation.recovery.probeOnly.callBudgetMs>1000);
+  const suggested=await coordinator.continueContent.call(c,handle,{callBudgetMs:500,...short.continuation.recovery.probeOnly});
+  assert.equal(suggested.coverage.samplesThisCall,1);
+  assert.equal(suggested.state,'usable');
+  assert.equal(suggested.continuation,null);
 });
 
 test('scoped recipes compose ordinary navigation and explicit borrowed popup handoff',()=>{
@@ -226,6 +278,10 @@ test('scoped recipes compose ordinary navigation and explicit borrowed popup han
   const popup=describeCatalogue({provider,recipe:'popup-continuation'});
   assert.deepEqual(popup.steps.map(step=>step.method),['browser.routineAction','browser.claimScopedPopup','browser.readPage','browser.release']);
   assert.ok([...popup.steps,...observe.steps].every(step=>step.availableInCatalogue&&step.providerFit?.state==='scoped-page-route'));
+  assert.equal(popup.steps[3].invoke.mcp.action,'release');
+  assert.equal(popup.steps[3].tabIdFrom,'/lease/tabId');
+  assert.equal(describeCatalogue({provider,id:'browser.claimScopedPopup'}).item.guide,'EXTENSION092.md');
+  assert.equal(describeCatalogue({provider,recipe:'understand-control'}).steps.find(s=>s.method==='browser.frameAccessibility073').providerFit.state,'native-route-unavailable');
   assert.equal(describeCatalogue({recipe:'delayed-content'}).steps[0].method,'browser.openProgressive');
 });
 
@@ -265,4 +321,46 @@ test('a failed open retains a single direct main-frame error response, without r
   await assert.rejects(openResponse072(target,url,{}),failure);
   assert.equal(requests,2);
   assert.equal(target.listenerCount('response'),0);
+
+  const original=makeResponse(frame).request();
+  const finalUrl='https://example.test/terminal';
+  const terminal={...makeResponse(frame),url:()=>finalUrl,
+    request:()=>({...original,url:()=>finalUrl,redirectedFrom:()=>original})};
+  target.goto=async()=>{requests++;target.emit('response',terminal);throw failure;};
+  const redirected=await openResponse072(target,url,{});
+  assert.equal(redirected.mainResponse.redirectCount,1);
+  const redirectedReceipt=projectNavigationReceipt072(makeNavigationReceipt072({session:'s',
+    lease:{creationId:'a',connectionDocument:'c',tabId:7},requestedUrl:url,
+    startedAtUTC:new Date().toISOString(),error:{commandObservation},result:redirected}));
+  assert.equal(redirectedReceipt.response.redirectCount,1);
+  assert.equal(receiptAssessment(redirectedReceipt,context,null,null,url,'local-navigation-receipt').recordedRedirectCount,1);
+  const unrelated={...original,url:()=>url+'/unrelated'};
+  target.goto=async()=>{requests++;target.emit('response',{...terminal,request:()=>({...terminal.request(),redirectedFrom:()=>unrelated})});throw failure;};
+  await assert.rejects(openResponse072(target,url,{}),failure);
+  assert.equal(requests,4);
+  assert.equal(target.listenerCount('response'),0);
+});
+
+test('routine input diagnostics preserve uncertainty and report the sampled source',async()=>{
+ const client=new BrowserAccess('routine-input-fixture'),tabId=7;
+ client.leases.set(tabId,{owned:false,connectionDocument:'fixture'});
+ const source={document:'exact-document',url:'https://example.test/'};
+ client.preflight=async()=>({source,count:1,candidates:[{visible:true,inViewport:true,hitTest:{state:'observed-other'},
+  interactionHints:{document:{visibility:'hidden',hasFocus:false}}}]});
+ let dispatched=0;
+ client.effect=async(_tab,_input,_guard,seen)=>{
+  dispatched++;
+  assert.deepEqual(seen,{effectDocument:source.document,url:source.url});
+  throw Object.assign(Error('Test transport response missing'),{code:'TRANSPORT_RESULT_UNAVAILABLE',effectUnknown:true});
+ };
+ await assert.rejects(client.routineAction(tabId,{kind:'click',target:{selector:'#button'},diagnoseInput:true}),error=>{
+  const reply=mcpErrorResult(error);
+  assert.equal(reply.effectUnknown,true);
+  assert.equal(reply.diagnostic.visibility,'hidden');
+  assert.equal(reply.diagnostic.hasFocus,false);
+  assert.equal(reply.diagnostic.hitState,'observed-other');
+  assert.equal(reply.diagnostic.stability,'not-observed');
+  return true;
+ });
+ assert.equal(dispatched,1);
 });

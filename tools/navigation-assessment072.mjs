@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {dataProperty066,inspectData066} from './data-boundary066.mjs';
 import {projectCommandObservation072} from './command-observation072.mjs';
-import {navigationOutcomes072,projectNavigationWarnings072,challengeHeaderStates072} from './navigation-receipt072.mjs';
+import {navigationOutcomes072,projectNavigationWarnings072,challengeHeaderStates072,redirectCount072} from './navigation-receipt072.mjs';
 import {parseRetryAfterValue} from './retry-after.mjs';
 const origin = value => { try { const u=new URL(value); return ['http:','https:'].includes(u.protocol)?u.origin:u.protocol; } catch { return null; } };
 const hashURL=value=>{try{return createHash('sha256').update(new URL(value).href).digest('hex');}catch{return null;}};
@@ -11,7 +11,7 @@ const iso=x=>{if(typeof x!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d
 const str=x=>typeof x==='string'&&x.length>0&&x.length<=1024;
 const nullableString={type:['string','null']};
 const hashSchema={type:'string',pattern:'^[a-f0-9]{64}$'};
-export const navigationReceipt072Schema={type:'object',required:['kind','version','attemptId','session','tabId','connectionDocument','requestedOrigin','requestedUrlHash','startedAtUTC','finishedAtUTC','commandOutcome','committedDocument','committedUrlHash','response','commandObservation'],properties:{kind:{const:'navigation-receipt072'},version:{const:1},attemptId:{type:'string',minLength:1,maxLength:1024},session:{type:'string',minLength:1,maxLength:1024},tabId:{type:'integer',minimum:0},connectionDocument:{type:'string',minLength:1,maxLength:1024},requestedOrigin:nullableString,requestedUrlHash:hashSchema,startedAtUTC:{type:'string',format:'date-time'},finishedAtUTC:{type:'string',format:'date-time'},commandOutcome:{enum:navigationOutcomes072},snapshotState:{const:'unavailable'},committedDocument:nullableString,committedUrlHash:{anyOf:[hashSchema,{type:'null'}]},metadataWarnings:{type:'array',maxItems:16,items:{type:'string',maxLength:128}},response:{anyOf:[{type:'null'},{type:'object',required:['status','fromServiceWorker','urlOrigin','urlHash'],properties:{status:{type:['integer','null'],minimum:100,maximum:599},fromServiceWorker:{type:['boolean','null']},urlOrigin:{type:['string','null'],maxLength:8192},urlHash:{anyOf:[hashSchema,{type:'null'}]},retryAfter:{type:['string','null'],maxLength:256},retryAfterTruncated:{type:'boolean'},challengeHeader:{enum:challengeHeaderStates072},source:{const:'same-page-navigation-event'}}}]},commandObservation:{anyOf:[{type:'null'},{type:'object',required:['resultEnvelopeReceived','commandErrorObserved','navigationErrorCode','cancellationUnknown'],properties:{resultEnvelopeReceived:{type:'boolean'},commandErrorObserved:{type:['boolean','null']},navigationErrorCode:{anyOf:[{type:'null'},{type:'string',pattern:'^ERR_[A-Z0-9_]{1,100}$'}]},cancellationUnknown:{const:true}}}]}}};
+export const navigationReceipt072Schema={type:'object',required:['kind','version','attemptId','session','tabId','connectionDocument','requestedOrigin','requestedUrlHash','startedAtUTC','finishedAtUTC','commandOutcome','committedDocument','committedUrlHash','response','commandObservation'],properties:{kind:{const:'navigation-receipt072'},version:{const:1},attemptId:{type:'string',minLength:1,maxLength:1024},session:{type:'string',minLength:1,maxLength:1024},tabId:{type:'integer',minimum:0},connectionDocument:{type:'string',minLength:1,maxLength:1024},requestedOrigin:nullableString,requestedUrlHash:hashSchema,startedAtUTC:{type:'string',format:'date-time'},finishedAtUTC:{type:'string',format:'date-time'},commandOutcome:{enum:navigationOutcomes072},snapshotState:{const:'unavailable'},committedDocument:nullableString,committedUrlHash:{anyOf:[hashSchema,{type:'null'}]},metadataWarnings:{type:'array',maxItems:16,items:{type:'string',maxLength:128}},response:{anyOf:[{type:'null'},{type:'object',required:['status','fromServiceWorker','urlOrigin','urlHash'],properties:{status:{type:['integer','null'],minimum:100,maximum:599},fromServiceWorker:{type:['boolean','null']},urlOrigin:{type:['string','null'],maxLength:8192},urlHash:{anyOf:[hashSchema,{type:'null'}]},retryAfter:{type:['string','null'],maxLength:256},retryAfterTruncated:{type:'boolean'},challengeHeader:{enum:challengeHeaderStates072},source:{const:'same-page-navigation-event'},redirectCount:{type:'integer',minimum:1,maximum:12}}}]},commandObservation:{anyOf:[{type:'null'},{type:'object',required:['resultEnvelopeReceived','commandErrorObserved','navigationErrorCode','cancellationUnknown'],properties:{resultEnvelopeReceived:{type:'boolean'},commandErrorObserved:{type:['boolean','null']},navigationErrorCode:{anyOf:[{type:'null'},{type:'string',pattern:'^ERR_[A-Z0-9_]{1,100}$'}]},cancellationUnknown:{const:true}}}]}}};
 function retryHint(response,warnings,referenceAtUTC){
  const raw=response?.retryAfter;
  if(typeof raw!=='string'){
@@ -39,6 +39,8 @@ export function receiptAssessment(receipt,context,identity,frame,requestedUrl,re
  if(requestedUrl!==null&&hashURL(requestedUrl)!==r.requestedUrlHash)return {state:'request-mismatch',source:receiptSource};
  if(v?.source!==undefined&&(v.source!=='same-page-navigation-event'||r.commandOutcome!=='reported-error'||!(v.status>=400&&v.status<=599)))
   return {state:'invalid',source:receiptSource};
+ if(v?.redirectCount!==undefined&&(v.source!=='same-page-navigation-event'||!redirectCount072(v.redirectCount)))
+  return {state:'invalid',source:receiptSource};
  if(r.commandOutcome==='completed'){
   const snapshotState=r.snapshotState==='unavailable'||!r.committedDocument||!r.committedUrlHash?'unavailable':'recorded';
   const metadataWarnings=projectNavigationWarnings072(r.metadataWarnings);
@@ -58,11 +60,12 @@ export function receiptAssessment(receipt,context,identity,frame,requestedUrl,re
  const responseSource=v?.source;
  const observedResponse=responseSource==='same-page-navigation-event'?{
   recordedAttemptStatus:v.status,recordedResponseSource:responseSource,
+  ...(v.redirectCount?{recordedRedirectCount:v.redirectCount}:{}),
   ...(v.challengeHeader?{challengeHeader:{state:v.challengeHeader,source:responseSource,scope:'original-attempt'}}:{}),
   retryAfter:retryHint(v,projectNavigationWarnings072(r.metadataWarnings),r.finishedAtUTC)
  }:{};
  return {state:matchesUnreachable&&errFrame(frame)?'partial-error-frame-match':'attempt-only',source:receiptSource,attemptId:r.attemptId,commandOutcome:r.commandOutcome,commandObservation:o?{resultEnvelopeReceived:o.resultEnvelopeReceived,commandErrorObserved:o.commandErrorObserved,navigationErrorCode:o.navigationErrorCode,downloadCandidate:o.resultEnvelopeReceived===true&&o.commandErrorObserved===true&&o.downloadCandidate===true,cancellationUnknown:o.cancellationUnknown}:null,...observedResponse,
-  meaning:responseSource?'Direct response event was observed during the failed command. Current document binding remains unestablished.':'Reported command observation only; no confirmed frame/loader correlation or current cause. Matching unreachable URL is partial evidence, not proof.'};
+  meaning:responseSource?'A response event was linked to the failed navigation. Current document binding remains unestablished.':'Reported command observation only; no confirmed frame/loader correlation or current cause. Matching unreachable URL is partial evidence, not proof.'};
 }
 export function downloadHandoff072(attempt,receipt){
  const observed=attempt?.commandObservation;
@@ -86,6 +89,8 @@ export function projectNavigationSourceChange072(value){
   if(status===null||Number.isInteger(status)&&status>=100&&status<=599)attempt.recordedAttemptStatus=status;
   if(get('recordedResponseSource')==='same-page-navigation-event'&&command==='reported-error'&&Number.isInteger(status)&&status>=400&&status<=599)
    attempt.recordedResponseSource='same-page-navigation-event';
+  const redirects=get('recordedRedirectCount');
+  if(attempt.recordedResponseSource&&redirectCount072(redirects))attempt.recordedRedirectCount=redirects;
   const challengeHeader=get('challengeHeader'),headerState=dataProperty066(challengeHeader,'state');
   const headerSource=command==='completed'?'goto-response':attempt.recordedResponseSource;
   if(headerSource&&challengeHeaderStates072.includes(headerState)&&dataProperty066(challengeHeader,'source')===headerSource)

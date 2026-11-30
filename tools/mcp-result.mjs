@@ -26,6 +26,7 @@ function safeError(raw){
  e.effectDiagnostic.artifact=fields(get(d,'artifact'),['state','path','bytes','maxBytes','sha256']);
  e.defense=fields(get(raw,'defense'),['state','control','scope','reason','maliciousIntent'],512);
  e.diagnostic=fields(get(raw,'diagnostic'),['kind','state','phase','reason','field','limit','observed','matches','scope','next'],1024);
+ if(e.diagnostic.kind==='routine-input')Object.assign(e.diagnostic,fields(get(raw,'diagnostic'),['visibility','hasFocus','visible','inViewport','hitState','stability'],64));
  const systemCode=get(get(raw,'diagnostic'),'systemCode');
  if(e.diagnostic.kind==='data-boundary066'&&e.diagnostic.phase==='transport'&&typeof systemCode==='string'&&/^[A-Z][A-Z0-9_]{1,39}$/.test(systemCode))e.diagnostic.systemCode=systemCode;
  e.ownedCloseReceipt=fields(get(raw,'ownedCloseReceipt'),['tabId','creationId','closeRequest','verificationState','leasePersistence'],128);
@@ -104,7 +105,7 @@ export function mcpErrorResult(raw){
  if(e.serverEffect==='unknown')out.serverEffect='unknown';
  if(['complete','limit-exceeded','unknown'].includes(e.responseReceipt?.state)){out.responseReceipt={state:e.responseReceipt.state,meaning:'Response receipt does not establish server business effects.'};if(Number.isInteger(e.responseReceipt.status)&&e.responseReceipt.status>=100&&e.responseReceipt.status<=599)out.responseReceipt.status=e.responseReceipt.status;if(Number.isSafeInteger(e.responseReceipt.bytes)&&e.responseReceipt.bytes>=0)out.responseReceipt.bytes=e.responseReceipt.bytes;}
  if(Number.isSafeInteger(e.ownedCloseReceipt.tabId)&&e.ownedCloseReceipt.tabId>=0&&['accepted','unknown','not-dispatched'].includes(e.ownedCloseReceipt.closeRequest)){const c=e.ownedCloseReceipt;out.ownedCloseReceipt={tabId:c.tabId,closeRequest:c.closeRequest,verificationState:['absent-observed','page-closure-observed','present','unknown','not-requested'].includes(c.verificationState)?c.verificationState:'unknown',leasePersistence:['saved','failed'].includes(c.leasePersistence)?c.leasePersistence:'unchanged',next:'Inspect the original creation, never automatically repeat remove.'};if(typeof c.creationId==='string'&&/^[A-Za-z0-9_-]{1,96}$/.test(c.creationId))out.ownedCloseReceipt.creationId=c.creationId;}
- if(['data-boundary066','png-defense067','schema-validation082','semantic-scope','frame-ax073','result-mode087','selector090','provider-capability100'].includes(e.diagnostic.kind))out.diagnostic=e.diagnostic;
+ if(['data-boundary066','png-defense067','schema-validation082','semantic-scope','frame-ax073','result-mode087','selector090','provider-capability100','routine-input'].includes(e.diagnostic.kind))out.diagnostic=e.diagnostic;
  if(Object.keys(e.defense).length)out.defense=e.defense;
  const {exportId,cleanup:exportCleanup,recovery:exportRecovery,watchCleanup,...recovery}=projected;
  for(const key of ['handle','recoveryHandle','observerHandle'])if(projected[key])out[key]=projected[key];if(typeof e.operationId==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(e.operationId))recovery.operationId=e.operationId;if(Number.isSafeInteger(e.tabId)&&e.tabId>=0)recovery.tabId=e.tabId;
