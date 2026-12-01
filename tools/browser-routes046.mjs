@@ -3,6 +3,7 @@ import {safeResourceURL} from './browser-inspection.mjs';
 import {discoveryRuntime} from './browser-discovery.mjs';
 import {frameReadTarget,runSelectedFrame} from './browser-frame-summary050.mjs';
 import {inspectData066} from './data-boundary066.mjs';
+import {readTargetIdentity,runTargetRead} from './browser-read-failure.mjs';
 
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const methods=['get','put','post','delete','options','head','patch','trace'];
@@ -66,10 +67,10 @@ export function installRoutes046Methods(clientClass){
    result.coverage.discovery={truncated:frame.discovery.truncated,scope:'selected child document light DOM and optional resource timing',visitedNodes:frame.discovery.visited,performance:frame.discovery.performanceState};
    return {...result,state:'observed',frameTarget};
   }
-  const before=await this.identity(tabId);
+  const before=await readTargetIdentity(this,tabId,'pre-read-identity');
   const discovery=await this.discoverRoutes(tabId,{maxItems,maxBytes,maxNodes,includePerformance,responseHandle});
-  const dom=await this.run(await this.targetCode(tabId,`return target.evaluate(${declarationsRuntime.toString()},${scriptValue({maxNodes,maxItems})});`));
-  const after=await this.identity(tabId);
+  const dom=await runTargetRead(this,tabId,`return target.evaluate(${declarationsRuntime.toString()},${scriptValue({maxNodes,maxItems})});`);
+  const after=await readTargetIdentity(this,tabId,'post-read-identity');
   if(before.url!==after.url||before.document!==after.document)throw Error('Diagnosis source document changed');
   const result=analyzeRoutes046({...analysis,baseURL:before.url,discovery,declarations:dom.items});
   result.coverage.truncated||=dom.truncated;

@@ -74,6 +74,15 @@ test('guide IDs and rendered help reach actual packaged guide bytes across CLI a
  assert.match(nested.inputSchema.properties.text.description,/See docs\/PEER068\.md\./);
  const recipe = await call('devaiaye_catalog',{id:'browser.runSourceRecipe',minimal:true});
  assert.match(recipe.item.invoke.relatedCli.meaning,/See docs\/FIELD_ENGINE\.md\./);
+ const entries = await call('devaiaye_catalog',{surface:'mcp',family:'gateway'});
+ assert.equal(entries.items.find(item=>item.id==='browser.open').invoke.mcp.action,'open');
+ assert.equal(entries.items.find(item=>item.id==='browser.tabs').invoke.mcp.action,'tabs');
+ const unknown = await client.callTool({name:'devaiaye_schema',arguments:{method:'browser.observAria'}});
+ assert.equal(unknown.isError,true);
+ const error = JSON.parse(unknown.content[0].text);
+ assert.equal(error.code,'PARITY_SCHEMA_UNKNOWN');
+ assert.equal(error.suggestedSchemaIds[0],'browser.observeAria');
+ assert.equal(error.dispatch,'not-attempted');
 });
 
 test('read discovery and geospatial recipes preserve interface coverage in CLI', () => {
@@ -88,9 +97,10 @@ test('read discovery and geospatial recipes preserve interface coverage in CLI',
  const scoped=cli('catalog','--recipe','geospatial-fieldwork','--recipe-surface','mcp','--provider','playwright-extension-pages');
  assert.equal(scoped.surfaceCoverage.complete,true);
  assert.deepEqual(scoped.steps.filter(step=>step.method).map(step=>step.method),[
-  'browser.readPage','browser.frameSummary','browser.readFrame050','browser.controlCandidates','browser.captureParityVisual','browser.diagnoseRoutes',
+  'browser.readPage','browser.frameSummary','browser.readFrame050','browser.controlCandidates','browser.captureParityVisual','browser.captureParityVisual','browser.diagnoseRoutes',
  ]);
- assert.equal(scoped.steps.find(step=>step.method==='browser.captureParityVisual').when,'only-when-rendered-pixels-matter');
+ assert.equal(scoped.goalCoverage.state,'partial');
+ assert.deepEqual(scoped.goalCoverage.omits.map(step=>step.method),['browser.downloadMediaAsset','browser.navigationStatus072']);
  const viewer=describeCatalogue({recipe:'visible-viewer-evidence',recipeSurface:'mcp',provider:'playwright-extension-pages'});
  assert.equal(viewer.surfaceCoverage.complete,true);
  assert.deepEqual(viewer.steps[0].options,{visualInventory:12,frameOwnerHint:true,textBlocks:true,compactWhitespace:true,independentBudgets:true});
@@ -295,7 +305,8 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
  });
  await assert.rejects(client.readPage(1,{selector:'#only-in-frame'}),error=>{
   assert.equal(error.code,'READ_PAGE_SCOPE_NOT_FOUND');
-  assert.match(error.diagnostic.next,/frameSummary/);
+  assert.match(error.diagnostic.next,/current document/);
+  assert.equal(mcpErrorResult(error).diagnostic.nextStep,undefined);
   return true;
  });
  await assert.rejects(client.readPage(1,{selector:'#cell',gridPage:{rows:1}}),{code:'READ_PAGE_GRID_SCOPE_REQUIRED'});
@@ -528,6 +539,103 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
  const restart=wrongPage.coverage.nextSteps.find(step=>step.optionsPatch?.gridPage);
  assert.deepEqual(restart.optionsPatch.gridPage,{rows:1,expectedDocument:activeDirect.gridPage.document});
  assert.equal((await client.readPage(1,{...activeBound,...restart.optionsPatch})).coverage.required['active-option'].state,'resolved');
+ await t.test('active option ID scope matches the emitted CSS locator and blocks an ambiguous handoff',async()=>{
+  await page.evaluate(()=>{
+   const fixture=document.createElement('section');
+   fixture.id='active-scope-fixture';
+   fixture.innerHTML='<div id="active-shadow-host"></div><div id="active-other-host"></div><div id="active-closed-host"></div>';
+   document.body.append(fixture);
+   const tree=fixture.firstElementChild.attachShadow({mode:'open'});
+   tree.innerHTML='<div id="active-shadow-list" role="listbox"><div role="option"></div></div>';
+   const list=tree.firstElementChild;
+   const id='shadow-active >> "quoted"';
+   list.firstElementChild.id=id;
+   list.ariaActiveDescendantElement=list.firstElementChild;
+   const other=fixture.children[1].attachShadow({mode:'open'});
+   other.innerHTML='<div></div>';
+   other.firstElementChild.attachShadow({mode:'open'}).append(list.firstElementChild.cloneNode(true));
+   fixture.lastElementChild.attachShadow({mode:'closed'}).append(list.firstElementChild.cloneNode(true));
+  });
+  try{
+   const request={selector:'#active-shadow-list',requireResolved:['active-option']};
+   const active=await client.readPage(1,request);
+   const bare=await page.locator('#active-shadow-list [role=option]').evaluate(el=>'css=[id="'+CSS.escape(el.id)+'"]');
+   const scope='document-open-shadow-roots';
+   assert.equal((await client.preflight(1,{selector:bare})).count,2);
+   assert.equal((await client.preflight(1,{selector:'#active-shadow-list >> '+bare})).count,1);
+   assert.equal(active.listboxOptions[0].active,true);
+   assert.deepEqual(active.listboxOptions[0].idResolution,{state:'unique',matches:1});
+   assert.deepEqual(active.listboxActiveReference.idLocator,{scope,state:'ambiguous',matches:2});
+   assert.deepEqual(active.coverage.required['active-option'].fields,{id:false,label:false});
+   const flow=await execute('active-shadow-duplicate','readPage',request);
+   assert.deepEqual(flow.full.steps.map(step=>step.status),['partial','skipped-dependency']);
+   await page.locator('#active-shadow-list').evaluate(list=>{
+    list.setAttribute('aria-activedescendant',list.firstElementChild.id);
+    list.firstElementChild.textContent='Complete option label';
+   });
+   const labelled=await client.readPage(1,request);
+   assert.equal(labelled.listboxActiveReference.source,'aria-activedescendant');
+   assert.equal(labelled.coverage.required['active-option'].state,'resolved');
+   assert.deepEqual(labelled.coverage.required['active-option'].fields,{id:false,label:true});
+   await page.locator('#active-other-host').evaluate(el=>el.remove());
+   await page.locator('#active-shadow-list [role=option]').evaluate(el=>{el.textContent='';});
+   const unique=await client.readPage(1,request);
+   assert.equal(unique.coverage.required['active-option'].state,'resolved');
+   assert.deepEqual(unique.coverage.required['active-option'].fields,{id:true,label:false});
+   assert.deepEqual(unique.listboxActiveReference.idLocator,{scope,state:'unique',matches:1,selector:bare});
+   assert.equal((await client.preflight(1,{selector:unique.listboxActiveReference.idLocator.selector})).count,1);
+   const good=await execute('active-shadow-unique','readPage',request);
+   assert.deepEqual(good.full.steps.map(step=>step.status),['completed','completed']);
+   await page.locator('#active-scope-fixture').evaluate(root=>{
+    const fragment=document.createDocumentFragment();
+    for(let i=0;i<10000;i++)fragment.append(document.createElement('span'));
+    root.append(fragment);
+   });
+   const incomplete=await client.readPage(1,request);
+   assert.equal(incomplete.listboxActiveReference.idLocator.state,'unverified');
+   assert.equal(incomplete.coverage.required['active-option'].reason,'active-option-id-unverified');
+   assert.deepEqual(incomplete.coverage.required['active-option'].fields,{id:false,label:false});
+  }finally{await page.locator('#active-scope-fixture').evaluate(el=>el.remove());}
+ });
+ await t.test('guarded listbox paging detects active-node changes for both reference forms',async()=>{
+  await page.evaluate(()=>{
+   const list=document.createElement('div');
+   list.id='active-cursor-list';
+   list.setAttribute('role','listbox');
+   list.innerHTML='<div id="cursor-first" role="option">First</div><div id="cursor-second" role="option">Second</div>';
+   document.body.append(list);
+  });
+  const list=page.locator('#active-cursor-list');
+  const read=(cursor)=>client.readPage(1,{selector:'#active-cursor-list',gridPage:{rows:1,guardContinuation:true,...(cursor?{cursor}:{})}});
+  try{
+   for(const form of ['native','attribute']){
+    const setActive=(index)=>list.evaluate((node,{form,index})=>{
+     const active=node.children[index];
+     if(form==='native')node.ariaActiveDescendantElement=active;
+     else node.setAttribute('aria-activedescendant',active.id);
+    },{form,index});
+    await setActive(0);
+    const {gridPage:{nextCursor,cursorCoverage},listboxOptions}=await read();
+    assert.ok(nextCursor);
+    assert.match(cursorCoverage.activeElementIdentity,/same observed target node/);
+    assert.equal(listboxOptions[0].active,true);
+    const unchanged=await read(nextCursor);
+    assert.equal(unchanged.gridPage.cursorState,'prefix-matched');
+    assert.equal(unchanged.listboxOptions[0].active,false);
+    await setActive(1);
+    await assert.rejects(read(nextCursor),{code:'READ_PAGE_GRID_CONTINUATION_CHANGED'});
+    await setActive(0);
+    assert.equal((await read(nextCursor)).gridPage.cursorState,'prefix-matched');
+    await list.evaluate((node,form)=>{
+     const active=node.firstElementChild.cloneNode(true);
+     node.firstElementChild.replaceWith(active);
+     if(form==='native')node.ariaActiveDescendantElement=active;
+    },form);
+    assert.equal((await read()).listboxOptions[0].active,true);
+    await assert.rejects(read(nextCursor),{code:'READ_PAGE_GRID_CONTINUATION_CHANGED'});
+   }
+  }finally{await list.evaluate(el=>el.remove());}
+ });
  const astral='#'+'𐐀'.repeat(2048),frameAstral='#'+'𐐀'.repeat(512);
  await page.locator('#one').evaluate((element,id)=>element.id=id,astral.slice(1));
  await page.frameLocator('iframe[src="/routes"]').locator('#frame-lines').evaluate((element,id)=>element.id=id,frameAstral.slice(1));
@@ -542,6 +650,21 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
  const viewerRoutes=await client.diagnoseRoutes(1,{...routeStep.options,[routeStep.binding.option]:routeFrame,details:true});
  assert.match(JSON.stringify(viewerRoutes),/frame-only/);
  assert.doesNotMatch(JSON.stringify(viewerRoutes),/top-only/);
+ await t.test('both emitted viewer capture branches capture the selected pixels',async()=>{
+  const childPanel=page.frameLocator('iframe[src="/routes"]').locator(frameAstral);
+  await childPanel.scrollIntoViewIfNeeded();
+  const clip=await childPanel.boundingBox();
+  assert.ok(clip);
+  const branches=viewer.steps.filter(step=>step.method==='browser.captureParityVisual');
+  for(const step of branches){
+   const fixture={output:join(directory,'viewer-'+step.options.mode+'.png'),selector:'#lines',clip};
+   const options={...step.options,...Object.fromEntries(step.requiredFields.map(key=>[key,fixture[key]]))};
+   const result=await client.developerFeature(1,{method:step.invoke.mcp.requestMethod,options});
+   assert.equal(result.coverage.surface,step.options.mode);
+   assert.ok(result.bytes>0);
+   await access(fixture.output);
+  }
+ });
  await page.locator('#one, p.duplicate').first().evaluate(element=>element.id='one');
  await page.frameLocator('iframe[src="/routes"]').locator(frameAstral).evaluate(element=>element.id='frame-lines');
  const denied=join(directory,'denied.png');
@@ -657,7 +780,13 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
   assert.deepEqual(diagnostic.nextStep,nextFrame);
   return true;
  });
- await assert.rejects(client.readPage(1,{selector:'#absent'}),error=>mcpErrorResult(error).diagnostic.scope==='explicit');
+ await assert.rejects(client.readPage(1,{selector:'#absent'}),error=>{
+  const {diagnostic}=mcpErrorResult(error);
+  assert.equal(diagnostic.scope,'explicit');
+  assert.equal(diagnostic.childFrames,1);
+  assert.equal(diagnostic.nextStep,undefined);
+  return true;
+ });
  const result=await client.frameSummary(1,{includeReadTargets:true});
  assert.equal((await client.readFrame050(1,{target:result.frames.find(row=>row.readTarget).readTarget,selector:'#frame-lines',textBlocks:true})).read.text,'A\nB');
 });

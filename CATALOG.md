@@ -7,6 +7,7 @@ Guide paths are relative to the selected release directory. See the [documentati
 node bin/devaiaye.mjs catalog
 node bin/devaiaye.mjs catalog --query "download"
 node bin/devaiaye.mjs catalog --family diagnostics
+node bin/devaiaye.mjs catalog --surface mcp --family gateway
 node bin/devaiaye.mjs catalog --method browser.readPage --minimal
 node bin/devaiaye.mjs catalog --recipe timed-reading
 node bin/devaiaye.mjs catalog --recipe ambiguous-elements --provider playwright-extension-pages --recipe-surface mcp
@@ -18,10 +19,15 @@ node bin/devaiaye.mjs schema browser.readPage
 
 Use `devaiaye_catalog` and `devaiaye_schema` for the same discovery over MCP. The catalogue indicates which operations are callable from CLI, MCP, or the Node library. It can be queried before attaching Chrome. Use `doctor` and scoped capability checks after configuration to establish actual availability.
 
+The MCP surface lists rows with registered MCP invocations. Each row keeps
+its original `via` value and exposes `invoke.mcp`. Use its `schemaId`
+when present, including `mcp.browser.attach` for the attach wrapper.
+
 Recipe `surfaceCoverage` describes registration on the selected interface.
 With a declared provider, `providerCoverage` lists known unavailable native
 steps and scoped alternatives where available. Target access still requires
 live verification. `not-qualified` denotes a missing static provider profile.
+The scoped map recipe also reports `goalCoverage` for omitted task steps.
 
 For the scoped Playwright Extension provider, try `catalog --method browser.loadedResources --provider playwright-extension-pages --minimal` or the MCP catalogue with `id`, `provider` and `minimal: true`. A listed `requiredCapability` describes a prerequisite. Provider-specific results can offer a separate bounded observation with its own scope. See [connection capabilities](docs/EXTENSION092.md#available-methods).
 

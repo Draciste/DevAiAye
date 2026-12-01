@@ -19,6 +19,7 @@ import {opencli073Methods} from './opencli073.mjs';
 import {navigation072Methods} from './browser-navigation072.mjs';
 import {commandObservation072,projectCommandObservation072} from './command-observation072.mjs';
 import {makeNavigationReceipt072,saveNavigationReceipt072} from './navigation-receipt072.mjs';
+import {runTargetRead} from './browser-read-failure.mjs';
 import {openResponse072} from './open-response072.mjs';
 import {downloadHandoff072} from './navigation-assessment072.mjs';
 import {googleChrome071Methods,cleanupVitals071} from './googlechrome071.mjs';
@@ -803,7 +804,7 @@ export class BrowserAccess {
   if(mode==='diff'&&previous&&(previous.coverage?.selection??'unique')!==selection)throw Error('Diff requires the same selection policy');
   if(maxItems!==undefined&&(!Number.isSafeInteger(maxItems)||maxItems<0))throw RangeError('maxItems must be a non-negative safe integer');
   const args=scriptValue({selector,source,limits:observationLimits,selection,selectorWaitMs},json);
-  const collected=await this.run(await this.targetCode(tabId,`const input=${args};
+  const collected=await runTargetRead(this,tabId,`const input=${args};
    const inspect=${inspectObservationSource.toString()};
    const identify=()=>String(performance.timeOrigin);
    if(input.source==='dom'){
@@ -859,7 +860,7 @@ export class BrowserAccess {
      return {error:matches===0?'no-match':matches>1&&input.selection==='unique'?'ambiguous-match':'selection-changed',matches};
     }
     throw error;
-   }`),{admissionGuard:guard.check,maxOutputBytes:observationLimits.transportBytes});
+   }`,{admissionGuard:guard.check,maxOutputBytes:observationLimits.transportBytes});
   guard.check();
   if(collected?.error==='source_changed')throw Object.assign(Error('Document changed during observation; no snapshot or diff was produced.'),{code:'SOURCE_CHANGED',dispatch:'attempted-result-unusable',effectUnknown:false});
   if(collected?.error==='invalid-selector')throw Object.assign(Error('The snapshot selector has invalid syntax.'),{

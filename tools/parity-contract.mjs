@@ -23,6 +23,38 @@ export const parityQuerySchema={
  }
 };
 const queryError=(code,message)=>Object.assign(Error(message),{code,dispatch:'not-attempted',effectUnknown:false});
+const schemaIntentHints=new Map([
+ ['openpage',['open']],['openowned',['open']],
+ ['snapshot',['observeRetained082','captureParityVisual']]
+]);
+function nameDistance(left,right){
+ let prior=Array.from({length:right.length+1},(_,i)=>i);
+ for(let i=0;i<left.length;i++){
+  const row=[i+1];
+  for(let j=0;j<right.length;j++)
+   row.push(Math.min(prior[j+1]+1,row[j]+1,prior[j]+Number(left[i]!==right[j])));
+  prior=row;
+ }
+ return prior.at(-1);
+}
+function unknownSchema(method,browser,local){
+ const split=/^(mcp\.browser\.|browser\.|local\.)?([\w-]{3,80})$/.exec(method);
+ const candidates=[];
+ if(split){
+  const [,prefix,query]=split,lower=query.toLowerCase();
+  for(const [namespace,names] of [['browser.',Object.keys(browser)],['local.',Object.keys(local)],['mcp.browser.',['attach']]]){
+   if(prefix&&prefix!==namespace)continue;
+   for(const name of names){
+    const intent=namespace==='browser.'&&schemaIntentHints.get(lower)?.includes(name);
+    const distance=intent?-1:nameDistance(lower,name.toLowerCase());
+    if(distance<=Math.min(3,Math.max(1,Math.floor(query.length/4))))candidates.push({id:namespace+name,distance});
+   }
+  }
+ }
+ const suggestedSchemaIds=candidates.sort((a,b)=>a.distance-b.distance).slice(0,3).map(candidate=>candidate.id);
+ const next=suggestedSchemaIds.length?'Try '+suggestedSchemaIds.join(', ')+'.':'Use the catalogue to search for the operation or request the list of typed contracts.';
+ return Object.assign(queryError('PARITY_SCHEMA_UNKNOWN','No typed schema for the requested method. '+next),{suggestedSchemaIds});
+}
 export function describeParityContract(method){
  const browser={...mcpLifecycle,attach:{kind:'lifecycle',entry:'attach',inputSchema:attachSchema077,schemaArgument:'options',guide:'docs/CONNECTION077.md'},...Object.fromEntries(Object.entries(developerRegistry).filter(([,v])=>v.inputSchema).map(([k,v])=>[k,{kind:v.kind,inputSchema:v.inputSchema,schemaArgument:v.schemaArgument,entry:'dev',guide:v.guide}]))};
  const local=Object.fromEntries(Object.entries(offlineContracts082).map(([k,v])=>[k,{...v,schemaArgument:'request'}]));
@@ -30,13 +62,14 @@ export function describeParityContract(method){
   if(typeof method!=='string'||!method.trim())throw queryError('INVALID_SCHEMA_QUERY','Exact nonblank method name or qualified schema ID required');
   if(method===attachMcpSchemaId085)return structuredClone({method:'attach',id:method,...mcpLifecycle.attach,mcp:browserMcpInvocation085('attach'),limits:browserLimits});
   let name=method,namespace;
-  if(method.startsWith('browser.')||method.startsWith('local.')){[namespace,...name]=method.split('.');name=name.join('.');}
+  if(method.startsWith('browser.')||method.startsWith('local.')){const dot=method.indexOf('.');namespace=method.slice(0,dot);name=method.slice(dot+1);}
   const own=(o,k)=>Object.hasOwn(o,k)?o[k]:undefined;
   const browserName=own(browser,name)?name:browserActionForMethod(name)??name;
   const browserContract=namespace==='local'?undefined:own(browser,browserName);
   const localContract=namespace==='browser'?undefined:own(local,name);
   const found=browserContract&&localContract?null:browserContract??localContract;
-  if(!found)throw queryError(browserContract&&localContract?'PARITY_SCHEMA_AMBIGUOUS':'PARITY_SCHEMA_UNKNOWN','No unique typed parity contract for method; use an exact browser./local. ID');
+  if(browserContract&&localContract)throw queryError('PARITY_SCHEMA_AMBIGUOUS','No unique typed parity contract for method; use an exact browser./local. ID');
+  if(!found)throw unknownSchema(method,browser,local);
   const scope=browserContract?'browser':'local';
   if(browserContract)name=browserName;
   const mcp=scope==='browser'?browserMcpInvocation085(found.entry,found.kind==='lifecycle'?{}:{method:name,kind:found.kind}):null;

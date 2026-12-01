@@ -6,8 +6,10 @@ const dataDrift=v=>v.kind==='site-adapter061'&&Array.isArray(v.issues)&&v.issues
 const documentEnvelope=new Set(['page-health','login-surface046','session-auth-observation046','css-media-candidates']);
 const observationKinds=new Set(['content-observation084','progressive-open084']);
 const activeOptionReasons=new Set(['multiple-active-option-owners','active-option-sources-incomplete',
- 'active-option-not-in-returned-rows','active-option-reference-unresolved','active-option-value-unavailable','active-option-id-ambiguous']);
+ 'active-option-not-in-returned-rows','active-option-reference-unresolved','active-option-value-unavailable','active-option-id-ambiguous','active-option-id-unverified']);
 export function activeSourceAdvice({reason,sourceStates}={}){
+ if(reason==='active-option-id-unverified')
+  return 'The active node was observed but the ID could not be verified in the consuming locator scope. Inspect the intended owner and use a verified scoped locator or label.';
  if(reason==='active-option-id-ambiguous')
   return 'The active node was observed but its ID matches several elements. Inspect the intended listbox with a scoped locator and independently verify a usable label or element reference.';
  if(reason==='active-option-sources-incomplete'){

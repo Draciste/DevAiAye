@@ -12,6 +12,7 @@ import {dataProperty066} from './data-boundary066.mjs';
 import {unsatisfiedBaselineSchema078,validateAudit078} from './audit078.mjs';
 import {fieldRuntimeSource,visibleTextPredicate} from './field-runtime.mjs';
 import {pageContentTrust108} from './page-safety108.mjs';
+import {runTargetRead as read} from './browser-read-failure.mjs';
 
 // Private evidence for projected reads. Keeping it off the result object also
 // keeps it out of stdout, retained artifacts and structural inspections.
@@ -23,6 +24,11 @@ export const gridReadRecovery=Object.freeze({
  grid_continuation_changed:'The selected structural scope, cursor format, paging options or guarded prefix changed. Restart paging from the current scope.',
  grid_continuation_unverified:'The traversal could not verify the preceding rows within the current bounds. Increase the node budget or start from a narrower scope.'
 });
+export function controlBudgetRecovery(coverage,method){
+ if(coverage?.endReason!=='maxItems'||!coverage.representations?.dom?.reasons?.includes('control-item-limit'))return;
+ return {method,reuseScope:true,optionsPatch:{collectControls:false},
+  reason:'The control inventory stopped the text traversal. Read the same scope without collecting controls. Use a separate control inspection if needed.'};
+}
 export function gridPageNextStep(result,request,{method='browser.readPage',maxItems=1000,maxChars=100000,maxNodes=100000}={}){
  const page=result?.gridPage;
  const required=result?.coverage?.required?.['active-option'];
@@ -198,20 +204,6 @@ function locatorSpec(spec, fallback){
  else expr=`${base}.getByText(${scriptValue(spec.text)},{exact:true})`;
  return spec.nth===undefined?expr:`${expr}.nth(${spec.nth})`;
 }
-async function read(client,tabId,body,options,targetOptions){
- let stage='target-preparation';
- try{const code=await client.targetCode(tabId,body,targetOptions);stage='read-command';return await client.run(code,options);}
- catch(cause){
-  const message=dataProperty066(cause,'message');
-  const invalidSelector=stage==='read-command'&&playwrightSelectorSyntaxError(message);
-  const err=Object.assign(Error(invalidSelector?'The provider rejected the CSS selector syntax.':'Read operation failed; no mutation was dispatched.',{cause}),{
-   code:'READ_OPERATION_FAILED',tabId,effectUnknown:false,
-   readDiagnostic:{stage,...(invalidSelector?{category:'invalid-selector'}:{}),claim:client.leases?.has?.(tabId)?'present-locally':'unverified'}
-  });
-  if(cause?.targetDiagnostic)err.targetDiagnostic=cause.targetDiagnostic;
-  throw err;
- }
-}
 function postcondition(p){if(!p||typeof p!=='object'||Array.isArray(p))throw new Error('Explicit postcondition required');const keys=Object.keys(p);if(keys.some(k=>!['selector','text','url','attribute','value','count'].includes(k))||!keys.length)throw new Error('Invalid postcondition');if(p.selector!==undefined)selector(p.selector,'postcondition selector');if(p.text!==undefined&&(typeof p.text!=='string'||!p.text||!withinCodePoints(p.text,4096)||!p.selector))throw new Error('Postcondition text requires selector');assertions(p);if(p.url!==undefined&&(typeof p.url!=='string'||!p.url||!withinCodePoints(p.url,8192)))throw new Error('Invalid postcondition URL');}
 function assertions(p){
  if(p.attribute!==undefined){const a=p.attribute;if(!a||typeof a!=='object'||Array.isArray(a)||Object.keys(a).some(k=>!['name','value'].includes(k))||typeof a.name!=='string'||! /^[a-zA-Z_:][a-zA-Z0-9_.:-]{0,127}$/.test(a.name)||typeof a.value!=='string'||!withinCodePoints(a.value,4096)||!p.selector)throw new Error('Invalid attribute assertion');}
@@ -319,18 +311,23 @@ export const workflowMethods={
   const page=dataProperty066(acquired,'page');
   const result=page??acquired;
   if(result?.error){
-   const frameHint=result.error==='scope_not_found'&&result.childFrames>0? 'Use frameSummary with includeReadTargets and readFrame050 for a selected child document.':null;
+   const frameHint=result.error==='scope_not_found'&&acquired.scopeChoice==='frameset'&&result.childFrames>0?
+    'Use frameSummary with includeReadTargets and readFrame050 for a selected child document.':null;
    const e=new Error('Read failed: '+result.error+(frameHint?'. '+frameHint:''));
    Object.assign(e,{code:'READ_PAGE_'+result.error.toUpperCase(),effectUnknown:false,dispatch:'attempted-result-unusable',
     diagnostic:{kind:'semantic-scope',reason:result.error,scope:acquired.scopeChoice,matches:result.matches,field:result.selectorField,
+     ...(result.error==='scope_not_found'?{childFrames:result.childFrames}:{}),
      ...(result.stage?{phase:result.stage,matchesAfter:result.matchesAfter}:{}),
-     ...(frameHint?{childFrames:result.childFrames,nextStep:{method:'browser.frameSummary',options:{includeReadTargets:true}}}:{}),next:frameHint??(
+     ...(frameHint?{nextStep:{method:'browser.frameSummary',options:{includeReadTargets:true}}}:{}),next:frameHint??(
      result.error==='scope_evaluation_timeout'?'The selector initially had one match. Recheck the target and current document before retrying; matchesAfter is a separate observation.':
      result.error==='scope_ambiguous'?'Narrow the selector within the current document or choose an explicit nth match after verifying the intended element.':
-      Object.hasOwn(gridReadRecovery,result.error)?gridReadRecovery[result.error]:'Check the explicit selector and the current document.')}});
+      Object.hasOwn(gridReadRecovery,result.error)?gridReadRecovery[result.error]:
+       result.error==='scope_not_found'?'Verify the current document and selector on the same tab. Inspect a frame only if the intended content is known to be embedded.':'Check the explicit selector and the current document.')}});
    throw e;
   }
   const nextSteps=[];const coverage=result?.coverage;
+  const controlsRetry=controlBudgetRecovery(coverage,'browser.readPage');
+  if(controlsRetry)nextSteps.push(controlsRetry);
   if(coverage?.controlsOmitted)nextSteps.push({method:'browser.semanticControls',surface:'developer and library',reason:'Control metadata omitted; inspect the selected control scope without repeating all prose.',optionsHint:'Choose selectorDetail hints/none and includeContext/includeCandidates only when needed.',detail:'catalog --method browser.semanticControls'});
   if(coverage?.textOmitted||coverage?.endReason==='maxNodes'||coverage?.endReason==='maxChars')nextSteps.push({method:'browser.readPage',surface:'developer and library',reason:'Selected text or traversal incomplete; choose a narrower meaningful scope or explicit larger budget.',detail:'catalog --method browser.readPage'});
   const paging=gridPageNextStep(result,req);
@@ -445,7 +442,13 @@ const original=${scriptValue(original)},sameSource=async()=>{try{const current=a
 const sourceRefusal=()=>({verified:false,preActionReceipt:${scriptValue(receipt)},sourceChanged:true});
 if(!await sameSource())return sourceRefusal();
 if(${focusTarget}){await target.bringToFront();if(!await sameSource())return {verified:false,preActionReceipt:${scriptValue(receipt)},sourceChanged:true,focusChanged:true};}
-${operation};${selection?selectReceiptCode057('loc',selection.mode,value):''}
+try{${operation};}catch(error){
+ if(error?.name!=='TimeoutError')throw error;
+ const log=typeof error.message==='string'?error.message.slice(0,16384):'';
+ return {verified:false,commandTimeoutReceipt:${scriptValue(receipt)},
+  interceptionReported:/ intercepts pointer events(?:\\x1b\\[\\d+m)*(?:\\r?\\n|$)/.test(log)};
+}
+${selection?selectReceiptCode057('loc',selection.mode,value):''}
 ${postconditionTimeoutMs===undefined?'':`deadline=now()+${postconditionTimeoutMs};`}
 const check=await (${pollPostcondition.toString()})(matches,now,deadline,pause);
 const postFailure=reason=>({verified:false,postconditionReceipt:${scriptValue(receipt)},baselineSatisfied:baseline.matched,reason});
@@ -455,6 +458,12 @@ return {${selection?'selection,':''}verified:true,dispatch:'completed',postcondi
   const transport=postconditionTimeoutMs===undefined&&timeoutMs<=25000?{}:{timeoutMs:Math.max(30000,timeoutMs+(postconditionTimeoutMs??0)+5000)};
   try{return await this.effect(tabId,{...(id===undefined?{}:{id}),summary:`${kind} on selected control`,code,...transport},guard,{effectDocument:original.document,url:original.url},{checkActionResult:result=>{
     checkPostconditionResult(result,receipt,postconditionMode);
+    if(result?.commandTimeoutReceipt===receipt)throw Object.assign(Error('Provider action timed out before it supplied a completion receipt.'),{
+     code:'ACTION_COMMAND_TIMEOUT',effectUnknown:true,dispatch:'attempted-effect-unknown',
+     diagnostic:{kind:'action-command',phase:'browser-command',reason:result.interceptionReported===true?'pointer-interception-reported':'provider-timeout',
+      ...(candidate.centerHit===false?{preflightCenterHit:false}:{}),
+      next:'Read the original tab and verify the intended change. Inspect a fresh locator and possible overlay before issuing more input.'}
+    });
     if(result?.preActionReceipt!==receipt)return;
     if(result.sourceChanged)throw Object.assign(Error(result.focusChanged?'Focus changed before the target source changed. Inspect the current document.':'Target source changed before control dispatch'),{
      code:'ACTION_PREFLIGHT_SOURCE_CHANGED',...(result.focusChanged?{}:{dispatch:'not-attempted',effectUnknown:false})

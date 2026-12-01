@@ -11,6 +11,7 @@ import {readBoundedJSON} from './bounded-json.mjs';
 import {dataError066,dataProperty066,stringifyData066} from './data-boundary066.mjs';
 import {originalClaimGuard083} from './claim-guard083.mjs';
 import {sliceUTF16,splitsSurrogatePair} from './utf16-slice.mjs';
+import {attachMcpSchemaId085} from './browser-entry-contract085.mjs';
 
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const integer=(n,a,b)=>Number.isSafeInteger(n)&&n>=a&&n<=b;
@@ -187,7 +188,12 @@ export const adoption061Methods={
 export function browserQuickStart({task='read',failureCode}={}){
   if(!['read','interact','extract','diagnose'].includes(task)||failureCode!==undefined&&(typeof failureCode!=='string'||!/^[-\w]{1,80}$/.test(failureCode)))throw Error('Invalid quick-start choice');
   const methods={read:['readCompactBundle','reader'],interact:['semanticControls','semanticAction'],extract:['runSiteAdapter','extract'],diagnose:['startupStatus','inspectPageMechanics']};
-  return {kind:'browser-quick-start',task,entry:'CATALOG.md',releaseEntry:'RELEASE.json',methods:methods[task].map(name=>'browser.'+name),methodNames:methods[task],steps:['Use an existing authorized connection; attach only if needed.','Claim the intended tab; use your own tab for navigation or effects.','Discover one exact method/schema, execute and assess coverage/effects.','Close owned disposable tabs and detach only your session.'],...(failureCode?{failure:{code:failureCode,hint:/TOKEN|AUTH/.test(failureCode)?'Check local extension enrollment and actual authentication separately; do not print credentials.':/CONNECT|TIMEOUT/.test(failureCode)?'Check browser/connection and possible consent; do not infer a site block or replay an uncertain action.':'Inspect the selected operation receipt and narrowly scoped doctor output before retry.'}}:{}),limits:'Guidance only; no implicit setup, browser launch, new permission or runtime verification.'};
+  const mcpMethods={read:['browser.readPage'],interact:['browser.semanticControls','browser.semanticAction'],extract:['browser.readPage','browser.runSiteAdapter'],diagnose:['browser.pageReadiness','browser.inspectPageMechanics']};
+  return {kind:'browser-quick-start',task,entry:'CATALOG.md',releaseEntry:'RELEASE.json',methods:methods[task].map(name=>'browser.'+name),methodNames:methods[task],steps:['Use an existing authorized connection; attach only if needed.','Claim the intended tab; use your own tab for navigation or effects.','Discover one exact method/schema, execute and assess coverage/effects.','Close owned disposable tabs and detach only your session.'],
+   mcp:{catalogue:{surface:'mcp',family:'gateway'},attachSchema:attachMcpSchemaId085,
+    existingTab:['browser.tabs','browser.claim'],newTab:'browser.open',methods:mcpMethods[task],
+    scopedProvider:{provider:'playwright-extension-pages',open:{waitUntil:'commit'},next:'Use ordinary open followed by pageReadiness in the same claimed tab. Inspect the provider fit of any native operation separately.'}},
+   ...(failureCode?{failure:{code:failureCode,hint:/TOKEN|AUTH/.test(failureCode)?'Check local extension enrollment and actual authentication separately; do not print credentials.':/CONNECT|TIMEOUT/.test(failureCode)?'Check browser/connection and possible consent; do not infer a site block or replay an uncertain action.':'Inspect the selected operation receipt and narrowly scoped doctor output before retry.'}}:{}),limits:'Guidance only; no implicit setup, browser launch, new permission or runtime verification.'};
 }
 
 function checkAuditPageIndices(report){

@@ -2,6 +2,22 @@
 
 For live browser coverage, choose scenarios from [DevAiAye Battleground](../DEVAIAYE_BATTLEGROUND.md) that exercise the changed behavior and its neighboring paths.
 
+## 0.5.13 qualification on Windows
+
+Before versioning, 154 checkout tests passed with no skips, using disposable
+Chrome, FFmpeg and ffprobe. The suite exercised competing IDs across document
+trees, replaced active elements, conditional capture inputs from emitted
+recipes, screenshot visibility during acquisition, destination changes, and
+local status under full regular MCP capacity.
+
+Fresh scoped MCP in system Chrome distinguished a readable HTTP error from
+a failed connection and preserved the original navigation evidence in passive
+errors. A controlled overlay and a delayed application update produced
+different action outcomes. On PNEUDNES the emitted recovery found the stock
+text on the same Page. BestDrive checks covered its product and branch-map
+documents without changing the branch. Owned Playwright Page cleanup was
+verified separately from native tab groups.
+
 ## 0.5.12 qualification on Windows
 
 Before versioning, 140 checkout tests passed with disposable Chrome and local

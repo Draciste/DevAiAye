@@ -99,6 +99,18 @@ traffic; use only with an appropriate explicit plan and its own cleanup.
 
 ## One session, connection and target
 
+After a failed open, keep the tab ID and the original navigation receipt.
+A subsequent passive read can report that its target binding is unavailable
+without asserting an unknown browser mutation. When the saved receipt still
+matches the owned tab's original creation, read failure returns it as prior
+evidence. Use `navigationStatus072` for the current assessment and reconcile
+or close the same owned Page before deciding whether another navigation is useful.
+
+An `actOn` deadline in the provider command is distinct from a deadline while
+verifying an already completed action. The former can carry a pointer-interception
+report from the provider. It does not settle the effect. Use the same-tab read
+guidance before further input, with a specific marker for the desired change.
+
 Supply `PLAYWRIGHT_MCP_EXTENSION_TOKEN` selectively in the intended child environment as
 documented in README and CONNECTION077.md. SDK/host filtering can omit a parent
 token; pass it explicitly through the supported selective environment mechanism.

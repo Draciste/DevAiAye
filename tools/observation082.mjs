@@ -1,6 +1,7 @@
 import {createResultDelivery,resultDeliveryPolicySchema,validateResultDeliveryPolicy} from './result-delivery049.mjs';
 import {inspectData066} from './data-boundary066.mjs';
 import {resultToolSchema} from './result-query050.mjs';
+import {schemaFailure082} from './schema-feedback082.mjs';
 import {createRequire} from 'node:module';
 const states=new WeakMap(),get=c=>{let store=states.get(c);if(!store){store=createResultDelivery();states.set(c,store);}return store;};
 export const observationUsage082=client=>states.get(client)?.usage()??{entries:0,serializationBytes:0};
@@ -19,8 +20,8 @@ export const observation082Schemas={
  observeRetained082:{type:'object',additionalProperties:false,properties:{mode:{enum:['compact','full','diff']},source:{enum:['aria','dom']},selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},maxItems:integer(1,100000),previous:{type:'object'},artifact:{type:'string'},retention:resultDeliveryPolicySchema,...observationSelectionSchemas}},
  readObservation082:{type:'object',additionalProperties:false,required:['handle'],properties:{handle:{type:'string',pattern:'^[0-9a-f-]{36}$'},action:{enum:['metadata','read','query','export','release','full']},offset:integer(0,100000000),maxChars:integer(2,16384),query:resultToolSchema.properties.query,output:{type:'string'},acknowledgeCost:{type:'boolean'}}}
 };
-const Ajv=createRequire(new URL('../runtime/package.json',import.meta.url))('ajv'),ajv=new Ajv({strict:false});const validators=Object.fromEntries(Object.entries(observation082Schemas).map(([k,s])=>[k,ajv.compile(s)]));
-function validate(name,o){inspectData066(o,{maxBytes:1048576,phase:'input'});if(!validators[name](o))throw Object.assign(Error('Invalid retained observation options; consult exact schema'),{code:'INVALID_ARGUMENT',dispatch:'not-attempted',effectUnknown:false});}
+const Ajv=createRequire(new URL('../runtime/package.json',import.meta.url))('ajv'),ajv=new Ajv({strict:false,allErrors:true});const validators=Object.fromEntries(Object.entries(observation082Schemas).map(([k,s])=>[k,ajv.compile(s)]));
+function validate(name,o){inspectData066(o,{maxBytes:1048576,phase:'input'});const schema=validators[name];if(!schema(o))throw schemaFailure082(schema.errors,{method:name,schemaId:'browser.'+name});}
 export function retainObservation082(c,full,policy){validateResultDeliveryPolicy(policy);const response=get(c).retain(full,policy),receipt=JSON.parse(response.content[0].text);return {...receipt,kind:'observation-retention082',source:'same acquired full representation; no second browser read',owner:'this BrowserAccess instance / MCP session',next:receipt.retained?{method:'readObservation082',options:{handle:receipt.handle,action:'metadata'}}:null};}
 export function retainedObservationValue082(client,handle){
  const store=get(client);

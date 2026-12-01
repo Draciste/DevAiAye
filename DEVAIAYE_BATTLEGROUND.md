@@ -105,6 +105,28 @@ exercise in a feature test. Availability can vary by date, host, and profile.
 | [HTTP 403](https://httpbin.org/status/403) | Distinguish an intentional refusal, an interstitial, and a navigation failure. | AnArcheolog | Inconclusive. The intended error response yielded no readable document in Chrome |
 | [Turnstile explicit](https://demo.turnstile.workers.dev/explicit) | Check for the explicitly rendered test widget. | Axiom | No warning seen |
 
+## Product variants, branch inventory, and pickup
+
+Observed on 2026-12-01 in Windows system Chrome through DevAiAye 0.5.12
+and `playwright-extension-pages`. The Auto field run supplied the scenarios
+and used 0.5.11 for its BestDrive interaction. Recheck availability and prices
+from the selected product and store at the time of each run. These cases
+exercise evidence collection and public browsing. Stop before checkout,
+personal address entry, or changes to a shared profile's store selection.
+
+| Target | Task and observable result | Source | Dated observation |
+| --- | --- | --- | --- |
+| [BestDrive product](https://www.bestdrive.cz/products/tire/hankook/kinergy-4s-2-h750.html/itemNumber=10393200.html) | Verify the selected item, selected branch, and availability as separate fields. Check the full accessible name of the branch control and whether anything intercepts pointer input. | Auto and Inquisitor | Default DOM read exhausted its character budget in shared page chrome. A compact visible read found the item and branch. Auto saw an overlay intercept a click. |
+| [BestDrive branch map](https://www.bestdrive.cz/pobocky-mapa.html) | Verify the branch chooser and selected branch independently of the product view. After any allowed action, recheck the document and URL before choosing a product selector. | Auto and Inquisitor | Visible reading found the branch chooser. An absent product selector produced a frame suggestion even though the view was a branch map. Broad ARIA observation hit the acquisition limit. |
+| [PNEUDNES offer](https://www.pneu-dnes.cz/celorocni-2/165-65-r-15-h750-81t/) | Read the exact product, price and quantity in the product section. Keep stock scope explicit. | Auto and Inquisitor | The default body read stopped in the site navigation at the item limit. A compact visible read without the control inventory found the offer and stock count. |
+| [PNEUDNES pickup](https://www.pneu-dnes.cz/kontakty/) | Locate public pickup points and look for a source that binds stock to a specific point. Report that binding as unresolved unless the source supplies it. | Auto and Inquisitor | The first body read matched the clipped offer-page header. The compact visible read returned a separate contacts document. |
+| [K-Pneu product](https://eshop.k-pneuservis.cz/katalog/osobni-pneu/hankook-h750-kinergy-4s2-165-65-r15-81t/38618/) | Separate product price, VAT, discounts and cart totals. Bind each quantity to the correct offer and stock scope. | Auto and Inquisitor | Correct product and stock text appeared alongside multiple amounts and a zero cart total. |
+| [Pneu Procházka product](https://eshop.pneuprochazka.cz/pneumatiky/hankook-h750-kinergy-4s2-165-65-r15-celorocni) | Preserve product identity and VAT basis when comparing price display, related offers, and header amounts. | Auto and Inquisitor | One broad read returned amounts from different parts of the page, including a tax-exclusive price. |
+| [Bezva Pneu product](https://www.bezva-pneu.cz/hankook-kinergy-4s-2-h750-165-65-r15-81t-tl-m-s-3pmsf-celorocni-pneu-osobni-a-suv/) | Associate price and stock with the exact SKU and variant, including DOT where displayed. Treat competing amounts as ambiguous until scoped. | Auto and Inquisitor | The exact model appeared with several amounts in the same read. |
+| [Pneu Šafránek branch catalogue](https://pocernice-katalog.pneusafranek.cz/) | Identify the branch and active catalogue or results view. Preserve each offer's product, stock bucket and delivery time across dynamic updates. | Auto and Inquisitor | The JavaScript catalogue rendered offers, quantities and delivery cues. The broad read joined neighboring labels and included other default products. |
+| [Alza product](https://www.alza.cz/auto/hankook-kinergy-4s-2-h750-165-65-r15-81-t-d5565997.htm) | Attribute prices and warnings to the retailer or to browser extensions. Separate supplier stock from physical stock at a pickup point. | Auto and Inquisitor | The ordinary profile included extension UI in the DOM beside the offer and the supplier-stock notice. |
+| [Jopeco shop](https://shop.jopeco.cz/) | Observe public entry availability. On transport failure, retain the first error, verify the owned page separately, and avoid inferring a cause or repeating the navigation. | Auto and Inquisitor | Chrome reported a connection reset. Follow-up read and frame inventory could not establish the document; the owned Page later closed. |
+
 ## Controlled fixtures and future scenarios
 
 Use local fixtures for comparisons such as a normal 200 response versus a 200

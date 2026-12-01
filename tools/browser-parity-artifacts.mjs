@@ -2,49 +2,16 @@ import {scriptValue} from './script-data.mjs';
 import {visualGeometry084,visualInputReceipt084} from './visual-input084.mjs';
 import {withinCodePoints} from './utf16-slice.mjs';
 import {createHash,randomUUID} from 'node:crypto';
-import {open,mkdir,lstat,link,realpath,unlink,mkdtemp,rmdir} from 'node:fs/promises';
+import {open,mkdir,lstat,unlink,mkdtemp,rmdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {withArtifact,writeAll,captureBudget} from './browser-exports.mjs';
 import {openLocalRegularFile,readableLocalOutputPath,sameLocalFileVersion} from './read061-diagnostic.mjs';
 import {playwrightSelectorSyntaxError} from './feedback076.mjs';
+import {captureRefusal,preflightScreenshotOutput,publishScreenshot} from './screenshot-output.mjs';
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const same=(a,b)=>a.document===b.document&&a.url===b.url;
 const str=x=>typeof x==='string'&&x.length>0&&withinCodePoints(x,512);
-function captureRefusal(code,message,phase,details){
- return Object.assign(Error(message),{code,dispatch:phase==='preflight'?'not-attempted':'completed',
-  effectUnknown:false,diagnostic:{kind:'capture-result',phase,output:'not-published',...details}});
-}
-
-// Never expose a reserved or partially written PNG at the final name.
-async function publishCapture(output,bytes,check){
- const destination=path.resolve(output),parent=path.dirname(destination);
- const directory=await realpath(parent);
- const temp=await mkdtemp(path.join(directory,'.devaiaye-capture-'));
- const source=path.join(temp,'capture.png');
- let linked=false,cleanup='removed';
- try{
-  const file=await open(source,'wx',0o600);
-  try{await writeAll(file,bytes);}finally{await file.close();}
-  await check();
-  if(await realpath(parent)!==directory)throw captureRefusal('CAPTURE_OUTPUT_UNAVAILABLE',
-   'Screenshot destination directory changed','before-publication',{reason:'destination-changed'});
-  const expected=await lstat(source);
-  await check();
-  try{await link(source,destination);linked=true;}catch(error){
-   throw captureRefusal('CAPTURE_OUTPUT_UNAVAILABLE','Could not publish the complete screenshot at a new path',
-    'before-publication',{reason:error.code==='EEXIST'?'destination-exists':'publication-unavailable',
-     next:'Choose a fresh path on a local filesystem supporting hard links.'});
-  }
-  const actual=await lstat(destination).catch(()=>null);
-  if(!actual?.isFile()||actual.ino!==expected.ino||actual.dev!==expected.dev||actual.size!==bytes.length)
-   throw Object.assign(Error('Screenshot destination changed after publication'),{code:'CAPTURE_OUTPUT_CHANGED',effectUnknown:true});
- }finally{
-  try{await unlink(source);}catch(error){if(error.code!=='ENOENT')cleanup='unconfirmed';}
-  try{await rmdir(temp);}catch{cleanup='unconfirmed';}
- }
- return {output:destination,...(linked&&cleanup!=='removed'?{stagingCleanup:cleanup}:{})};
-}
 
 // Runs in Playwright. Return anticipated refusals over the successful transport;
 // thrown command errors cannot carry application-specific structured metadata.
@@ -118,9 +85,8 @@ export const parityBrowserMethods={
     {reason:'caller-cancelled',...(phase==='preflight'?{}:{browserEffects:'capture-may-have-changed-scroll-or-animation'})});
   };
   cancel('preflight');
-  const destination=path.resolve(output);
-  try{await lstat(destination);throw captureRefusal('CAPTURE_OUTPUT_UNAVAILABLE','Screenshot destination already exists','preflight',{reason:'destination-exists'});}
-  catch(error){if(error.code!=='ENOENT')throw error;}
+  const destination=await preflightScreenshotOutput(output);
+  cancel('preflight');
   const before=await this.identity(tabId),lease=this.leases.get(tabId),startedAt=new Date().toISOString();
    const params={mode,selector,clip,scale,mask,animations,caret,fonts,maxPixels,maxBytes,captureTimeoutMs};
    const measure=`input=>{
@@ -167,7 +133,7 @@ export const parityBrowserMethods={
     {width,height,limit:maxPixels,unit:'pixels',next:'Choose a smaller capture or explicitly increase maxPixels.'});
    const {document,scroll,visualGeometry,...environment}=r.environment;
    const visualInput=['viewport','clip'].includes(mode)&&visualGeometry?visualInputReceipt084({tabId,identity:before,geometry:visualGeometry,clip:clip??{x:0,y:0,...environment.viewport},pixels:{width,height},units:scale}):null;
-   const artifact=await publishCapture(destination,bytes,()=>verifySource('before-publication',false));
+   const artifact=await publishScreenshot(destination,bytes,()=>verifySource('before-publication',false));
    return {kind:'visual-capture',...artifact,captureTimeoutMs,resourceBudget:captureBudget(maxBytes,{measuredBytes:bytes.length}),...(visualInput?{visualInput}:{}),identity:before,environment:{...environment,mask,animations,caret,scale},coverage:{surface:mode,scope:'Rendered page content only; excludes browser chrome and OS UI',fullPage:mode==='fullPage'?'Current scrollable document; not a crawl of lazy-loaded or virtualized content and not every nested scroll container':'selected visible surface',clipUnits:clip?'viewport CSS pixels':null},clip:clip??null,startedAt,finishedAt:new Date().toISOString(),clockDomain:'UTC wall clock',dimensions:{width,height},bytes:bytes.length,sha256:hash(bytes),warnings:['Screenshot dimensions and bytes are checked after capture; browser rendering can consume more memory.','Font availability checks do not identify exact installed fonts; pixel comparisons are not semantic verification.','Screenshot may contain sensitive content.']};
  }
 };

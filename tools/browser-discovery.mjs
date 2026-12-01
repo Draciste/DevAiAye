@@ -1,6 +1,7 @@
 import {scriptValue} from './script-data.mjs';
 import {discoverDataCandidates} from './source-adapters.mjs';
 import {projectResourceURL,safeResourceURL} from './browser-inspection.mjs';
+import {readTargetIdentity,runTargetRead} from './browser-read-failure.mjs';
 
 const integer=(n,name,max)=>{if(!Number.isSafeInteger(n)||n<1||n>max)throw Error('Invalid '+name);};
 const bytes=x=>Buffer.byteLength(JSON.stringify(x));
@@ -27,10 +28,10 @@ export function installDiscoveryMethods(clientClass){
   if(responseHandle&&responseHandle.tabId!==tabId)throw Error('Observed response handle belongs to another target');
   if(Buffer.byteLength(scriptText)+Buffer.byteLength(openapiText)>1000000)throw Error('Discovery input exceeds byte limit');
   let schema;if(openapiText){schema=JSON.parse(openapiText);if(!schema||typeof schema!=='object'||Array.isArray(schema)||!schema.paths||typeof schema.paths!=='object'||Array.isArray(schema.paths)||!/^3\./.test(schema.openapi||''))throw Error('Expected OpenAPI 3 JSON document with paths');}
-  const before=await this.identity(tabId);
-  const dom=await this.run(await this.targetCode(tabId,`return target.evaluate(${discoveryRuntime.toString()},${scriptValue({maxNodes,maxItems,maxBytes:maxBytes-2048,includePerformance})});`));
+  const before=await readTargetIdentity(this,tabId,'pre-read-identity');
+  const dom=await runTargetRead(this,tabId,`return target.evaluate(${discoveryRuntime.toString()},${scriptValue({maxNodes,maxItems,maxBytes:maxBytes-2048,includePerformance})});`);
   const responses=responseHandle?await this.readResponses(responseHandle,{limit:Math.min(maxItems,100)}):null;
-  const after=await this.identity(tabId);if(before.url!==after.url||before.document!==after.document)throw Error('Discovery source document changed');
+  const after=await readTargetIdentity(this,tabId,'post-read-identity');if(before.url!==after.url||before.document!==after.document)throw Error('Discovery source document changed');
   const items=[],seen=new Set();let truncated=!!dom.truncated||!!responses&&(responses.state!=='observing'||!!responses.next||(responses.dropped??0)>0);
   const add=(url,kind,evidence,method=null)=>{try{const u=new URL(url,before.url);if(!['http:','https:'].includes(u.protocol))return;const clean=safeResourceURL(u.href),item={url:clean,kind,evidence,method,verified:false};const key=JSON.stringify(item);if(seen.has(key))return;if(items.length>=maxItems||bytes([...items,item])>maxBytes-2048){truncated=true;return;}seen.add(key);items.push(item);}catch{}};
   for(const x of dom.items)add(x.url,x.kind,x.evidence,x.method);

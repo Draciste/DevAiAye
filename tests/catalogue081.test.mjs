@@ -1,11 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {existsSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {describeCatalogue,catalogueInputSchema} from '../tools/function-catalogue.mjs';
 import {developerRegistry,dispatchDeveloperFeature} from '../tools/developer-features.mjs';
 import {fieldRecipes069} from '../tools/field-recipes069.mjs';
 import {describeParityContract} from '../tools/parity-contract.mjs';
+import {browserMcpInputSchema085,validateBrowserAction085} from '../tools/browser-entry-contract085.mjs';
+import {browserQuickStart} from '../tools/browser-adoption061.mjs';
+import {observation082Methods} from '../tools/observation082.mjs';
+import {mcpErrorResult} from '../tools/mcp-result.mjs';
 import {responseMethods} from '../tools/browser-response.mjs';
 
 const recipeIds=['access-surface','verification-outcome','access-diagnostics-full','cancel-owned-work'];
@@ -13,6 +17,118 @@ const detail=id=>describeCatalogue({id}).item;
 const recipe=id=>describeCatalogue({recipe:id});
 const req=createRequire(new URL('../runtime/package.json',import.meta.url));
 const Ajv=req('ajv'),ajv=new Ajv({strict:false});
+
+test('compact MCP lifecycle discovery emits callable wrappers and preserves library routes',()=>{
+ const index=describeCatalogue();
+ const query=index.mcpEntrypoints.list;
+ assert.equal(ajv.compile(catalogueInputSchema)(query),true);
+ const page=describeCatalogue(query);
+ for(const id of index.mcpEntrypoints.ids){
+  const row=page.items.find(item=>item.id===id);
+  assert.ok(row,id);
+  const {schemaId,exampleArguments}=row.invoke.mcp;
+  assert.equal(schemaId,id);
+  assert.equal(ajv.compile(browserMcpInputSchema085())(exampleArguments),true,id);
+  assert.equal(ajv.compile(describeParityContract(schemaId).inputSchema)(exampleArguments),true,id);
+  assert.doesNotThrow(()=>validateBrowserAction085(exampleArguments),id);
+ }
+ assert.equal(detail('browser.open').surface,'library');
+ assert.equal(detail('browser.attach').schemaArgument,'options');
+ assert.equal(detail('mcp.browser.attach').schemaArgument,'arguments');
+ assert.equal(detail('browser.discover').invoke.library,'BrowserAccess.discover');
+ assert.equal(detail('browser.developerFeature').invoke.library,'BrowserAccess.developerFeature');
+ const guide=readFileSync(new URL('../docs/FIELD100.md',import.meta.url),'utf8');
+ const documentedAttach=JSON.parse(guide.match(/`(\{"session":"fieldwork"[^\n]+})`/)[1]);
+ assert.equal(ajv.compile(describeParityContract('mcp.browser.attach').inputSchema)(documentedAttach),true);
+ assert.equal(ajv.compile(describeParityContract('browser.attach').inputSchema)(documentedAttach),false);
+ assert.doesNotThrow(()=>validateBrowserAction085(documentedAttach));
+ const status=describeCatalogue({surface:'mcp',query:'sessionStatus'}).items[0];
+ assert.equal(status.invoke.mcp.action,'sessionStatus');
+ assert.ok(describeCatalogue({surface:'mcp',query:'readPage'}).items.some(item=>item.invoke?.mcp?.requestMethod==='readPage'));
+ assert.ok(describeCatalogue({surface:'mcp',query:'discoverRoutes'}).items.every(item=>item.id!=='browser.discoverRoutes'));
+ for(const query of ['open','open page','otevřít stránku'])
+  assert.equal(describeCatalogue({query}).items[0].invoke.mcp.action,'open');
+ for(const task of ['read','interact','extract','diagnose']){
+  const quick=browserQuickStart({task}).mcp;
+  for(const id of [...quick.existingTab,quick.newTab,...quick.methods])
+   assert.ok(detail(id).invoke.mcp,id);
+  const schema=describeParityContract(quick.newTab).inputSchema;
+  assert.equal(ajv.compile(schema)({session:'fieldwork',action:'open',url:'https://example.test/',...quick.scopedProvider.open}),true);
+ }
+});
+
+test('recipe capture declarations supply every field required by each emitted branch',()=>{
+ const validate=ajv.compile(describeParityContract('browser.captureParityVisual').inputSchema);
+ const fixture={output:'/tmp/view.png',selector:'#selected-panel',clip:{x:1,y:2,width:120,height:80}};
+ for(const id of ['visible-viewer-evidence','geospatial-fieldwork']){
+  for(const provider of [undefined,'playwright-extension-pages']){
+   const route=describeCatalogue({recipe:id,recipeSurface:'mcp',provider});
+   const captures=route.steps.filter(step=>step.method==='browser.captureParityVisual');
+   assert.deepEqual(captures.map(step=>step.options.mode),['element','clip']);
+   for(const step of captures){
+    const options={...step.options,...Object.fromEntries(step.requiredFields.map(key=>[key,fixture[key]]))};
+    assert.equal(validate(options),true,JSON.stringify(validate.errors));
+    const {output,...withoutOutput}=options;
+    assert.equal(validate(withoutOutput),false);
+    const target=step.options.mode==='element'?'selector':'clip';
+    const {[target]:omitted,...withoutTarget}=options;
+    assert.equal(validate(withoutTarget),false);
+    assert.equal(validate({...options,[target==='selector'?'clip':'selector']:fixture[target==='selector'?'clip':'selector']}),false);
+   }
+  }
+ }
+});
+
+test('product offer comparison uses bounded read-only selectors and observed claims',()=>{
+ const route=describeCatalogue({recipe:'compare-product-offers',recipeSurface:'mcp'});
+ assert.equal(route.surfaceCoverage.complete,true);
+ assert.equal(route.steps.length,3);
+ const validate=ajv.compile(describeParityContract('browser.readPage').inputSchema);
+ for(const step of route.steps){
+  assert.equal(step.invoke.mcp.requestMethod,'readPage');
+  assert.deepEqual(step.requiredFields,['selector']);
+  assert.equal(validate({...step.options,selector:'#offer'}),true,JSON.stringify(validate.errors));
+  assert.equal(step.options.collectControls,false);
+ }
+ for(const query of ['branch stock','switch branch','pobočka'])
+  assert.ok(describeCatalogue({query}).relatedRecipes.items.some(item=>item.id===route.id));
+});
+
+test('ARIA field rejection and typed-name guidance survive MCP error projection',async()=>{
+ const client={leases:new Map([[7,{}]]),...observation082Methods,observe:async()=>assert.fail('Validation should precede acquisition')};
+ const verify=error=>{
+  const mcp=mcpErrorResult(error);
+  assert.equal(mcp.code,'INVALID_ARGUMENT');
+  assert.equal(mcp.dispatch,'not-attempted');
+  assert.equal(mcp.effectUnknown,false);
+  assert.equal(mcp.diagnostic.field,'maxItems');
+  assert.match(mcp.diagnostic.next,/browser\.observeAria/);
+  assert.deepEqual(mcp.validationErrors,[{keyword:'maximum',instancePath:'/maxItems',schemaPath:'#/properties/maxItems/maximum',limit:100}]);
+  return true;
+ };
+ await assert.rejects(client.observeAria(7,{selector:'#offer',maxItems:130}),verify);
+ await assert.rejects(dispatchDeveloperFeature(client,7,{method:'observeAria',options:{selector:'#offer',maxItems:130}}),verify);
+ client.observe=async(tabId,options)=>({tabId,options});
+ assert.equal((await client.observeAria(7,{selector:'#offer',maxItems:100})).options.maxItems,100);
+ assert.equal((await client.observeRetained082(7,{selector:'#offer',maxItems:130})).options.maxItems,130);
+ for(const [request,id] of [['browser.observAria','browser.observeAria'],['mcp.browser.attch','mcp.browser.attach'],['local.browserQuickstart','local.browserQuickStart'],['openPage','browser.open'],['openOwned','browser.open']]){
+  assert.throws(()=>describeParityContract(request),error=>{
+   const mcp=mcpErrorResult(error);
+   assert.equal(mcp.code,'PARITY_SCHEMA_UNKNOWN');
+   assert.equal(mcp.dispatch,'not-attempted');
+   assert.equal(mcp.suggestedSchemaIds[0],id);
+   assert.ok(mcp.suggestedSchemaIds.length<=3);
+   for(const suggestion of mcp.suggestedSchemaIds)assert.ok(describeParityContract(suggestion).inputSchema);
+   return true;
+  });
+ }
+ assert.throws(()=>describeParityContract('snapshot'),error=>{
+  assert.ok(error.suggestedSchemaIds.includes('browser.observeRetained082'));
+  assert.ok(error.suggestedSchemaIds.includes('browser.captureParityVisual'));
+  return true;
+ });
+ assert.throws(()=>describeParityContract('local.observAria'),{suggestedSchemaIds:[]});
+});
 
 test('public schema guide references resolve and lifecycle routes agree',()=>{
  for(const {id} of describeParityContract().methods){

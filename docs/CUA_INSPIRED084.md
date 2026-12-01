@@ -68,12 +68,15 @@ milliseconds, default 15,000. Leave extra time in the caller's deadline for
 transport, confirmation of the source and local publication. An earlier client
 timeout can leave the operation in flight. Inspect `browser.sessionStatus`
 through the same MCP connection and session. It reads the current operation
-and latest direct capture receipt without issuing a browser command. The
+and latest direct capture receipt without issuing a browser command. One
+status request can enter while all four regular MCP slots are occupied. The
 receipt is process local and expires with the session.
 
-The PNG is written to a staging file and published at the requested new path
-after validation. Choose a directory on a filesystem that supports hard links.
-An existing destination is preserved. Acknowledged cancellation before
+Both `captureParityVisual` and `captureVisual` check the destination before
+capture and publish a complete PNG from a staging file at the requested new
+path. Choose a writable directory on a filesystem that supports hard links.
+An existing destination is preserved. A destination that becomes unavailable
+after acquisition is reported at publication. Acknowledged cancellation before
 publication leaves the final path unused. A timeout during element capture can
 still affect browser scroll or animation. Check the reported phase, match
 count and input field before repeating the request. If the connection is lost,

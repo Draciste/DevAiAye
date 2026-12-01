@@ -7,6 +7,7 @@ const MAX_ITEMS=16,MAX_CHARS=16384,MAX_TEXT=2048;
 const readStages=['target-preparation','pre-read-identity','read-command','post-read-identity'];
 const readRecovery=Object.freeze({
  'browser.pageReadiness':'Reconfirm the same local tab binding and attachment before a fresh read. Reconcile any earlier uncertain action independently.',
+ 'browser.navigationStatus072':'Inspect the saved navigation and current availability for the original tab. If the tab is owned, use closeOwned when finished. Do not retry the original navigation based on this read failure.',
  'browser.waitForState':'Reconfirm the same tab claim. Check the intended URL and a specific page marker using expectedURL and selector before another read. Decide whether a changed document is relevant. Do not replay an earlier action based on this read failure.',
  'browser.readPage':'Correct the CSS selector and repeat the read on the same tab. For a literal ID with punctuation use an attribute selector such as [id="section-7.4"].'
 });
@@ -19,7 +20,7 @@ export function readFailureReceipt076(value){
  const method=get(get(value,'next'),'method'),causeCode=get(get(value,'cause'),'code');
  return {phase:'read-operation',...(readStages.includes(stage)?{stage}:{}),
   ...(['present-locally','unverified'].includes(claim)?{claim}:{}),
-  ...(['execution-context-lost','source-changed','source-unverified','invalid-selector'].includes(category)?{category}:{}),
+  ...(['execution-context-lost','source-changed','source-unverified','invalid-selector','claim-unavailable'].includes(category)?{category}:{}),
   ...(['changed','unverified'].includes(document)?{document}:{}),
   ...(typeof causeCode==='string'&&/^[A-Z][A-Z0-9_]{0,127}$/.test(causeCode)?{cause:{code:causeCode}}:{}),
   ...(Number.isSafeInteger(tabId)&&tabId>=0?{tabId}:{}),
@@ -261,6 +262,12 @@ export function errorFeedback076(raw,sanitize=s=>s){
   out.readFailure.document='unverified';
   out.readFailure.next=recoveryFor('browser.pageReadiness');
   const category=get(read,'category');
+  if(category==='claim-unavailable'||get(get(raw,'navigationReceipt'),'kind')==='navigation-receipt072'){
+   if(category==='claim-unavailable'){out.readFailure.layer='target-binding';out.readFailure.category=category;}
+   const tabId=get(raw,'tabId');
+   if(Number.isSafeInteger(tabId)&&tabId>=0)out.readFailure.tabId=tabId;
+   out.readFailure.next=recoveryFor('browser.navigationStatus072');
+  }
   if(['execution-context-lost','source-changed','source-unverified'].includes(category)){
    out.readFailure.layer='browser-context';
    out.readFailure.category=category;
@@ -313,8 +320,14 @@ export function errorFeedback076(raw,sanitize=s=>s){
  if(get(d,'kind')==='schema-validation082'){
   const errors=get(raw,'validationErrors'),count=get(errors,'length');
   if(Array.isArray(errors)&&Number.isSafeInteger(count)&&count>=0){
-   out.validationErrors=Array.from({length:Math.min(count,8)},(_,i)=>pick(get(errors,i),['keyword','instancePath','schemaPath','field','missingField']));
+   out.validationErrors=Array.from({length:Math.min(count,8)},(_,i)=>pick(get(errors,i),['keyword','instancePath','schemaPath','field','missingField','limit']));
   }
+ }
+ if(code==='PARITY_SCHEMA_UNKNOWN'){
+  const ids=get(raw,'suggestedSchemaIds'),count=get(ids,'length');
+  if(Array.isArray(ids)&&Number.isSafeInteger(count))
+   out.suggestedSchemaIds=Array.from({length:Math.min(count,3)},(_,i)=>get(ids,i))
+    .filter(id=>typeof id==='string'&&/^(?:mcp\.browser|browser|local)\.[\w-]{1,80}$/.test(id));
  }
  if(['ASSET_EXPECTATION_MISMATCH','ASSET_CONTENT_DIGEST_MISMATCH','ASSET_CONTENT_INVALID'].includes(code)){
   const actual=get(raw,'actual'),bytes=get(actual,'bytes'),sha256=get(actual,'sha256');out.actual={};if(Number.isSafeInteger(bytes)&&bytes>=0)out.actual.bytes=bytes;if(typeof sha256==='string'&&/^[a-f0-9]{64}$/i.test(sha256))out.actual.sha256=sha256;

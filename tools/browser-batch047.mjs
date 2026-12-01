@@ -351,7 +351,8 @@ export const batch047Methods={
      return actionReceipt?{...outcome,...actionReceipt}:outcome;
      }catch(e){
       const cancelled=ctx.signal.aborted||e.code==='BATCH_CANCELLED'||e.name==='AbortError';
-      if(!cancelled&&sent&&e.code==='TRANSPORT_RESULT_UNAVAILABLE')breaker.failure(route,'transport',admission.probe);
+      if(!cancelled&&sent&&(e.code==='TRANSPORT_RESULT_UNAVAILABLE'||
+         e.code==='READ_OPERATION_FAILED'&&e.cause?.code==='TRANSPORT_RESULT_UNAVAILABLE'))breaker.failure(route,'transport',admission.probe);
       else if(!cancelled&&sent&&['PROVIDER_CAPABILITY_UNAVAILABLE','CDP_UNAVAILABLE'].includes(e.code)){
        cache.putCapability(k,step.method,'unavailable');breaker.abandon(route,admission.probe);
       }else breaker.abandon(route,admission.probe);

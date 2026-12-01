@@ -4,7 +4,8 @@ import {scriptValue} from './script-data.mjs';
 import {fieldRuntimeSource} from './field-runtime.mjs';
 import {originalClaimGuard083} from './claim-guard083.mjs';
 import {inspectData066} from './data-boundary066.mjs';
-import {gridPageNextStep,gridReadRecovery,validateReadPageOptions} from './browser-workflow.mjs';
+import {controlBudgetRecovery,gridPageNextStep,gridReadRecovery,validateReadPageOptions} from './browser-workflow.mjs';
+import {runTargetRead} from './browser-read-failure.mjs';
 import {audit078Schemas} from './audit078.mjs';
 import {projectedReadSources} from './result-completeness086.mjs';
 import {pageContentTrust108} from './page-safety108.mjs';
@@ -21,7 +22,7 @@ export async function runSelectedFrame(client,tabId,selected,request,collect,{ve
   selected.path.length>16||selected.path.some(i=>!natural(i,1000))||
   ![selected.document,selected.topDocument].every(x=>typeof x==='string'&&x.length>0&&x.length<=128))throw Error('Invalid frame read target');
  const guard=originalClaimGuard083(client,tabId);
- const code=await client.targetCode(tabId,`
+ const out=await runTargetRead(client,tabId,`
   ${frameRegistry}
   const expected=${scriptValue(selected)},request=${scriptValue(request)},pathOf=(${frameReadPath});
   const identify=${frameDocument},top=target.mainFrame(),topUrl=top.url();
@@ -37,8 +38,7 @@ export async function runSelectedFrame(client,tabId,selected,request,collect,{ve
    },{request,expectedDocument:expected.document});
    if(frame.isDetached()||frame.url()!==originalUrl||top.url()!==topUrl||JSON.stringify(pathOf(frame))!==JSON.stringify(expected.path)||await top.evaluate(identify)!==expected.topDocument||await frame.evaluate(identify)!==expected.document)return {state:'source-changed'};
    return ${verifyTop}?{sample,topIdentity:{url:topUrl.length<=8192?topUrl:null,document:expected.topDocument}}:sample;
-  }catch(error){if(frame.isDetached()||frame.url()!==originalUrl||top.url()!==topUrl)return {state:'source-changed'};throw error;}`);
- const out=await client.run(code,{admissionGuard:guard.check,timeoutMs:12000});
+  }catch(error){if(frame.isDetached()||frame.url()!==originalUrl||top.url()!==topUrl)return {state:'source-changed'};throw error;}`,{admissionGuard:guard.check,timeoutMs:12000});
  guard.check();
  inspectData066(out,{maxBytes:262144,maxNodes:50000,phase:'output'});
  return out;
@@ -74,7 +74,7 @@ export const frameSummaryMethods={
    }
    const after=await target.evaluate(()=>({url:location.href,document:String(performance.timeOrigin)}));
    return {before,after,total:all.length,frames};`;
-  const value=await this.run(await this.targetCode(tabId,code));
+  const value=await runTargetRead(this,tabId,code);
   if(!value?.before||!value.after||value.before.document!==value.after.document||value.before.url!==value.after.url)throw Error('Frame summary source document changed');
   const frames=value.frames.map(({url,transportUrlTruncated,...frame})=>({...frame,
    ...(transportUrlTruncated?{url:null,urlTruncated:true,urlState:'transport-limit'}:projectResourceURL(url))}));
@@ -112,7 +112,8 @@ export const frameSummaryMethods={
     return read.error?{state:'unavailable',reason:read.error,scopeChoice}:{state:'observed',read,scopeChoice};
    }`,{verifyTop:true});
   const out=captured.sample??captured;
-  const paging=gridPageNextStep(out.read,req,{method:'browser.readFrame050',maxItems:200,maxChars:32000,maxNodes:10000});
+  const paging=controlBudgetRecovery(out.read?.coverage,'browser.readFrame050')??
+   gridPageNextStep(out.read,req,{method:'browser.readFrame050',maxItems:200,maxChars:32000,maxNodes:10000});
   const result={kind:'frame-read050',...out,...(out.read?{read:{...out.read,contentTrust:pageContentTrust108(out.read.text)}}:{}),...(paging?{nextStep:paging}:{}),...(Object.hasOwn(gridReadRecovery,out.reason)?{next:gridReadRecovery[out.reason]}:{}),
    target,scope:'Read-only light DOM of the selected frame document. The frame reference belongs to the originating Playwright connection. Re-inventory after a source change.'};
   if(captured.topIdentity)projectedReadSources.set(result,[captured.topIdentity]);

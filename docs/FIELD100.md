@@ -49,10 +49,14 @@ and reuse the existing browser permissions and ownership records.
 
 ## MCP and geospatial fieldwork
 
-- Ask `devaiaye_schema` for `browser.attach`, `browser.open`,
-  `browser.dev`, `browser.closeOwned` or other browser actions to obtain
-  a valid action-specific MCP wrapper. Use `navigationTimeoutMs` on the
-  open wrapper and `timeoutMs` on attach.
+- In `devaiaye_catalog`, use `surface:"mcp", family:"gateway"` for
+  lifecycle entry points. Ask `devaiaye_schema` for `mcp.browser.attach`,
+  `browser.open`, `browser.tabs`, `browser.dev` or `browser.closeOwned`
+  for the action-specific MCP arguments. The attach example
+  `{"session":"fieldwork","action":"attach","timeoutMs":45000}` uses
+  `mcp.browser.attach`. The library `browser.attach` schema describes
+  `BrowserAccess.attach` options. Use `navigationTimeoutMs` on ordinary
+  MCP open.
 - `SESSION_BUSY` identifies the blocking action and may include its method
   and tab. Calls on the same MCP session remain serialized. Use the
   same-tab `readBatch` for grouped observations. Truly independent tab
@@ -78,6 +82,16 @@ and reuse the existing browser permissions and ownership records.
   reports backing dimensions and CSS geometry separately. Use
   `captureVisual` for current pixels and `diagnoseRoutes` for declarations
   and existing Resource Timing. Each observation has its own scope.
+- For the scoped map recipe, `goalCoverage` identifies the omitted transfer
+  and navigation receipt steps. Review the exact transfer route and its
+  prerequisites separately for a documented resource. If the original
+  navigation reported a download, inspect its saved receipt separately.
+- For `compare-product-offers`, read the selected panel for each claimed
+  product page. Match SKU or EAN and variant attributes before comparing
+  visible prices with their currency and tax basis. Record supplier stock,
+  branch stock and pickup claims with their location, scope and observation
+  time. If competing text remains after narrowing the scope, retain the
+  conflicting claims with their provenance.
   Follow `frameSummary` and the selected `readTarget` into embedded documents.
   Pass the same receipt as `diagnoseRoutes.frameTarget` for passive child
   document discovery. A stale target returns `source-changed`; obtain a new
@@ -95,8 +109,14 @@ Use `readPage` with `widgetState:true` on a selected control to read its
 declared or same-tree reflected `aria-controls` targets, layout visibility, bounded grid text and
 mounted listbox options. The option fields report local ARIA declarations
 and bounded DOM labels. `listboxActiveReference` reports the resolution
-state and observed match count. A long ID may be omitted from display even
-when the active relationship was resolved. Ambiguous candidates have
+state, source and observed match count. `idResolution` describes lookup
+in the active node's own DOM tree. `idLocator` describes a bare Playwright
+CSS lookup in the current document and its open shadow roots, with no child
+frames. A complete unique match includes the selector observed at read time.
+A scan that reaches
+its 10,000-element limit may establish ambiguity but cannot attest
+uniqueness. A long ID may be omitted from display even when the active
+relationship was resolved. Ambiguous local attribute references have
 `active:null`. With `relatedContext:true`, inspect `descriptions` and
 `nameSources` for declared labels and resolved same-tree reference text.
 Use `observe` or the typed `observeRetained082` with `source:"aria"` and the selected control for the
@@ -116,9 +136,11 @@ separate assertions. A fully observed empty widget can satisfy `widget`.
 Unresolved entries make timed and persisted workflow reads incomplete. A single
 local listbox also supports a bounded unpaged active-option read. The result
 reports the number of eligible owners and which fields are available on the
-required row. Several competing owners, an omitted row or loss of both its
-identifier and its complete label leaves the requirement unresolved. If the
-row is outside the last page, follow the suggested restart or select the listbox
+required row. `fields.id` requires a unique match in the `idLocator` scope.
+`fields.label` requires a complete nonempty label. Several competing owners,
+an omitted row or loss of both fields leaves the requirement unresolved. An ID
+with local uniqueness can still support a separately verified scoped lookup.
+If the row is outside the last page, follow the suggested restart or select the listbox
 for an unpaged read. To test a keyboard-driven combobox, observe the input value,
 popup state and active option separately. If filling the input alone leaves
 the popup closed, use the site's ordinary keyboard interaction when applicable.
@@ -143,13 +165,16 @@ For drift detection, opt in with `gridPage:{rows:20,guardContinuation:true}`,
 then pass `gridPage:{rows:20,cursor:previous.gridPage.nextCursor}` and keep
 the selection, visibility and exclusions. The cursor compares document,
 structural address, options and a bounded fingerprint of the preceding DOM.
-`cursorCoverage` identifies the observed attributes and listbox selection
-state. An equivalent replacement at the same DOM address can pass the
-structural test. Identity of that live element and changes outside the
-observed prefix remain unverified. The cursor may
-reject a changed or unverified prefix, and can be unavailable when the
+`cursorCoverage` identifies the observed attributes. For a listbox it also
+identifies the active relationship, its reference state and the observed
+target node, for both attribute and native object references. Replacing
+that node invalidates the cursor even if its ID and content match. The
+selected root and other nodes still use structural comparison. Changes
+outside the observed prefix and active relationship remain unverified.
+The cursor may reject a changed or unverified prefix, and can be unavailable when the
 witness budget runs out. Restart from the current root if the prefix
-changed. This is a local drift check, not a transactional dataset snapshot.
+changed or the listbox cursor predates the active-target identity check.
+This is a local drift check, not a transactional dataset snapshot.
 Stored source recipes can request the first page. Continue with the live
 receipt from that document.
 
@@ -193,9 +218,9 @@ panels in their claimed document or selected frame. If layout changes, repeat
 the scoped read in the current document before selecting a capture region.
 
 `widgetState` includes the active row or cell of a controlled grid when its
-source and target are observed. `requireResolved:["active-option"]` checks
-that a returned ID resolves to the active node in its tree, or that a complete
-usable label was delivered. A native object reference can identify the node
-even when its ID is duplicated. Inspect `idResolution` and the recovery
-advice before using the ID downstream. `relatedContext` can include same-tree
+source and target are observed. `targetIdLocator` gives the same document
+lookup evidence for the grid's observed target ID. A native object reference
+can identify the active node even when its ID is duplicated. Inspect the
+locator evidence and recovery advice before using the ID downstream.
+`relatedContext` can include same-tree
 object references set through `ariaDescribedByElements`, with explicit provenance.
