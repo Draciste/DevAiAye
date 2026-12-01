@@ -5,7 +5,7 @@ import {attachMcpSchemaId085,browserActions085,browserActionForMethod,browserMcp
 import {resultDeliveryPolicySchema} from './result-delivery049.mjs';
 import {conventionsSchema078} from './conventions078.mjs';
 const lifecycleGuides={
- attach:'docs/CONNECTION077.md', open:'docs/NAVIGATION072.md', tabs:'docs/EXTENSION092.md',
+ attach:'docs/CONNECTION077.md', open:'docs/NAVIGATION072.md', tabs:'docs/EXTENSION092.md',sessionStatus:'docs/CUA_INSPIRED084.md',
  claim:'docs/EXTENSION092.md', dev:'CATALOG.md', closeOwned:'docs/LIFECYCLE083.md', release:'docs/EXTENSION092.md',
  detach:'docs/CONNECTION077.md'
 };

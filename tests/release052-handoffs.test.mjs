@@ -24,6 +24,26 @@ const cli = (...args) => JSON.parse(execFileSync(process.execPath, [
  fileURLToPath(new URL('../tools/devaiaye.mjs', import.meta.url)), ...args,
 ], {encoding:'utf8'})).result;
 
+test('pixel sample limits preserve file metadata and identify which variants can be resumed', async t=>{
+ const directory=await mkdtemp(join(tmpdir(),'devaiaye-sample-'));
+ t.after(()=>rm(directory,{recursive:true,force:true}));
+ const image=(name,width,height)=>require('sharp')({create:{width,height,channels:3,background:'#4060ff'}}).png().toFile(join(directory,name));
+ await image('at-limit.png',4000,4000);
+ await image('over-limit.png',4001,4000);
+ await image('small.png',1,1);
+ const row=(id,name)=>({namespace:'fixture',type:'viewer',id,variant:'pixels',path:join(directory,name),source:'controlled dimensions'});
+ const variants=[row(1,'at-limit.png'),row(2,'at-limit.png'),row(3,'small.png'),row(4,'over-limit.png')];
+ const {budget,variants:observed}=await summarizeFieldImages069({variants,pixelSample:true});
+ assert.equal(budget.chargedPixels,32000000);
+ assert.deepEqual(budget.pendingIndices,[]);
+ assert.equal(budget.pixelSampling.sampled,2);
+ assert.deepEqual(budget.pixelSampling.unavailable.map(({index,budgetKind})=>[index,budgetKind]),[[2,'aggregate'],[3,'single-image']]);
+ assert.match(budget.continuation,/smaller batches/);
+ assert.match(budget.continuation,/crop or smaller copy/);
+ assert.deepEqual(observed[3].local.dimensions,{width:4001,height:4000});
+ assert.equal((await summarizeFieldImages069({variants})).budget.pixelSampling,undefined);
+});
+
 test('guide IDs and rendered help reach actual packaged guide bytes across CLI and MCP', async t => {
  const {Client} = require('@modelcontextprotocol/sdk/client/index.js');
  const {StdioClientTransport} = require('@modelcontextprotocol/sdk/client/stdio.js');
@@ -73,7 +93,7 @@ test('read discovery and geospatial recipes preserve interface coverage in CLI',
  assert.equal(scoped.steps.find(step=>step.method==='browser.captureParityVisual').when,'only-when-rendered-pixels-matter');
  const viewer=describeCatalogue({recipe:'visible-viewer-evidence',recipeSurface:'mcp',provider:'playwright-extension-pages'});
  assert.equal(viewer.surfaceCoverage.complete,true);
- assert.deepEqual(viewer.steps[0].options,{visualInventory:12,frameOwnerHint:true,textBlocks:true,compactWhitespace:true});
+ assert.deepEqual(viewer.steps[0].options,{visualInventory:12,frameOwnerHint:true,textBlocks:true,compactWhitespace:true,independentBudgets:true});
  assert.equal(viewer.steps.find(step=>step.method==='browser.captureParityVisual').options.mode,'element');
  const control=cli('catalog','--recipe','understand-control','--recipe-surface','mcp','--provider','playwright-extension-pages');
  assert.equal(control.surfaceCoverage.complete,true);
@@ -165,7 +185,7 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
    '<input id="list-query" role="combobox" aria-controls="options" aria-activedescendant="first-option">'+
    '<input id="large-widget" aria-controls="choices a b c d">'+
    '<div id="options" role="listbox"><div id="first-option" role="option" aria-selected="true">Česká</div><div role="option" aria-label="All other options">Other</div></div>'+
-   '<section id="exclude-test"><canvas id="canvas" width="32" height="24"></canvas></section><svg width="20" height="25"></svg>'+
+   '<section id="exclude-test"><h2>Fixture viewer</h2><canvas id="canvas" width="32" height="24"></canvas></section><svg width="20" height="25"></svg>'+
    '<div id="empty-source"></div><nav id="links-test"><a href="/reference?long=destination">Original</a><a href="/second">Second</a></nav>'+
    '<button id="context" aria-describedby="hint" aria-labelledby="accessible">DOM text</button>'+
    '<p id="hint">Description</p><p id="accessible">Accessible name</p>'+
@@ -466,6 +486,36 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
  const native=await client.readPage(1,{...activeRequest,selector:'#secondary-options'});
  assert.equal(native.listboxActiveReference.source,'ariaActiveDescendantElement');
  assert.equal(native.listboxOptions[0].active,true);
+ await page.evaluate(()=>{
+  const list=document.querySelector('#secondary-options');
+  list.firstElementChild.textContent='';
+  list.insertAdjacentHTML('afterend','<div id="secondary-active"></div>');
+ });
+ const duplicateOptions={...activeRequest,selector:'#secondary-options'};
+ const duplicateActive=await client.readPage(1,duplicateOptions);
+ assert.ok(duplicateActive.listboxOptions[0].active);
+ assert.deepEqual(duplicateActive.listboxOptions[0].idResolution,{state:'ambiguous',matches:2});
+ assert.equal(duplicateActive.coverage.required['active-option'].reason,'active-option-id-ambiguous');
+ for(const [method,args] of [['readPage',duplicateOptions],['delayedRead',{delayMs:0,options:duplicateOptions}]]){
+  const flow=await execute('active-duplicate-'+method,method,args,{persist:true});
+  const saved=await readWorkflowRun084({directory:dirname(flow.checkpoint)});
+  assert.deepEqual(saved.steps.map(step=>step.status),['partial','skipped-dependency']);
+  assert.match(flow.steps[0].readRecovery.next,/matches several elements/);
+ }
+ await page.evaluate(()=>{
+  const list=document.querySelector('#secondary-options');
+  list.nextElementSibling.remove();
+  document.querySelector('#list-query').setAttribute('aria-controls','secondary-options missing-listbox');
+  document.querySelector('#query').setAttribute('aria-activedescendant','cell');
+  document.querySelector('#context').ariaDescribedByElements=[document.querySelector('#hint')];
+ });
+ assert.equal((await client.readPage(1,duplicateOptions)).coverage.required['active-option'].state,'resolved');
+ const missing=await execute('active-missing-source','readPage',activeRequest,{persist:true});
+ assert.match(missing.steps[0].readRecovery.next,/declared source was not found/);
+ const observedGrid=await client.readPage(1,{selector:'#query',widgetState:true,gridStructure:true});
+ assert.equal(observedGrid.widget.controls[0].grid.activeItems[0].targetId,'cell');
+ assert.equal(observedGrid.widget.controls[0].grid.activeDescendant,'cell');
+ assert.equal((await client.readPage(1,{selector:'#context',relatedContext:true})).relatedContext.descriptions[0].source,'ariaDescribedByElements');
  const clippedActive=await client.readPage(1,{...activeBound,gridPage:{rows:2},maxChars:3});
  assert.equal(clippedActive.coverage.required['active-option'].state,'unresolved');
  assert.equal(clippedActive.coverage.required['active-option'].reason,'active-option-value-unavailable');
@@ -495,6 +545,16 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
  await page.locator('#one, p.duplicate').first().evaluate(element=>element.id='one');
  await page.frameLocator('iframe[src="/routes"]').locator(frameAstral).evaluate(element=>element.id='frame-lines');
  const denied=join(directory,'denied.png');
+ for(const [field,options] of [['selector',{selector:'['}],['mask/0',{mask:['[']}],['fonts/0',{fonts:['not-a-font-shorthand']}]]) {
+  await assert.rejects(client.captureParityVisual(1,{output:denied,mode:'element',selector:'#lines',...options}),error=>{
+   const mcp=mcpErrorResult(error);
+   assert.equal(mcp.code,'CAPTURE_INVALID_ARGUMENT');
+   assert.equal(mcp.effectUnknown,false);
+   assert.equal(mcp.diagnostic.field,field);
+   return true;
+  });
+  await assert.rejects(access(denied),{code:'ENOENT'});
+ }
  for(const [knob,code,phase] of [['maxPixels','CAPTURE_PIXEL_LIMIT','preflight'],['maxBytes','CAPTURE_BYTE_LIMIT','after-capture']]){
   await assert.rejects(client.captureParityVisual(1,{output:denied,mode:'element',selector:'#lines',[knob]:1}),error=>{
    assert.equal(error.code,code);
@@ -507,18 +567,68 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
  const image=join(directory,'chosen.png');
  const shot=await client.captureParityVisual(1,{output:image,mode:'element',selector:'#lines'});
  assert.ok(shot.bytes>100);
+ assert.equal((await readFile(image)).length,shot.bytes);
+ const pendingImage=join(directory,'pending.png');
+ const originalRun=client.run;
+ let reportRunning,resume;
+ const running=new Promise(resolve=>{reportRunning=resolve;});
+ const gate=new Promise(resolve=>{resume=resolve;});
+ client.run=async(...args)=>{reportRunning();await gate;return originalRun(...args);};
+ const pending=client.captureParityVisual(1,{output:pendingImage,mode:'element',selector:'#lines'});
+ const rejected=assert.rejects(pending,{code:'CAPTURE_OUTPUT_UNAVAILABLE'});
+ try{
+  await running;
+  await assert.rejects(access(pendingImage),{code:'ENOENT'});
+  await writeFile(pendingImage,'other owner',{flag:'wx'});
+ }finally{resume();client.run=originalRun;}
+ await rejected;
+ assert.equal(await readFile(pendingImage,'utf8'),'other owner');
+ const oldCaptureUrl=page.url();
+ client.run=async(...args)=>{
+  const result=await originalRun(...args);
+  await page.evaluate(()=>history.replaceState(null,'','/?changed-before-capture-publication'));
+  return result;
+ };
+ try{
+  await assert.rejects(client.captureParityVisual(1,{output:denied,mode:'element',selector:'#lines'}),error=>
+   mcpErrorResult(error).diagnostic?.reason==='url-changed'&&error.code==='CAPTURE_SOURCE_CHANGED');
+  await assert.rejects(access(denied),{code:'ENOENT'});
+ }finally{
+  client.run=originalRun;
+  await page.evaluate(url=>history.replaceState(null,'',url),oldCaptureUrl);
+ }
+ const cancelled=new AbortController();
+ client.run=async(...args)=>{
+  const result=await originalRun(...args);
+  cancelled.abort();
+  return result;
+ };
+ try{
+  await assert.rejects(client.captureParityVisual(1,{output:denied,mode:'element',selector:'#lines'},{signal:cancelled.signal}),{
+   code:'CAPTURE_CANCELLED'
+  });
+  await assert.rejects(access(denied),{code:'ENOENT'});
+ }finally{client.run=originalRun;}
+ const animations=await page.addStyleTag({content:'@keyframes testMovement { to { transform: translateX(100px); } } #lines {animation: testMovement 5s linear infinite}'});
+ try{
+  await assert.rejects(client.captureParityVisual(1,{output:denied,mode:'element',selector:'#lines',captureTimeoutMs:160}),{code:'CAPTURE_DEADLINE'});
+  await assert.rejects(access(denied),{code:'ENOENT'});
+ }finally{await animations.evaluate(element=>element.remove());}
  const uniform=join(directory,'uniform.png');
  await require('sharp')({create:{width:24,height:12,channels:3,background:'#4060ff'}}).png().toFile(uniform);
  const variants=[
   {namespace:'fixture',type:'viewer',id:1,variant:'rendered',path:image,source:'selected control'},
   {namespace:'fixture',type:'viewer',id:2,variant:'uniform',path:uniform,source:'uniform control'},
  ];
- const evidence=await summarizeFieldImages069({pixelSample:true,variants});
+ const evidence=await summarizeFieldImages069({pixelSample:true,pixelRegions:true,variants});
  assert.deepEqual(evidence.variants.map(row=>row.local.pixelSample.state),['varied-sample','uniform-sample']);
  assert.equal((await summarizeFieldImages069({variants})).variants[0].local.pixelSample,undefined);
  assert.ok(evidence.budget.chargedPixels>0);
+ assert.equal(evidence.variants[1].local.pixelSample.dominantColourShare,1);
+ assert.equal(evidence.variants[1].local.pixelSample.regions.length,4);
  const inventory=await client.readPage(1,{selector:'main',visualInventory:5});
  assert.equal(inventory.visualInventory.items.find(item=>item.id==='canvas').ownerHint.id,'exclude-test');
+ assert.equal(inventory.visualInventory.items.find(item=>item.id==='canvas').ownerHint.heading,'Fixture viewer');
  const framed=await execute('selected-child-frame','readFrame050',{target:routeFrame,selector:'#frame-lines',textBlocks:true});
  assert.deepEqual(framed.full.steps.map(step=>step.status),['completed','completed']);
  assert.equal(framed.full.steps[0].result.read.text,'A\nB');

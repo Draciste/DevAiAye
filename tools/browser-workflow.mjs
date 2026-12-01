@@ -15,7 +15,7 @@ import {pageContentTrust108} from './page-safety108.mjs';
 
 // Private evidence for projected reads. Keeping it off the result object also
 // keeps it out of stdout, retained artifacts and structural inspections.
-import {projectedReadSources} from './result-completeness086.mjs';
+import {activeSourceAdvice,projectedReadSources} from './result-completeness086.mjs';
 export {projectedReadSources};
 export const gridReadRecovery=Object.freeze({
  grid_scope_required:'Select one DOM table, grid, row group, row or listbox. Use gridStructure for a selected cell and its row context.',
@@ -27,6 +27,8 @@ export function gridPageNextStep(result,request,{method='browser.readPage',maxIt
  const page=result?.gridPage;
  const required=result?.coverage?.required?.['active-option'];
  const activeRecovery=required?.state==='unresolved';
+ const advice=activeRecovery?activeSourceAdvice(required):null;
+ if(advice)return {method,reason:advice,reuseScope:false};
  if(!page||!request.gridPage){
   if(!activeRecovery)return null;
   const reason=required.reason;
@@ -303,8 +305,15 @@ export const workflowMethods={
     else if(root.body==='FRAMESET')scopeChoice='frameset';
    }
    if(count!==1)return {error:count?'scope_ambiguous':'scope_not_found',matches:count,childFrames:target.frames().length-1,scopeChoice};
-   const page=await loc.evaluate(${evaluate},${scriptValue({req,timing})},{timeout:2000});
-   return {...page,scopeChoice};`,guard?{admissionGuard:guard.check}:transport);
+   try{
+    const page=await loc.evaluate(${evaluate},${scriptValue({req,timing})},{timeout:2000});
+    return {...page,scopeChoice};
+   }catch(error){
+    if(error.name!=='TimeoutError')throw error;
+    let matchesAfter=null;
+    try{matchesAfter=await loc.count();}catch{}
+    return {error:'scope_evaluation_timeout',stage:'locator-evaluation',matchesAfter,scopeChoice};
+   }`,guard?{admissionGuard:guard.check}:transport);
   guard?.check();
   if(acquired?.temporalRejected)throw Object.assign(Error('Source changed before the scheduled read; no content was acquired.'),{code:acquired.temporalRejected,effectUnknown:false});
   const page=dataProperty066(acquired,'page');
@@ -314,7 +323,9 @@ export const workflowMethods={
    const e=new Error('Read failed: '+result.error+(frameHint?'. '+frameHint:''));
    Object.assign(e,{code:'READ_PAGE_'+result.error.toUpperCase(),effectUnknown:false,dispatch:'attempted-result-unusable',
     diagnostic:{kind:'semantic-scope',reason:result.error,scope:acquired.scopeChoice,matches:result.matches,field:result.selectorField,
+     ...(result.stage?{phase:result.stage,matchesAfter:result.matchesAfter}:{}),
      ...(frameHint?{childFrames:result.childFrames,nextStep:{method:'browser.frameSummary',options:{includeReadTargets:true}}}:{}),next:frameHint??(
+     result.error==='scope_evaluation_timeout'?'The selector initially had one match. Recheck the target and current document before retrying; matchesAfter is a separate observation.':
      result.error==='scope_ambiguous'?'Narrow the selector within the current document or choose an explicit nth match after verifying the intended element.':
       Object.hasOwn(gridReadRecovery,result.error)?gridReadRecovery[result.error]:'Check the explicit selector and the current document.')}});
    throw e;

@@ -209,9 +209,9 @@ test('passive form names and reflected relations preserve later Chrome state',
    '<input form="form" name="elements"><div id="target" popover></div>'+
    '<button id="mirrored">Open</button><button aria-controls="">Legitimately empty</button>'+
    '<div id="visible">Visible <span style="display:none">hidden</span> label</div>'+
-   '<p hidden id="hidden">Direct hidden label</p>'+
+   '<p hidden id="hidden">Direct hidden label<script type="application/json">{"demo":"metadata"}</script><style>.unused{}</style></p>'+
    '<button aria-labelledby="visible">Wrong</button><button aria-labelledby="hidden">Wrong</button>'+
-   '<button><img alt="Archive diagram"></button>';
+   '<button><img alt="Archive diagram"></button><button><span aria-label="Child name">DOM fallback</span></button>';
   await Promise.all([page.setContent(fixture),control.setContent(fixture)]);
   await page.evaluate(()=>{
    const button=document.querySelector('#mirrored'),target=document.querySelector('#target');
@@ -237,7 +237,7 @@ test('passive form names and reflected relations preserve later Chrome state',
   assert.equal(await afterRename(control),'get');
   assert.equal(await afterRename(page),'get');
   const semantic=await client.semanticControls(1);
-  for(const name of ['Visible label','Direct hidden label','Archive diagram']){
+  for(const name of ['Visible label','Direct hidden label','Archive diagram','Child name']){
    assert.equal(await page.getByRole('button',{name,exact:true}).count(),1);
    assert.equal(semantic.controls.filter(row=>row.name?.replace(/\s+/gu,' ')===name).length,1);
   }

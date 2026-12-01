@@ -27,6 +27,7 @@ const clients=new Map();
 // A session transition and its operations share a gate, but unrelated sessions
 // continue independently. Never remove a later client on an earlier completion.
 const sessionCalls=new Map();
+const captureReceipts=new WeakMap();
 let stopping=false;
 function enterSession({session,action,request,tabId}){
  if(stopping)throw Object.assign(Error('Server is stopping'),{code:'SESSION_STOPPING',dispatch:'not-attempted',effectUnknown:false});
@@ -34,11 +35,31 @@ function enterSession({session,action,request,tabId}){
  if(blocker)throw Object.assign(Error('Session has an operation in flight; wait for that operation before explicitly retrying'),{
   code:'SESSION_BUSY',dispatch:'not-attempted',effectUnknown:false,blockingOperation:blocker
  });
- const operation={action};
+ const operation={action,startedAt:new Date().toISOString()};
  if(action==='dev'&&typeof request?.method==='string'&&Object.hasOwn(developerRegistry,request.method))operation.method=request.method;
  if(Number.isSafeInteger(tabId)&&tabId>=0)operation.tabId=tabId;
  sessionCalls.set(session,operation);
  return ()=>{if(sessionCalls.get(session)===operation)sessionCalls.delete(session);};
+}
+function sessionStatus(session){
+ const current=clients.get(session),operation=sessionCalls.get(session);
+ return {kind:'mcp-session-status',state:operation?'busy':current?'idle':'unattached',
+  scope:'This MCP process and named session',operation:operation?{...operation}:null,
+  lastCapture:current?captureReceipts.get(current)??null:null};
+}
+async function browserCapture(client,tabId,request,signal){
+ const startedAt=new Date().toISOString();
+ try{
+  const result=await client.developerFeature(tabId,request,{signal});
+  captureReceipts.set(client,{tabId,startedAt,finishedAt:new Date().toISOString(),
+   state:'completed',output:result.output,bytes:result.bytes,sha256:result.sha256});
+  return result;
+ }catch(error){
+  const outcome=mcpErrorResult(error);
+  captureReceipts.set(client,{tabId,startedAt,finishedAt:new Date().toISOString(),state:'failed',
+   code:outcome.code,effectUnknown:outcome.effectUnknown,diagnostic:outcome.diagnostic});
+  throw error;
+ }
 }
 const delivery=createResultDelivery();
 const conventions=createConventions078();
@@ -85,6 +106,7 @@ server.setRequestHandler(CallToolRequestSchema,async({params},{signal})=>{
   else if(params.name==='devaiaye_catalog')result=describeCatalogue(a);
   else if(params.name==='devaiaye_schema')result=a.method!==undefined||a.full?describeParityContract(a.method):{...describeCatalogue(),typedContracts:'Use devaiaye_schema with method for one typed contract; untyped methods are discoverable through devaiaye_catalog.'};
   else if(params.name==='devaiaye_artifact')result=await parityArtifactDispatch[a.method](a.request);
+  else if(a.action==='sessionStatus')result=sessionStatus(a.session);
   else await withBrowserAdmission(signal,async()=>{
    const leave=enterSession(a);
    try{
@@ -119,6 +141,7 @@ server.setRequestHandler(CallToolRequestSchema,async({params},{signal})=>{
      if(!Number.isSafeInteger(a.tabId)||(!client.leases.has(a.tabId)&&!(a.action==='dev'&&originalHandleRecovery.has(a.request?.method))))throw Error('Use an explicitly claimed or MCP-opened tab');
      if(a.action==='closeOwned')result=await client.closeOwned(a.tabId,{verifyAbsent:a.verifyAbsent??false});
      else if(a.action==='release')result=await client.release(a.tabId,{borrowedOnly:true});
+     else if(a.request?.method==='captureParityVisual')result=await browserCapture(client,a.tabId,a.request,signal);
      else result=await client.developerFeature(a.tabId,a.request,{signal});
     }
    }

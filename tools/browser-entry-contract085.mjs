@@ -3,7 +3,7 @@
 export const browserActions085=Object.freeze(Object.fromEntries(Object.entries({
  attach:{required:[],optional:['interactiveConsent','timeoutMs']},
  open:{required:['url'],optional:['waitUntil','progressive','readiness','dispatchBudgetMs','navigationTimeoutMs']},
- tabs:{required:[],optional:[]},claim:{required:['tabId'],optional:[]},
+ tabs:{required:[],optional:[]},sessionStatus:{required:[],optional:[]},claim:{required:['tabId'],optional:[]},
  dev:{required:['request'],optional:['tabId']},
  closeOwned:{required:['tabId'],optional:['verifyAbsent']},release:{required:['tabId'],optional:[]},detach:{required:[],optional:[]}
 }).map(([k,v])=>[k,Object.freeze({required:Object.freeze(['session','action',...v.required]),allowed:Object.freeze(['session','action',...v.required,...v.optional])})])));

@@ -6,7 +6,18 @@ const dataDrift=v=>v.kind==='site-adapter061'&&Array.isArray(v.issues)&&v.issues
 const documentEnvelope=new Set(['page-health','login-surface046','session-auth-observation046','css-media-candidates']);
 const observationKinds=new Set(['content-observation084','progressive-open084']);
 const activeOptionReasons=new Set(['multiple-active-option-owners','active-option-sources-incomplete',
- 'active-option-not-in-returned-rows','active-option-reference-unresolved','active-option-value-unavailable']);
+ 'active-option-not-in-returned-rows','active-option-reference-unresolved','active-option-value-unavailable','active-option-id-ambiguous']);
+export function activeSourceAdvice({reason,sourceStates}={}){
+ if(reason==='active-option-id-ambiguous')
+  return 'The active node was observed but its ID matches several elements. Inspect the intended listbox with a scoped locator and independently verify a usable label or element reference.';
+ if(reason==='active-option-sources-incomplete'){
+  const states=Array.isArray(sourceStates)?sourceStates:[];
+  if(states.includes('not-found'))return 'A declared source was not found. If it is still loading, re-observe the same control after it appears, or select a listbox independently verified for this task.';
+  if(states.includes('outside-tree'))return 'A source lies outside the selected tree. Inspect the intended source independently before using it.';
+  return 'A source is ambiguous or incompletely observed. Inspect the returned source states and select the intended listbox or increase only the relevant read budget.';
+ }
+ return null;
+}
 // Raw renderer receipts stay process-local. Public URL projections never act as
 // source witnesses, and serialized data cannot opt into this registry.
 export const projectedReadSources=new WeakMap();
@@ -14,8 +25,9 @@ function scopedReadGaps(v,path,gaps){
  for(const name of ['description','widget','active-option']){
   const required=v.coverage?.required?.[name];
   if(required?.state!=='unresolved')continue;
+  const advice=name==='active-option'?activeSourceAdvice(required):null;
   gaps.push({path:path+'.coverage.required.'+name,reason:'required-'+name+'-unresolved',
-   ...(name==='active-option'&&activeOptionReasons.has(required.reason)?{detail:required.reason}:{})});
+   ...(name==='active-option'&&activeOptionReasons.has(required.reason)?{detail:required.reason}:{}),...(advice?{next:advice}:{})});
  }
  if(v.coverage?.endReason==='scope-excluded'){
   const excluded=Object.entries(v.coverage.representations??{}).filter(([,scope])=>scope?.state==='excluded');

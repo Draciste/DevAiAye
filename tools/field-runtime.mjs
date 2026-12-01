@@ -10,7 +10,7 @@ export const fieldRuntimeSource=`((request,root)=>(${fieldRuntime.toString()})(r
 
 // Runs in the page: never builds whole-region text before applying bounds.
 export function fieldRuntime(request,suppliedRoot,projectPath) {
- const {selector,exclude,maxNodes,maxChars,maxItems,includeFormValues,collectControls=true,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,visualInventory=0,visualTypes,gridPage=null,gridBinding,widgetState=false,listboxOptions=false,activeOptionId=null,activeOptionElement=null,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw',textBlocks=false,compactWhitespace=false,requireResolved=[]}=request;
+ const {selector,exclude,maxNodes,maxChars,maxItems,includeFormValues,collectControls=true,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,visualInventory=0,visualTypes,gridPage=null,gridBinding,widgetState=false,listboxOptions=false,activeOptionId=null,activeOptionElement=null,controlledGridSource=null,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw',textBlocks=false,compactWhitespace=false,requireResolved=[]}=request;
  let root=suppliedRoot;
  if(!root)try{root=document.querySelector(selector);}catch{return {error:'invalid_selector',selectorField:'selector'};}
  for(const [index,s] of exclude.entries())try{document.querySelector(s);}catch{return {error:'invalid_selector',selectorField:'exclude/'+index};}
@@ -90,6 +90,12 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
   const found=tree.querySelectorAll('[id="'+CSS.escape(id)+'"]');
   return {state:found.length===1?'unique':found.length?'ambiguous':'not-found',matches:found.length,target:found.length===1?found[0]:null};
  };
+ const deliveredId=element=>{
+  const raw=element.getAttribute('id'),id=boundedId(raw);
+  if(!id)return {state:raw?'id-over-limit':'not-declared',matches:null};
+  const {state,matches,target}=findReference(element.getRootNode(),id);
+  return {state:state==='unique'&&target!==element?'different-target':state,matches};
+ };
  const optionRows=[],optionElements=new Map();
  const listOwner=listbox?(pagedOwner??root):null;
  const reflected=(element,key)=>globalThis.Element?Object.getOwnPropertyDescriptor(Element.prototype,key)?.get?.call(element)??null:null;
@@ -107,6 +113,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
    else if(visibility==='css-visible'&&!layoutVisible(target))resolution='layout-hidden';
   }
   activeReference={id:boundedId(nativeActive?nativeActive.getAttribute('id'):declaredActive),state:resolution,matches,
+   ...(nativeActive?{idResolution:deliveredId(nativeActive)}:{}),
    ...(nativeActive?{source:'ariaActiveDescendantElement'}:{})};
  }
  const blockTags=/^(?:A|ARTICLE|ASIDE|BLOCKQUOTE|BUTTON|DD|DIV|DL|DT|FIGCAPTION|FIGURE|FOOTER|H[1-6]|HEADER|LI|MAIN|NAV|OL|P|PRE|SECTION|SUMMARY|TD|TH|UL)$/;
@@ -200,12 +207,26 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
  };
  const visualTag=/^(?:canvas|svg|video|embed|object|iframe|frame)$/;
  const boundedLabel=value=>typeof value==='string'?value.slice(0,128).toWellFormed():null;
+ const ownerHeading=owner=>{
+  let child=owner.firstElementChild;
+  for(let i=0;child&&i<8;i++,child=child.nextElementSibling){
+   if(!/^h[1-6]$/.test(child.localName)||excludedAncestor(child)||!layoutVisible(child))continue;
+   let text='',node=child.firstChild;
+   for(let j=0;node&&j<8&&text.length<128;j++,node=node.nextSibling){
+    if(node.nodeType===3)text+=CharacterData.prototype.substringData.call(node,0,128-text.length);
+   }
+   if(text.trim())return text.trim().toWellFormed();
+  }
+  return null;
+ };
  const visualOwnerHint=node=>{
   for(let parent=node.parentElement,depth=1;parent&&root.contains(parent)&&depth<=4;parent=parent.parentElement,depth++){
    const role=declaredRole(parent);
    if(!['region','tabpanel','dialog','figure'].includes(role)&&!['section','figure','article'].includes(parent.localName))continue;
    const id=parent.getAttribute('id'),label=parent.getAttribute('aria-label')??parent.getAttribute('title');
-   return {depth,tag:parent.localName,role,id:boundedId(id),label:boundedLabel(label),
+   const heading=ownerHeading(parent);
+   return {depth,tag:parent.localName,role,id:boundedId(id),label:boundedLabel(label),box:box(parent),
+    ...(heading?{heading,headingBasis:'bounded direct heading text'}:{}),
     ...(id&&!boundedId(id)?{idOmitted:true}:{}),...(label!==boundedLabel(label)?{labelTruncated:true}:{})};
   }
   return null;
@@ -226,24 +247,34 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
   gridCells.set(node,cell);
  };
  let activeReferenceLookups=0;
- const rememberActive=node=>{
+ const rememberActive=(node,verifiedOwner=null)=>{
   const id=node.getAttribute('aria-activedescendant');
-  if(!id)return;
+  const native=!id?reflected(node,'ariaActiveDescendantElement'):null;
+  if(!id&&!native)return;
   if(activeReferenceLookups++>=32){activeItemsOmitted=true;return;}
-  const tree=node.getRootNode?.()??document,{state,target:option}=findReference(tree,id);
+  const tree=node.getRootNode?.()??document;
+  const {state,target:option}=native?{state:'unique',target:native}:findReference(tree,id);
   if(state==='ambiguous'||state==='id-over-limit')activeReferenceUnresolved=true;
   const owner=closest(option,isGrid);
-  if(!owner||excludedAncestor(option))return;
+  if(!owner||option.getRootNode()!==tree||excludedAncestor(option)||
+     verifiedOwner&&(owner!==verifiedOwner||visibility==='css-visible'&&!layoutVisible(option)))return;
+  if(verifiedOwner&&!gridCells.has(option)&&!gridRows.has(option)){
+   activeItemsOmitted=true;return;
+  }
   const listed=(attr,value)=>{const raw=node.getAttribute(attr);return !!value&&!!raw&&raw.length<=4096&&raw.split(/[\t\n\f\r ]+/u).includes(value);};
   const ownerId=owner.getAttribute('id');
-  const relation=node===owner?'grid-owner':closest(node,isGrid)===owner?'same-grid-dom'
+  const relation=verifiedOwner?'aria-controls-grid':node===owner?'grid-owner':closest(node,isGrid)===owner?'same-grid-dom'
    :listed('aria-controls',ownerId)?'aria-controls-grid':listed('aria-owns',ownerId)||listed('aria-owns',id)?'aria-owns-reference':null;
   if(!relation)return;
   rememberGrid(owner);
   const grid=gridOwners.get(owner);
   if(!grid||activeItems.length>=Math.min(maxItems,32)){activeItemsOmitted=true;return;}
+  const rawTargetId=native?native.getAttribute('id'):id;
+  const resolution=native?deliveredId(native):{state:'unique',matches:1};
+  const targetId=resolution.state==='unique'?boundedId(rawTargetId):null;
   activeItems.push({grid:grid.index,sourceId:boundedId(node.getAttribute('id')),sourceRole:boundedId(node.getAttribute('role')),
-   targetId:boundedId(id),...(boundedId(id)===null?{targetIdOmitted:true}:{}),relation,focused:tree.activeElement===node});
+   targetId,...(rawTargetId&&targetId===null?{targetIdOmitted:true}:{}),
+   ...(native?{targetIdResolution:resolution}:{}),relation,focused:tree.activeElement===node});
  };
  // A selected cell or descendant may need its containing row for identity.
  // Keep traversal at the original selected root, including its text budget.
@@ -329,6 +360,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
     let label='',labelTruncated=false;
     if(ariaLabel!==null)for(const ch of ariaLabel){if(gridChars===maxChars){gridTextOmitted=true;labelTruncated=true;break;}label+=ch;gridChars++;}
     const option={id,label,labelSource:ariaLabel===null?'dom-text':'aria-label',
+     ...(nativeActive&&activeMatch?{idResolution:activeReference.idResolution}:{}),
      ...(labelTruncated?{labelTruncated:true}:{}),
      ...(rawId&&id===null?{idOmitted:true}:{}),labelReference:boundedId(rawLabelRef),
      ...(rawLabelRef?.length>128?{labelReferenceOmitted:true}:{}),
@@ -372,6 +404,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
   if(node===root)break;node=node?.nextSibling;
  }
  if(gridPage?.cursor&&!cursorMatched)return {error:endReason==='maxNodes'||!witnessComplete?'grid_continuation_unverified':'grid_continuation_changed'};
+ if(controlledGridSource&&gridStructure&&!gridPage&&!listbox)rememberActive(controlledGridSource,root);
  let widget;
  let widgetSourcesAdmitted=true;
  if(widgetState){
@@ -392,7 +425,8 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
    if(element===listOwner)continue; // Already represented by the local listbox.
    if(requireResolved.includes('widget')&&!rendered(element))widgetSourcesAdmitted=false;
    const value=fieldRuntime({exclude,maxNodes:Math.min(maxNodes,300),maxChars:Math.min(maxChars,512),maxItems:Math.min(maxItems,16),
-    includeFormValues:false,collectControls:false,gridStructure:true,listboxOptions:true,activeOptionId:rootActiveId||null,activeOptionElement:rootActiveElement,independentBudgets:true,visibility:'css-visible',urlMode:'path'},element,projectPath);
+    includeFormValues:false,collectControls:false,gridStructure:true,listboxOptions:true,activeOptionId:rootActiveId||null,activeOptionElement:rootActiveElement,
+    controlledGridSource:element.contains(root)?null:root,independentBudgets:true,visibility:'css-visible',urlMode:'path'},element,projectPath);
    controls.push({id:displayId,state:value.error?'unavailable':'observed',layoutVisible:layoutVisible(element),box:box(element),
     ...(value.error?{reason:value.error}:{text:value.text,grid:value.grid,options:value.listboxOptions,activeReference:value.listboxActiveReference,coverage:value.coverage})});
   }
@@ -410,16 +444,19 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
   const title=root.nodeType===1?root.getAttribute('title'):null;
   const titleText=title===null?null:bounded(title);
   const tree=root.getRootNode?.()??document;
-  function collectReferences(rawIds){
+  function collectReferences(rawIds,nativeTargets=null){
    let rawPrefix=rawIds?.slice(0,4096)||'';
    if(rawIds&&rawIds.length>4096){contextTruncated=true;rawPrefix=rawPrefix.replace(/[^\t\n\f\r ]+$/u, '');}
    const ids=rawPrefix.split(/[\t\n\f\r ]+/u).filter(Boolean);
-   if(ids.length>32)contextTruncated=true;
+   if(ids.length>32||(nativeTargets?.length??0)>32)contextTruncated=true;
+   const sources=nativeTargets?.length?[...new Set(nativeTargets.slice(0,32))].map(target=>({
+    id:boundedId(target.getAttribute('id')),target,state:target.getRootNode()===tree?'unique':'outside-tree',matches:1,
+    source:'ariaDescribedByElements'
+   })):ids.slice(0,32).map(id=>({id,...findReference(tree,id)}));
    const descriptions=[];
-  for(const id of ids.slice(0,32)){
+  for(const {id,state,matches,target:ref,source} of sources){
    if(contextNodes>=maxContextNodes||contextChars>=maxContextChars){contextTruncated=true;break;}
-   const {state,matches,target:ref}=findReference(tree,id);
-   if(state!=='unique'){descriptions.push({id,state,matches,complete:false});continue;}
+   if(state!=='unique'){descriptions.push({id,state,matches,complete:false,...(source?{source}:{})});continue;}
    let ancestor=ref,blocked=false;
    while(ancestor){if(contextNodes>=maxContextNodes){contextTruncated=true;break;}contextNodes++;if(skip(ancestor)){blocked=true;break;}ancestor=ancestor.parentNode;}
    if(ancestor&&!blocked){descriptions.push({id,state:'ancestor-check-incomplete'});break;}
@@ -436,11 +473,12 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
     while(n&&n!==ref&&!n.nextSibling)n=n.parentNode;
     if(n===ref)break;n=n?.nextSibling;
    }
-   descriptions.push({id,state:'found',text:parts.join(''),complete});
+   descriptions.push({id,state:'found',text:parts.join(''),complete,...(source?{source}:{})});
   }
    return descriptions;
   }
-  const descriptions=collectReferences(root.getAttribute?.('aria-describedby'));
+  const descriptionIds=root.getAttribute?.('aria-describedby');
+  const descriptions=collectReferences(descriptionIds,descriptionIds===''?reflected(root,'ariaDescribedByElements'):null);
   descriptionCoverageComplete=!contextTruncated;
   const label=root.getAttribute?.('aria-label')??null;
   const declaredLabel=label===null?null:bounded(label);
@@ -473,11 +511,21 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
    const referenceLimited=reference=>['ambiguous','id-over-limit'].includes(reference?.state);
    const layoutIncomplete=referenceLimited(activeReference)||widget?.refsOmitted||references.some(row=>!['observed','excluded'].includes(row.state)||referenceLimited(row.activeReference))||
     linked.some(row=>row.coverage?.truncated===true);
-   const identityAvailable=!!chosen?.id, labelAvailable=!!chosen?.label.trim()&&!chosen.labelTruncated;
+   const identityAvailable=!!chosen?.id&&(!chosen.idResolution||chosen.idResolution.state==='unique');
+   const labelAvailable=!!chosen?.label.trim()&&!chosen.labelTruncated;
+   const idState=chosen?.idResolution?.state;
    const reason=candidates>1?'multiple-active-option-owners':layoutIncomplete?'active-option-sources-incomplete':
     !chosen?(candidates?'active-option-not-in-returned-rows':'active-option-reference-unresolved'):
-    identityAvailable||labelAvailable?null:'active-option-value-unavailable';
+    identityAvailable||labelAvailable?null:idState==='ambiguous'?'active-option-id-ambiguous':'active-option-value-unavailable';
+   const sourceStates=layoutIncomplete?[...new Set([
+    ...(widget?.refsOmitted?['reference-limit']:[]),
+    ...(referenceLimited(activeReference)?[activeReference.state]:[]),
+    ...references.flatMap(row=>[...(!['observed','excluded'].includes(row.state)?[row.state]:[]),
+     ...(referenceLimited(row.activeReference)?[row.activeReference.state]:[]),
+     ...(row.coverage?.truncated?['partial-read']:[])])
+   ])]:[];
    required[name]={state:reason?'unresolved':'resolved',...(reason?{reason}:{}),candidates,
+    ...(sourceStates.length?{sourceStates}:{}),
     ...(chosen&&candidates===1?{fields:{id:identityAvailable,label:labelAvailable}}:{})};
    continue;
   }

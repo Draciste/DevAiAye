@@ -141,7 +141,7 @@ export const peerData074Methods={
  }
 };
 export const peerData074TabNames=['snapshotRevision074'];
-export const peerData074Schemas={snapshotRevision074:{type:'object',additionalProperties:false,properties:{source:{enum:['aria','dom']},selector:{type:['string','null'],maxLength:4096},maxItems:{type:'integer',minimum:0,maximum:100000},baseHash:{type:'string',pattern:'^[a-f0-9]{64}$'},baseSnapshot:{type:'object'}}}};
+export const peerData074Schemas={snapshotRevision074:{type:'object',additionalProperties:false,properties:{source:{enum:['aria','dom']},selector:{type:['string','null'],maxLength:4096,pattern:'\\S'},maxItems:{type:'integer',minimum:0,maximum:100000},baseHash:{type:'string',pattern:'^[a-f0-9]{64}$'},baseSnapshot:{type:'object'}}}};
 
 // Select only the guide named by an exact generated catalogue entry. Neither its
 // text nor a digest grants authority; versions missing from guide remain unknown.

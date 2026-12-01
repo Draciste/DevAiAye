@@ -128,7 +128,7 @@ async function dispatchDeveloperCore066(client,tabId,{method,options,handle},con
  if(!Number.isSafeInteger(tabId)||tabId<0||!client.leases.has(tabId))throw invalid078('Explicit claimed developer target required');
  if(developerRegistry[method].kind==='handle'){if(!object(handle)||handle.tabId!==tabId)throw invalid078('Same-target handle/reference required');const result=await client[method](handle,options);return ['downloadStatus','waitDownload','closeDownload'].includes(method)?{...result,handle}:result;}
  if(handle!==undefined)throw invalid078('Unexpected handle');
- return method==='runWorkflow'?client[method](tabId,options,context):client[method](tabId,options);
+ return ['runWorkflow','captureParityVisual'].includes(method)?client[method](tabId,options,context):client[method](tabId,options);
 }
 export async function dispatchDeveloperFeature(client,tabId,request,context){
  let validated;

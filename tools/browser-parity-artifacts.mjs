@@ -2,11 +2,12 @@ import {scriptValue} from './script-data.mjs';
 import {visualGeometry084,visualInputReceipt084} from './visual-input084.mjs';
 import {withinCodePoints} from './utf16-slice.mjs';
 import {createHash,randomUUID} from 'node:crypto';
-import {open,mkdir,lstat,unlink,mkdtemp,rmdir} from 'node:fs/promises';
+import {open,mkdir,lstat,link,realpath,unlink,mkdtemp,rmdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {withArtifact,writeAll,captureBudget} from './browser-exports.mjs';
 import {openLocalRegularFile,readableLocalOutputPath,sameLocalFileVersion} from './read061-diagnostic.mjs';
+import {playwrightSelectorSyntaxError} from './feedback076.mjs';
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const same=(a,b)=>a.document===b.document&&a.url===b.url;
 const str=x=>typeof x==='string'&&x.length>0&&withinCodePoints(x,512);
@@ -15,18 +16,70 @@ function captureRefusal(code,message,phase,details){
   effectUnknown:false,diagnostic:{kind:'capture-result',phase,output:'not-published',...details}});
 }
 
+// Never expose a reserved or partially written PNG at the final name.
+async function publishCapture(output,bytes,check){
+ const destination=path.resolve(output),parent=path.dirname(destination);
+ const directory=await realpath(parent);
+ const temp=await mkdtemp(path.join(directory,'.devaiaye-capture-'));
+ const source=path.join(temp,'capture.png');
+ let linked=false,cleanup='removed';
+ try{
+  const file=await open(source,'wx',0o600);
+  try{await writeAll(file,bytes);}finally{await file.close();}
+  await check();
+  if(await realpath(parent)!==directory)throw captureRefusal('CAPTURE_OUTPUT_UNAVAILABLE',
+   'Screenshot destination directory changed','before-publication',{reason:'destination-changed'});
+  const expected=await lstat(source);
+  await check();
+  try{await link(source,destination);linked=true;}catch(error){
+   throw captureRefusal('CAPTURE_OUTPUT_UNAVAILABLE','Could not publish the complete screenshot at a new path',
+    'before-publication',{reason:error.code==='EEXIST'?'destination-exists':'publication-unavailable',
+     next:'Choose a fresh path on a local filesystem supporting hard links.'});
+  }
+  const actual=await lstat(destination).catch(()=>null);
+  if(!actual?.isFile()||actual.ino!==expected.ino||actual.dev!==expected.dev||actual.size!==bytes.length)
+   throw Object.assign(Error('Screenshot destination changed after publication'),{code:'CAPTURE_OUTPUT_CHANGED',effectUnknown:true});
+ }finally{
+  try{await unlink(source);}catch(error){if(error.code!=='ENOENT')cleanup='unconfirmed';}
+  try{await rmdir(temp);}catch{cleanup='unconfirmed';}
+ }
+ return {output:destination,...(linked&&cleanup!=='removed'?{stagingCleanup:cleanup}:{})};
+}
+
 // Runs in Playwright. Return anticipated refusals over the successful transport;
 // thrown command errors cannot carry application-specific structured metadata.
-async function capturePNG(target,o,document,measure){
+async function capturePNG(target,o,document,measure,invalidSelector){
+ const now=()=>globalThis.performance?.now()??Date.now();
+ const until=now()+o.captureTimeoutMs;
+ const remaining=()=>Math.max(1,Math.floor(until-now()));
+ const expired=()=>now()>=until;
+ const timedOut=error=>error?.name==='TimeoutError';
+ async function checkLocator(locator,field){
+  try{return {count:await locator.count()};}
+  catch(error){if(invalidSelector(error.message))return {refused:'argument',field};throw error;}
+ }
  const environment=await target.evaluate(measure,{fonts:o.fonts,mode:o.mode});
  if(environment.document!==document)return {refused:'document-changed'};
+ if(environment.invalidFont!==undefined)return {refused:'argument',field:'fonts/'+environment.invalidFont};
  let subject=target;
  if(o.mode==='element'){
   subject=target.locator(o.selector);
-  if(await subject.count()!==1)return {refused:'geometry',reason:'selector-not-unique'};
+  const result=await checkLocator(subject,'selector');
+  if(result.refused)return result;
+  if(result.count!==1)return {refused:'geometry',reason:'selector-not-unique',matches:result.count};
  }
- const box=o.mode==='clip'?o.clip:o.mode==='element'?await subject.boundingBox():
-  o.mode==='fullPage'?environment.scroll:environment.viewport;
+ const masks=[];
+ for(const [index,selector] of o.mask.entries()){
+  if(expired())return {refused:'deadline',phase:'preflight'};
+  const locator=target.locator(selector),result=await checkLocator(locator,'mask/'+index);
+  if(result.refused)return result;
+  masks.push(locator);
+ }
+ if(expired())return {refused:'deadline',phase:'preflight'};
+ let box;
+ try{box=o.mode==='clip'?o.clip:o.mode==='element'?await subject.boundingBox({timeout:remaining()}):
+  o.mode==='fullPage'?environment.scroll:environment.viewport;}
+ catch(error){if(timedOut(error))return {refused:'deadline',phase:'preflight'};throw error;}
  if(!box||!Number.isFinite(box.width)||!Number.isFinite(box.height)||box.width<=0||box.height<=0)
   return {refused:'geometry',reason:'no-positive-box'};
  const scale=o.scale==='css'?1:environment.dpr;
@@ -34,10 +87,13 @@ async function capturePNG(target,o,document,measure){
  if(width*height>o.maxPixels)return {refused:'pixel-budget',width,height};
  if(o.mode==='clip'&&(o.clip.x+o.clip.width>environment.viewport.width||o.clip.y+o.clip.height>environment.viewport.height))
   return {refused:'geometry',reason:'clip-outside-viewport'};
- const options={type:'png',scale:o.scale,animations:o.animations,caret:o.caret,mask:o.mask.map(s=>target.locator(s))};
+ if(expired())return {refused:'deadline',phase:'preflight'};
+ const options={type:'png',scale:o.scale,animations:o.animations,caret:o.caret,mask:masks,timeout:remaining()};
  if(o.mode==='fullPage')options.fullPage=true;
  if(o.mode==='clip')options.clip=o.clip;
- const bytes=await subject.screenshot(options);
+ let bytes;
+ try{bytes=await subject.screenshot(options);}
+ catch(error){if(timedOut(error))return {refused:'deadline',phase:'during-capture'};throw error;}
  if(bytes.length>o.maxBytes)return {refused:'transfer-budget',measuredBytes:bytes.length};
  const later=await target.evaluate(measure,null);
  const viewport=o.mode==='viewport'||o.mode==='clip';
@@ -49,38 +105,70 @@ async function capturePNG(target,o,document,measure){
 }
 
 export const parityBrowserMethods={
- async captureParityVisual(tabId,{output,mode='viewport',selector,clip,scale='device',mask=[],animations='allow',caret='hide',fonts=[],maxPixels=16000000,maxBytes=8388608,acknowledgeCost=false}={}){
+ async captureParityVisual(tabId,{output,mode='viewport',selector,clip,scale='device',mask=[],animations='allow',caret='hide',fonts=[],maxPixels=16000000,maxBytes=8388608,captureTimeoutMs=15000,acknowledgeCost=false}={},{signal}={}){
   if(!this.leases.has(tabId))throw Error('Explicit claim required');if(!['viewport','fullPage','element','clip'].includes(mode)||!['css','device'].includes(scale)||mode==='element'&&!str(selector)||mode!=='element'&&selector!==undefined||!Array.isArray(mask)||mask.length>32||mask.some(x=>!str(x))||!Array.isArray(fonts)||fonts.length>32||fonts.some(x=>!str(x))||!['allow','disabled'].includes(animations)||!['hide','initial'].includes(caret)||!Number.isSafeInteger(maxPixels)||maxPixels<1||maxPixels>64000000||!Number.isSafeInteger(maxBytes)||maxBytes<1||maxBytes>16777216)throw Error('Invalid capture options');
   if((mode==='fullPage'||maxPixels>16000000)&&acknowledgeCost!==true){this.warn(['Full-page or high-resolution screenshot can consume substantial browser memory and may contain sensitive content.']);const e=Error('Full-page/high-resolution screenshot requires acknowledgeCost:true');e.code='WARNING_ACK_REQUIRED';throw e;}
+  if(typeof output!=='string'||!output||!Number.isSafeInteger(captureTimeoutMs)||captureTimeoutMs<1||captureTimeoutMs>50000)
+   throw captureRefusal('CAPTURE_INVALID_ARGUMENT','Output path or captureTimeoutMs is invalid','preflight',{field:typeof output!=='string'||!output?'output':'captureTimeoutMs'});
+  const validClip=clip&&['x','y','width','height'].every(k=>Number.isFinite(clip[k]))&&
+   clip.x>=0&&clip.y>=0&&clip.width>0&&clip.height>0&&clip.width<=15360&&clip.height<=15360;
+  if(mode==='clip'&&!validClip)throw captureRefusal('CAPTURE_INVALID_ARGUMENT','Capture requires a valid clip','preflight',{field:'clip'});
+  const cancel=phase=>{
+   if(signal?.aborted)throw captureRefusal('CAPTURE_CANCELLED','Capture was cancelled before publishing the PNG',phase,
+    {reason:'caller-cancelled',...(phase==='preflight'?{}:{browserEffects:'capture-may-have-changed-scroll-or-animation'})});
+  };
+  cancel('preflight');
+  const destination=path.resolve(output);
+  try{await lstat(destination);throw captureRefusal('CAPTURE_OUTPUT_UNAVAILABLE','Screenshot destination already exists','preflight',{reason:'destination-exists'});}
+  catch(error){if(error.code!=='ENOENT')throw error;}
   const before=await this.identity(tabId),lease=this.leases.get(tabId),startedAt=new Date().toISOString();
-  return withArtifact(output,async file=>{
-   const params={mode,selector,clip,scale,mask,animations,caret,fonts,maxPixels,maxBytes};
-   const measure=`input=>({dpr:devicePixelRatio,viewport:{width:innerWidth,height:innerHeight},
+   const params={mode,selector,clip,scale,mask,animations,caret,fonts,maxPixels,maxBytes,captureTimeoutMs};
+   const measure=`input=>{
+    const fonts=[];
+    for(const [index,font] of (input?.fonts??[]).entries()){
+     try{fonts.push({font,available:document.fonts.check(font)});}
+     catch(error){if(error.name==='SyntaxError')return {document:String(performance.timeOrigin),invalidFont:index};throw error;}
+    }
+    return {dpr:devicePixelRatio,viewport:{width:innerWidth,height:innerHeight},
     document:String(performance.timeOrigin),position:{x:scrollX,y:scrollY},visualGeometry:(${visualGeometry084.toString()})(),
-    ...(input?{userAgent:navigator.userAgent,fonts:input.fonts.map(font=>({font,available:document.fonts.check(font)})),mode:input.mode,
+    ...(input?{userAgent:navigator.userAgent,fonts,mode:input.mode,
      scroll:{width:Math.max(innerWidth,document.documentElement.scrollWidth,document.body?.scrollWidth||0),
-      height:Math.max(innerHeight,document.documentElement.scrollHeight,document.body?.scrollHeight||0)}}:{})})`;
-   const body=`return (${capturePNG.toString()})(target,${scriptValue(params)},${scriptValue(before.document)},${measure});`;
-   const r=await this.run(await this.targetCode(tabId,body),{timeoutMs:60000});
+      height:Math.max(innerHeight,document.documentElement.scrollHeight,document.body?.scrollHeight||0)}}:{})};}`;
+   const body=`return (${capturePNG.toString()})(target,${scriptValue(params)},${scriptValue(before.document)},${measure},(${playwrightSelectorSyntaxError.toString()}));`;
+   const r=await this.run(await this.targetCode(tabId,body),{timeoutMs:captureTimeoutMs+8000});
+   if(r?.refused==='argument')throw captureRefusal('CAPTURE_INVALID_ARGUMENT','Invalid screenshot selector or font','preflight',
+    {field:r.field,next:'Correct the indicated selector or font before requesting another capture.'});
+   if(r?.refused==='deadline')throw captureRefusal('CAPTURE_DEADLINE','Screenshot ran out of capture time',r.phase,
+    {limit:captureTimeoutMs,unit:'milliseconds',...(r.phase==='during-capture'?{browserEffects:'capture-may-have-changed-scroll-or-animation'}:{}),
+     next:'Check target stability, use a smaller scope or select a suitable captureTimeoutMs and a longer caller deadline.'});
    if(r?.refused==='pixel-budget')throw captureRefusal('CAPTURE_PIXEL_LIMIT','Screenshot dimensions exceed maxPixels','preflight',
     {width:r.width,height:r.height,limit:maxPixels,unit:'pixels',next:'Choose a smaller element, clip or CSS scale, or explicitly increase maxPixels.'});
    if(r?.refused==='transfer-budget')throw captureRefusal('CAPTURE_BYTE_LIMIT','Screenshot exceeds maxBytes','after-capture',
     {measuredBytes:r.measuredBytes,limit:maxBytes,unit:'bytes',next:'Choose a smaller capture or explicitly increase maxBytes.'});
    if(r?.refused==='geometry')throw captureRefusal('CAPTURE_GEOMETRY_UNAVAILABLE','Screenshot target is ambiguous, has no usable geometry, or lies outside the viewport','preflight',
-    {reason:r.reason,next:'Find one visible target or choose a clip inside the current viewport.'});
+    {reason:r.reason,matches:r.matches,next:'Find one visible target or choose a clip inside the current viewport.'});
    if(r?.refused==='document-changed')throw captureRefusal('CAPTURE_SOURCE_CHANGED','Document changed before screenshot','preflight',{next:'Verify the selected document before requesting a new screenshot.'});
    if(r?.refused==='viewport-changed')throw captureRefusal('CAPTURE_SOURCE_CHANGED','Viewport or scroll changed during capture','after-capture',{next:'Re-observe geometry before requesting a new screenshot.'});
-   const after=await this.identity(tabId);
-   if(!same(before,after)||this.leases.get(tabId)!==lease)throw Error('Document or lease changed during capture');
+   const verifySource=async(phase,reobserve)=>{
+    cancel(phase);
+    const after=reobserve?await this.identity(tabId):null;
+    const reason=this.leases.get(tabId)!==lease?'lease-changed':
+     after&&!same(before,after)?before.document!==after.document?'document-changed':'url-changed':null;
+    if(reason)throw captureRefusal('CAPTURE_SOURCE_CHANGED','Source changed during capture',phase,
+     {reason,next:'Verify the selected document and claim before requesting a new screenshot.'});
+    cancel(phase);
+   };
+   await verifySource('after-capture',true);
    if(typeof r?.base64!=='string')throw Error('Screenshot result unavailable');
    const bytes=Buffer.from(r.base64,'base64');
    if(bytes.length>maxBytes||bytes.length<24||!bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))throw Error('Invalid or oversized PNG');
    const width=bytes.readUInt32BE(16),height=bytes.readUInt32BE(20);
    if(!width||!height||width*height>maxPixels)throw captureRefusal('CAPTURE_PIXEL_LIMIT','Captured PNG dimensions exceed maxPixels','after-capture',
     {width,height,limit:maxPixels,unit:'pixels',next:'Choose a smaller capture or explicitly increase maxPixels.'});
-   await writeAll(file,bytes);
-   const {document,scroll,visualGeometry,...environment}=r.environment;const visualInput=['viewport','clip'].includes(mode)&&visualGeometry?visualInputReceipt084({tabId,identity:before,geometry:visualGeometry,clip:clip??{x:0,y:0,...environment.viewport},pixels:{width,height},units:scale}):null;return {kind:'visual-capture',resourceBudget:captureBudget(maxBytes,{measuredBytes:bytes.length}),...(visualInput?{visualInput}:{}),identity:before,environment:{...environment,mask,animations,caret,scale},coverage:{surface:mode,scope:'Rendered page content only; excludes browser chrome and OS UI',fullPage:mode==='fullPage'?'Current scrollable document; not a crawl of lazy-loaded or virtualized content and not every nested scroll container':'selected visible surface',clipUnits:clip?'viewport CSS pixels':null},clip:clip??null,startedAt,finishedAt:new Date().toISOString(),clockDomain:'UTC wall clock',dimensions:{width,height},bytes:bytes.length,sha256:hash(bytes),warnings:['Screenshot dimensions and bytes are checked after capture; browser rendering can consume more memory.','Font availability checks do not identify exact installed fonts; pixel comparisons are not semantic verification.','Screenshot may contain sensitive content.']};
-  });
+   const {document,scroll,visualGeometry,...environment}=r.environment;
+   const visualInput=['viewport','clip'].includes(mode)&&visualGeometry?visualInputReceipt084({tabId,identity:before,geometry:visualGeometry,clip:clip??{x:0,y:0,...environment.viewport},pixels:{width,height},units:scale}):null;
+   const artifact=await publishCapture(destination,bytes,()=>verifySource('before-publication',false));
+   return {kind:'visual-capture',...artifact,captureTimeoutMs,resourceBudget:captureBudget(maxBytes,{measuredBytes:bytes.length}),...(visualInput?{visualInput}:{}),identity:before,environment:{...environment,mask,animations,caret,scale},coverage:{surface:mode,scope:'Rendered page content only; excludes browser chrome and OS UI',fullPage:mode==='fullPage'?'Current scrollable document; not a crawl of lazy-loaded or virtualized content and not every nested scroll container':'selected visible surface',clipUnits:clip?'viewport CSS pixels':null},clip:clip??null,startedAt,finishedAt:new Date().toISOString(),clockDomain:'UTC wall clock',dimensions:{width,height},bytes:bytes.length,sha256:hash(bytes),warnings:['Screenshot dimensions and bytes are checked after capture; browser rendering can consume more memory.','Font availability checks do not identify exact installed fonts; pixel comparisons are not semantic verification.','Screenshot may contain sensitive content.']};
  }
 };
 
@@ -272,7 +360,7 @@ Object.assign(parityBrowserMethods,{
 
 
 export const parityBrowserSchemas={
- captureParityVisual:{type:'object',required:['output'],properties:{output:{type:'string',minLength:1},mode:{enum:['viewport','fullPage','element','clip']},scale:{enum:['css','device']},clip:{type:'object',additionalProperties:false,required:['x','y','width','height'],properties:{x:{type:'number',minimum:0},y:{type:'number',minimum:0},width:{type:'number',exclusiveMinimum:0,maximum:15360},height:{type:'number',exclusiveMinimum:0,maximum:15360}}},selector:{type:'string',minLength:1,maxLength:512},mask:{type:'array',maxItems:32,items:{type:'string',minLength:1,maxLength:512}},animations:{enum:['allow','disabled']},caret:{enum:['hide','initial']},fonts:{type:'array',maxItems:32,items:{type:'string',minLength:1,maxLength:512}},maxPixels:{type:'integer',minimum:1,maximum:64000000},maxBytes:{type:'integer',minimum:1,maximum:16777216},acknowledgeCost:{type:'boolean'}}},
+ captureParityVisual:{type:'object',required:['output'],properties:{output:{type:'string',minLength:1},mode:{enum:['viewport','fullPage','element','clip']},scale:{enum:['css','device']},clip:{type:'object',additionalProperties:false,required:['x','y','width','height'],properties:{x:{type:'number',minimum:0},y:{type:'number',minimum:0},width:{type:'number',exclusiveMinimum:0,maximum:15360},height:{type:'number',exclusiveMinimum:0,maximum:15360}}},selector:{type:'string',minLength:1,maxLength:512},mask:{type:'array',maxItems:32,items:{type:'string',minLength:1,maxLength:512}},animations:{enum:['allow','disabled']},caret:{enum:['hide','initial']},fonts:{type:'array',maxItems:32,items:{type:'string',minLength:1,maxLength:512}},maxPixels:{type:'integer',minimum:1,maximum:64000000},maxBytes:{type:'integer',minimum:1,maximum:16777216},captureTimeoutMs:{type:'integer',minimum:1,maximum:50000,default:15000,description:'Playwright capture budget. Leave additional time for transport, identity checks and publication in the caller deadline.'},acknowledgeCost:{type:'boolean'}}},
  auditParityAccessibility:{type:'object',properties:{output:{type:'string',minLength:1},include:{type:'array',maxItems:32,items:{type:'string',minLength:1,maxLength:512}},acknowledgeCost:{type:'boolean'},maxBytes:{type:'integer',minimum:1,maximum:16777216}}},
  captureParityHeap:{type:'object',required:['output'],properties:{output:{type:'string',minLength:1},acknowledgeCost:{type:'boolean'},maxBytes:{type:'integer',minimum:1,maximum:67108864}}},
  startParityActionTrace:{type:'object',properties:{acknowledgeCost:{type:'boolean'},screenshots:{type:'boolean'},snapshots:{type:'boolean'},sources:{type:'boolean'}}},
@@ -289,5 +377,11 @@ const AjvParity=requireFromRuntime('ajv');
 const browserSchemaAjv=new AjvParity({allErrors:true,strict:true,strictRequired:false});
 const browserValidators=Object.fromEntries(Object.entries(parityBrowserSchemas).map(([name,schema])=>[name,browserSchemaAjv.compile(schema)]));
 export function parityBrowserValidate(name,options){const validate=browserValidators[name];if(!validate)throw Error('Unknown browser parity method');if(!validate(options)){const e=Error('Invalid '+name+' options: '+browserSchemaAjv.errorsText(validate.errors));e.code='INVALID_REQUEST';e.validationErrors=structuredClone(validate.errors);throw e;}return true;}
-for(const name of Object.keys(parityBrowserSchemas)){const implementation=parityBrowserMethods[name];parityBrowserMethods[name]=function(target,options={}){parityBrowserValidate(name,options);return implementation.call(this,target,options);};}
+for(const name of Object.keys(parityBrowserSchemas)){
+ const implementation=parityBrowserMethods[name];
+ parityBrowserMethods[name]=function(target,options={},context){
+  parityBrowserValidate(name,options);
+  return implementation.call(this,target,options,context);
+ };
+}
 

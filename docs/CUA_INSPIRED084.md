@@ -61,3 +61,20 @@ choose a semantic locator. Full-page, browser-window, rotated and pinch-zoom
 captures do not provide this mapping. Geometry matching is not evidence that a
 control or its underlying application state stayed the same. When available,
 use an explicit hit selector and a postcondition appropriate to the operation.
+## Scoped screenshot timing and recovery
+
+`browser.captureParityVisual` accepts `captureTimeoutMs` from 1 to 50,000
+milliseconds, default 15,000. Leave extra time in the caller's deadline for
+transport, confirmation of the source and local publication. An earlier client
+timeout can leave the operation in flight. Inspect `browser.sessionStatus`
+through the same MCP connection and session. It reads the current operation
+and latest direct capture receipt without issuing a browser command. The
+receipt is process local and expires with the session.
+
+The PNG is written to a staging file and published at the requested new path
+after validation. Choose a directory on a filesystem that supports hard links.
+An existing destination is preserved. Acknowledged cancellation before
+publication leaves the final path unused. A timeout during element capture can
+still affect browser scroll or animation. Check the reported phase, match
+count and input field before repeating the request. If the connection is lost,
+reconcile the original claim and any published file before retrying.

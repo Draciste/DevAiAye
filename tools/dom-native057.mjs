@@ -58,18 +58,21 @@ export function domNative057(){
  // DOM approximation. A directly referenced hidden root may contribute even
  // though a hidden descendant of a visible reference must not.
  const nameContent=(root,maxChars,allowHidden=false,budget={nodes:128})=>{
+  const nonContent=e=>/^(script|style|template|noscript)$/i.test(prop(e,'localName')??'');
+  if(nonContent(root))return {text:'',complete:true};
   let node=prop(root,'firstChild'),text='';
   while(node){
    if(budget.nodes--<=0)return {text,complete:false};
    const type=prop(node,'nodeType');
-   const hidden=type===1&&!allowHidden&&nameHidden(node);
+   const hidden=type===1&&(nonContent(node)||!allowHidden&&nameHidden(node));
    const image=type===1&&prop(node,'localName')==='img';
    const remaining=maxChars-text.length;
-   const alt=!hidden&&image?attr(node,'alt'):null;
-   const part=type===3?textPrefix(node,remaining+1):alt?' '+alt+' ':'';
+   const declared=!hidden&&type===1&&!/^(none|presentation)$/.test(attr(node,'role')??'')?attr(node,'aria-label'):null;
+   const label=declared&&/\S/u.test(declared)?declared:!hidden&&image?attr(node,'alt'):null;
+   const part=type===3?textPrefix(node,remaining+1):label?' '+label+' ':'';
    if(part.length>remaining)return {text:(text+part.slice(0,remaining)).toWellFormed(),complete:false};
    text+=part;
-   if(!hidden&&!image&&prop(node,'firstChild')){node=prop(node,'firstChild');continue;}
+   if(!hidden&&!image&&!label&&prop(node,'firstChild')){node=prop(node,'firstChild');continue;}
    while(node!==root&&!prop(node,'nextSibling'))node=prop(node,'parentNode');
    node=node===root?null:prop(node,'nextSibling');
   }
@@ -95,6 +98,7 @@ export function domNative057(){
   const budget={nodes:128};
   let used=0;
   for(const target of targets){
+   if(/^(script|style|template|noscript)$/i.test(prop(target,'localName')??''))continue;
    const label=attr(target,'aria-label');
    if(label&&label.length>maxChars-used)return {state:'limited',source};
    if(label&&/\S/u.test(label)){

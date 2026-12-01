@@ -104,7 +104,7 @@ export function pageSafetyRuntime108(p,access){
 const integer=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
 const bounds=(minimum,maximum)=>({type:'integer',minimum,maximum});
 export const pageSafety108Schemas={inspectPageSafety:{type:'object',additionalProperties:false,properties:{
- scope:{type:'string',minLength:1,maxLength:512},maxNodes:bounds(1,5000),maxItems:bounds(1,100),budgetMs:bounds(1,500)}}};
+ scope:{type:'string',minLength:1,maxLength:512,pattern:'\\S'},maxNodes:bounds(1,5000),maxItems:bounds(1,100),budgetMs:bounds(1,500)}}};
 export const pageSafety108Methods={async inspectPageSafety(tabId,options={}){
  inspectData066(options,{maxBytes:4096,maxNodes:16,maxDepth:3,phase:'input'});
  const {scope='html',maxNodes=600,maxItems=24,budgetMs=100}=options??{};

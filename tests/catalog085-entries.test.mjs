@@ -26,7 +26,7 @@ test('actual stdio MCP returns qualified contracts and rejects missing or mispla
  const schema=(await client.listTools()).tools.find(tool=>tool.name==='devaiaye_browser').inputSchema;
  const ajv=new (req('ajv'))({strict:false});
  const validate=ajv.compile(schema);
- for(const action of ['attach','open','dev','closeOwned','release','detach','claim','tabs']){
+ for(const action of ['attach','open','dev','closeOwned','release','detach','claim','tabs','sessionStatus']){
   const contract=value(await call('devaiaye_schema',{method:'browser.'+action}));
   assert.equal(contract.mcp.action,action);
   assert.equal(validate(contract.mcp.exampleArguments),true,JSON.stringify(validate.errors));
@@ -42,6 +42,19 @@ test('actual stdio MCP returns qualified contracts and rejects missing or mispla
  const open=value(await call('devaiaye_catalog',{id:'browser.open',minimal:true})).item.invoke.mcp;
  assert.ok(open.optionalWrapperFields.includes('navigationTimeoutMs'));assert.ok(!open.optionalWrapperFields.includes('timeoutMs'));
  await call('devaiaye_browser',{session:'audit085',action:'attach'});
+ const status=value(await call('devaiaye_catalog',{id:'browser.sessionStatus',minimal:true})).item;
+ assert.equal(status.invoke.mcp.action,'sessionStatus');
+ assert.equal(value(await call('devaiaye_browser',{session:'audit085',action:'sessionStatus'})).state,'idle');
+ assert.equal(value(await call('devaiaye_browser',{session:'never-attached',action:'sessionStatus'})).state,'unattached');
+ for(const [method,field] of [['observeRetained082','selector'],['snapshotRevision074','selector'],['inspectPageSafety','scope']]){
+  const typed=value(await call('devaiaye_schema',{method:'browser.'+method}));
+  const valid=ajv.compile(typed.inputSchema);
+  assert.equal(valid({[field]:' \t'}),false);
+  assert.equal(valid({[field]:''}),false);
+  assert.equal(valid({[field]:'#example'}),true);
+  assert.equal(valid({}),true);
+  if(method==='snapshotRevision074')assert.equal(valid({selector:null}),true);
+ }
  const continuation=value(await call('devaiaye_schema',{method:'browser.continueContent'})).mcp;
  assert.ok(continuation.requiredRequestFields.includes('handle'));
  assert.match(continuation.exampleBindings['request.handle'],/continuation\.handle/);

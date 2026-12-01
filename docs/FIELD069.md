@@ -206,3 +206,16 @@ Presence in the catalogue is not runtime proof. Prior MyHeritage counts, photos,
 new product tests or billed token measurements. The peer files remain read-only.
 No new dependency, browser permission, user-profile change or publication is implied.
 New MCP processes load changed code; do not disrupt unrelated running sessions.
+## Pixel samples and file budgets
+
+`summarizeFieldImages069` reports pending file budget indices separately
+from `budget.pixelSampling.unavailable`. For an exhausted aggregate pixel
+budget, sample fewer variants per request. A single oversized image needs
+a crop or smaller copy. Metadata stays available when only sampling was
+skipped. A missing codec or invalid image is reported with its own reason.
+
+`pixelSample:true` adds `dominantColourShare` to the reduced sample.
+For more detail, also request `pixelRegions:true` to report nonempty
+quadrants of that same sample. These values can help compare a nearly uniform
+placeholder and a populated panel. Verify the panel's identity and expected
+content separately.

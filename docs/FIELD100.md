@@ -185,3 +185,17 @@ A complete grid page may have additional rows without making that page partial.
 
 [Playwright actionability](https://playwright.dev/docs/actionability)
 · [Playwright downloads](https://playwright.dev/docs/downloads)
+## Reading the selected panel and active item
+
+The viewer recipe uses separate text and control budgets. Visual items include
+CSS geometry and may carry a bounded parent heading, label and box. Compare
+panels in their claimed document or selected frame. If layout changes, repeat
+the scoped read in the current document before selecting a capture region.
+
+`widgetState` includes the active row or cell of a controlled grid when its
+source and target are observed. `requireResolved:["active-option"]` checks
+that a returned ID resolves to the active node in its tree, or that a complete
+usable label was delivered. A native object reference can identify the node
+even when its ID is duplicated. Inspect `idResolution` and the recovery
+advice before using the ID downstream. `relatedContext` can include same-tree
+object references set through `ariaDescribedByElements`, with explicit provenance.

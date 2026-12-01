@@ -2,6 +2,20 @@
 
 For live browser coverage, choose scenarios from [DevAiAye Battleground](../DEVAIAYE_BATTLEGROUND.md) that exercise the changed behavior and its neighboring paths.
 
+## 0.5.12 qualification on Windows
+
+Before versioning, 140 checkout tests passed with disposable Chrome and local
+FFmpeg and ffprobe enabled. Coverage included duplicate active IDs through
+immediate and saved workflows, native names, controlled grids, blank selector
+contracts, exact image sample limits and in-flight capture publication.
+Clean installation resolved the patched production dependency.
+
+The candidate was also exercised through fresh scoped MCP in system Chrome,
+including the live W3C APG grid combobox and a task-owned moving element.
+The capture status distinguished busy from a completed deadline refusal,
+and the final file remained absent. Both owned Playwright Pages were closed
+and detach completed. This qualification did not inspect native tab groups.
+
 ## 0.5.11 qualification on Windows
 
 Before versioning, 139 checkout tests passed with disposable Chrome and

@@ -16,7 +16,7 @@ export const observation082Schemas={
   selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},maxItems:integer(1,100),
   selectorWaitMs:observationSelectionSchemas.selectorWaitMs
  }},
- observeRetained082:{type:'object',additionalProperties:false,properties:{mode:{enum:['compact','full','diff']},source:{enum:['aria','dom']},selector:{type:'string',minLength:1,maxLength:4096},maxItems:integer(1,100000),previous:{type:'object'},artifact:{type:'string'},retention:resultDeliveryPolicySchema,...observationSelectionSchemas}},
+ observeRetained082:{type:'object',additionalProperties:false,properties:{mode:{enum:['compact','full','diff']},source:{enum:['aria','dom']},selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},maxItems:integer(1,100000),previous:{type:'object'},artifact:{type:'string'},retention:resultDeliveryPolicySchema,...observationSelectionSchemas}},
  readObservation082:{type:'object',additionalProperties:false,required:['handle'],properties:{handle:{type:'string',pattern:'^[0-9a-f-]{36}$'},action:{enum:['metadata','read','query','export','release','full']},offset:integer(0,100000000),maxChars:integer(2,16384),query:resultToolSchema.properties.query,output:{type:'string'},acknowledgeCost:{type:'boolean'}}}
 };
 const Ajv=createRequire(new URL('../runtime/package.json',import.meta.url))('ajv'),ajv=new Ajv({strict:false});const validators=Object.fromEntries(Object.entries(observation082Schemas).map(([k,s])=>[k,ajv.compile(s)]));

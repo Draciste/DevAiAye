@@ -28,6 +28,10 @@ function safeError(raw){
  const diagnostic=get(raw,'diagnostic');
  e.diagnostic=fields(diagnostic,['kind','state','phase','reason','field','limit','observed','matches','scope','next'],1024);
  const childFrames=get(diagnostic,'childFrames');
+ if(e.code==='READ_PAGE_SCOPE_EVALUATION_TIMEOUT'&&e.diagnostic.kind==='semantic-scope'){
+  const matchesAfter=get(diagnostic,'matchesAfter');
+  e.diagnostic.matchesAfter=Number.isSafeInteger(matchesAfter)&&matchesAfter>=0?matchesAfter:null;
+ }
  if(e.code==='READ_PAGE_SCOPE_NOT_FOUND'&&e.diagnostic.kind==='semantic-scope'&&e.diagnostic.reason==='scope_not_found'&&
     Number.isSafeInteger(childFrames)&&childFrames>0){
   e.diagnostic.childFrames=childFrames;
@@ -46,12 +50,12 @@ export function mcpErrorResult(raw){
  const uncertain=e.effectUnknown===true||codes.has(e.code)||e.navigation==='failed-or-unknown';
  const out={error:typeof e.message==='string'?redactError(e.message.slice(0,65536)):'Operation failed; error details unavailable. Reconcile any potentially completed effect before retry.',code:typeof e.code==='string'&&/^[A-Z][A-Z0-9_]{0,127}$/.test(e.code)?e.code:null,effectUnknown:uncertain?true:e.dispatch==='not-attempted'||e.effectUnknown===false?false:null};
  if(e.code==='SESSION_BUSY'&&e.dispatch==='not-attempted'){
-  const blocker=fields(get(raw,'blockingOperation'),['action','method','tabId'],128);
+  const blocker=fields(get(raw,'blockingOperation'),['action','method','tabId','startedAt'],128);
   if(Object.hasOwn(browserActions085,blocker.action)){
-   out.blockingOperation={scope:'mcp-session',action:blocker.action,
+   out.blockingOperation={scope:'mcp-session',action:blocker.action,...(blocker.startedAt?{startedAt:blocker.startedAt}:{}),
     ...(blocker.action==='dev'&&typeof blocker.method==='string'&&/^[a-z][A-Za-z0-9]{0,127}$/.test(blocker.method)?{method:blocker.method}:{}),
     ...(Number.isSafeInteger(blocker.tabId)&&blocker.tabId>=0?{tabId:blocker.tabId}:{})};
-   out.next='Wait for the in-flight call before explicitly retrying. Reconcile its effects if its outcome is uncertain. The gate covers every tab in this session.';
+   out.next='Check sessionStatus for the in-flight call, then reconcile effects before an explicit retry. The gate covers every tab in this session.';
   }
  }
  for(const key of ['preflight','pointerProgress','release','validationErrors','reporting','setupEffects','targetNavigationDispatch','allowedSources'])if(details[key]!==undefined)out[key]=details[key];

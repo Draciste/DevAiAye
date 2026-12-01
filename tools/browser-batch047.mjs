@@ -158,7 +158,8 @@ function compact(state){
    row.readRecovery={reason:'scope-excluded',next:'Review the selected scope and exclusions before repeating the read. Dependent steps have not used this result.'};
   }else if(s.kind==='read'&&s.status==='partial'){
    const active=gaps.find(gap=>gap?.reason==='required-active-option-unresolved');
-   if(active?.detail)row.readRecovery={reason:active.detail,next:'Inspect the active-option coverage and any emitted next steps before continuing. Dependent steps have not used this result.'};
+   if(active?.detail)row.readRecovery={reason:active.detail,next:active.next??
+    'Inspect the active-option coverage and any emitted next steps before continuing. Dependent steps have not used this result.'};
   }
   if(storedBatchResultArtifact(s))row.resultArtifact=s.result;
   if(s.delivery==='unavailable'||(s.delivery===undefined&&(s.result?.truncated||s.result?.unserializable))){

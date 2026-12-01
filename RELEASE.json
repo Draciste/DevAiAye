@@ -1,20 +1,20 @@
 {
   "name": "DevAiAye",
-  "version": "0.5.11",
+  "version": "0.5.12",
   "state": "qualified-scoped",
   "date": "2026-12-01",
   "entry": "tools/devaiaye.mjs",
   "library": "tools/browser-access.mjs",
   "vendorPins": "runtime/package-lock.json",
-  "scope": "Passive DOM diagnostics, usable active-option evidence, bound viewer recipes, and capture feedback",
+  "scope": "Verified active targets, controlled grids, bounded screenshot publication, and image sample continuation",
   "verification": "docs/REPOSITORY_CHECKS.md",
   "sessionOriginsVersion": 1,
-  "changes": "docs/releases/RELEASE_0.5.11.md",
+  "changes": "docs/releases/RELEASE_0.5.12.md",
   "localDependencyRefresh": {
-    "date": "2026-11-28",
-    "name": "@axe-core/playwright",
-    "version": "4.14.1",
-    "priorVersion": "4.14.0",
-    "qualification": "Isolated Windows headless Chrome accessibility probe and local artifacts/doctor regressions"
+    "date": "2026-12-01",
+    "name": "cross-spawn",
+    "version": "7.1.2",
+    "priorVersion": "7.0.6",
+    "qualification": "Clean lockfile install, production advisory check, Windows source tests and stdio MCP"
   }
 }

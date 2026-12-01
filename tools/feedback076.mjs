@@ -236,8 +236,9 @@ export function errorFeedback076(raw,sanitize=s=>s){
   out.diagnostic={kind:'origin-pacing',reason:outside?'retry-after-time-outside-safe-range':'invalid-or-unsupported-retry-after',
    next:outside?'Keep this origin paused until the library owner reviews the server limit.':'The library owner must reconcile this origin using its retained pacer; no automatic retry or public CLI/MCP reset method is implied.'};
  }
- if(['CAPTURE_PIXEL_LIMIT','CAPTURE_BYTE_LIMIT','CAPTURE_GEOMETRY_UNAVAILABLE','CAPTURE_SOURCE_CHANGED'].includes(code)&&get(d,'kind')==='capture-result'){
-  out.diagnostic=pick(d,['kind','phase','output','reason','width','height','measuredBytes','limit','unit','next']);
+ if(['CAPTURE_PIXEL_LIMIT','CAPTURE_BYTE_LIMIT','CAPTURE_GEOMETRY_UNAVAILABLE','CAPTURE_SOURCE_CHANGED',
+     'CAPTURE_INVALID_ARGUMENT','CAPTURE_DEADLINE','CAPTURE_CANCELLED','CAPTURE_OUTPUT_UNAVAILABLE'].includes(code)&&get(d,'kind')==='capture-result'){
+  out.diagnostic=pick(d,['kind','phase','output','reason','field','matches','width','height','measuredBytes','limit','unit','browserEffects','next']);
  }else if(code==='INVALID_TEXT_INPUT'){
   out.diagnostic=pick(d,['field','unit','limit']);
  }else if(get(d,'kind')==='response-capture075'){
