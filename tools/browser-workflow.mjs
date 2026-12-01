@@ -4,6 +4,7 @@ import {projectFailedPreflight} from './error-redaction.mjs';
 import {mapVisualInput084,visualGeometry084,visualInput084Schema} from './visual-input084.mjs';
 import {requireCodePointText,withinCodePoints} from './utf16-slice.mjs';
 import {interactionHints063} from './interaction-hints063.mjs';
+import {domNative057} from './dom-native057.mjs';
 import {select057,selectReceiptCode057,selectBySchema057,selectValueSchema057} from './browser-select057.mjs';
 import {createHash,randomUUID} from 'node:crypto';
 import {originalClaimGuard083} from './claim-guard083.mjs';
@@ -227,9 +228,9 @@ export const workflowMethods={
   validateAudit078('preflight',options);
   const {selector:sel,target:spec,maxCandidates=10,describe=false}=options;
   const locator=locatorSpec(spec,sel);positive(maxCandidates,'maxCandidates',100);if(typeof describe!=='boolean')throw new Error('Invalid describe');
-  const result=await read(this,tabId,`const identify=${guard?'readTrustedTarget':'async()=>null'};
+  let result=await read(this,tabId,`const identify=${guard?'readTrustedTarget':'async()=>null'};
    const before=${Boolean(guard)}?await identify():null;
-   const loc=${locator};const count=await loc.count(),candidates=[];for(let i=0;i<Math.min(count,${maxCandidates});i++){const item=loc.nth(i);const visible=await item.isVisible(),enabled=await item.isEnabled(),editable=await item.isEditable().catch(()=>false),box=await item.boundingBox();const hit=await item.evaluate(el=>{const detail=${describe}?{description:(${describeTarget.toString()})(el)}:{};detail.interactionHints=(${interactionHints063.toString()})(el);const r=el.getBoundingClientRect();if(!(r.width>0&&r.height>0))return {...detail,inViewport:null,centerHit:null,hitTest:{state:'no-layout-box'}};const x=r.left+r.width/2,y=r.top+r.height/2;if(x<0||y<0||x>=innerWidth||y>=innerHeight)return {...detail,inViewport:false,centerHit:null};return {...detail,inViewport:true,...(${pointerHitRuntime082.toString()})(el,x,y)};});candidates.push({index:i,visible,enabled,disabled:!enabled,editable,box,...hit,...(hit.interactionHints?.inputCapabilities?{inputCapabilities:hit.interactionHints.inputCapabilities}:{})});}const after=before?await identify():null;
+   const loc=${locator};const count=await loc.count(),candidates=[];for(let i=0;i<Math.min(count,${maxCandidates});i++){const item=loc.nth(i);const visible=await item.isVisible(),enabled=await item.isEnabled().catch(()=>null),editable=await item.isEditable().catch(()=>false),box=await item.boundingBox();const hit=await item.evaluate(el=>{const access=(${domNative057.toString()})();const detail=${describe}?{description:(${describeTarget.toString()})(el,access)}:{};detail.interactionHints=(${interactionHints063.toString()})(el,access);const r=access.boxOf(el);if(!(r.width>0&&r.height>0))return {...detail,inViewport:null,centerHit:null,hitTest:{state:'no-layout-box'}};const x=r.left+r.width/2,y=r.top+r.height/2;if(x<0||y<0||x>=innerWidth||y>=innerHeight)return {...detail,inViewport:false,centerHit:null};return {...detail,inViewport:true,...(${pointerHitRuntime082.toString()})(el,x,y)};});candidates.push({index:i,visible,enabled,disabled:enabled===null?null:!enabled,editable,box,...hit,...(enabled===null?{actionabilityFeedback:{state:'provider-enabled-check-unavailable',next:'Verify the selected control with an independent locator or DOM diagnostics before acting.'}}:{}),...(hit.interactionHints?.inputCapabilities?{inputCapabilities:hit.interactionHints.inputCapabilities}:{})});}const after=before?await identify():null;
    return {kind:'preflight',source:after,sourceChanged:!!before&&(before.document!==after.document||before.url!==after.url),count,candidates,truncated:count>${maxCandidates},url:target.url(),meaning:'Point-in-time evidence; Playwright checks actionability at dispatch.'};`,guard?{admissionGuard:guard.check,sensitiveCode:true}:undefined,guard?{trustedDocument:true}:undefined);
   if(result?.count===0&&!result.sourceChanged){
    const simpleSelector=spec===undefined||(spec.selector!==undefined&&spec.within===undefined&&spec.nth===undefined);
@@ -242,6 +243,11 @@ export const workflowMethods={
     {method:'browser.frameSummary',options:{includeReadTargets:true},reason:'If the control is embedded, select the actual child document before reading it.'}
    ]};
   }
+  if(result?.count>1&&!result.sourceChanged)result={...result,targetFeedback:{
+   state:'ambiguous',matches:result.count,
+   next:'Use a narrower, independently confirmed parent or label. Current candidate order may change.',
+   diagnostics:['browser.inspectDOMHazards','browser.observe']
+  }};
   if(result?.candidates?.some(candidate=>candidate.hitTest?.state==='unknown-retargeted'))
    return {...result,visualFollowup:{method:'browser.captureVisual',reason:'Center-point hit testing could not resolve the retargeted element. A selected viewport capture can show its visual context.'}};
   return result;

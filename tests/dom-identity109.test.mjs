@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createRequire} from 'node:module';
+import {runInNewContext} from 'node:vm';
+import {BrowserAccess} from '../tools/browser-access.mjs';
+import {domNative057} from '../tools/dom-native057.mjs';
+import {routineFindRuntime} from '../tools/browser-routine.mjs';
+import {describeCatalogue} from '../tools/function-catalogue.mjs';
+import {projectFailedPreflight} from '../tools/error-redaction.mjs';
+
+const require=createRequire(new URL('../runtime/package.json',import.meta.url));
+
+test('DOM naming diagnostics are discoverable and failed preflight feedback retains ambiguity',async()=>{
+ const item=describeCatalogue({id:'browser.inspectDOMHazards'}).item;
+ assert.equal(item.guide,'docs/DOM_HARDENING057.md');
+ assert.equal(item.inputSchema.properties.shadowHost.maxLength,512);
+ assert.equal(item.invoke.mcp.requestMethod,'inspectDOMHazards');
+ assert.ok(describeCatalogue({recipe:'ambiguous-elements'}).steps.some(step=>step.method===item.id));
+ const projection=projectFailedPreflight({count:2,url:'https://fixture.test/?context=hidden',candidates:[{index:0,visible:true,ariaLabel:'private'}]});
+ assert.equal(projection.targetFeedback.state,'ambiguous');
+ assert.doesNotMatch(JSON.stringify(projection),/context=hidden|private/);
+ assert.equal(projectFailedPreflight({count:2,sourceChanged:true}).targetFeedback,undefined);
+ assert.equal(projectFailedPreflight({count:1}).targetFeedback,undefined);
+ const client=new BrowserAccess('naming-validation109');
+ for(const options of [null,{budgetMs:0},{scanLimit:20001},{shadowHost:' '},{unknown:true}])
+  await assert.rejects(client.inspectDOMHazards(1,options),{code:'DOM_HAZARDS_INVALID',dispatch:'not-attempted'});
+});
+
+test('Chrome naming evidence separates real lookup conflicts, ordinary repeated labels and independent trees',
+ {skip:process.env.DEVAIAYE_TEST_DISPOSABLE_CHROME!=='1',timeout:45000},async t=>{
+  const browser=await require('playwright-core').chromium.launch({channel:'chrome',headless:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage();
+  await page.setContent(
+   '<label for="duplicate">Email</label><span id="duplicate">Earlier</span><input id="duplicate">'+
+   '<label for="wrong">Name</label><input id="wrong" type="hidden">'+
+   '<span id="label-a">First label</span><span id="label-a">Second label</span>'+
+   '<button id="uses-ambiguous" aria-labelledby="label-a" aria-controls="menu" aria-label="Fallback">Button</button>'+
+   '<div id="menu" role="menu"></div><div id="menu"></div>'+
+   '<span id="word&nbsp;two">A labelled name</span><button id="nbsp" aria-labelledby="word&nbsp;two">Another button</button>'+
+   '<p id="colon:dot.a">Punctuated ID</p><button id="punct" aria-describedby="colon:dot.a">Read me</button>'+
+   '<span id="external">Document label</span><span id="same">Light</span><div id="host"></div><div id="no-shadow"></div>'+
+   '<input form="not-form" list="missing-list"><span id="not-form"></span>'+
+   '<label for="unique">Unique</label><button id="unique">Unique button</button>'+
+   '<button id="missing" aria-labelledby="absent">Fallback only</button>'+
+   '<div aria-owns="managed"></div><div aria-owns="managed"></div><div id="managed"></div>'+
+   '<div id="self-own" aria-owns="self-own"></div>'+
+   '<section id="first"><button>Save</button></section><section id="second" hidden><button>Save</button></section>'+
+   '<form id="form"><input type="radio" name="delivery"><input type="radio" name="delivery">'+
+   '<input name="getAttribute"><input name="elements"></form><input form="form" name="submit">'+
+   '<div id="a b"></div><div id=""></div><div id="1:valid"></div>'+
+   '<div id="Ａ"></div><div id="A"></div><button aria-label="Re\u200bview"></button>');
+  await page.evaluate(()=>{
+   const host=document.getElementById('host');
+   host.attachShadow({mode:'open'}).innerHTML='<span id="same">Shadow</span><span id="external">Shadow label</span>'+
+    '<button id="nested" aria-labelledby="external">Nested</button>';
+  });
+  const client=new BrowserAccess('dom-identity109');
+  client.leases.set(1,{connectionDocument:'fixture',claimGeneration:'fixture'});
+  client.targetCode=async(_tab,body)=>body;
+  client.run=async code=>JSON.parse(JSON.stringify(await runInNewContext('(async target=>{'+code+'})')(page)));
+  client.identity=()=>page.evaluate(()=>({document:String(performance.timeOrigin),url:location.href}));
+  const hazards=await client.inspectDOMHazards(1,{budgetMs:500});
+  assert.deepEqual(hazards.duplicateIds.map(row=>row.id),['duplicate','label-a','menu']);
+  assert.deepEqual(hazards.invalidIds.map(row=>row.kind),['ascii-whitespace-in-id','empty-id']);
+  assert.deepEqual(hazards.labels.map(row=>[row.status,row.browserControl.state]),
+   [['duplicate-target-id','none'],['single-id-observed','none'],['single-id-observed','bound']]);
+  assert.ok(hazards.referenceIssues.some(row=>row.attribute==='form'&&row.kind==='unexpected-target-type'));
+  assert.ok(hazards.referenceIssues.some(row=>row.attribute==='list'&&row.kind==='unresolved-id'));
+  assert.ok(hazards.referenceIssues.some(row=>row.attribute==='for'&&row.kind==='first-target-not-labelable'));
+  assert.ok(hazards.referenceIssues.some(row=>row.kind==='self-ownership-declaration'));
+  assert.ok(hazards.referenceIssues.some(row=>row.kind==='multiple-ownership-declarations'));
+  assert.ok(!hazards.referenceIssues.some(row=>row.target==='word'||row.target==='two'||row.target==='colon:dot.a'));
+  assert.deepEqual(hazards.formNameCollisions.map(row=>row.identifier),['getAttribute','elements','submit']);
+  assert.ok(hazards.repeatedLabels.some(row=>row.sample==='Save'&&row.count===2));
+  assert.ok(hazards.unicodeCues.some(row=>row.kind==='distinct-ids-nfkc-equivalent'));
+  assert.ok(hazards.unicodeCues.some(row=>row.label==='Re\\u200bview'));
+  assert.equal(hazards.coverage.openShadowHostsOutsideScan,1);
+  const shadow=await client.inspectDOMHazards(1,{shadowHost:'#host'});
+  assert.deepEqual(shadow.duplicateIds,[]);
+  assert.deepEqual(shadow.referenceIssues,[]);
+  assert.equal(shadow.state,'observed');
+  assert.equal((await client.inspectDOMHazards(1,{shadowHost:'#duplicate'})).state,'shadow-host-ambiguous');
+  assert.equal((await client.inspectDOMHazards(1,{shadowHost:'#no-shadow'})).state,'open-shadow-root-unavailable');
+  assert.equal((await client.inspectDOMHazards(1,{shadowHost:'['})).state,'invalid-shadow-host-selector');
+  const partial=await client.inspectDOMHazards(1,{scanLimit:4,budgetMs:500});
+  assert.equal(partial.state,'partial');
+  assert.equal(partial.coverage.scanStop,'node-limit');
+  assert.equal(partial.labels[0].status,'incomplete-scan');
+  assert.equal(partial.referenceIssues.some(row=>row.kind==='unresolved-id'),false);
+  const capped=await client.inspectDOMHazards(1,{maxItems:1,budgetMs:500});
+  assert.equal(capped.state,'partial');
+  assert.equal(capped.referenceIssues.length,1);
+  assert.equal(capped.coverage.summariesTruncated,true);
+  assert.equal(capped.coverage.duplicateIdsObserved,3);
+
+  const form=await client.preflight(1,{selector:'#form',describe:true});
+  assert.equal(form.candidates[0].description.candidates.some(row=>row.selector==='#form'&&row.uniqueForTarget),true);
+  assert.equal(form.candidates[0].enabled,null);
+  assert.equal(form.candidates[0].actionabilityFeedback.state,'provider-enabled-check-unavailable');
+  const ambiguous=await client.preflight(1,{selector:'section button',describe:true});
+  assert.equal(ambiguous.targetFeedback.matches,2);
+  assert.equal((await client.preflight(1,{target:{role:'button',name:'Save',within:'#first'}})).count,1);
+  const hints=(await client.preflight(1,{selector:'#uses-ambiguous'})).candidates[0].interactionHints;
+  assert.deepEqual(hints.related,[]);
+  assert.deepEqual(hints.referenceFeedback.issues.map(row=>[row.relation,row.state]),[['aria-controls','ambiguous'],['aria-labelledby','ambiguous']]);
+  assert.equal(hints.popupHints,undefined);
+  const nested=(await client.preflight(1,{selector:'#nested'})).candidates[0].interactionHints;
+  assert.equal(nested.related[0].id,'external');
+  const semantic=await client.semanticControls(1,{selector:'body',maxItems:40,selectorDetail:'hints'});
+  const named=id=>semantic.controls.find(row=>row.selectorHints.id===id);
+  assert.equal(named('uses-ambiguous').name,null);
+  assert.equal(named('uses-ambiguous').nameEvidence.state,'ambiguous');
+  assert.equal(named('missing').nameEvidence.state,'unresolved');
+  assert.equal(named('nbsp').name,'A labelled name');
+  const context=await client.readPage(1,{selector:'#nbsp',relatedContext:true});
+  assert.match(JSON.stringify(context.relatedContext??context),/A labelled name/);
+  const params={selector:null,scope:'body',role:'button',name:'First label',depth:20,boxes:false,maxItems:20,scanLimit:1000,maxMs:250,maxValueChars:2000,ttlMs:1000,includeName:true};
+  const routine=await page.evaluate(runInNewContext('p=>('+routineFindRuntime.toString()+')(p,('+domNative057.toString()+')())'),params);
+  assert.deepEqual(routine.rows,[]);
+  assert.equal(routine.nameUncertain,2);
+  const valid=await page.evaluate(runInNewContext('p=>('+routineFindRuntime.toString()+')(p,('+domNative057.toString()+')())'),{...params,name:'A labelled name'});
+  assert.equal(valid.rows.length,1);
+  assert.match(valid.rows[0].id,/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
+ });

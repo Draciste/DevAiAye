@@ -869,7 +869,7 @@ export class BrowserAccess {
    const message={'no-match':'Selector not found','ambiguous-match':'Selector is ambiguous','selection-changed':'Selection changed before it could be read'}[reason];
    throw Object.assign(Error(message),{code:reason==='no-match'?'OBSERVATION_SELECTOR_NOT_FOUND':reason==='ambiguous-match'?'OBSERVATION_SELECTOR_AMBIGUOUS':'OBSERVATION_SELECTOR_CHANGED',dispatch:'attempted-result-unusable',effectUnknown:false,
     diagnostic:{kind:'observation-selector',state:'unavailable',phase:'collection',reason,matches:collected.matches,
-     next:reason==='ambiguous-match'?'Use a unique selector or explicitly select the first match.':'Check the selected document and use a bounded selectorWaitMs if the element is still loading.'}});
+     next:reason==='ambiguous-match'?'Use a narrower, independently confirmed selector. Use first-match selection only when current ordering is the intended criterion.':'Check the selected document and use a bounded selectorWaitMs if the element is still loading.'}});
   }
   if(typeof collected?.document!=='string'||typeof collected?.text!=='string')throw new Error('Invalid observation result');
   const lease=guard.lease,documentKey=hash(`${lease.connectionDocument}:${tabId}:${collected.document}`);

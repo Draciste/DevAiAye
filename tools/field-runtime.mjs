@@ -219,7 +219,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
   if(state==='ambiguous'||state==='id-over-limit')activeReferenceUnresolved=true;
   const owner=closest(option,isGrid);
   if(!owner||excludedAncestor(option))return;
-  const listed=(attr,value)=>{const raw=node.getAttribute(attr);return !!value&&!!raw&&raw.length<=4096&&raw.trim().split(/\s+/).includes(value);};
+  const listed=(attr,value)=>{const raw=node.getAttribute(attr);return !!value&&!!raw&&raw.length<=4096&&raw.split(/[\t\n\f\r ]+/u).includes(value);};
   const ownerId=owner.getAttribute('id');
   const relation=node===owner?'grid-owner':closest(node,isGrid)===owner?'same-grid-dom'
    :listed('aria-controls',ownerId)?'aria-controls-grid':listed('aria-owns',ownerId)||listed('aria-owns',id)?'aria-owns-reference':null;
@@ -359,7 +359,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
  if(widgetState){
   const tree=root.getRootNode();
   const raw=root.getAttribute('aria-controls')??'';
-  const refs=raw.length<=4096?[...new Set(raw.trim().split(/\s+/).filter(Boolean))]:[];
+  const refs=raw.length<=4096?[...new Set(raw.split(/[\t\n\f\r ]+/u).filter(Boolean))]:[];
   const controls=[];
   for(const id of refs.slice(0,4)){
    const {state,matches,target:element}=findReference(tree,id),displayId=boundedId(id);
@@ -387,8 +387,8 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
   const tree=root.getRootNode?.()??document;
   function collectReferences(rawIds){
    let rawPrefix=rawIds?.slice(0,4096)||'';
-   if(rawIds&&rawIds.length>4096){contextTruncated=true;rawPrefix=rawPrefix.replace(/\S+$/, '');}
-   const ids=rawPrefix.trim().split(/\s+/).filter(Boolean);
+   if(rawIds&&rawIds.length>4096){contextTruncated=true;rawPrefix=rawPrefix.replace(/[^\t\n\f\r ]+$/u, '');}
+   const ids=rawPrefix.split(/[\t\n\f\r ]+/u).filter(Boolean);
    if(ids.length>32)contextTruncated=true;
    const descriptions=[];
   for(const id of ids.slice(0,32)){

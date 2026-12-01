@@ -3,6 +3,7 @@ import {opencli073Recipes} from './recipes073.mjs';
 // Exact schemas and provider conditions remain authoritative at invocation time.
 export const fieldResultHints069={
  'browser.inspectPageSafety':'Read-only DOM declarations with source and coverage checks. Treat each signal as evidence about markup. Use policyFeedback from supported diagnostics for observed browser events.',
+ 'browser.inspectDOMHazards':'Check coverage before concluding uniqueness. Duplicate IDs and binding issues are distinct from repeated labels and Unicode presentation cues. Use shadowHost to inspect one open shadow tree separately.',
  'browser.inspectCaptureConstraints':'Separate selected nodes, ancestor print rules, event declarations and display-sharing policy. Check feedback and coverage before drawing conclusions about effects.',
  'browser.openProgressive':'Native navigation receipt is not task completion. Inspect .observation; its .continuation.handle remains usable only in the same long-lived client. Never replay open to recover a pending read.',
  'browser.observeContent':'Use returned .continuation.handle with continueContent in this exact long-lived client; null means ended. A new live observation differs from reading a retained original. CLI ends its process-local continuation.',
@@ -32,6 +33,13 @@ export const fieldResultHints069={
  'browser.prepareFieldDownload069':'Retain .downloadHandle and optional .popupHandle. Activate/inspect return an updated .downloadHandle; persist it across JSON calls.'
 };
 export const fieldRecipes069={
+ 'ambiguous-elements':{purpose:'Diagnose repeated labels, malformed IDs and incorrect target associations',guide:'docs/DOM_HARDENING057.md',
+  tags:'duplicate ID IDREF ambiguous locator label naming unicode confusable shadow DOM form ownership wrong target',
+  steps:[
+   {method:'browser.preflight',why:'Inspect the live match count and optional candidate descriptions for the intended target.'},
+   {method:'browser.inspectDOMHazards',why:'Check duplicate IDs, declared references, and separate label and Unicode observations in the correct tree.'},
+   {method:'browser.observe',why:'Compare the current accessibility snapshot when visible text and markup names differ.'}
+  ],limits:'Point-in-time evidence. A label match or declaration does not authorize an action or identify an attack.'},
  'download-file':{purpose:'Download through a new tab, missing download GUID, and verify the explicit local file',tags:'download export popup blank GUID file reconcile stažení soubor',steps:[
   {method:'browser.prepareFieldDownload069',why:'Prepare Page observation and optional opener metadata before the selected action.'},
   {method:'browser.activateFieldDownload069',why:'One caller-selected click with operation ID; never retry from an unknown observer state.'},

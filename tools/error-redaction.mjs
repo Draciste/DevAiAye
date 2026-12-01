@@ -17,10 +17,19 @@ export function projectFailedPreflight(value){
  }
  const rows=Array.isArray(candidates)?candidates.slice(0,20).map(candidate=>{
   if(!candidate||typeof candidate!=='object')return {};
-  return Object.fromEntries(['index','visible','enabled','disabled','editable','inViewport','centerHit']
+  const picked=Object.fromEntries(['index','visible','enabled','disabled','editable','inViewport','centerHit']
    .filter(k=>typeof candidate[k]==='boolean'||Number.isSafeInteger(candidate[k])).map(k=>[k,candidate[k]]));
+  if(candidate.actionabilityFeedback?.state==='provider-enabled-check-unavailable'){
+   picked.actionabilityFeedback={state:'provider-enabled-check-unavailable'};
+  }
+  return picked;
  }):[];
  return {kind:'preflight',...(Number.isSafeInteger(metadata.count)?{count:metadata.count}:{}),
   ...(typeof metadata.truncated==='boolean'?{truncated:metadata.truncated}:{}),
-  ...(typeof metadata.sourceChanged==='boolean'?{sourceChanged:metadata.sourceChanged}:{}),candidates:rows,...(origin?{origin}:{})};
+  ...(typeof metadata.sourceChanged==='boolean'?{sourceChanged:metadata.sourceChanged}:{}),candidates:rows,...(origin?{origin}:{}),
+  ...(Number.isSafeInteger(metadata.count)&&metadata.count>1&&!metadata.sourceChanged?{targetFeedback:{
+   state:'ambiguous',matches:metadata.count,
+   next:'Inspect current candidates with preflight and narrow the locator by independently confirmed context.',
+   diagnostics:['browser.inspectDOMHazards','browser.observe']
+  }}:{})};
 }

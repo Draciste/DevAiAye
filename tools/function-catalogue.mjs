@@ -179,7 +179,7 @@ const aliases={
  'browser.inspectPageMechanics':'dirty tricks hidden overlay occlusion inert honeypot pseudo content selection clipboard visibility iframe sandbox navigation link mismatch hydration diagnostic triky prekryv',
  'browser.inspectCaptureConstraints':'copy print save screenshot constraints user-select media capture policy kopirovani tisk stahovani snimek',
  'browser.inspectEventInterference':'event listeners copy contextmenu selectstart pointer interception delegated metadata handler blokovani posluchace',
- 'browser.inspectDOMHazards':'DOM clobbering duplicate IDs label target collision named form hidden attributes hydration diagnostika kolize',
+ 'browser.inspectDOMHazards':'DOM clobbering duplicate IDs label target collision named form malformed identifiers ARIA IDREF references Unicode normalization shadow tree diagnostika kolize',
  'local.analyzeEncodedArtifact':'obfuscation deobfuscation decode base64 gzip brotli javascript AST literals unicode source map kodovani rozbalit obfuskace',
  'local.assessAccessOutcome':'entity record ID access login paywall membership upsell representation redirect pristup zaznam',
  'local.assessExtractionCoverage':'datamining records completeness duplicates pagination virtualized coverage count pocet uplnost',

@@ -36,7 +36,8 @@ A rendered page can be incomplete because of ordinary hydration, hidden
 dialog layers, virtualized data, explicit verification, rate limiting, locale,
 network policy or environment conditions. Start with `observeContent` when
 readiness is uncertain. Use `inspectPageMechanics` for visibility and hit
-testing, `inspectDOMHazards` for ambiguous labels and name collisions,
+testing, [DOM naming diagnostics](DOM_HARDENING057.md) for ambiguous
+labels, target associations and name collisions,
 and `inspectEventInterference` for supported listener registration evidence.
 These observations preserve the original authorization and page state.
 

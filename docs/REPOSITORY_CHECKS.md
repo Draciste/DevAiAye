@@ -2,6 +2,15 @@
 
 For live browser coverage, choose scenarios from [DevAiAye Battleground](../DEVAIAYE_BATTLEGROUND.md) that exercise the changed behavior and its neighboring paths.
 
+## 0.5.9 qualification on Windows
+
+The pre-release checkout passed 138 tests with disposable Chrome and the
+local FFmpeg and ffprobe. Naming checks cover native and declared bindings,
+Unicode and repeated-label controls, shadow-tree isolation, partial
+coverage, stable form diagnostics and exact-name discovery. A fresh MCP
+connection in system Chrome checked the naming and locator diagnostics on
+a controlled page and verified owned Page cleanup.
+
 ## 0.5.8 qualification on Windows
 
 The pre-release checkout passed 136 tests with disposable Chrome and the
