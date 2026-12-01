@@ -5,13 +5,18 @@ const blocking=reason=>typeof reason==='string'&&/source|document[_. -]?changed|
 const dataDrift=v=>v.kind==='site-adapter061'&&Array.isArray(v.issues)&&v.issues.length>0&&v.issues.every(x=>typeof x==='string'&&(['recipe-drift','incomplete','duplicate-or-missing-record-key'].includes(x)||x.startsWith('field:')))||v.kind==='source-recipe-result'&&v.validation?.valid===false&&v.sourceBinding?.state==='matching-acquisition';
 const documentEnvelope=new Set(['page-health','login-surface046','session-auth-observation046','css-media-candidates']);
 const observationKinds=new Set(['content-observation084','progressive-open084']);
+const activeOptionReasons=new Set(['multiple-active-option-owners','active-option-sources-incomplete',
+ 'active-option-not-in-returned-rows','active-option-reference-unresolved','active-option-value-unavailable']);
 // Raw renderer receipts stay process-local. Public URL projections never act as
 // source witnesses, and serialized data cannot opt into this registry.
 export const projectedReadSources=new WeakMap();
 function scopedReadGaps(v,path,gaps){
- for(const name of ['description','widget','active-option'])
-  if(v.coverage?.required?.[name]?.state==='unresolved')
-   gaps.push({path:path+'.coverage.required.'+name,reason:'required-'+name+'-unresolved'});
+ for(const name of ['description','widget','active-option']){
+  const required=v.coverage?.required?.[name];
+  if(required?.state!=='unresolved')continue;
+  gaps.push({path:path+'.coverage.required.'+name,reason:'required-'+name+'-unresolved',
+   ...(name==='active-option'&&activeOptionReasons.has(required.reason)?{detail:required.reason}:{})});
+ }
  if(v.coverage?.endReason==='scope-excluded'){
   const excluded=Object.entries(v.coverage.representations??{}).filter(([,scope])=>scope?.state==='excluded');
   if(excluded.length)for(const [name] of excluded)gaps.push({path:path+'.coverage.representations.'+name,reason:'scope-excluded'});

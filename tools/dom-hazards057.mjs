@@ -4,7 +4,7 @@ import {withinCodePoints} from './utf16-slice.mjs';
 
 // Serialized into the existing authorized page. Traverse exactly one DOM tree.
 export function domHazards057Runtime(p,access){
- const {prop,attr,tree,closest,formOwner,labelControl,labelledByElements}=access;
+ const {prop,attr,tree,closest,formOwner,formElements,labelControl,reflectedReference}=access;
  let root=document;
  const shadowPath=p.shadowPath??(p.shadowHost?[p.shadowHost]:[]);
  for(const [index,selector] of shadowPath.entries()){
@@ -35,25 +35,29 @@ export function domHazards057Runtime(p,access){
  const clip=s=>s===null?null:s.slice(0,p.maxNameChars).toWellFormed();
  const preview=value=>value.slice(0,Math.min(p.maxNameChars,96)).toWellFormed()
   .replace(/[\u0000-\u001f\u007f\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/gu,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
- let scanned=0,overlong=0,idKeysOmitted=0,collisionCount=0,labelsCount=0,retainedUnits=0,openShadowHosts=0,frames=0,reflectedNames=0;
+ let scanned=0,overlong=0,idKeysOmitted=0,collisionCount=0,labelsCount=0,retainedUnits=0,openShadowHosts=0,frames=0,reflectedNames=0,reflectedReferences=0;
  const formLists=new WeakMap();
  let formMembersRead=0;
- const namedMember=(form,name,element)=>{
-  const cached=formLists.get(form);
-  if(cached?.has(name))return cached.get(name).has(element);
-  // Inspect the native named property without invoking an author getter.
-  const named=Object.getOwnPropertyDescriptor(form,name)?.value;
-  const list=globalThis.RadioNodeList?.prototype;
-  if(!list||!Object.prototype.isPrototypeOf.call(list,named))return named===element;
-  const members=new Set();
+ // Legacy form named-property lookup can mutate the form's past names map.
+ // Use its current listed collection only for members without a native form getter.
+ const listedMembers=form=>{
+  if(formLists.has(form))return formLists.get(form);
+  const collection=formElements(form),members=new Set(),candidateNames=new Set();
   let index=0;
-  for(;index<named.length&&formMembersRead<p.scanLimit&&performance.now()<deadline;index++,formMembersRead++){
-   members.add(named.item(index));
+  for(;index<collection.length&&formMembersRead<p.scanLimit&&performance.now()<deadline;index++,formMembersRead++){
+   const member=collection.item(index);
+   if(!member)continue;
+   members.add(member);
+   for(const key of ['id','name']){
+    const value=attr(member,key);
+    if(prototypeNames.has(value))candidateNames.add(value);
+   }
   }
-  if(index<named.length)skips.formMembershipOmissions++;
-  if(!cached)formLists.set(form,new Map([[name,members]]));
-  else cached.set(name,members);
-  return members.has(element);
+  const complete=index===collection.length;
+  if(!complete)skips.formMembershipOmissions++;
+  const result={members,candidateNames,complete};
+  formLists.set(form,result);
+  return result;
  };
  const retain=value=>{
   if(retainedUnits+value.length>budgets.retainedStringUnits){skips.stringBudgetOmissions++;return false;}
@@ -75,8 +79,9 @@ export function domHazards057Runtime(p,access){
   if(raw.length>budgets.identifierUnits){skips.oversizedAttributes++;return;}
   const tokens=list?raw.split(/[\t\n\f\r ]+/u).filter(Boolean):[raw];
   if(!tokens.length||!list&&raw===''){
-   if(attribute==='aria-labelledby'&&labelledByElements(element)?.length){
-    reflectedNames++;
+   if(raw===''&&reflectedReference(element,attribute)){
+    if(attribute==='aria-labelledby')reflectedNames++;
+    reflectedReferences++;
     return;
    }
    note('referenceIssues',{kind:'empty-reference',attribute,tag,scanIndex:scanned-1});
@@ -143,9 +148,20 @@ export function domHazards057Runtime(p,access){
     formId.length<=budgets.identifierUnits?root.getElementById(formId):null);
    if(form&&prop(form,'namespaceURI')===htmlNamespace&&prop(form,'localName')==='form'){
     for(const [kind,value] of [['id',id],['name',name]])if(prototypeNames.has(value)){
-     if(!namedMember(form,value,node))continue;
+     let basis='current-form-owner';
+     if(tag==='input'&&/^(?:image)$/i.test(attr(node,'type')??''))continue;
+     if(!ownForm){
+      const {members,candidateNames,complete}=listedMembers(form);
+      if(tag==='img'){
+       if(!complete||candidateNames.has(value))continue;
+       basis='legacy-image-ancestry';
+      }else{
+       if(!members.has(node))continue;
+       basis='current-form-collection';
+      }
+     }
      collisionCount++;
-     if(collisions.length<p.maxItems)collisions.push({fieldTag:tag,attribute:kind,identifier:clip(value),identifierTruncated:value.length>p.maxNameChars,formId:clip(attr(form,'id')),basis:'observed-named-property'});
+     if(collisions.length<p.maxItems)collisions.push({fieldTag:tag,attribute:kind,identifier:clip(value),identifierTruncated:value.length>p.maxNameChars,formId:clip(attr(form,'id')),basis});
     }
    }
   }
@@ -217,7 +233,7 @@ export function domHazards057Runtime(p,access){
   summariesTruncated||duplicateCount>duplicates.length||collisionCount>collisions.length||labelsCount>labels.length;
  return {kind:'dom-hazards',state:incomplete?'partial':'observed',identity:{url:location.href,document:String(performance.timeOrigin)},
   duplicateIds:duplicates,formNameCollisions:collisions,labels:labelResults,...categories,
-  coverage:{scanned,scanLimit:p.scanLimit,scanTruncated:!!node,scanStop,overlongIdentifiers:overlong,idKeysOmitted,reflectedNamesObserved:reflectedNames,
+  coverage:{scanned,scanLimit:p.scanLimit,scanTruncated:!!node,scanStop,overlongIdentifiers:overlong,idKeysOmitted,reflectedNamesObserved:reflectedNames,reflectedReferencesObserved:reflectedReferences,
    duplicateIdsObserved:duplicateCount,duplicateItemsTruncated:duplicateCount>duplicates.length,
    collisionsObserved:collisionCount,collisionItemsTruncated:collisionCount>collisions.length,labelsObserved:labelsCount,labelItemsTruncated:labelsCount>labels.length,
    totals,summariesTruncated,referenceClassified,referenceIndexed:refs.length,indexEntriesClassified,indexEntries:names.size+normalizedIds.size,

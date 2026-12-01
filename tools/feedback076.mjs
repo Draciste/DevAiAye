@@ -236,7 +236,11 @@ export function errorFeedback076(raw,sanitize=s=>s){
   out.diagnostic={kind:'origin-pacing',reason:outside?'retry-after-time-outside-safe-range':'invalid-or-unsupported-retry-after',
    next:outside?'Keep this origin paused until the library owner reviews the server limit.':'The library owner must reconcile this origin using its retained pacer; no automatic retry or public CLI/MCP reset method is implied.'};
  }
- if(get(d,'kind')==='response-capture075'){
+ if(['CAPTURE_PIXEL_LIMIT','CAPTURE_BYTE_LIMIT','CAPTURE_GEOMETRY_UNAVAILABLE','CAPTURE_SOURCE_CHANGED'].includes(code)&&get(d,'kind')==='capture-result'){
+  out.diagnostic=pick(d,['kind','phase','output','reason','width','height','measuredBytes','limit','unit','next']);
+ }else if(code==='INVALID_TEXT_INPUT'){
+  out.diagnostic=pick(d,['field','unit','limit']);
+ }else if(get(d,'kind')==='response-capture075'){
   out.diagnostic=pick(d,['kind','stage','loadingFinishedObserved']);const native=get(d,'nativeFailure');if(native)out.diagnostic.nativeFailure=pick(native,['message','code','sanitized','truncated']);
  }else if(code==='CHROME_ERROR'&&get(d,'stage')==='chrome.debugger.sendCommand'&&get(d,'action')==='cdp.send')out.diagnostic=pick(d,['stage','action','method','protocolCode','category','meaning']);
  // The read wrapper deliberately suppresses the underlying message. Forward only

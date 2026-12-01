@@ -20,8 +20,22 @@ export function domNative057(){
  const formOwner=e=>{const tag=prop(e,'tagName');const ctor=({INPUT:'HTMLInputElement',SELECT:'HTMLSelectElement',TEXTAREA:'HTMLTextAreaElement',BUTTON:'HTMLButtonElement',FIELDSET:'HTMLFieldSetElement',OUTPUT:'HTMLOutputElement',OBJECT:'HTMLObjectElement'})[tag];const g=getter(globalThis[ctor]?.prototype,'form');return g?g.call(e):e.form;};
  const labelControl=e=>{const g=getter(globalThis.HTMLLabelElement?.prototype,'control');return g?g.call(e):e.control;};
  const closest=(e,s)=>ep?.closest?ep.closest.call(e,s):e.closest?.(s)??null;
- const labelledByElementsGetter=getter(ep,'ariaLabelledByElements');
- const labelledByElements=e=>labelledByElementsGetter?.call(e)??null;
+ const reflectedProperties={
+  'aria-labelledby':'ariaLabelledByElements','aria-describedby':'ariaDescribedByElements',
+  'aria-controls':'ariaControlsElements','aria-details':'ariaDetailsElements',
+  'aria-flowto':'ariaFlowToElements','aria-owns':'ariaOwnsElements',
+  'aria-errormessage':'ariaErrorMessageElements','aria-activedescendant':'ariaActiveDescendantElement'
+ };
+ const reflectedGetters=new Map(Object.entries(reflectedProperties).map(([attribute,property])=>[attribute,getter(ep,property)]));
+ const reflectedReference=(e,attribute)=>{
+  const tag=prop(e,'tagName');
+  const proto=tag==='BUTTON'?globalThis.HTMLButtonElement?.prototype:tag==='INPUT'?globalThis.HTMLInputElement?.prototype:null;
+  const read=reflectedGetters.get(attribute)??(attribute==='popovertarget'?getter(proto,'popoverTargetElement'):
+   attribute==='commandfor'&&tag==='BUTTON'?getter(proto,'commandForElement'):null);
+  const value=read?.call(e);
+  return Array.isArray(value)?value.length: value?1:0;
+ };
+ const labelledByElements=e=>reflectedGetters.get('aria-labelledby')?.call(e)??null;
  const rootOf=e=>np?.getRootNode?np.getRootNode.call(e):e.getRootNode?.()??document;
  const textPrefix=(node,limit)=>globalThis.CharacterData?.prototype?.substringData?
   globalThis.CharacterData.prototype.substringData.call(node,0,limit):prop(node,'textContent').slice(0,limit);
@@ -36,6 +50,31 @@ export function domNative057(){
   }catch{return {state:'unavailable',matches:null};}
  };
  const referenceTokens=raw=>raw.split(/[\t\n\f\r ]+/u).filter(Boolean);
+ const nameHidden=element=>{
+  if(attr(element,'aria-hidden')==='true')return true;
+  const style=globalThis.getComputedStyle?.(element);
+  return style?.display==='none'||style?.visibility==='hidden'||style?.visibility==='collapse'||style?.contentVisibility==='hidden';
+ };
+ // DOM approximation. A directly referenced hidden root may contribute even
+ // though a hidden descendant of a visible reference must not.
+ const nameContent=(root,maxChars,allowHidden=false,budget={nodes:128})=>{
+  let node=prop(root,'firstChild'),text='';
+  while(node){
+   if(budget.nodes--<=0)return {text,complete:false};
+   const type=prop(node,'nodeType');
+   const hidden=type===1&&!allowHidden&&nameHidden(node);
+   const image=type===1&&prop(node,'localName')==='img';
+   const remaining=maxChars-text.length;
+   const alt=!hidden&&image?attr(node,'alt'):null;
+   const part=type===3?textPrefix(node,remaining+1):alt?' '+alt+' ':'';
+   if(part.length>remaining)return {text:(text+part.slice(0,remaining)).toWellFormed(),complete:false};
+   text+=part;
+   if(!hidden&&!image&&prop(node,'firstChild')){node=prop(node,'firstChild');continue;}
+   while(node!==root&&!prop(node,'nextSibling'))node=prop(node,'parentNode');
+   node=node===root?null:prop(node,'nextSibling');
+  }
+  return {text,complete:true};
+ };
  const referencedName=(element,maxChars)=>{
   const raw=attr(element,'aria-labelledby');
   const reflected=raw===''?labelledByElements(element):null;
@@ -53,7 +92,8 @@ export function domNative057(){
    targets.push(hit.target);
   }
   const parts=[];
-  let scanned=0,used=0;
+  const budget={nodes:128};
+  let used=0;
   for(const target of targets){
    const label=attr(target,'aria-label');
    if(label&&label.length>maxChars-used)return {state:'limited',source};
@@ -62,18 +102,16 @@ export function domNative057(){
     parts.push(label.trim());
     continue;
    }
-   const walker=document.createTreeWalker(target,NodeFilter.SHOW_ALL);
-   let node=walker.currentNode,text='';
-   while(node){
-    if(++scanned>128)return {state:'limited',source};
-    if(prop(node,'nodeType')===3){
-     const room=maxChars-used;
-     const sample=textPrefix(node,room+1);
-     if(sample.length>room)return {state:'limited',source};
-     text+=sample;used+=sample.length;
-    }
-    node=walker.nextNode();
+   const rootAlt=prop(target,'localName')==='img'?attr(target,'alt'):null;
+   let hidden=false,hops=0;
+   for(let candidate=target;candidate;candidate=prop(candidate,'parentElement')){
+    if(hops++>=128)return {state:'limited',source};
+    if(nameHidden(candidate)){hidden=true;break;}
    }
+   const {text,complete}=rootAlt===null?nameContent(target,maxChars-used,hidden,budget):
+    {text:rootAlt,complete:rootAlt.length<=maxChars-used};
+   if(!complete)return {state:'limited',source};
+   used+=text.length;
    if(text.trim())parts.push(text.trim());
   }
   const text=parts.join(' ');
@@ -83,6 +121,6 @@ export function domNative057(){
  };
  const contains=(root,e)=>np?.contains?np.contains.call(root,e):root.contains(e);
  return {prop,attr,has,matches,boxOf,check,query,closest,tree,dp,formElements,formOwner,labelControl,
-  labelledByElements,rootOf,textPrefix,idReference,referenceTokens,referencedName,contains};
+  labelledByElements,reflectedReference,rootOf,textPrefix,idReference,referenceTokens,referencedName,nameContent,contains};
 
 }

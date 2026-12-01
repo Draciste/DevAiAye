@@ -153,8 +153,12 @@ function compact(state){
   if(s.result?.kind==='form-step-receipt'){
    row.fieldSummary=s.result.fields.reduce((counts,f)=>{counts[f.state]=(counts[f.state]??0)+1;return counts;},Object.create(null));
   }
-  if(s.kind==='read'&&s.status==='partial'&&Array.isArray(s.result?.incompleteness)&&s.result.incompleteness.some(gap=>gap?.reason==='scope-excluded')){
+  const gaps=Array.isArray(s.result?.incompleteness)?s.result.incompleteness:[];
+  if(s.kind==='read'&&s.status==='partial'&&gaps.some(gap=>gap?.reason==='scope-excluded')){
    row.readRecovery={reason:'scope-excluded',next:'Review the selected scope and exclusions before repeating the read. Dependent steps have not used this result.'};
+  }else if(s.kind==='read'&&s.status==='partial'){
+   const active=gaps.find(gap=>gap?.reason==='required-active-option-unresolved');
+   if(active?.detail)row.readRecovery={reason:active.detail,next:'Inspect the active-option coverage and any emitted next steps before continuing. Dependent steps have not used this result.'};
   }
   if(storedBatchResultArtifact(s))row.resultArtifact=s.result;
   if(s.delivery==='unavailable'||(s.delivery===undefined&&(s.result?.truncated||s.result?.unserializable))){

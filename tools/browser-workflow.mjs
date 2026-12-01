@@ -25,7 +25,25 @@ export const gridReadRecovery=Object.freeze({
 });
 export function gridPageNextStep(result,request,{method='browser.readPage',maxItems=1000,maxChars=100000,maxNodes=100000}={}){
  const page=result?.gridPage;
- if(!page||!request.gridPage)return null;
+ const required=result?.coverage?.required?.['active-option'];
+ const activeRecovery=required?.state==='unresolved';
+ if(!page||!request.gridPage){
+  if(!activeRecovery)return null;
+  const reason=required.reason;
+  if(reason==='multiple-active-option-owners')return {method,reason:'Select one of the returned listboxes before repeating.',reuseScope:false};
+  if(reason==='active-option-value-unavailable'||reason==='active-option-not-in-returned-rows'){
+   const maxCharsPatch=Math.min(maxChars,request.maxChars*2);
+   const maxItemsPatch=Math.min(maxItems,request.maxItems*2);
+   const maxNodesPatch=Math.min(maxNodes,request.maxNodes*2);
+   const optionsPatch={};
+   if(maxCharsPatch>request.maxChars)optionsPatch.maxChars=maxCharsPatch;
+   if(maxItemsPatch>request.maxItems)optionsPatch.maxItems=maxItemsPatch;
+   if(maxNodesPatch>request.maxNodes)optionsPatch.maxNodes=maxNodesPatch;
+   return {method,reason:'Read the active option in this listbox with a sufficient budget for its row and value.',
+    reuseScope:true,...(Object.keys(optionsPatch).length?{optionsPatch}:{})};
+  }
+  return null;
+ }
  if(page.completeWithinPage===false){
   const optionsPatch={};
   if(page.reasons?.includes('grid-items-limit')&&request.maxItems<maxItems)optionsPatch.maxItems=Math.min(maxItems,Math.max(request.maxItems*2,request.gridPage.rows,page.visitedCells??0));
@@ -34,7 +52,14 @@ export function gridPageNextStep(result,request,{method='browser.readPage',maxIt
   return {method,reason:'The current page is incomplete. Keep the original selection and page reference when retrying, or restart with a narrower scope.',
    reuseScope:true,...(Object.keys(optionsPatch).length?{optionsPatch}:{})};
  }
- if(page.nextOffset==null)return null;
+ if(page.nextOffset==null){
+  if(activeRecovery&&required.reason==='active-option-not-in-returned-rows'){
+   return {method,reason:'The active option is outside this last page. Restart at the beginning of the same listbox or omit gridPage for a bounded unpaged read.',
+    reuseScope:true,optionsPatch:{gridPage:{rows:request.gridPage.rows,expectedDocument:page.document,
+     ...(request.gridPage.guardContinuation?{guardContinuation:true}:{})}}};
+  }
+  return null;
+ }
  if(page.cursorUnavailable)return {method,reason:'Guarded evidence was unavailable. Narrow the scope or explicitly choose unguarded paging.'};
  const gridPage=page.nextCursor?{rows:request.gridPage.rows,cursor:page.nextCursor}:
   {rows:request.gridPage.rows,offset:page.nextOffset,expectedDocument:page.document};

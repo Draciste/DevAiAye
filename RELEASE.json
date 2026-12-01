@@ -1,15 +1,15 @@
 {
   "name": "DevAiAye",
-  "version": "0.5.10",
+  "version": "0.5.11",
   "state": "qualified-scoped",
   "date": "2026-12-01",
   "entry": "tools/devaiaye.mjs",
   "library": "tools/browser-access.mjs",
   "vendorPins": "runtime/package-lock.json",
-  "scope": "Delivered active-option evidence, native DOM association diagnostics, and compact accessibility reads",
+  "scope": "Passive DOM diagnostics, usable active-option evidence, bound viewer recipes, and capture feedback",
   "verification": "docs/REPOSITORY_CHECKS.md",
   "sessionOriginsVersion": 1,
-  "changes": "docs/releases/RELEASE_0.5.10.md",
+  "changes": "docs/releases/RELEASE_0.5.11.md",
   "localDependencyRefresh": {
     "date": "2026-11-28",
     "name": "@axe-core/playwright",

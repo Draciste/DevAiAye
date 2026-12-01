@@ -23,6 +23,11 @@ animation settings remain supported. Full-page and budgets above 16 million
 pixels require `acknowledgeCost:true`; this is a caller option, not a repeated
 human approval. Upper capture limits are 64 million pixels and 16 MiB PNG.
 Actual browser allocation can exceed the resulting compressed image size.
+Known pixel rejections are reported as `CAPTURE_PIXEL_LIMIT`; the
+diagnostic records dimensions and whether capture had started. A completed
+capture over the byte limit returns `CAPTURE_BYTE_LIMIT`. Neither case
+publishes a PNG. A transport interruption still carries uncertain outcome
+information and merits reconciliation before repeating.
 
 ```json
 {"method":"captureParityVisual","options":{"output":"/new/viewport.png","mode":"viewport","scale":"css"}}

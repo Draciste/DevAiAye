@@ -2,6 +2,22 @@
 
 For live browser coverage, choose scenarios from [DevAiAye Battleground](../DEVAIAYE_BATTLEGROUND.md) that exercise the changed behavior and its neighboring paths.
 
+## 0.5.11 qualification on Windows
+
+Before versioning, 139 checkout tests passed with disposable Chrome and
+local FFmpeg and ffprobe enabled. The tests compared passive form history
+to an untouched control, checked reflected relationships and native
+names, exercised competing and clipped active options through direct and
+persisted reads, and verified frame binding, Unicode boundaries, PNG
+sampling, capture refusals and file cleanup.
+
+The candidate also ran through a fresh scoped MCP in system Chrome. It read
+a Unicode selector and an unpaged active option, followed a published recipe
+into the selected child document, checked an actual panel capture and the
+preflight refusal for the same panel, and read the public W3C APG combobox.
+It confirmed closure of both owned Pages and completed detachment. Browser
+tab-group state is separate.
+
 ## 0.5.10 qualification on Windows
 
 Before versioning, the checkout passed 138 tests with disposable Chrome and

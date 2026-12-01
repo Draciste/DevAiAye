@@ -4,6 +4,7 @@ import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {stableStringify} from './access-output.mjs';
 import {readBounded061} from './read061-diagnostic.mjs';
+import {requireCodePointText} from './utf16-slice.mjs';
 
 const limits={maxBytes:2097152,maxNodes:100000,maxDepth:64};
 const bound=v=>inspectData066(v,limits);
@@ -130,7 +131,8 @@ export const peerData074Methods={
  async snapshotRevision074(tabId,o={}){
   opts(o,['source','selector','maxItems','baseHash','baseSnapshot']);
   const {source='aria',selector=null,maxItems,baseHash,baseSnapshot}=o;
-  if(!Number.isSafeInteger(tabId)||tabId<0||!['aria','dom'].includes(source)||selector!==null&&(typeof selector!=='string'||selector.length>4096)||maxItems!==undefined&&(!Number.isSafeInteger(maxItems)||maxItems<0||maxItems>100000)||baseHash!==undefined&&(typeof baseHash!=='string'||!hashPattern.test(baseHash)))throw invalid('Invalid observation options');
+  if(selector!==null)requireCodePointText(selector,'selector',4096);
+  if(!Number.isSafeInteger(tabId)||tabId<0||!['aria','dom'].includes(source)||maxItems!==undefined&&(!Number.isSafeInteger(maxItems)||maxItems<0||maxItems>100000)||baseHash!==undefined&&(typeof baseHash!=='string'||!hashPattern.test(baseHash)))throw invalid('Invalid observation options');
   const snapshot=await this.observe(tabId,{mode:'full',source,selector,...(maxItems===undefined?{}:{maxItems})});
   bound(snapshot);if(!str(snapshot.documentKey,1024)||!obj(snapshot.coverage)||!Array.isArray(snapshot.items))throw invalid('Observation identity or coverage unavailable');
   // Counts can change without changing collection scope; retain them in the exact value.

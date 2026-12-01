@@ -83,7 +83,7 @@ import {createHash, randomUUID} from 'node:crypto';
 import {createSnapshot, writeSnapshotArtifact} from './access-output.mjs';
 import {createOperation, readOperation, updateOperation,validateOperationSummary} from './operation-journal.mjs';
 import {extensionPageProvider092,extensionPageTarget092,unavailablePageCapability092} from './extension-page-provider092.mjs';
-import {prefixUTF16} from './utf16-slice.mjs';
+import {prefixUTF16,requireCodePointText} from './utf16-slice.mjs';
 import {openBootstrapCloseWitness} from './bootstrap-close-witness.mjs';
 import {originalClaimGuard083} from './claim-guard083.mjs';
 import {projectWatchIdentity} from './watch-identity.mjs';
@@ -793,7 +793,8 @@ export class BrowserAccess {
   if(retainOriginal)validateResultDeliveryPolicy(retention);
   if(typeof retainOriginal!=='boolean')throw Error('retainOriginal must be boolean');
   if(!['aria','dom'].includes(source))throw new Error('Unsupported snapshot source');
-  if(!['unique','first'].includes(selection)||!Number.isSafeInteger(selectorWaitMs)||selectorWaitMs<0||selectorWaitMs>10000||selector!==null&&(typeof selector!=='string'||!selector.trim()||selector.length>4096))throw Error('Invalid snapshot selection or wait');
+  if(selector!==null)requireCodePointText(selector,'selector',4096);
+  if(!['unique','first'].includes(selection)||!Number.isSafeInteger(selectorWaitMs)||selectorWaitMs<0||selectorWaitMs>10000)throw Error('Invalid snapshot selection or wait');
   const guard=originalClaimGuard083(this,tabId);
   if(previousHandle!==undefined){
    if(typeof previousHandle!=='string'||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(previousHandle)||mode!=='diff'||previous!==null)throw Error('Use one session-owned previousHandle only in diff mode');

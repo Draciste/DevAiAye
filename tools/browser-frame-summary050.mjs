@@ -1,5 +1,5 @@
 import {projectResourceURL} from './browser-inspection.mjs';
-import {prefixUTF16} from './utf16-slice.mjs';
+import {prefixUTF16,requireCodePointText} from './utf16-slice.mjs';
 import {scriptValue} from './script-data.mjs';
 import {fieldRuntimeSource} from './field-runtime.mjs';
 import {originalClaimGuard083} from './claim-guard083.mjs';
@@ -92,7 +92,8 @@ export const frameSummaryMethods={
   if(!options||Object.keys(options).some(key=>!Object.hasOwn(frameSummarySchemas.readFrame050.properties,key)))throw Error('Invalid frame read options');
   const {target,maxNodes=3000,maxChars=8000,maxItems=50,...readOptions}=options;
   const {selector}=readOptions;
-  if(selector!==undefined&&(typeof selector!=='string'||!selector.trim()||selector.length>1024)||!natural(maxNodes,10000)||!maxNodes||!natural(maxChars,32000)||!maxChars||!natural(maxItems,200)||!maxItems)throw Error('Invalid frame read bounds or selector');
+  if(selector!==undefined)requireCodePointText(selector,'selector',1024);
+  if(!natural(maxNodes,10000)||!maxNodes||!natural(maxChars,32000)||!maxChars||!natural(maxItems,200)||!maxItems)throw Error('Invalid frame read bounds');
   const {req}=validateReadPageOptions({...readOptions,maxNodes,maxChars,maxItems,urlMode:'path'});
   const captured=await runSelectedFrame(this,tabId,target,{...req,selector:selector??null},`request=>{
     let root,matches;

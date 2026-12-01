@@ -82,11 +82,17 @@ and reuse the existing browser permissions and ownership records.
   Pass the same receipt as `diagnoseRoutes.frameTarget` for passive child
   document discovery. A stale target returns `source-changed`; obtain a new
   inventory. The selected-frame path does not use a tab-wide response handle.
+  Visual inventory items can include a bounded `ownerHint` from a nearby
+  region, tab panel, dialog, figure, section or article inside the selection.
+  Use the hint and the current page or layer indicator to narrow candidates.
+  If several captures are still relevant, opt into `pixelSample:true` in
+  `summarizeFieldImages069` for a reduced pixel-variation cue. Inspect the
+  actual content before reporting what rendered.
 
 ## Widget state and tables
 
 Use `readPage` with `widgetState:true` on a selected control to read its
-declared `aria-controls` targets, layout visibility, bounded grid text and
+declared or same-tree reflected `aria-controls` targets, layout visibility, bounded grid text and
 mounted listbox options. The option fields report local ARIA declarations
 and bounded DOM labels. `listboxActiveReference` reports the resolution
 state and observed match count. A long ID may be omitted from display even
@@ -107,10 +113,15 @@ entries a subsequent step consumes. The read enables the relevant context
 and reports `coverage.required` per entry. A uniquely resolved description,
 a fully observed referenced widget, and a resolved local active option are
 separate assertions. A fully observed empty widget can satisfy `widget`.
-Unresolved entries make timed and persisted workflow reads incomplete. An active
-option must be present in the returned rows. An in-page unique ID lookup on its
-own cannot satisfy a paged result. Follow `coverage.nextSteps` for the next
-page when available. A returned row may carry `idOmitted` alongside `active:true`.
+Unresolved entries make timed and persisted workflow reads incomplete. A single
+local listbox also supports a bounded unpaged active-option read. The result
+reports the number of eligible owners and which fields are available on the
+required row. Several competing owners, an omitted row or loss of both its
+identifier and its complete label leaves the requirement unresolved. If the
+row is outside the last page, follow the suggested restart or select the listbox
+for an unpaged read. To test a keyboard-driven combobox, observe the input value,
+popup state and active option separately. If filling the input alone leaves
+the popup closed, use the site's ordinary keyboard interaction when applicable.
 
 To read a large mounted table, select a table, grid, row group or row and pass
 `gridPage:{rows:20}`. Use its returned `nextOffset` as `gridPage.offset` and

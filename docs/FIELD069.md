@@ -188,6 +188,11 @@ Originals remain unchanged; a small response is not proof of cheap acquisition.
   HTML, 1×1 and caller dimension failures are review signals, not proven causes.
   Metadata is not full decode, originality or visual quality. Equal hashes group
   bytes while preserving all relationships, captions and supplied provenance.
+  Opt into `pixelSample:true` to decode a bounded PNG/JPEG and compare variation
+  in at most 16 × 16 resampled pixels. This incurs extra decoding work.
+  A uniform sample may be legitimate and variation does not identify a
+  document, map layer or original. Sampling is bounded to 16 million input
+  pixels per variant and 32 million total across the call.
   Default 64 MiB/file and 512 MiB byte-work; explicit up to 1 GiB/4 GiB with warnings.
   Per-row budget failures and pending indices allow a later selected continuation;
   never mark the skipped image verified. No duplicate whole-file hash merely to

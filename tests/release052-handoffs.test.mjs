@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {once} from 'node:events';
-import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {access, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
@@ -17,6 +17,7 @@ import {mcpErrorResult} from '../tools/mcp-result.mjs';
 import {observationUsage082} from '../tools/observation082.mjs';
 import {observationSourceLimit, observationLimits} from '../tools/observation-source.mjs';
 import {validateRecipe} from '../tools/source-recipes.mjs';
+import {summarizeFieldImages069} from '../tools/field-evidence069.mjs';
 
 const require = createRequire(new URL('../runtime/package.json', import.meta.url));
 const cli = (...args) => JSON.parse(execFileSync(process.execPath, [
@@ -442,6 +443,82 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
  assert.deepEqual(activeBoth.full.steps.map(step=>step.status),['completed','completed']);
  assert.equal(activeBoth.full.steps[0].result.listboxOptions[1].active,true);
  assert.equal(activeBoth.full.steps[0].result.listboxOptions[1].idOmitted,true);
+ const directOption=await client.readPage(1,{selector:'#options',requireResolved:['active-option']});
+ assert.equal(directOption.coverage.required['active-option'].state,'resolved');
+ assert.deepEqual(directOption.coverage.required['active-option'].fields,{id:false,label:true});
+ await page.locator('#options').evaluate(list=>{
+  list.querySelector('[aria-label]').removeAttribute('aria-label');
+  list.lastElementChild.textContent='Active caption';
+  document.querySelector('#list-query').removeAttribute('aria-activedescendant');
+  const second=document.createElement('div');
+  second.id='secondary-options';
+  second.setAttribute('role','listbox');
+  second.innerHTML='<div role="option" id="secondary-active">Different active row</div>';
+  second.ariaActiveDescendantElement=second.firstElementChild;
+  list.after(second);
+  document.querySelector('#list-query').ariaControlsElements=[list,second];
+ });
+ const activeRequest={selector:'#list-query',requireResolved:['active-option']};
+ const ambiguous=await execute('active-multiple-owners','readPage',activeRequest,{persist:true});
+ assert.deepEqual(ambiguous.full.steps.map(step=>step.status),['partial','skipped-dependency']);
+ assert.equal(ambiguous.full.steps[0].result.result.coverage.required['active-option'].reason,'multiple-active-option-owners');
+ assert.equal(ambiguous.steps[0].readRecovery.reason,'multiple-active-option-owners');
+ const native=await client.readPage(1,{...activeRequest,selector:'#secondary-options'});
+ assert.equal(native.listboxActiveReference.source,'ariaActiveDescendantElement');
+ assert.equal(native.listboxOptions[0].active,true);
+ const clippedActive=await client.readPage(1,{...activeBound,gridPage:{rows:2},maxChars:3});
+ assert.equal(clippedActive.coverage.required['active-option'].state,'unresolved');
+ assert.equal(clippedActive.coverage.required['active-option'].reason,'active-option-value-unavailable');
+ assert.equal(clippedActive.listboxOptions[1].labelTruncated,true);
+ const lastRequest={...activeBound,gridPage:{rows:1,offset:1,expectedDocument:activeDirect.gridPage.document}};
+ const last=await client.readPage(1,lastRequest);
+ assert.equal(last.coverage.required['active-option'].state,'resolved');
+ await page.locator('#options').evaluate(list=>list.setAttribute('aria-activedescendant','first-option'));
+ const wrongPage=await client.readPage(1,lastRequest);
+ const restart=wrongPage.coverage.nextSteps.find(step=>step.optionsPatch?.gridPage);
+ assert.deepEqual(restart.optionsPatch.gridPage,{rows:1,expectedDocument:activeDirect.gridPage.document});
+ assert.equal((await client.readPage(1,{...activeBound,...restart.optionsPatch})).coverage.required['active-option'].state,'resolved');
+ const astral='#'+'𐐀'.repeat(2048),frameAstral='#'+'𐐀'.repeat(512);
+ await page.locator('#one').evaluate((element,id)=>element.id=id,astral.slice(1));
+ await page.frameLocator('iframe[src="/routes"]').locator('#frame-lines').evaluate((element,id)=>element.id=id,frameAstral.slice(1));
+ assert.match((await client.observeAria(1,{selector:astral})).items.join('\n'),/First/);
+ assert.equal((await client.observeRetained082(1,{selector:astral})).retainedOriginal.retained,true);
+ await client.snapshotRevision074(1,{selector:astral});
+ const viewer=describeCatalogue({recipe:'visible-viewer-evidence'});
+ const frameRead=viewer.steps.find(step=>step.method==='browser.readFrame050');
+ assert.equal((await client.readFrame050(1,{...frameRead.options,target:routeFrame,selector:frameAstral})).read.text,'A\nB');
+ const routeStep=viewer.steps.find(step=>step.method==='browser.diagnoseRoutes');
+ assert.equal(routeStep.binding.option,'frameTarget');
+ const viewerRoutes=await client.diagnoseRoutes(1,{...routeStep.options,[routeStep.binding.option]:routeFrame,details:true});
+ assert.match(JSON.stringify(viewerRoutes),/frame-only/);
+ assert.doesNotMatch(JSON.stringify(viewerRoutes),/top-only/);
+ await page.locator('#one, p.duplicate').first().evaluate(element=>element.id='one');
+ await page.frameLocator('iframe[src="/routes"]').locator(frameAstral).evaluate(element=>element.id='frame-lines');
+ const denied=join(directory,'denied.png');
+ for(const [knob,code,phase] of [['maxPixels','CAPTURE_PIXEL_LIMIT','preflight'],['maxBytes','CAPTURE_BYTE_LIMIT','after-capture']]){
+  await assert.rejects(client.captureParityVisual(1,{output:denied,mode:'element',selector:'#lines',[knob]:1}),error=>{
+   assert.equal(error.code,code);
+   assert.equal(error.effectUnknown,false);
+   assert.equal(mcpErrorResult(error).diagnostic.phase,phase);
+   return true;
+  });
+  await assert.rejects(access(denied),{code:'ENOENT'});
+ }
+ const image=join(directory,'chosen.png');
+ const shot=await client.captureParityVisual(1,{output:image,mode:'element',selector:'#lines'});
+ assert.ok(shot.bytes>100);
+ const uniform=join(directory,'uniform.png');
+ await require('sharp')({create:{width:24,height:12,channels:3,background:'#4060ff'}}).png().toFile(uniform);
+ const variants=[
+  {namespace:'fixture',type:'viewer',id:1,variant:'rendered',path:image,source:'selected control'},
+  {namespace:'fixture',type:'viewer',id:2,variant:'uniform',path:uniform,source:'uniform control'},
+ ];
+ const evidence=await summarizeFieldImages069({pixelSample:true,variants});
+ assert.deepEqual(evidence.variants.map(row=>row.local.pixelSample.state),['varied-sample','uniform-sample']);
+ assert.equal((await summarizeFieldImages069({variants})).variants[0].local.pixelSample,undefined);
+ assert.ok(evidence.budget.chargedPixels>0);
+ const inventory=await client.readPage(1,{selector:'main',visualInventory:5});
+ assert.equal(inventory.visualInventory.items.find(item=>item.id==='canvas').ownerHint.id,'exclude-test');
  const framed=await execute('selected-child-frame','readFrame050',{target:routeFrame,selector:'#frame-lines',textBlocks:true});
  assert.deepEqual(framed.full.steps.map(step=>step.status),['completed','completed']);
  assert.equal(framed.full.steps[0].result.read.text,'A\nB');

@@ -50,13 +50,15 @@ export function summarizeFieldRoutes069(input){
  return {kind:'field-routes069',observations,networkRequests:0,limits:'Caller-supplied observations only. Context and time distinguish route attempts; no global website verdict, cause, entitlement, discovery, URL invention or access request. Object and route values may be sensitive.'};
 }
 export async function summarizeFieldImages069(input){
- check(input);only(input,['variants','minWidth','minHeight','maxFileBytes','maxAggregateBytes']);const {variants,minWidth,minHeight,maxFileBytes=64*MB,maxAggregateBytes=512*MB}=input;
- if(!Array.isArray(variants)||variants.length>100||!int(maxFileBytes,1,1024*MB)||!int(maxAggregateBytes,1,4096*MB)||minWidth!==undefined&&!int(minWidth,1,1000000)||minHeight!==undefined&&!int(minHeight,1,1000000))throw Error('Invalid image evidence/budget');
+ check(input);only(input,['variants','minWidth','minHeight','maxFileBytes','maxAggregateBytes','pixelSample']);const {variants,minWidth,minHeight,maxFileBytes=64*MB,maxAggregateBytes=512*MB,pixelSample=false}=input;
+ if(!Array.isArray(variants)||variants.length>100||typeof pixelSample!=='boolean'||!int(maxFileBytes,1,1024*MB)||!int(maxAggregateBytes,1,4096*MB)||minWidth!==undefined&&!int(minWidth,1,1000000)||minHeight!==undefined&&!int(minHeight,1,1000000))throw Error('Invalid image evidence/budget');
  // Validate all input before file access.
  for(const v of variants){only(v,['namespace','type','id','variant','path','source','metadata','offeredDimensions']);if(!str(v.namespace)||!str(v.type)||!key(v.id)||!str(v.variant)||!file(v.path)||!str(v.source,2048)||v.metadata!==undefined&&!obj(v.metadata))throw Error('Invalid image relationship');if(v.offeredDimensions!==undefined)compareImageEvidence({offered:v.offeredDimensions});}
  let sharp;try{sharp=loadSharp();}catch{}
  const same=(a,b)=>a.dev===b.dev&&a.ino===b.ino&&a.size===b.size&&a.mtimeMs===b.mtimeMs&&a.ctimeMs===b.ctimeMs;
- const rows=[],groups=new Map();let chargedBytes=0;
+ const rows=[],groups=new Map();
+ const samplePixelLimit=16000000,sampleAggregateLimit=32000000;
+ let chargedBytes=0,chargedPixels=0;
  for(const v of variants){
   const row={...v,local:null,assessment:'unverified'};rows.push(row);
   try{
@@ -72,14 +74,32 @@ export async function summarizeFieldImages069(input){
    let dims=null,format=null,probe='not-run';
    const canProbe=['png','jpeg'].includes(validation.detected);
    if(canProbe&&sharp){try{const m=await sharp(v.path,{limitInputPixels:100000000,failOn:'error'}).metadata();if(int(m.width,1,1000000)&&int(m.height,1,1000000)){dims={width:m.width,height:m.height};format=m.format;probe='metadata-read';}else probe='invalid-or-unsupported';}catch{probe='invalid-or-unsupported';}}
+   let pixels;
+   if(pixelSample){
+    const area=dims?dims.width*dims.height:null;
+    if(!area||!validation.valid)pixels={state:'unavailable',reason:'supported-image-metadata-required'};
+    else if(area>samplePixelLimit||area>sampleAggregateLimit-chargedPixels)pixels={state:'unavailable',reason:'pixel-sample-budget'};
+    else{
+     chargedPixels+=area;
+     try{
+      const {data,info}=await sharp(v.path,{limitInputPixels:samplePixelLimit,failOn:'error'})
+       .resize(16,16,{fit:'inside',withoutEnlargement:true}).toColourspace('srgb').ensureAlpha().raw().toBuffer({resolveWithObject:true});
+      if(info.channels!==4||data.length!==info.width*info.height*4)throw Error('Unexpected image sample layout');
+      const colours=new Set();
+      for(let index=0;index<data.length;index+=4)colours.add(data[index+3]===0?0:data.readUInt32BE(index));
+      pixels={state:colours.size>1?'varied-sample':'uniform-sample',distinctRGBA:colours.size,
+       dimensions:{width:info.width,height:info.height},basis:'Resampled local pixels. Variation and uniformity do not identify the intended content.'};
+     }catch{pixels={state:'unavailable',reason:'pixel-decode-failed'};}
+    }
+   }
    const after=await stat(v.path);if(!same(afterHash,after)){row.local={state:'unavailable',reason:'changed-during-metadata'};continue;}
    const flags=[];if(validation.detected==='html')flags.push('html-not-image');if(dims?.width===1&&dims?.height===1)flags.push('one-by-one-suspicious-for-image-task');if(dims&&((minWidth!==undefined&&dims.width<minWidth)||(minHeight!==undefined&&dims.height<minHeight)))flags.push('below-caller-dimensions');
-   const digest=validation.sha256;row.local={bytes:validation.bytes,sha256:digest,validation,dimensions:dims,dimensionSource:probe,...(canProbe&&!sharp?{dimensionReason:'image-codec-unavailable'}:{}),decoderFormat:format,fullDecode:'not-performed',comparison:compareImageEvidence({offered:v.offeredDimensions,actual:dims??undefined}),flags};
+   const digest=validation.sha256;row.local={bytes:validation.bytes,sha256:digest,validation,dimensions:dims,dimensionSource:probe,...(canProbe&&!sharp?{dimensionReason:'image-codec-unavailable'}:{}),decoderFormat:format,fullDecode:'not-performed',...(pixels?{pixelSample:pixels}:{}),comparison:compareImageEvidence({offered:v.offeredDimensions,actual:dims??undefined}),flags};
    row.assessment=flags.length?'review':validation.valid&&dims?'metadata-observed':'unverified';if(!groups.has(digest))groups.set(digest,[]);groups.get(digest).push(rows.length-1);
   }catch{row.local={state:'unavailable',reason:'file-or-inspection-error'};}
  }
  const pending=rows.map((r,i)=>r.local?.reason==='file-byte-budget'||r.local?.reason==='aggregate-byte-budget'?i:null).filter(i=>i!==null);
- return {kind:'field-images069',variants:rows,duplicateBytes:[...groups].filter(([,indices])=>indices.length>1).map(([sha256,indices])=>({sha256,variantIndices:indices})),budget:{maxFileBytes,maxAggregateBytes,chargedBytes,pendingIndices:pending,continuation:pending.length?'Review and explicitly resubmit selected pending records with suitable budgets; no automatic retry.':'no-budget-skips'},...(maxFileBytes>64*MB||maxAggregateBytes>512*MB?{warning:'HIGH OVERHEAD: selected file or aggregate budget can require substantial I/O and time.'}:{}),networkRequests:0,limits:'Explicit local files only; metadata and source are caller supplied. HTML and 1x1 are review signals, not HTTP results or established causes. Signature/hash use a streaming local inspection; PNG/JPEG dimensions come from separate path-based metadata read. File identity/stat checks detect ordinary changes but cannot guarantee against adversarial races. No full decode, URL generation or download; equal hashes retain every object relationship.'};
+ return {kind:'field-images069',variants:rows,duplicateBytes:[...groups].filter(([,indices])=>indices.length>1).map(([sha256,indices])=>({sha256,variantIndices:indices})),budget:{maxFileBytes,maxAggregateBytes,chargedBytes,pendingIndices:pending,continuation:pending.length?'Review and explicitly resubmit selected pending records with suitable budgets; no automatic retry.':'no-budget-skips',...(pixelSample?{samplePixelLimit,sampleAggregateLimit,chargedPixels}:{})},...(pixelSample||maxFileBytes>64*MB||maxAggregateBytes>512*MB?{warning:'HIGH OVERHEAD: explicit pixel sampling adds decoding work; increased file or aggregate budgets can require substantial I/O.'}:{}),networkRequests:0,limits:'Explicit local files only; metadata and source are caller supplied. HTML and 1x1 are review signals, not HTTP results or established causes. Signature/hash use a streaming local inspection; PNG/JPEG dimensions come from separate path-based metadata read. File identity/stat checks detect ordinary changes but cannot guarantee against adversarial races. Optional pixel sampling decodes input for a reduced image; it does not certify full-resolution integrity or intended contents. Equal hashes retain every object relationship.'};
 }
 const s={type:'string',minLength:1,maxLength:512},id={anyOf:[s,{type:'integer',minimum:Number.MIN_SAFE_INTEGER,maximum:Number.MAX_SAFE_INTEGER}]},p={type:'string',minLength:1,maxLength:4096},meta={type:'object'},dim={type:'object',additionalProperties:false,required:['width','height'],properties:{width:{type:'integer',minimum:1,maximum:1000000},height:{type:'integer',minimum:1,maximum:1000000}}};
 const set={type:'object',additionalProperties:false,required:['namespace','type','keySource','observedIds'],properties:{namespace:s,type:s,keySource:s,section:{type:['string','null'],minLength:1,maxLength:512},observedIds:{type:'array',maxItems:10000,items:id},expectedIds:{type:'array',maxItems:10000,items:id},declaredTotal:{type:['integer','null'],minimum:0,maximum:100000000},continuation:{enum:['unknown','more','end','unavailable']},sourceTruncated:{type:['boolean','null']},gaps:{type:'array',maxItems:100,items:s}}};
@@ -89,6 +109,6 @@ export const fieldEvidence069Schemas={
  inspectFieldArtifact069:{type:'object',additionalProperties:false,required:['path'],properties:{path:p,maxBytes:{type:'integer',minimum:1,maximum:128*MB},query:resultToolSchema.properties.query,sourceCoverage:{type:['object','null']}}},
  assessFieldCoverage069:{type:'object',additionalProperties:false,required:['sets'],properties:{sets:{type:'array',maxItems:40,items:set}}},
  summarizeFieldRoutes069:{type:'object',additionalProperties:false,required:['observations'],properties:{observations:{type:'array',maxItems:500,items:route}}},
- summarizeFieldImages069:{type:'object',additionalProperties:false,required:['variants'],properties:{variants:{type:'array',maxItems:100,items:variant},minWidth:{type:'integer',minimum:1,maximum:1000000},minHeight:{type:'integer',minimum:1,maximum:1000000},maxFileBytes:{type:'integer',minimum:1,maximum:1024*MB},maxAggregateBytes:{type:'integer',minimum:1,maximum:4096*MB}}}
+ summarizeFieldImages069:{type:'object',additionalProperties:false,required:['variants'],properties:{variants:{type:'array',maxItems:100,items:variant},pixelSample:{type:'boolean',description:'Opt-in local pixel decoding for a reduced variation cue. Adds decoding overhead and does not identify image content.'},minWidth:{type:'integer',minimum:1,maximum:1000000},minHeight:{type:'integer',minimum:1,maximum:1000000},maxFileBytes:{type:'integer',minimum:1,maximum:1024*MB},maxAggregateBytes:{type:'integer',minimum:1,maximum:4096*MB}}}
 };
 export const fieldEvidence069Dispatch={inspectFieldArtifact069,assessFieldCoverage069,summarizeFieldRoutes069,summarizeFieldImages069};

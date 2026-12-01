@@ -22,8 +22,12 @@ Use the **ambiguous-elements** catalogue recipe to compare three kinds of eviden
   legitimate, including radio groups. Missing, duplicate and wrong-type
   targets are separate findings. Table headers are checked against the
   owner table, popover targets against their declaration, and labels against
-  native `label.control`. Form name collisions use observed named properties.
-  Reflected name relationships have their own coverage count. ARIA ownership checks include self-ownership
+  native `label.control`. Form collisions use current form ownership and
+  listed members. Legacy images use ancestor evidence. The scan leaves
+  the form's historical named-property map untouched. It reports the basis
+  and does not infer a past association. Reflected ARIA, popover and command
+  targets are counted separately from empty attribute declarations.
+  ARIA ownership checks include self-ownership
   and multiple observed owners.
 - **Accessible representation.** Use the typed `observeAria` call with a unique
   selector for a compact snapshot. Use `observeRetained082` with `source: "aria"`
@@ -34,7 +38,9 @@ Use the **ambiguous-elements** catalogue recipe to compare three kinds of eviden
   and whether it used referenced text or a local fallback. A broken reference
   can coexist with a usable local name or the usable portion of a reference.
   Ambiguous or unobservable relationships can still leave the name unassigned.
-  Exact-name routine lookup counts uncertainty among eligible candidates.
+  Exact-name routine lookup counts uncertainty among eligible candidates and
+  labels approximate matches and misses. Use the suggested native observation
+  when the browser-derived name matters.
   Use the accessibility snapshot and a current locator before acting on a name.
 
 The census is read-only and excludes field values. Default limits are 5,000

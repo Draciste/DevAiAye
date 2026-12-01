@@ -182,7 +182,7 @@ test('Chrome naming evidence separates real lookup conflicts, ordinary repeated 
   assert.equal(viaAria.contentTrust.representation,'aria');
   const current=await client.inspectDOMHazards(1,{budgetMs:500});
   assert.equal(current.coverage.reflectedNamesObserved,1);
-  assert.deepEqual(current.formNameCollisions.map(row=>[row.formId,row.basis]),[['custom-form','observed-named-property']]);
+  assert.deepEqual(current.formNameCollisions.map(row=>[row.formId,row.basis]),[['custom-form','current-form-collection']]);
   assert.equal(current.referenceIssues.some(row=>row.kind==='empty-reference'),false);
   for(const [target,kind] of [['plain-custom','first-target-not-labelable'],['foreign-table','target-outside-table'],['inactive','unexpected-target-type']]){
    assert.ok(current.referenceIssues.some(row=>row.target===target&&row.kind===kind));
@@ -196,4 +196,49 @@ test('Chrome naming evidence separates real lookup conflicts, ordinary repeated 
   assert.ok(deep.referenceIssues.some(row=>row.target==='missing'&&row.kind==='unresolved-id'));
   const pathError=await client.inspectDOMHazards(1,{shadowPath:['#outer','#not-a-host']});
   assert.equal(pathError.shadowPathIndex,1);
+ });
+
+test('passive form names and reflected relations preserve later Chrome state',
+ {skip:process.env.DEVAIAYE_TEST_DISPOSABLE_CHROME!=='1',timeout:45000},async t=>{
+  const browser=await require('playwright-core').chromium.launch({channel:'chrome',headless:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage();
+  const control=await browser.newPage();
+  const fixture='<form id="form"><input name="method"><input type="image" name="submit">'+
+   '<img name="reset"><img name="action"><input name="action"></form>'+
+   '<input form="form" name="elements"><div id="target" popover></div>'+
+   '<button id="mirrored">Open</button><button aria-controls="">Legitimately empty</button>'+
+   '<div id="visible">Visible <span style="display:none">hidden</span> label</div>'+
+   '<p hidden id="hidden">Direct hidden label</p>'+
+   '<button aria-labelledby="visible">Wrong</button><button aria-labelledby="hidden">Wrong</button>'+
+   '<button><img alt="Archive diagram"></button>';
+  await Promise.all([page.setContent(fixture),control.setContent(fixture)]);
+  await page.evaluate(()=>{
+   const button=document.querySelector('#mirrored'),target=document.querySelector('#target');
+   button.ariaControlsElements=[target];
+   button.ariaDescribedByElements=[target];
+   button.ariaActiveDescendantElement=target;
+   button.popoverTargetElement=target;
+  });
+  const client=new BrowserAccess('native-names-release');
+  client.leases.set(1,{connectionDocument:'fixture'});
+  client.targetCode=async(_tab,body)=>body;
+  client.run=async code=>JSON.parse(JSON.stringify(await runInNewContext('(async target=>{'+code+'})')(page)));
+  client.identity=()=>page.evaluate(()=>({document:String(performance.timeOrigin),url:location.href}));
+  const result=await client.inspectDOMHazards(1,{budgetMs:500});
+  assert.equal(result.coverage.reflectedReferencesObserved,4);
+  assert.deepEqual(result.referenceIssues.filter(row=>row.kind==='empty-reference').map(row=>row.attribute),['aria-controls']);
+  assert.deepEqual(result.formNameCollisions.map(row=>[row.identifier,row.basis]),
+   [['method','current-form-owner'],['reset','legacy-image-ancestry'],['action','current-form-owner'],['elements','current-form-owner']]);
+  const afterRename=p=>p.evaluate(()=>{
+   document.querySelector('[name=method]').name='now-other';
+   return document.querySelector('#form').method;
+  });
+  assert.equal(await afterRename(control),'get');
+  assert.equal(await afterRename(page),'get');
+  const semantic=await client.semanticControls(1);
+  for(const name of ['Visible label','Direct hidden label','Archive diagram']){
+   assert.equal(await page.getByRole('button',{name,exact:true}).count(),1);
+   assert.equal(semantic.controls.filter(row=>row.name?.replace(/\s+/gu,' ')===name).length,1);
+  }
  });
