@@ -143,7 +143,7 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
   }
   if(req.url==='/routes'){
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
-   res.end('<a href="/frame-only?test=private">Child link</a>');
+   res.end('<a href="/frame-only?test=private">Child link</a><p id="frame-lines">A<br>B</p>');
    return;
   }
   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
@@ -158,6 +158,12 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
    '<div id="empty-source"></div><nav id="links-test"><a href="/reference?long=destination">Original</a><a href="/second">Second</a></nav>'+
    '<button id="context" aria-describedby="hint" aria-labelledby="accessible">DOM text</button>'+
    '<p id="hint">Description</p><p id="accessible">Accessible name</p>'+
+   '<p id="lines">Alpha   <span> beta</span><br><br>Gamma<svg><style>SVG_STYLE_ONLY</style><text>Zed</text></svg></p>'+
+   '<pre id="preformatted">X  Y</pre>'+
+   '<div id="fallback-role" role="unrecognized listbox" aria-owns="external-option"><div role="unrecognized option">Local option</div></div>'+
+   '<div id="external-option" role="option" aria-labelledby="external-name">DOM label</div><span id="external-name">External name</span>'+
+   '<div id="first-role-wins" role="button listbox">A button</div>'+
+   '<div id="duplicate-desc">One</div><div id="duplicate-desc">Two</div><input id="bad-desc" aria-describedby="duplicate-desc">'+
    '<iframe src="/child.xml"></iframe><iframe src="/routes"></iframe></main>');
  });
  server.listen(0,'127.0.0.1');
@@ -388,7 +394,27 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
  assert.equal(accepted.full.steps[0].result.partialAcceptance,'explicit acceptPartialSteps');
  const bounded=await execute('grid','readPage',{selector:'#choices',gridPage:{rows:1}});
  assert.equal(bounded.full.steps[0].result.gridPage.hasMore,true);
+ assert.equal(bounded.full.steps[0].result.gridPage.visitedCells,1);
  assert.deepEqual(bounded.full.steps.map(step=>step.status),['completed','completed']);
+ const lines=await client.readPage(1,{selector:'#lines',textBlocks:true,compactWhitespace:true,collectControls:false});
+ assert.equal(lines.text,'Alpha beta\n\nGammaZed');
+ assert.equal((await client.readPage(1,{selector:'#preformatted',compactWhitespace:true})).text,'X  Y');
+ const fallback=await client.readPage(1,{selector:'#fallback-role',gridPage:{rows:5}});
+ assert.deepEqual(fallback.listboxOptions.map(option=>option.label),['Local option']);
+ assert.match(await page.locator('#fallback-role').ariaSnapshot(),/External name/);
+ await assert.rejects(client.readPage(1,{selector:'#first-role-wins',gridPage:{rows:5}}),{code:'READ_PAGE_GRID_SCOPE_REQUIRED'});
+ const required={selector:'#bad-desc',requireResolved:['description']};
+ for(const [id,method,args] of [['required-direct','readPage',required],['required-timed','delayedRead',{delayMs:0,options:required}]]){
+  const flow=await execute(id,method,args,{persist:true});
+  const saved=await readWorkflowRun084({directory:dirname(flow.checkpoint)});
+  assert.deepEqual(saved.steps.map(step=>step.status),['partial','skipped-dependency']);
+ }
+ await page.locator('#hint').first().evaluate(element=>element.remove());
+ const requiredGood=await execute('required-acquired','readPage',{selector:'#context',requireResolved:['description']});
+ assert.deepEqual(requiredGood.full.steps.map(step=>step.status),['completed','completed']);
+ const framed=await execute('selected-child-frame','readFrame050',{target:routeFrame,selector:'#frame-lines',textBlocks:true});
+ assert.deepEqual(framed.full.steps.map(step=>step.status),['completed','completed']);
+ assert.equal(framed.full.steps[0].result.read.text,'A\nB');
  const run=client.run;
  client.run=async(...args)=>{
   const value=await run(...args);

@@ -1,5 +1,9 @@
 # Archives/tyres field follow-through (0.4.39)
 
+For the current scoped read contract, use [Fieldwork with browser controls
+and data transfers](FIELD100.md). In particular, a duplicate ID produces
+an ambiguous reference with an observed match count.
+
 Source: AnArcheolog's combined 2026-11-16 archives-and-tyres handoff, C01–C15.
 Earlier read defaults and diagnostics: [docs/FIELD079.md](FIELD079.md).
 It reports field observations and proposals, not fifteen independently reproduced

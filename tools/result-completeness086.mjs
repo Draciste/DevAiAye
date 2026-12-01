@@ -9,6 +9,9 @@ const observationKinds=new Set(['content-observation084','progressive-open084'])
 // source witnesses, and serialized data cannot opt into this registry.
 export const projectedReadSources=new WeakMap();
 function scopedReadGaps(v,path,gaps){
+ for(const name of ['description','widget','active-option'])
+  if(v.coverage?.required?.[name]?.state==='unresolved')
+   gaps.push({path:path+'.coverage.required.'+name,reason:'required-'+name+'-unresolved'});
  if(v.coverage?.endReason==='scope-excluded'){
   const excluded=Object.entries(v.coverage.representations??{}).filter(([,scope])=>scope?.state==='excluded');
   if(excluded.length)for(const [name] of excluded)gaps.push({path:path+'.coverage.representations.'+name,reason:'scope-excluded'});

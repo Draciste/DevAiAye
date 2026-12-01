@@ -5,6 +5,8 @@
 If final source verification arrives at or after the observation deadline,
 the outcome remains `unknown` with reason `observation-after-deadline`. The
 wait receipt carries the late observation separately.
+An attempted read counts even if it fails. If a prior sample established
+a different source, the recovery error still retains that observation.
 
 ```js
 const result = await browser.observeFormOutcome(tabId, {

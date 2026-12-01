@@ -67,6 +67,13 @@ For a claimed tab in an existing session, invoke `node bin/devaiaye.mjs dev TAB_
 
 In the library, call `client.batchPreflight(tabId, options)` and `client.runWorkflow(tabId, options)` on an attached `BrowserAccess` with a claimed target. In MCP, use `devaiaye_browser` with `action:"dev"`, the session, tabId and the same `{method,options}` request. Attach and claim explicitly in that MCP session first. Schemas are discoverable using CLI `schema runWorkflow` or MCP `devaiaye_schema` with `method:"runWorkflow"`.
 
+A standalone `waitForState` checks the source of the matched observation before
+releasing dependent steps. If an earlier checkpoint cannot prove that source,
+reconcile its previous effects before starting a fresh run. The explicit
+`same-origin` policy still applies. Use `readFrame050` as a read step with a
+current `frameSummary` target from the same claimed tab. The selected frame's
+document and the enclosing workflow source must both validate.
+
 ## Plan and controls
 
 The presets are `read`, `guarded`, and `durable`. `read` disallows actions; `guarded` allows typed actions; the browser adapter makes `durable` persistent automatically. Set `persist:true` to persist either other preset. A run has 1–200 named steps of kind `read`, `action` or `wait`; `dependsOn` may refer only to earlier steps. `batchMethods` lists registered names and classifications. The adapter rejects an unsupported method, caller-supplied action operation ID, and implicit `focusTarget` request. Conditions are `waitForState` option objects, not scripts. The preflight result does not validate every method-specific argument or establish site authorization.

@@ -208,7 +208,10 @@ export function createReadiness084Coordinator({now=()=>performance.now(),sleep=m
   else if(verification){state=graceRemaining>0?'pending':explicitVerification?'needs-interaction':'usable-provisional';reason=graceRemaining>0?'verification-grace':explicitVerification?'verification-grace-ended':'verification-candidate-unresolved';wait=graceRemaining>0;}
   else if(active.includes('login')){state='needs-interaction';reason='explicit-login-marker';}
   else if(refusal&&!goalMatched&&!pending){state='failed-observed';reason=refusal;terminal=true;}
-  else if(active.includes('empty')&&!contentGoalSpecified&&!incomplete&&!pending){reason=urlMatched?'explicit-empty-marker':'empty-marker-other-route';}
+  else if(active.includes('empty')&&!contentGoalSpecified&&!incomplete&&!pending){
+   reason=urlMatched?'explicit-empty-marker':'empty-marker-other-route';
+   if(!urlMatched&&s.options.policy==='until-goal'){state='pending';wait=true;}
+  }
   else if(goalMatched&&!pending){state='usable';reason='goal-observed';terminal=true;if(s.verification){s.verification.episode.endElapsedMs=observedElapsedMs;s.verification.episode.end='goal-observed';}s.verification=null;}
   else if(incomplete){state='observation-unavailable';reason='incomplete-probe';}
   else if(pending||goalSpecified&&!goalMatched){state='pending';reason=nativeUnscoped?'native-loading-source-unverified':pending?'transition-or-loading-evidence':'goal-not-observed';wait=true;}

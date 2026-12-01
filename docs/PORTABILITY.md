@@ -1,9 +1,8 @@
 # Native platform contract
 
-Primary-source research and concrete prior gaps:
-OS portability report (local project material).
-Execution evidence is separate in PLATFORM_CAPABILITIES.json and the latest
-cross-platform receipt; syntax tests do not establish another OS's behavior.
+See [repository checks](REPOSITORY_CHECKS.md) for the published test scope
+and platform workflow. The capability of a specific browser, profile or
+native provider still depends on the target environment.
 
 ## Paths, state and downloads
 

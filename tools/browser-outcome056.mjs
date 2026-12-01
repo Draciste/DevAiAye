@@ -11,10 +11,10 @@ export const outcome056Methods={
   const request={...(selectors.result?{ready:selectors.result}:{}),...(selectors.form?{empty:selectors.form}:{}),...Object.fromEntries(['challenge','login','error','loading'].filter(k=>selectors[k]).map(k=>[k,selectors[k]])),timeoutMs,pollMs};
   let sample,previousSource=null,attempts=0;
   try{
-   sample=await this.waitForState(tabId,request);attempts++;
-   if(sample?.state==='source-changed'&&this.leases?.get(tabId)===lease){previousSource={before:sample.before??null,observed:sample.observed??null};sample=await this.waitForState(tabId,request);attempts++;}
+   attempts++;sample=await this.waitForState(tabId,request);
+   if(sample?.state==='source-changed'&&this.leases?.get(tabId)===lease){previousSource={before:sample.before??null,observed:sample.observed??null};attempts++;sample=await this.waitForState(tabId,request);}
    if(this.leases?.get(tabId)!==lease)throw Error('Claim changed');
-  }catch{return {kind:'form-outcome',state:'unknown',reason:'read-unavailable',prior:prior?{...prior,provenance:'caller-supplied; not revalidated'}:null,observation:null,attempts,applicationVerification:'not-checked',action:'none',replay:'Do not retry an earlier action based on this observation.'};}
+  }catch{return {kind:'form-outcome',state:'unknown',reason:'read-unavailable',prior:prior?{...prior,provenance:'caller-supplied; not revalidated'}:null,observation:null,attempts,previousSource,applicationVerification:'not-checked',action:'none',replay:'Do not retry an earlier action based on this observation.'};}
   const m=sample?.observed?.marker;
   let state='unknown',reason=null;
   if(sample?.observationTiming?.state==='received-after-deadline')reason='observation-after-deadline';

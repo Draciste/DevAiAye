@@ -6,6 +6,7 @@ import {inspectRuntimeEnvironment} from './runtime-environment.mjs';
 import {hasConnectionToken077,connectionTokenState077} from './connection077.mjs';
 import {mediaToolNames,resolveMediaTool} from './media-toolchain.mjs';
 import {loadSharp} from './sharp-runtime.mjs';
+import {readBoundedJSON} from './bounded-json.mjs';
 
 // Bound the read itself, including when the file grows after stat.
 async function manifestResult(file,limit=65536){
@@ -57,6 +58,12 @@ export function configSummary(raw){
  if('redactUrlParams'in raw){if(Array.isArray(raw.redactUrlParams)&&raw.redactUrlParams.length<=100&&raw.redactUrlParams.every(x=>typeof x==='string'))values.redactUrlParamsConfigured=true;else invalid.push('redactUrlParams');}
  if('console'in raw){const c=raw.console;if(c&&typeof c==='object'&&!Array.isArray(c)){for(const k of Object.keys(c))if(k!=='level')unknown++;if('level'in c){if(['error','warning','info','debug'].includes(c.level))values.consoleLevel=c.level;else invalid.push('console.level');}}else invalid.push('console');}
  return {values,invalid,unknownKeys:unknown};
+}
+
+export async function effectiveBridgeConfiguration(root){
+ const config=configSummary(await readBoundedJSON(path.join(root,'bridge.config.json'),{maxBytes:65536,maxDepth:10,maxNodes:2000}));
+ if(!config||config.invalid.length||config.values.extension===false)throw Error('Invalid bridge configuration');
+ return config.values;
 }
 
 export const doctorMethods={

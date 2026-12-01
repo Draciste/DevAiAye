@@ -76,25 +76,27 @@ export function referenceLength(value,maxCodePoints,maxCodeUnits){
 // Stringified into the current claimed page; bounds apply before transport.
 export function imageRuntime({selector,maxNodes,maxItems,maxChars,maxBytes},anchorHref=declaredAnchorHref,lengthOf=referenceLength){
  const roots=document.querySelectorAll(selector);if(roots.length!==1)return {error:roots.length?'ambiguous_scope':'scope_missing'};
- const root=roots[0],items=[];let node=root,visited=0,truncated=false,chars=0;
- const clip=s=>{let out='';for(const ch of String(s||'')){if(chars>=maxChars||out.length+ch.length>4096){truncated=true;break;}out+=ch;chars++;}return out;};
+ const root=roots[0],items=[],reasons=new Set();let node=root,visited=0,chars=0;
+ const clip=s=>{let out='';for(const ch of String(s||'')){if(chars>=maxChars||out.length+ch.length>4096){reasons.add('field-limit');break;}out+=ch;chars++;}return out;};
  const references=(url,srcset)=>{
   const item={},omittedFields=[];
   for(const [key,value] of Object.entries({url,srcset})){
    const length=lengthOf(value,maxChars-chars,4096);
-   if(length===null){omittedFields.push(key);truncated=true;}
+   if(length===null){omittedFields.push(key);reasons.add('field-limit');}
    else{item[key]=value;chars+=length;}
   }
   return omittedFields.length?{...item,omittedFields}:item;
  };
- while(node&&visited<maxNodes&&items.length<maxItems){visited++;
+ while(node&&visited<maxNodes){visited++;
   if(node.nodeType===1){const tag=node.tagName?.toLowerCase();if(tag==='img'||tag==='source'||tag==='a'&&/\.(dzi|xml|json)(?:[?#]|$)|iiif|manifest|zoomify/i.test(node.getAttribute('href')||node.getAttribute('xlink:href')||'')){
+   if(items.length>=maxItems){reasons.add('item-limit');break;}
    const item={tag,...references(tag==='a'?anchorHref(node):node.currentSrc||node.src||'',node.getAttribute('srcset')??''),alt:clip(node.getAttribute('alt')),width:node.naturalWidth||null,height:node.naturalHeight||null,declaredWidth:clip(node.getAttribute('width')),declaredHeight:clip(node.getAttribute('height')),representation:tag==='img'?'currently selected image; not necessarily full-resolution original':'candidate declaration'};
-   if(new TextEncoder().encode(JSON.stringify(items.concat(item))).length>maxBytes-2048){truncated=true;break;}items.push(item);
+   if(new TextEncoder().encode(JSON.stringify(items.concat(item))).length>maxBytes-2048){reasons.add('byte-limit');break;}items.push(item);
   }}
-  if(chars>=maxChars&&truncated)break;if(node.firstChild){node=node.firstChild;continue;}while(node&&node!==root&&!node.nextSibling)node=node.parentNode;if(node===root){node=null;break;}node=node?.nextSibling;
+  if(node.firstChild){node=node.firstChild;continue;}while(node&&node!==root&&!node.nextSibling)node=node.parentNode;if(node===root){node=null;break;}node=node?.nextSibling;
  }
- truncated=truncated||!!node;return {items,identity:{url:location.href,document:String(performance.timeOrigin)},coverage:{visited,chars,truncated,complete:false,omissions:['child frames','shadow roots','canvas-only data','unloaded or undisclosed resources'],meaning:'Observed declarations, not verified original availability'}};
+ if(node&&visited>=maxNodes&&!reasons.has('item-limit')&&!reasons.has('byte-limit'))reasons.add('node-limit');
+ return {items,identity:{url:location.href,document:String(performance.timeOrigin)},coverage:{visited,chars,truncated:reasons.size>0,reasons:[...reasons],complete:false,omissions:['child frames','shadow roots','canvas-only data','unloaded or undisclosed resources'],meaning:'Observed declarations, not verified original availability'}};
 }
 
 export const pipelineMethods={

@@ -87,16 +87,30 @@ state and observed match count. A long ID may be omitted from display even
 when the active relationship was resolved. Ambiguous candidates have
 `active:null`. With `relatedContext:true`, inspect `descriptions` and
 `nameSources` for declared labels and resolved same-tree reference text.
-Use `observe` with `source:"aria"` and the selected control for the
-browser-derived accessible name.
+Use `observe` or the typed `observeRetained082` with `source:"aria"` and the selected control for the
+browser-derived accessible name. The `accessible-listbox` recipe combines
+that separate observation with mounted DOM options and declared reference
+provenance. Accessibility ownership such as `aria-owns` can affect the
+snapshot outside ordinary DOM ancestry. Compare the two views and their
+coverage before matching labels to DOM targets.
 Use `includeFormValues:true` only when the selected value is needed. Compare
 the local state before and after the action when establishing a change.
+
+Set `requireResolved:["description","widget","active-option"]` with only the
+entries a subsequent step consumes. The read enables the relevant context
+and reports `coverage.required` per entry. A uniquely resolved description,
+a fully observed referenced widget, and a resolved local active option are
+separate assertions. A fully observed empty widget can satisfy `widget`.
+Unresolved entries make timed and persisted workflow reads incomplete.
 
 To read a large mounted table, select a table, grid, row group or row and pass
 `gridPage:{rows:20}`. Use its returned `nextOffset` as `gridPage.offset` and
 `gridPage.document` as `gridPage.expectedDocument` with the same selection and
 visibility options. Check `completeWithinPage` and `hasMore`. If the page could
 not be completed, inspect `gridPage.reasons` and `coverage.nextSteps`.
+`visitedCells` counts eligible cells encountered in the requested table page.
+`returnedCells` counts retained cells. A stopped traversal limits the
+observed count. The retry recommendation uses this count for the cell budget.
 `hasMore:true` can mean eligible rows were omitted from the requested page.
 With `continuationUnavailable:"incomplete-page"`, retry the same page
 reference and selection before advancing. Apply a suggested `optionsPatch`
@@ -125,10 +139,17 @@ instead of table rows. A cell or cell descendant uses
 `gridStructure:true` to read its row context. `readFrame050` accepts
 `gridPage`, `widgetState` and `visualTypes` for the selected child document.
 An explicit frame CSS selector must match exactly one element.
+When the default document has a frameset, follow the structured
+`frameSummary` next step. A workflow can use `readFrame050` with a
+`readTarget` from the same claimed tab. The selected frame document and
+the top-level source are independently checked.
 
 Use `textBlocks:true` for an opt-in bounded DOM view with line breaks
-between blocks and controls. The default retains the original concatenated
-DOM text. Structured control URLs and IDs that exceed the output budget
+between blocks and controls, including explicit HTML breaks. Use
+`compactWhitespace:true` to collapse repeated HTML whitespace outside
+preformatted content. Nonbreaking spaces and explicit breaks keep their
+meaning. The default retains the original concatenated DOM text.
+Structured control URLs and IDs that exceed the output budget
 appear in that item's `omittedFields`. Prose previews may still be shortened.
 
 For `timedObservations`, `delayedRead` and `runTimedCommands`, a

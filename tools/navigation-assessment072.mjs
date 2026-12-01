@@ -106,7 +106,8 @@ export function projectNavigationSourceChange072(value){
   const observation=get('commandObservation');
   if(observation!==undefined)attempt.commandObservation=projectCommandObservation072(observation)??null;
  }
- return {state:'source-changed',stage,attempt,meaning:'Current document correlation failed. The receipt describes the original attempt only.'};
+ return {state:'source-changed',stage,attempt,meaning:'Current document correlation failed. The receipt describes the original attempt only.',
+  nextSteps:[{method:'browser.observeContent',scope:'same-claimed-tab',reason:'Observe the current document with the expected URL and content predicate before considering a reload.'}]};
 }
 export function httpNavigationState072(status){
  return status===null?'unknown':status===401?'http-unauthorized':status===403?'http-forbidden':status===404?'http-not-found':status===429?'http-rate-limited':status>=500?'http-server-error':'http-response';

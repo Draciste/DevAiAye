@@ -2,6 +2,16 @@
 
 For live browser coverage, choose scenarios from [DevAiAye Battleground](../DEVAIAYE_BATTLEGROUND.md) that exercise the changed behavior and its neighboring paths.
 
+## 0.5.5 qualification on Windows
+
+The pre-release checkout passed 126 checks with Node.js 26.14.0, disposable
+Chrome, FFmpeg and ffprobe. The targeted checks compare resolved and unresolved
+required values in persisted workflows, source changes during waits and
+handoffs, true and false truncation, and a selected child-frame read.
+A separate scoped connection in system Chrome checked the public Library of
+Congress maps collection, the AG Grid demo and controlled read dependencies.
+Page closure receipts establish Playwright Page cleanup only.
+
 ## 0.5.4 qualification on Windows
 
 The candidate passed 126 checks with Node.js 26.13.1, disposable Chrome,

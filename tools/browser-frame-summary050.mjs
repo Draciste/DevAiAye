@@ -6,6 +6,7 @@ import {originalClaimGuard083} from './claim-guard083.mjs';
 import {inspectData066} from './data-boundary066.mjs';
 import {gridPageNextStep,gridReadRecovery,validateReadPageOptions} from './browser-workflow.mjs';
 import {audit078Schemas} from './audit078.mjs';
+import {projectedReadSources} from './result-completeness086.mjs';
 
 const natural=(n,max)=>Number.isSafeInteger(n)&&n>=0&&n<=max;
 const frameDocument=`()=>String(performance.timeOrigin)`;
@@ -13,7 +14,7 @@ const frameReadPath=`frame=>{const path=[];for(let child=frame,parent=child.pare
 const frameRegistry=`const registryKey=Symbol.for('DevAiAye.frame-read050');
  const registry=target.context()[registryKey]??=( {ids:new WeakMap(),next:1} );`;
 
-export async function runSelectedFrame(client,tabId,selected,request,collect){
+export async function runSelectedFrame(client,tabId,selected,request,collect,{verifyTop=false}={}){
  if(!selected||Object.keys(selected).some(key=>!Object.hasOwn(frameReadTarget.properties,key))||selected.tabId!==tabId||
   !natural(selected.frameRef,Number.MAX_SAFE_INTEGER)||!selected.frameRef||!Array.isArray(selected.path)||!selected.path.length||
   selected.path.length>16||selected.path.some(i=>!natural(i,1000))||
@@ -34,7 +35,7 @@ export async function runSelectedFrame(client,tabId,selected,request,collect){
     return (${collect})(request);
    },{request,expectedDocument:expected.document});
    if(frame.isDetached()||frame.url()!==originalUrl||top.url()!==topUrl||JSON.stringify(pathOf(frame))!==JSON.stringify(expected.path)||await top.evaluate(identify)!==expected.topDocument||await frame.evaluate(identify)!==expected.document)return {state:'source-changed'};
-   return sample;
+   return ${verifyTop}?{sample,topIdentity:{url:topUrl.length<=8192?topUrl:null,document:expected.topDocument}}:sample;
   }catch(error){if(frame.isDetached()||frame.url()!==originalUrl||top.url()!==topUrl)return {state:'source-changed'};throw error;}`);
  const out=await client.run(code,{admissionGuard:guard.check,timeoutMs:12000});
  guard.check();
@@ -92,7 +93,7 @@ export const frameSummaryMethods={
   const {selector}=readOptions;
   if(selector!==undefined&&(typeof selector!=='string'||!selector.trim()||selector.length>1024)||!natural(maxNodes,10000)||!maxNodes||!natural(maxChars,32000)||!maxChars||!natural(maxItems,200)||!maxItems)throw Error('Invalid frame read bounds or selector');
   const {req}=validateReadPageOptions({...readOptions,maxNodes,maxChars,maxItems,urlMode:'path'});
-  const out=await runSelectedFrame(this,tabId,target,{...req,selector:selector??null},`request=>{
+  const captured=await runSelectedFrame(this,tabId,target,{...req,selector:selector??null},`request=>{
     let root,matches;
     try{
      if(request.selector===null)root=document.body??document.documentElement;
@@ -107,15 +108,18 @@ export const frameSummaryMethods={
     if(matches?.length>1)return {state:'scope-ambiguous',scopeChoice,reason:'selector-multiple-matches',matches:matches.length,next:'Narrow the CSS selector to one element in this same frame.'};
     const read=(${fieldRuntimeSource})(request,root);
     return read.error?{state:'unavailable',reason:read.error,scopeChoice}:{state:'observed',read,scopeChoice};
-   }`);
+   }`,{verifyTop:true});
+  const out=captured.sample??captured;
   const paging=gridPageNextStep(out.read,req,{method:'browser.readFrame050',maxItems:200,maxChars:32000,maxNodes:10000});
-  return {kind:'frame-read050',...out,...(paging?{nextStep:paging}:{}),...(Object.hasOwn(gridReadRecovery,out.reason)?{next:gridReadRecovery[out.reason]}:{}),
+  const result={kind:'frame-read050',...out,...(paging?{nextStep:paging}:{}),...(Object.hasOwn(gridReadRecovery,out.reason)?{next:gridReadRecovery[out.reason]}:{}),
    target,scope:'Read-only light DOM of the selected frame document. The frame reference belongs to the originating Playwright connection. Re-inventory after a source change.'};
+  if(captured.topIdentity)projectedReadSources.set(result,[captured.topIdentity]);
+  return result;
  }
 };
 export const frameReadTarget={type:'object',additionalProperties:false,required:['tabId','frameRef','path','document','topDocument'],properties:{tabId:{type:'integer',minimum:0},frameRef:{type:'integer',minimum:1,maximum:Number.MAX_SAFE_INTEGER},path:{type:'array',minItems:1,maxItems:16,items:{type:'integer',minimum:0,maximum:1000}},document:{type:'string',minLength:1,maxLength:128},topDocument:{type:'string',minLength:1,maxLength:128}}};
 const frameBound=maximum=>({type:'integer',minimum:1,maximum});
 export const frameSummarySchemas={
  frameSummary:{type:'object',properties:{provider:{enum:['playwright','both']},maxFrames:frameBound(1000),includeReadTargets:{type:'boolean'}},allOf:[{if:{properties:{includeReadTargets:{const:true}},required:['includeReadTargets']},then:{properties:{maxFrames:frameBound(24)}}}],additionalProperties:false},
- readFrame050:{type:'object',properties:{target:frameReadTarget,selector:{type:'string',minLength:1,maxLength:1024,pattern:'\\S'},maxNodes:frameBound(10000),maxChars:frameBound(32000),maxItems:frameBound(200),gridStructure:{type:'boolean'},collectControls:{type:'boolean'},independentBudgets:{type:'boolean'},visibility:{enum:['dom','css-visible']},visualInventory:audit078Schemas.readPage.properties.visualInventory,visualTypes:audit078Schemas.readPage.properties.visualTypes,gridPage:audit078Schemas.readPage.properties.gridPage,widgetState:{type:'boolean'},textBlocks:audit078Schemas.readPage.properties.textBlocks},required:['target'],additionalProperties:false}
+ readFrame050:{type:'object',properties:{target:frameReadTarget,selector:{type:'string',minLength:1,maxLength:1024,pattern:'\\S'},maxNodes:frameBound(10000),maxChars:frameBound(32000),maxItems:frameBound(200),gridStructure:{type:'boolean'},collectControls:{type:'boolean'},independentBudgets:{type:'boolean'},visibility:{enum:['dom','css-visible']},visualInventory:audit078Schemas.readPage.properties.visualInventory,visualTypes:audit078Schemas.readPage.properties.visualTypes,gridPage:audit078Schemas.readPage.properties.gridPage,widgetState:{type:'boolean'},textBlocks:audit078Schemas.readPage.properties.textBlocks,exclude:audit078Schemas.readPage.properties.exclude,relatedContext:audit078Schemas.readPage.properties.relatedContext,requireResolved:audit078Schemas.readPage.properties.requireResolved,compactWhitespace:audit078Schemas.readPage.properties.compactWhitespace},required:['target'],additionalProperties:false}
 };

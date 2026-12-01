@@ -62,12 +62,27 @@ export const jobMethods={
  async closeOwnBrowserJobs(options={}){validateCloseOwnBrowserJobs083(options);const {maxItems=100,cursor=0}=options;const handles=new Map(),results=[];let scanned=0,skipped=0,truncated=false,enumeration='complete';for(const h of this.ownJobs?.values()||[])handles.set(h.id,h);try{const dir=await opendir(path.join(this.dir,'jobs'));for await(const entry of dir){if(skipped<cursor){skipped++;continue;}if(scanned>=maxItems){truncated=true;break;}scanned++;if(!entry.isFile()||!/^[\w-]{1,96}\.json$/.test(entry.name))continue;try{const h=await readBoundedJSON(path.join(this.dir,'jobs',entry.name),{maxBytes:4096});if(!handleOK(h)||h.session!==this.session||entry.name!==h.id+'.json'){results.push({state:'unavailable',effect:'unknown',reason:'invalid_saved_handle'});continue;}handles.set(h.id,h);}catch{results.push({state:'unavailable',effect:'unknown',reason:'saved_handle_unreadable'});}}}catch(e){if(e.code!=='ENOENT')enumeration='unavailable';}for(const h of handles.values()){try{if(!this.leases.get(h.tabId)?.owned&&!await closedReceipt(this,h)){results.push({id:h.id,state:'unavailable',effect:'unknown',reason:'owned_claim_unavailable'});continue;}results.push(await this.closeBrowserJob(h));}catch{results.push({state:'unavailable',effect:'unknown',id:h.id});}}return {kind:'own-job-cleanup',results,enumeration,scanned,truncated,cursor,nextCursor:truncated?cursor+scanned:null,meaning:'Cancellation is cooperative; a requested stop or unavailable job does not prove execution stopped. Continue with nextCursor. Directory enumeration order can change between calls; concurrent changes may cause gaps or duplicates, so reconcile or restart after changes.'};},
  async closeAllOwnBrowserJobs(options={}){
   validateCloseAllOwnBrowserJobs083(options);const {maxItems=100,maxPages=100,timeoutMs=30000}=options;const results=[],seen=new Set(),limit=maxItems*maxPages,deadline=performance.now()+timeoutMs;let scanned=0,truncated=false,enumeration='complete',limitReason=null;
-  const exhausted=()=>{limitReason=performance.now()>=deadline?'deadline':seen.size>=limit?'action-limit':null;return !!limitReason;};
-  const close=async h=>{if(seen.has(h.id))return;if(exhausted()){truncated=true;return;}seen.add(h.id);try{if(!this.leases.get(h.tabId)?.owned&&!await closedReceipt(this,h)){results.push({id:h.id,state:'unavailable',effect:'unknown',reason:'owned_claim_unavailable'});return;}const r=await this.closeBrowserJob(h),receipt={id:h.id};for(const key of ['state','closed','cancellation','stopConfirmed','effect','reason','historical','browserChecked'])if(typeof r[key]==='boolean'||typeof r[key]==='string')receipt[key]=typeof r[key]==='string'?r[key].slice(0,1024):r[key];results.push(receipt);}catch{results.push({id:h.id,state:'unavailable',effect:'unknown'});}};
-  for(const h of this.ownJobs?.values()||[]){if(exhausted()){truncated=true;break;}await close(h);}
+  const stop=reason=>{truncated=true;limitReason??=reason;};
+  const close=async h=>{
+   if(seen.has(h.id))return;
+   if(performance.now()>=deadline||seen.size>=limit){stop(performance.now()>=deadline?'deadline':'action-limit');return;}
+   seen.add(h.id);
+   try{if(!this.leases.get(h.tabId)?.owned&&!await closedReceipt(this,h)){results.push({id:h.id,state:'unavailable',effect:'unknown',reason:'owned_claim_unavailable'});return;}const r=await this.closeBrowserJob(h),receipt={id:h.id};for(const key of ['state','closed','cancellation','stopConfirmed','effect','reason','historical','browserChecked'])if(typeof r[key]==='boolean'||typeof r[key]==='string')receipt[key]=typeof r[key]==='string'?r[key].slice(0,1024):r[key];results.push(receipt);}catch{results.push({id:h.id,state:'unavailable',effect:'unknown'});}
+  };
+  for(const h of this.ownJobs?.values()||[]){await close(h);if(truncated)break;}
   // One iterator remains open across pages, so saved-only jobs beyond page one
   // receive a close request before detach. Files/IDs remain as no-replay evidence.
-  try{const dir=await opendir(path.join(this.dir,'jobs'));for await(const entry of dir){if(scanned>=limit||exhausted()){truncated=true;limitReason??='scan-limit';break;}scanned++;if(!entry.isFile()||!/^[\w-]{1,96}\.json$/.test(entry.name))continue;try{const h=await readBoundedJSON(path.join(this.dir,'jobs',entry.name),{maxBytes:4096});if(!handleOK(h)||h.session!==this.session||entry.name!==h.id+'.json'){results.push({state:'unavailable',effect:'unknown',reason:'invalid_saved_handle'});continue;}await close(h);}catch{results.push({state:'unavailable',effect:'unknown',reason:'saved_handle_unreadable'});}}}catch(e){if(e.code!=='ENOENT')enumeration='unavailable';}
+  if(!truncated)try{
+   const dir=await opendir(path.join(this.dir,'jobs'));
+   for await(const entry of dir){
+    if(performance.now()>=deadline){stop('deadline');break;}
+    if(!entry.isFile()||!/^[\w-]{1,96}\.json$/.test(entry.name)||seen.has(entry.name.slice(0,-5)))continue;
+    if(scanned>=limit){stop('scan-limit');break;}
+    scanned++;
+    try{const h=await readBoundedJSON(path.join(this.dir,'jobs',entry.name),{maxBytes:4096});if(!handleOK(h)||h.session!==this.session||entry.name!==h.id+'.json'){results.push({state:'unavailable',effect:'unknown',reason:'invalid_saved_handle'});continue;}await close(h);if(truncated)break;}
+    catch{results.push({state:'unavailable',effect:'unknown',reason:'saved_handle_unreadable'});}
+   }
+  }catch(e){if(e.code!=='ENOENT')enumeration='unavailable';}
   return {kind:'own-job-cleanup',results,enumeration,scanned,pages:Math.ceil(scanned/maxItems),maxPages,truncated,limitReason,cleanupActions:seen.size,timeoutMs,nextCursor:truncated?scanned:null,meaning:'Deadline bounds new cleanup admission; in-flight commands may settle after it. Bounded saved-job pages were processed in one enumeration. Cleanup receipts omit job progress/results. Cancellation is cooperative; requested, failed or unavailable cleanup does not prove spawned work stopped. Truncation or concurrent directory changes require explicit reconciliation before detaching/replay.'};
  },
  async verifyBrowserJob(handle,postcondition){
@@ -88,12 +103,27 @@ export const jobMethods={
  },
  async createHandoff(tabId,{reason='interruption',next='Revalidate source and reconcile effects',operationIds=[],checkpoints=[],ttlMs=86400000}={}){
   if(!['login','permission','manual','resource','interruption','unknown'].includes(reason)||typeof next!=='string'||!next||next.length>512||!Array.isArray(operationIds)||operationIds.length>30||operationIds.some(x=>!idOK(x))||!Array.isArray(checkpoints)||checkpoints.length>20||checkpoints.some(x=>typeof x!=='string'||x.length>1024))throw Error('Invalid handoff');integer(ttlMs,1000,604800000,'handoff TTL');
-  const lease=this.leases.get(tabId);if(!lease)throw Error('Claim required');const identity=await this.identity(tabId),id=randomUUID(),h={kind:'browser-handoff',version:1,id,session:this.session,tabId,connectionKey:hash(lease.connectionDocument),documentKey:docKey(identity),document:identity.document,owned:lease.owned===true,reason,next,operationIds,checkpoints,createdAt:new Date().toISOString(),expiresAt:Date.now()+ttlMs,meaning:'Cooperative work evidence, not authority; caller text/paths may be sensitive. Do not include secrets.'};await mkdir(path.join(this.dir,'handoffs'),{recursive:true,mode:0o700});await writeFile(path.join(this.dir,'handoffs',id+'.json'),JSON.stringify(h),{flag:'wx',mode:0o600});return h;
+  const guard=claimGuard(this,tabId);
+  const identity=await this.identity(tabId);guard.check();
+  const id=randomUUID(),h={kind:'browser-handoff',version:1,id,session:guard.session,tabId,connectionKey:hash(guard.connection),documentKey:docKey(identity),document:identity.document,owned:guard.lease.owned===true,...(guard.generation!==undefined?{claimGeneration:guard.generation}:{}),reason,next,operationIds,checkpoints,createdAt:new Date().toISOString(),expiresAt:Date.now()+ttlMs,meaning:'Cooperative work evidence, not authority; caller text/paths may be sensitive. Do not include secrets.'};
+  await mkdir(path.join(this.dir,'handoffs'),{recursive:true,mode:0o700});guard.check();
+  await writeFile(path.join(this.dir,'handoffs',id+'.json'),JSON.stringify(h),{flag:'wx',mode:0o600});guard.check();return h;
  },
  async resumeHandoff(h){
   if(h?.kind!=='browser-handoff'||h.version!==1||!idOK(h.id)||h.session!==this.session||!Number.isSafeInteger(h.tabId)||!Number.isSafeInteger(h.expiresAt)||h.expiresAt<0||typeof h.document!=='string'||![h.connectionKey,h.documentKey].every(x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x))||!Array.isArray(h.operationIds)||h.operationIds.length>30||h.operationIds.some(x=>!idOK(x)))throw Error('Invalid handoff');
-  const lease=this.leases.get(h.tabId);let source='unavailable';if(lease&&hash(lease.connectionDocument)===h.connectionKey)try{source=docKey(await this.identity(h.tabId))===h.documentKey?'matching':'changed';}catch{}
+  let guard,source='unavailable';
+  if(this.leases.has(h.tabId)){
+   guard=claimGuard(this,h.tabId);
+   if(hash(guard.connection)!==h.connectionKey||h.owned!==(guard.lease.owned===true)||h.claimGeneration!==undefined&&h.claimGeneration!==guard.generation)source='claim-changed';
+   else if(h.claimGeneration===undefined||guard.generation===undefined)source='claim-generation-unverified';
+   else try{source=docKey(await this.identity(h.tabId))===h.documentKey?'matching':'changed';guard.check();}catch{source='claim-or-source-unavailable';}
+  }
   const unresolved=[];for(const id of h.operationIds)try{const op=await readOperation(path.join(this.dir,'operations'),id);if(op.identity.session!==this.session||op.identity.tab!==String(h.tabId)||hash(op.identity.browser)!==h.connectionKey||op.identity.document!==h.document||!['confirmed','failed'].includes(op.state))unresolved.push({id,state:op.state,action:'reconcile'});}catch{unresolved.push({id,state:'unavailable',action:'inspect evidence'});}
+  if(source==='matching')try{
+   guard.check();
+   if(docKey(await this.identity(h.tabId))!==h.documentKey)source='changed';
+   guard.check();
+  }catch{source='claim-or-source-unavailable';}
   const expired=Date.now()>h.expiresAt;return {kind:'handoff-resume-check',state:expired?'expired':source==='matching'&&!unresolved.length?'ready-for-caller':'attention-required',source,unresolved,expired,reason:h.reason,next:h.next,effectsDispatched:false,meaning:'No attachment, target remapping, permission change or replay was performed.'};
  },
  async focusInfo(tabId){

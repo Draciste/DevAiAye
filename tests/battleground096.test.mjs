@@ -211,10 +211,11 @@ test('Battleground controls separate provider result, document, target, and effe
   assert.equal(unchanged.rowProgress.state, 'keys-unchanged-at-sample');
   const dialog = (await client.routineAction(7, { kind: 'click', target: { selector: '#alert' }, dialog: { action: 'dismiss' } })).result;
   assert.equal(dialog.dialogs[0].state, 'resolved');
-  const popup = (await client.routineAction(7, { kind: 'click', target: { selector: '#popup' }, observePopupMs: 500 })).result;
+  const popup = (await client.routineAction(7, { kind: 'click', target: { selector: '#popup' }, observePopupMs: 1500 })).result;
   assert.equal(popup.popupObservation.state, 'observed');
   assert.equal(page.context().pages().length, 2);
-  const secondPopup=(await client.routineAction(7,{kind:'click',target:{selector:'#popup'},observePopupMs:200})).result;
+  const secondPopup=(await client.routineAction(7,{kind:'click',target:{selector:'#popup'},observePopupMs:1500})).result;
+  assert.equal(secondPopup.popupObservation.state,'observed');
   const firstRef=popup.popupObservation.references[0].ref,secondRef=secondPopup.popupObservation.references[0].ref;
   const handoffA=await client.claimScopedPopup(7,{ref:firstRef});
   const handoffB=await client.claimScopedPopup(7,{ref:secondRef});

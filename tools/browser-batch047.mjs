@@ -22,7 +22,7 @@ import {redactError} from './error-redaction.mjs';
 
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const idOK=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(x);
-const methods=Object.freeze({readCompactBundle:'read',runSiteAdapter:'read',inspectCSSMedia:'read',formSummary:'read',semanticControls:'read',readBatch:'read',extract:'read',reader:'read',readPage:'read',pageHealth:'read',loginSurface:'read',sessionAuth:'read',diagnoseRoutes:'read',addonInventory:'read',waitForState:'wait',pageReadiness:'read',observeContent:'read',delayedRead:'read',timedObservations:'read',runTimedCommands:'read',waitDelay:'wait',actOn:'action',routineAction:'action',fillForm:'action',addonOperation:'action',waitRetryAfter:'wait',waitDownloadProgress:'wait',waitJobProgress:'wait'});
+const methods=Object.freeze({readCompactBundle:'read',runSiteAdapter:'read',inspectCSSMedia:'read',formSummary:'read',semanticControls:'read',readBatch:'read',extract:'read',reader:'read',readPage:'read',readFrame050:'read',pageHealth:'read',loginSurface:'read',sessionAuth:'read',diagnoseRoutes:'read',addonInventory:'read',waitForState:'wait',pageReadiness:'read',observeContent:'read',delayedRead:'read',timedObservations:'read',runTimedCommands:'read',waitDelay:'wait',actOn:'action',routineAction:'action',fillForm:'action',addonOperation:'action',waitRetryAfter:'wait',waitDownloadProgress:'wait',waitJobProgress:'wait'});
 const temporalMethods=new Set(['delayedRead','timedObservations','runTimedCommands']);
 const readinessMethods=new Set(['observeContent','pageReadiness']);
 const guardedActionMethods=new Set(['actOn','routineAction','fillForm']);
@@ -69,6 +69,14 @@ function options(o){fields(o,['runId','plan','persist','resume','full','queueTim
 const boundSource=(i,tab,o)=>hash([stableSource(i,tab,o.sourcePolicy??'document'),{focus:o.focusSteps??[],auth:o.auth??null,partial:o.acceptPartialSteps??[]}]);
 const fail=(code,message)=>Object.assign(Error(message),{code});
 const stableSource=(i,tab,policy)=>hash({tab,origin:new URL(i.url).origin,...(policy==='same-origin'?{}:{url:i.url,document:i.document})});
+function waitSourceMatches(observation,after,tabId,options,expectedSource){
+ try{
+  if(typeof after?.url!=='string'||typeof after.document!=='string'||!after.document||boundSource(after,tabId,options)!==expectedSource)return false;
+  if(observation?.state!=='ready')return true;
+  const observed=observation.observed;
+  return typeof observed?.url==='string'&&typeof observed.document==='string'&&!!observed.document&&boundSource(observed,tabId,options)===expectedSource;
+ }catch{return false;}
+}
 function readSourceGaps(outcome,before,after,{sameOrigin=false,temporalEpochs=false,readinessTransition=false}={}){
  const root={path:'result',blocking:true};
  if(!after)return [{...root,reason:'source-unavailable-after-read'}];
@@ -188,7 +196,14 @@ export const batch047Methods={
    let validatedActionReturned=false;
    const adapter={methods:{...methods},async validateResume(state,readResult){
     for(const [i,record] of state.steps.entries()){
-     if(record.status!=='completed'||!readinessMethods.has(record.method))continue;
+     if(record.status!=='completed')continue;
+     if(record.method==='waitForState'){
+      const observation=await readResult(record);
+      const after=await client.identity(tabId);checkClaim();
+      if(observation?.state!=='ready'||!waitSourceMatches(observation,after,tabId,o,pre.source))
+       throw fail('BATCH_WAIT_INVALIDATION_REQUIRED','Saved wait evidence needs explicit batchInvalidate before resume');
+     }
+     if(!readinessMethods.has(record.method))continue;
      const args=pre.plan.steps[i].args??{};
      const result=await readResult(record);
      const evidence=result?.kind==='content-observation084'?result:result?.result;
@@ -219,8 +234,7 @@ export const batch047Methods={
      if(signal.aborted)return {ready:false,pause:true,reason:'cancelled',observation,sourceCheck:'unverified'};
      const after=await client.identity(tabId);
      checkClaim();
-     same=boundSource(after,tabId,o)===pre.source&&
-      (observation.state!=='ready'||!acquisitionIdentityConflicts087(observation.observed,after));
+     same=waitSourceMatches(observation,after,tabId,o,pre.source);
     }catch(e){
      return {ready:false,reason:e?.code==='CLAIM_CHANGED'?'claim-changed':'source-unverified',observation,sourceCheck:'unverified'};
     }
@@ -283,6 +297,11 @@ export const batch047Methods={
      if(step.method==='addonOperation'&&!['confirmed','removed'].includes(outcome.state))throw Object.assign(fail('BATCH_ADDON_UNRESOLVED','Add-on outcome unconfirmed'),{effectUnknown:true});
      if(step.kind==='action'&&boundSource(await client.identity(tabId),tabId,o)!==pre.source)throw fail('BATCH_SOURCE_CHANGED_AFTER_ACTION','Source changed after action');
      if(focusHandle)await client.checkFocusLease(focusHandle);
+      if(step.method==='waitForState'&&outcome.state==='ready'){
+       const after=await client.identity(tabId);checkClaim();
+       if(!waitSourceMatches(outcome,after,tabId,o,pre.source))
+        throw Object.assign(fail('BATCH_WAIT_SOURCE_CHANGED','Wait evidence is outside the workflow source'),{waitState:'source-changed',effectUnknown:false});
+      }
       if(step.kind==='wait'&&outcome.state!=='ready')throw Object.assign(fail('BATCH_WAIT_NOT_READY','Requested application state not ready'),{waitState:outcome.state,...(outcome.observationTiming?{failureReceipt:outcome}:{}),...(step.method==='waitForState'&&waitReasons.has(outcome.reason)?{waitReason:outcome.reason}:{})});
      checkClaim();if(ctx.signal.aborted)throw fail('BATCH_CANCELLED','Cancelled after method dispatch; reconcile effects');
      if(checkValidatedPlan&&step.kind==='action')validatedActionReturned=true;

@@ -26,7 +26,7 @@ export function gridPageNextStep(result,request,{method='browser.readPage',maxIt
  if(!page||!request.gridPage)return null;
  if(page.completeWithinPage===false){
   const optionsPatch={};
-  if(page.reasons?.includes('grid-items-limit')&&request.maxItems<maxItems)optionsPatch.maxItems=Math.min(maxItems,Math.max(request.maxItems*2,request.gridPage.rows));
+  if(page.reasons?.includes('grid-items-limit')&&request.maxItems<maxItems)optionsPatch.maxItems=Math.min(maxItems,Math.max(request.maxItems*2,request.gridPage.rows,page.visitedCells??0));
   if(page.reasons?.includes('grid-text-limit')&&request.maxChars<maxChars)optionsPatch.maxChars=Math.min(maxChars,request.maxChars*2);
   if(page.reasons?.includes('maxNodes')&&request.maxNodes<maxNodes)optionsPatch.maxNodes=Math.min(maxNodes,request.maxNodes*2);
   return {method,reason:'The current page is incomplete. Keep the original selection and page reference when retrying, or restart with a narrower scope.',
@@ -199,7 +199,7 @@ export function validateWaitForState(options={}){
 export const workflowSchemas={scrollPage:{type:'object',additionalProperties:false,properties:{id:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,96}$'},selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},rowWitness:{type:'object',additionalProperties:false,required:['selector','keyAttribute'],properties:{selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},keyAttribute:{type:'string',pattern:'^(?:id|aria-rowindex|data-[a-zA-Z0-9_-]{1,64})$'}}},deltaX:{type:'integer',minimum:-100000,maximum:100000},deltaY:{type:'integer',minimum:-100000,maximum:100000},timeoutMs:{type:'integer',minimum:1,maximum:30000},postcondition:{type:'object',additionalProperties:false,minProperties:1,properties:{selector:{type:'string',minLength:1,maxLength:4096},text:{type:'string',minLength:1,maxLength:4096},url:{type:'string',minLength:1,maxLength:8192},attribute:{type:'object',additionalProperties:false,required:['name','value'],properties:{name:{type:'string',pattern:'^[a-zA-Z_:][a-zA-Z0-9_.:-]{0,127}$'},value:{type:'string',maxLength:4096}}},value:{type:'string',maxLength:4096},count:{type:'integer',minimum:0,maximum:10000}}}},anyOf:[{required:['deltaX'],properties:{deltaX:{not:{const:0}}}},{required:['deltaY'],properties:{deltaY:{not:{const:0}}}}]}};
 export function validateReadPageOptions(options={}){
  validateAudit078('readPage',options);
- const {selector:sel='body',target:spec,exclude=[],includeFormValues=false,gridPage=null,collectControls=gridPage===null,maxNodes=10000,maxChars=16000,maxItems=100,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,visualInventory=0,visualTypes,widgetState=false,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw',textBlocks=false}=options;
+ const {selector:sel='body',target:spec,exclude=[],includeFormValues=false,gridPage=null,collectControls=gridPage===null,maxNodes=10000,maxChars=16000,maxItems=100,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,visualInventory=0,visualTypes,widgetState=false,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw',textBlocks=false,compactWhitespace=false,requireResolved=[]}=options;
  selector(sel);
  if(!Array.isArray(exclude)||exclude.length>50)throw Error('Invalid exclude');
  exclude.forEach(s=>selector(s,'exclude'));
@@ -213,7 +213,13 @@ export function validateReadPageOptions(options={}){
  const gridBinding=gridPage&&(gridPage.guardContinuation||gridPage.cursor)?
   createHash('sha256').update(JSON.stringify(['fields-v2',locator,exclude,visibility,gridPage.rows])).digest('hex'):null;
  const selectorField=spec?.within!==undefined?(spec.selector!==undefined?'target.within-or-selector':'target.within'):spec?.selector!==undefined?'target.selector':'selector';
- return {locator,selectorField,defaultScope:options.selector===undefined&&spec===undefined,req:{selector:sel,exclude,includeFormValues,collectControls,maxNodes,maxChars,maxItems,independentBudgets:gridPage!==null||independentBudgets,gridStructure:gridPage!==null||gridStructure,visibility,frameOwnerHint,visualContentHint,visualInventory,visualTypes,gridPage,gridBinding,widgetState,relatedContext,maxContextNodes,maxContextChars,urlMode,textBlocks}};
+ return {locator,selectorField,defaultScope:options.selector===undefined&&spec===undefined,
+  req:{selector:sel,exclude,includeFormValues,collectControls,maxNodes,maxChars,maxItems,
+   independentBudgets:gridPage!==null||independentBudgets,gridStructure:gridPage!==null||gridStructure,
+   visibility,frameOwnerHint,visualContentHint,visualInventory,visualTypes,gridPage,gridBinding,
+   widgetState:widgetState||requireResolved.includes('widget')||gridPage===null&&requireResolved.includes('active-option'),
+   relatedContext:relatedContext||requireResolved.includes('description'),maxContextNodes,maxContextChars,
+   urlMode,textBlocks,compactWhitespace,requireResolved}};
 }
 export const workflowMethods={
  async preflight(tabId,options={},guard){
@@ -262,6 +268,7 @@ export const workflowMethods={
    if(count===0&&${defaultScope}){
     const root=await target.evaluate(()=>({exists:!!document.documentElement,body:document.body?.tagName??null}));
     if(root.exists&&root.body===null){loc=target.locator(':root');count=await loc.count();scopeChoice='document-root';}
+    else if(root.body==='FRAMESET')scopeChoice='frameset';
    }
    if(count!==1)return {error:count?'scope_ambiguous':'scope_not_found',matches:count,childFrames:target.frames().length-1,scopeChoice};
    const page=await loc.evaluate(${evaluate},${scriptValue({req,timing})},{timeout:2000});
@@ -274,7 +281,8 @@ export const workflowMethods={
    const frameHint=result.error==='scope_not_found'&&result.childFrames>0? 'Use frameSummary with includeReadTargets and readFrame050 for a selected child document.':null;
    const e=new Error('Read failed: '+result.error+(frameHint?'. '+frameHint:''));
    Object.assign(e,{code:'READ_PAGE_'+result.error.toUpperCase(),effectUnknown:false,dispatch:'attempted-result-unusable',
-    diagnostic:{kind:'semantic-scope',reason:result.error,scope:acquired.scopeChoice,matches:result.matches,field:result.selectorField,next:frameHint??(
+    diagnostic:{kind:'semantic-scope',reason:result.error,scope:acquired.scopeChoice,matches:result.matches,field:result.selectorField,
+     ...(frameHint?{childFrames:result.childFrames,nextStep:{method:'browser.frameSummary',options:{includeReadTargets:true}}}:{}),next:frameHint??(
      result.error==='scope_ambiguous'?'Narrow the selector within the current document or choose an explicit nth match after verifying the intended element.':
       Object.hasOwn(gridReadRecovery,result.error)?gridReadRecovery[result.error]:'Check the explicit selector and the current document.')}});
    throw e;
@@ -286,7 +294,7 @@ export const workflowMethods={
   if(coverage?.endReason==='scope-excluded')nextSteps.push({method:'browser.readPage',reason:'Requested scope was excluded. Check the original selector and exclusions before repeating.',reuseScope:false});
   else if(paging)nextSteps.push(paging);
   else if(coverage?.representations?.grid?.complete===false||coverage?.representations?.listbox?.complete===false)nextSteps.push({method:'browser.readPage',reason:'Selected rows or options are incomplete. Review the coverage reasons and inspect a narrower scope or increase the relevant budget.'});
-  if(req.relatedContext)nextSteps.push({method:'browser.observe',options:{source:'aria'},reason:'For the browser-derived accessible name, set the selector for this same control and inspect the ARIA snapshot separately.'});
+  if(req.relatedContext)nextSteps.push({method:'browser.observeRetained082',options:{source:'aria'},reason:'For the browser-derived accessible name, set the selector for this same control and inspect the ARIA snapshot separately.'});
   if(result?.visualInventory?.items?.length)nextSteps.push({method:'browser.captureVisual',reason:'Capture the current viewport or target for pixel evidence. Use diagnoseRoutes for passive resource observations.'});
   const output={kind:'page-read',...result,scopeChoice:acquired.scopeChoice,...(nextSteps.length?{coverage:{...coverage,nextSteps}}:{})};
   if(req.urlMode==='path'&&page!==undefined){

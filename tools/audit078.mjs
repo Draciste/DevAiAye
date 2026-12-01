@@ -19,6 +19,8 @@ const observeAfter={type:'object',additionalProperties:false,properties:{selecto
 export const audit078Schemas={
  readPage:{type:'object',additionalProperties:false,properties:{...locator,...readProperties,independentBudgets:{type:"boolean"},gridStructure:{type:"boolean"},visibility:{enum:["dom","css-visible"]},frameOwnerHint:{type:"boolean"},visualContentHint:{type:"boolean"},
   textBlocks:{type:'boolean',description:'Preserve boundaries between selected DOM blocks and controls with newlines within the text budget.'},
+  compactWhitespace:{type:'boolean',description:'Compact HTML whitespace outside preformatted text. Explicit HTML line breaks are kept when textBlocks is enabled.'},
+  requireResolved:{type:'array',minItems:1,maxItems:3,uniqueItems:true,items:{enum:['description','widget','active-option']},description:'Report unresolved requested values as partial in composed reads. Ordinary diagnostic reads can omit this option.'},
   visualInventory:{type:'integer',minimum:0,maximum:24,description:'Opt-in bounded list of visual elements and frame owners with CSS boxes; zero disables it.'},
   visualTypes:{type:'array',minItems:1,uniqueItems:true,items:{enum:['canvas','svg','video','embed','object','iframe','frame']},description:'Restrict visualInventory to the selected element types before applying its item limit.'},
   widgetState:{type:'boolean',description:'Read the selected control and its directly declared aria-controls targets. Values require includeFormValues.'},
