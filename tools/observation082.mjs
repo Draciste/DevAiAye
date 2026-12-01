@@ -12,6 +12,10 @@ export const observationSelectionSchemas={
  previousHandle:{...handleSchema,description:'Use an original retained by this session as the diff base, without sending its bytes again.'}
 };
 export const observation082Schemas={
+ observeAria:{type:'object',additionalProperties:false,required:['selector'],properties:{
+  selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},maxItems:integer(1,100),
+  selectorWaitMs:observationSelectionSchemas.selectorWaitMs
+ }},
  observeRetained082:{type:'object',additionalProperties:false,properties:{mode:{enum:['compact','full','diff']},source:{enum:['aria','dom']},selector:{type:'string',minLength:1,maxLength:4096},maxItems:integer(1,100000),previous:{type:'object'},artifact:{type:'string'},retention:resultDeliveryPolicySchema,...observationSelectionSchemas}},
  readObservation082:{type:'object',additionalProperties:false,required:['handle'],properties:{handle:{type:'string',pattern:'^[0-9a-f-]{36}$'},action:{enum:['metadata','read','query','export','release','full']},offset:integer(0,100000000),maxChars:integer(2,16384),query:resultToolSchema.properties.query,output:{type:'string'},acknowledgeCost:{type:'boolean'}}}
 };
@@ -31,6 +35,10 @@ export function retainedObservationValue082(client,handle){
 }
 export function releaseObservation082(client,handle){return get(client).read({handle,release:true});}
 export const observation082Methods={
+ async observeAria(tabId,o={}){
+  validate('observeAria',o);
+  return this.observe(tabId,{...o,source:'aria',mode:'compact'});
+ },
  async observeRetained082(tabId,o={}){validate('observeRetained082',o);return this.observe(tabId,{...o,retainOriginal:true});},
  async readObservation082(o={}){
   validate('readObservation082',o);const {handle,action='metadata'}=o,store=get(this);

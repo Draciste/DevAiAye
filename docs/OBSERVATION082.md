@@ -1,5 +1,11 @@
 # Reuse the original acquired observation
 
+`observeAria(tabId,{selector,maxItems?,selectorWaitMs?})` provides a typed
+compact accessibility snapshot of a uniquely selected region. It uses the
+same bounded acquisition as `observe` and creates no observation handle.
+Choose a narrow selector to reduce acquisition work. A lower `maxItems`
+reduces the returned lines after acquisition.
+
 `observeRetained082(tabId, options)` is the typed developer route to the existing
 ARIA/DOM observation with explicit retention of its full acquired representation.
 Normal compact output remains available. Ordinary `observe` also accepts
@@ -21,6 +27,9 @@ JSON query contract), `export` (fresh explicit output), `release`, and `full`
 (`acknowledgeCost:true`, HIGH OUTPUT). No action recollects or replays browser work.
 Source time/document/content hashes remain those of the acquired observation.
 They do not claim the live page is still identical.
+ARIA and DOM snapshots include `contentTrust` for the acquired representation
+before item projection. Compact, full and retained views carry the same
+bounded assessment and its scope.
 
 Ownership is this BrowserAccess instance/MCP session. Storage uses the existing
 result-delivery engine: process-local, ten-minute expiry checked on access, standard

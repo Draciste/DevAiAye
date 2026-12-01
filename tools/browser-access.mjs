@@ -5,6 +5,7 @@ import {persistOpenReceipt,progressive084Methods} from './browser-open084.mjs';
 import {redactError} from './error-redaction.mjs';
 import {validateResultDeliveryPolicy} from './result-delivery049.mjs';
 import {observation082Methods,retainObservation082,retainedObservationValue082,releaseObservation082} from './observation082.mjs';
+import {pageContentTrust108} from './page-safety108.mjs';
 import {accessSurface081Methods} from './access-surface081.mjs';
 import {field079Methods} from './field079.mjs';
 import {audit078Methods} from './audit078.mjs';
@@ -877,7 +878,9 @@ export class BrowserAccess {
   const sourceIdentity={hash:hash(Buffer.from(collected.text,'utf16le')),encoding:'utf-16le',codeUnits:collected.text.length};
   const snapshot=createSnapshot({documentKey,items:lines,selector,source,sourceComplete:true,mode,previous,maxItems:maxItems??(mode==='compact'?40:Math.max(lines.length,1))});
   const full=retainOriginal||artifact?createSnapshot({documentKey,items:lines,selector,source,sourceComplete:true,mode:'full',maxItems:Math.max(lines.length,1)}):null;
+  const contentTrust={...pageContentTrust108(collected.text),representation:source,sample:'acquired-representation-before-output-projection'};
   for(const view of full?[full,snapshot]:[snapshot]){
+   view.contentTrust=contentTrust;
    view.sourceIdentity=sourceIdentity;
    view.originalTextChanged=mode==='diff'&&previous?.sourceIdentity?.encoding===sourceIdentity.encoding
     ?previous.sourceIdentity.hash!==sourceIdentity.hash:null;

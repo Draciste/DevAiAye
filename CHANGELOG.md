@@ -11,6 +11,7 @@ implementation notes and verification records.
 
 | Version | Published (UTC) | Main changes |
 | --- | --- | --- |
+| [0.5.10](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.10) | 2026-12-01 | Verify delivered active options, repair DOM association and naming diagnostics, and add compact scoped ARIA and viewer evidence routes. [Notes](docs/releases/RELEASE_0.5.10.md) |
 | [0.5.9](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.9) | 2026-12-01 | Diagnose malformed and duplicate identifiers, reference errors, and repeated labels. Preserve uncertain name and target feedback. [Notes](docs/releases/RELEASE_0.5.9.md) |
 | [0.5.8](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.8) | 2026-12-01 | Add passive page safety inspection, capture ancestry, policy event feedback and untrusted-prose indicators. [Notes](docs/releases/RELEASE_0.5.8.md) |
 | [0.5.7](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.7) | 2026-12-01 | Share multilingual verification detection across browser diagnostics, distinguish widget presence from active candidates, preserve AWS WAF response evidence and wait up to four seconds by default. [Notes](docs/releases/RELEASE_0.5.7.md) |

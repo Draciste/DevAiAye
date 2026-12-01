@@ -7,7 +7,9 @@
   and active media declarations, insecure targets, cross-origin form targets
   and bases, frame sandbox attributes, declared downloads, automatic refresh
   and cross-origin script metadata. It returns counts, bounded traversal
-  positions, a stop reason and separate scope limits. Common site integrations
+  positions and distinguishes HTTP destinations on forms and on submitting
+  controls with `formaction`, including image submitters.
+  It reports a stop reason and separate scope limits. Common site integrations
   can have these markers. Execution, exploitation and intent remain unverified.
 - **Policy evidence.** With a supported provider and an explicitly armed
   diagnostic observer, `readDiagnostics` returns policy feedback for the
@@ -23,10 +25,12 @@
   `getDisplayMedia`. Browser or operating system capture restrictions and
   protected media need their own evidence. A simulated clipboard event
   does not establish the behavior of an actual system clipboard action.
-- **AI-facing content.** `readPage` and `readFrame050` mark acquired prose
-  as page-derived data with no authority. The first 8192 UTF-16 units are
+- **AI-facing content.** `readPage`, `readFrame050` and acquired ARIA/DOM
+  snapshots mark their text as page-derived data with no authority. The first 8192 UTF-16 units are
   checked for selected instruction-like phrases and Unicode bidirectional
-  formatting. The original text stays available. A cue can occur in
+  formatting. A compact snapshot reports the sample from the acquired source
+  before item projection. The original text stays available on the full path.
+  A cue can occur in
   legitimate material, and absence of a cue says nothing about arbitrary
   instructions, images, encoded content or unscanned text.
 

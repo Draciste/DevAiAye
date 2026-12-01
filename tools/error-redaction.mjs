@@ -30,6 +30,6 @@ export function projectFailedPreflight(value){
   ...(Number.isSafeInteger(metadata.count)&&metadata.count>1&&!metadata.sourceChanged?{targetFeedback:{
    state:'ambiguous',matches:metadata.count,
    next:'Inspect current candidates with preflight and narrow the locator by independently confirmed context.',
-   diagnostics:['browser.inspectDOMHazards','browser.observe']
+   diagnostics:['browser.inspectDOMHazards','browser.observeAria']
   }}:{})};
 }

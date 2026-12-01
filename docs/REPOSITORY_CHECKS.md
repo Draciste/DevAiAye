@@ -2,6 +2,17 @@
 
 For live browser coverage, choose scenarios from [DevAiAye Battleground](../DEVAIAYE_BATTLEGROUND.md) that exercise the changed behavior and its neighboring paths.
 
+## 0.5.10 qualification on Windows
+
+Before versioning, the checkout passed 138 tests with disposable Chrome and
+local FFmpeg and ffprobe. The suite exercised native naming and association
+contrasts, selector length boundaries, and direct, delayed and saved workflow
+decisions for an omitted active option. The pre-version candidate also ran in
+system Chrome through a fresh scoped MCP. It followed emitted diagnostic advice
+to a typed accessibility read, compared bounded and wider listbox output, checked
+the pixels in a selected viewer capture and read a public APG combobox. The two
+test Pages closed and the session detached. Native tab-group state is separate.
+
 ## 0.5.9 qualification on Windows
 
 The pre-release checkout passed 138 tests with disposable Chrome and the

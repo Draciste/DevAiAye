@@ -19,6 +19,9 @@ export function domNative057(){
  const formElements=e=>{const g=getter(globalThis.HTMLFormElement?.prototype,'elements');return g?g.call(e):e.elements;};
  const formOwner=e=>{const tag=prop(e,'tagName');const ctor=({INPUT:'HTMLInputElement',SELECT:'HTMLSelectElement',TEXTAREA:'HTMLTextAreaElement',BUTTON:'HTMLButtonElement',FIELDSET:'HTMLFieldSetElement',OUTPUT:'HTMLOutputElement',OBJECT:'HTMLObjectElement'})[tag];const g=getter(globalThis[ctor]?.prototype,'form');return g?g.call(e):e.form;};
  const labelControl=e=>{const g=getter(globalThis.HTMLLabelElement?.prototype,'control');return g?g.call(e):e.control;};
+ const closest=(e,s)=>ep?.closest?ep.closest.call(e,s):e.closest?.(s)??null;
+ const labelledByElementsGetter=getter(ep,'ariaLabelledByElements');
+ const labelledByElements=e=>labelledByElementsGetter?.call(e)??null;
  const rootOf=e=>np?.getRootNode?np.getRootNode.call(e):e.getRootNode?.()??document;
  const textPrefix=(node,limit)=>globalThis.CharacterData?.prototype?.substringData?
   globalThis.CharacterData.prototype.substringData.call(node,0,limit):prop(node,'textContent').slice(0,limit);
@@ -35,25 +38,38 @@ export function domNative057(){
  const referenceTokens=raw=>raw.split(/[\t\n\f\r ]+/u).filter(Boolean);
  const referencedName=(element,maxChars)=>{
   const raw=attr(element,'aria-labelledby');
-  if(!raw)return {state:'not-declared'};
-  if(raw.length>4096)return {state:'limited'};
-  const ids=[...new Set(referenceTokens(raw))];
-  if(!ids.length)return {state:'not-declared'};
-  if(ids.length>10)return {state:'limited'};
-  const parts=[];
-  let scanned=0,used=0,missing=0;
+  const reflected=raw===''?labelledByElements(element):null;
+  const source=reflected?.length?'ariaLabelledByElements':'declared-aria-labelledby';
+  if((raw?.length??0)>4096)return {state:'limited',source};
+  const ids=raw?[...new Set(referenceTokens(raw))]:[];
+  if(!ids.length&&!reflected?.length)return {state:'not-declared'};
+  if(ids.length>10||reflected?.length>10)return {state:'limited',source};
+  const targets=reflected?.length?[...new Set(reflected)]:[];
+  let missing=0;
   for(const id of ids){
    const hit=idReference(element,id);
    if(hit.state==='unresolved'){missing++;continue;}
-   if(hit.state!=='unique')return {state:hit.state,matches:hit.matches};
-   const walker=document.createTreeWalker(hit.target,NodeFilter.SHOW_ALL);
+   if(hit.state!=='unique')return {state:hit.state,matches:hit.matches,source};
+   targets.push(hit.target);
+  }
+  const parts=[];
+  let scanned=0,used=0;
+  for(const target of targets){
+   const label=attr(target,'aria-label');
+   if(label&&label.length>maxChars-used)return {state:'limited',source};
+   if(label&&/\S/u.test(label)){
+    used+=label.length;
+    parts.push(label.trim());
+    continue;
+   }
+   const walker=document.createTreeWalker(target,NodeFilter.SHOW_ALL);
    let node=walker.currentNode,text='';
    while(node){
-    if(++scanned>128)return {state:'limited'};
+    if(++scanned>128)return {state:'limited',source};
     if(prop(node,'nodeType')===3){
      const room=maxChars-used;
      const sample=textPrefix(node,room+1);
-     if(sample.length>room)return {state:'limited'};
+     if(sample.length>room)return {state:'limited',source};
      text+=sample;used+=sample.length;
     }
     node=walker.nextNode();
@@ -61,10 +77,12 @@ export function domNative057(){
    if(text.trim())parts.push(text.trim());
   }
   const text=parts.join(' ');
-  if(text.length>maxChars)return {state:'limited'};
-  return {state:missing?'unresolved':'observed',text,...(missing?{missing}:{})};
+  if(text.length>maxChars)return {state:'limited',source};
+  return {state:missing?'unresolved':'observed',source,text,
+   basis:text?'referenced-label-or-text':'local-fallback',...(missing?{missing}:{})};
  };
  const contains=(root,e)=>np?.contains?np.contains.call(root,e):root.contains(e);
- return {prop,attr,has,matches,boxOf,check,query,tree,dp,formElements,formOwner,labelControl,rootOf,textPrefix,idReference,referenceTokens,referencedName,contains};
+ return {prop,attr,has,matches,boxOf,check,query,closest,tree,dp,formElements,formOwner,labelControl,
+  labelledByElements,rootOf,textPrefix,idReference,referenceTokens,referencedName,contains};
 
 }

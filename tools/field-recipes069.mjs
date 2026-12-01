@@ -3,7 +3,7 @@ import {opencli073Recipes} from './recipes073.mjs';
 // Exact schemas and provider conditions remain authoritative at invocation time.
 export const fieldResultHints069={
  'browser.inspectPageSafety':'Read-only DOM declarations with source and coverage checks. Treat each signal as evidence about markup. Use policyFeedback from supported diagnostics for observed browser events.',
- 'browser.inspectDOMHazards':'Check coverage before concluding uniqueness. Duplicate IDs and binding issues are distinct from repeated labels and Unicode presentation cues. Use shadowHost to inspect one open shadow tree separately.',
+ 'browser.inspectDOMHazards':'Check coverage before concluding uniqueness. Duplicate IDs and binding issues are distinct from repeated labels and Unicode presentation cues. Use shadowHost or an explicit shadowPath to inspect one open shadow tree.',
  'browser.inspectCaptureConstraints':'Separate selected nodes, ancestor print rules, event declarations and display-sharing policy. Check feedback and coverage before drawing conclusions about effects.',
  'browser.openProgressive':'Native navigation receipt is not task completion. Inspect .observation; its .continuation.handle remains usable only in the same long-lived client. Never replay open to recover a pending read.',
  'browser.observeContent':'Use returned .continuation.handle with continueContent in this exact long-lived client; null means ended. A new live observation differs from reading a retained original. CLI ends its process-local continuation.',
@@ -38,7 +38,8 @@ export const fieldRecipes069={
   steps:[
    {method:'browser.preflight',why:'Inspect the live match count and optional candidate descriptions for the intended target.'},
    {method:'browser.inspectDOMHazards',why:'Check duplicate IDs, declared references, and separate label and Unicode observations in the correct tree.'},
-   {method:'browser.observe',why:'Compare the current accessibility snapshot when visible text and markup names differ.'}
+   {method:'browser.observeAria',why:'Pass the same unique scope selector to compare a compact accessibility snapshot.'},
+   {method:'browser.observeRetained082',when:'when-the-original-is-needed',options:{source:'aria'},why:'Use the same selector to keep the acquired original. Use readObservation082 with action:release for its handle when done.'}
   ],limits:'Point-in-time evidence. A label match or declaration does not authorize an action or identify an attack.'},
  'download-file':{purpose:'Download through a new tab, missing download GUID, and verify the explicit local file',tags:'download export popup blank GUID file reconcile stažení soubor',steps:[
   {method:'browser.prepareFieldDownload069',why:'Prepare Page observation and optional opener metadata before the selected action.'},
@@ -127,7 +128,7 @@ Object.assign(fieldRecipes069,{
  'verify-result':{purpose:'Verify actual result identity, required fields and data contract after an apparently completed command',guide:'docs/FIELD080.md',tags:'stale results transient empty price stock query identity inconsistent settled verification',steps:[
   {method:'browser.navigationStatus072',why:'Keep requested/current URL, document and response observations separate; filters and URL alone do not establish matching records.'},
   {method:'browser.waitForState',why:'Choose a real result-level ready predicate and loading/blocked markers. Do not label a transient zero empty unless the source actually establishes finality. A ready result only certifies the selected predicate.'},
-  {method:'browser.readPage',why:'Read a small meaningful result/offer scope. Check expected query terms, record identity, required price/stock fields and all coverage flags against the acquired content.'},
+  {method:'browser.readPage',options:{textBlocks:true,compactWhitespace:true},why:'Read a small meaningful result/offer scope. Check expected query terms, record identity, required price/stock fields and all coverage flags against the acquired content. For raw spacing, leave these text options off.'},
   {method:'local.validateOutputContract073',why:'For structured acquired data, explicitly check required fields, equals/type, count and relationships. Validation does not acquire data or turn absent/unverified fields into facts.'}],limits:'No universal settled/empty detector, automatic action replay or cross-request atomic snapshot. Use chosen field/record contracts, not DOM stability or network-idle as a correctness guarantee. Library extract/readBatch routes remain available through their exact catalogue surfaces.'},
  'dependent-controls':{purpose:'Apply one chosen filter, inspect its effect, then explicitly bind the next dependent control',guide:'docs/FIELD080.md',tags:'select label value mismatch dependent SPA filter disabled rebind',steps:[
   {method:'browser.semanticControls',why:'Discover within the current small scope; prefer hints/none and add candidates/context only if needed. Inspect disabled/custom controls rather than assuming native select semantics.'},
@@ -225,12 +226,24 @@ fieldRecipes069['geospatial-fieldwork']={purpose:'Distinguish map presentation, 
  {method:'browser.navigationStatus072',why:'If the original navigation reported a native download, inspect its existing receipt and file before any further request.'}
 ],limits:'Keep visual export, catalogue metadata and original measured data distinct. A viewport does not establish data coverage, rights or licence.'};
 
+const panelCapture={method:'browser.captureParityVisual',when:'only-when-rendered-pixels-matter',
+ options:{mode:'element'},why:'Select the already identified panel with a unique selector and a fresh output path. Review the pixels for the expected state; a successful capture alone does not establish map or document completeness. For an embedded view, verify the frame owner and capture its visible area using a scoped clip.'};
+fieldRecipes069['geospatial-fieldwork'].steps.splice(2,0,panelCapture);
+fieldRecipes069['visible-viewer-evidence']={purpose:'Identify the relevant archive or map panel and verify its current view',guide:'docs/FIELD100.md',tags:'archive viewer IIIF map rendered panel canvas visual evidence current image tiles state',steps:[
+ {method:'browser.readPage',options:{visualInventory:12,frameOwnerHint:true,textBlocks:true,compactWhitespace:true},why:'Read the smallest region with the current page or layer indicator and the visible viewer. Keep the claimed source and scope.'},
+ {method:'browser.frameSummary',when:'when-the-viewer-is-embedded',options:{includeReadTargets:true,maxFrames:12},why:'Identify the child document that owns the viewer.'},
+ {method:'browser.readFrame050',when:'with-the-selected-child-read-target',options:{visualInventory:12},why:'Pass the selected frame readTarget and the intended panel selector to inspect relevant content in that frame.'},
+ panelCapture,
+ {method:'browser.diagnoseRoutes',when:'when-source-or-tile-evidence-is-needed',why:'Inspect observed source clues for the identified panel or child frame separately from its rendered contents.'}
+],limits:'A selected DOM area, canvas backing dimensions, resource clues and observed pixels answer different questions. Escalate to capture only when inspection needs pixels.'};
+
 export const scopedFieldRecipes069={
  'geospatial-fieldwork':[
   {method:'browser.readPage',options:{visualInventory:12,frameOwnerHint:true},why:'Inventory visible candidates and frame owners without collecting a full screenshot or fetching resources.'},
   {method:'browser.frameSummary',when:'when-the-map-is-embedded',options:{includeReadTargets:true,maxFrames:12},why:'Identify the child document that owns the map. A frame owner in the top DOM alone does not establish that mapping.'},
   {method:'browser.readFrame050',when:'with-the-selected-child-read-target',options:{visualInventory:12},why:'Pass the selected frames[].readTarget. Inspect its text and visual elements with that frame binding.'},
   {method:'browser.controlCandidates',when:'when-the-controls-are-in-the-claimed-page',why:'Choose a bounded map or toolbar region to inspect controls. Verify any later map action with independent state or pixels.'},
+  panelCapture,
   {method:'browser.diagnoseRoutes',options:{includePerformance:true},why:'For an embedded map pass the selected frames[].readTarget as frameTarget. Without a frameTarget the method examines the top document. Only bounded declarations and existing Resource Timing are collected.'}
  ],
  'delayed-content':[

@@ -201,6 +201,7 @@ const aliases={
  'browser.inspectFrames':'frames iframe shadow frame tree source owner ramce',
  'browser.controlCandidates':'shadow form placeholder visibility locatorPath input type formular viditelnost pole',
  'browser.observeRetained082':'original snapshot same source immutable retain compact full reading cache',
+ 'browser.observeAria':'scoped accessibility snapshot compact aria computed role name without retention',
  'browser.readObservation082':'original snapshot same source immutable retained paging query full cache',
  'local.writeArtifact':'CSV spreadsheet safe derived exact artifact export',
  'browser.readingSession':'suppress UI representation filtering noise view TTL reset cteni potlaceni komentare',
@@ -304,14 +305,15 @@ function providerRoute(row,provider){
     : 'This provider exposes the assigned Playwright Pages without a separate CDP session. Use an authorized CDP-capable connection for the native result.'
  }};
  if(row.name==='findTargets')return {providerFit:{provider,state:'native-route-unavailable',...scopedTargetDiscovery100()}};
- if(['pageReadiness','observeContent','continueContent','closeContentObservation','navigationStatus072','frameSummary','readFrame050','diagnoseRoutes','waitAndRead068','scrollPage','routineAction','claimScopedPopup','readPage','release'].includes(row.name))return {providerFit:{provider,state:'scoped-page-route',meaning:'Uses the selected Playwright Page. Native events, independent CDP identity and server-side effects require separate evidence.'}};
+ if(['pageReadiness','observeContent','continueContent','closeContentObservation','navigationStatus072','frameSummary','readFrame050','diagnoseRoutes','waitAndRead068','scrollPage','routineAction','claimScopedPopup','readPage','release',
+  'inspectDOMHazards','inspectPageSafety','preflight','observeAria','observeRetained082'].includes(row.name))return {providerFit:{provider,state:'scoped-page-route',meaning:'Uses the selected Playwright Page. Native events, independent CDP identity and server-side effects require separate evidence.'}};
  const navigation={action:'open',waitUntil:'commit',requires:['session','url'],
   preserves:['owned tab creation','navigation commit as the wait milestone'],omits:['progressive readiness observations','native navigation watch','continuation receipts']};
  const variants={
   open:{condition:'progressive:true',fallback:navigation},openProgressive:{fallback:navigation},
   scriptSources:{},sourceWindow074:{},openCDPTools074:{}
  };
- if(!Object.hasOwn(variants,row.name))return {providerFit:{provider,state:'not-qualified'}};
+ if(!Object.hasOwn(variants,row.name))return {providerFit:{provider,state:'not-qualified',meaning:'No static provider profile for this method. Try the registered route on a suitable target when its prerequisites are available.'}};
  return {providerFit:{provider,state:'native-route-unavailable',...variants[row.name],meaning:'Based on declared provider. A DOM read observes the current document only; completion and native diagnostics require separate evidence.'}};
 }
 function methodWarning(row) {

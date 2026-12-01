@@ -67,8 +67,13 @@ test('read discovery and geospatial recipes preserve interface coverage in CLI',
  const scoped=cli('catalog','--recipe','geospatial-fieldwork','--recipe-surface','mcp','--provider','playwright-extension-pages');
  assert.equal(scoped.surfaceCoverage.complete,true);
  assert.deepEqual(scoped.steps.filter(step=>step.method).map(step=>step.method),[
-  'browser.readPage','browser.frameSummary','browser.readFrame050','browser.controlCandidates','browser.diagnoseRoutes',
+  'browser.readPage','browser.frameSummary','browser.readFrame050','browser.controlCandidates','browser.captureParityVisual','browser.diagnoseRoutes',
  ]);
+ assert.equal(scoped.steps.find(step=>step.method==='browser.captureParityVisual').when,'only-when-rendered-pixels-matter');
+ const viewer=describeCatalogue({recipe:'visible-viewer-evidence',recipeSurface:'mcp',provider:'playwright-extension-pages'});
+ assert.equal(viewer.surfaceCoverage.complete,true);
+ assert.deepEqual(viewer.steps[0].options,{visualInventory:12,frameOwnerHint:true,textBlocks:true,compactWhitespace:true});
+ assert.equal(viewer.steps.find(step=>step.method==='browser.captureParityVisual').options.mode,'element');
  const control=cli('catalog','--recipe','understand-control','--recipe-surface','mcp','--provider','playwright-extension-pages');
  assert.equal(control.surfaceCoverage.complete,true);
  assert.equal(control.providerCoverage.state,'known-gaps');
@@ -417,6 +422,26 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
  await page.locator('#hint').first().evaluate(element=>element.remove());
  const requiredGood=await execute('required-acquired','readPage',{selector:'#context',requireResolved:['description']});
  assert.deepEqual(requiredGood.full.steps.map(step=>step.status),['completed','completed']);
+ await page.locator('#options').evaluate((element,id)=>{
+  element.firstElementChild.id='first-option';
+  element.lastElementChild.id=id;
+  element.setAttribute('aria-activedescendant',id);
+ },longId);
+ const activeBound={selector:'#options',gridPage:{rows:1},requireResolved:['active-option']};
+ const activeDirect=await client.readPage(1,activeBound);
+ assert.deepEqual(activeDirect.listboxOptions.map(option=>option.active),[false]);
+ assert.equal(activeDirect.listboxActiveReference.state,'unique');
+ assert.equal(activeDirect.coverage.required['active-option'].state,'unresolved');
+ assert.ok(activeDirect.coverage.nextSteps.some(step=>step.optionsPatch?.gridPage));
+ for(const [id,method,args] of [['active-direct','readPage',activeBound],['active-delayed','delayedRead',{delayMs:0,options:activeBound}]]){
+  const flow=await execute(id,method,args,{persist:true});
+  const saved=await readWorkflowRun084({directory:dirname(flow.checkpoint)});
+  assert.deepEqual(saved.steps.map(step=>step.status),['partial','skipped-dependency']);
+ }
+ const activeBoth=await execute('active-wide','readPage',{...activeBound,gridPage:{rows:2}});
+ assert.deepEqual(activeBoth.full.steps.map(step=>step.status),['completed','completed']);
+ assert.equal(activeBoth.full.steps[0].result.listboxOptions[1].active,true);
+ assert.equal(activeBoth.full.steps[0].result.listboxOptions[1].idOmitted,true);
  const framed=await execute('selected-child-frame','readFrame050',{target:routeFrame,selector:'#frame-lines',textBlocks:true});
  assert.deepEqual(framed.full.steps.map(step=>step.status),['completed','completed']);
  assert.equal(framed.full.steps[0].result.read.text,'A\nB');

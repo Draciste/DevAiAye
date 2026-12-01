@@ -2,6 +2,7 @@ import {scriptValue} from './script-data.mjs';
 import {domNative057} from './dom-native057.mjs';
 import {originalClaimGuard083} from './claim-guard083.mjs';
 import {inspectData066} from './data-boundary066.mjs';
+import {withinCodePoints} from './utf16-slice.mjs';
 
 // Host-side classification of already acquired prose. Preserve the original.
 export function pageContentTrust108(text){
@@ -76,13 +77,15 @@ export function pageSafetyRuntime108(p,access){
    if(frame&&access.has(node,'sandbox'))note('frame-sandbox-declared',tag);
    if((tag==='a'||tag==='area')&&access.has(node,'download'))note('download-declared',tag);
    if(tag==='meta'&&(access.attr(node,'http-equiv')||'').slice(0,32).trim().toLowerCase()==='refresh')note('automatic-refresh-declared',tag);
-   const routeAttribute=tag==='a'||tag==='area'||tag==='base'?'href':tag==='form'?'action':tag==='button'||tag==='input'?'formaction':
+   const submitter=tag==='button'&&node.type==='submit'||tag==='input'&&['submit','image'].includes(node.type);
+   const routeAttribute=tag==='a'||tag==='area'||tag==='base'?'href':tag==='form'?'action':submitter?'formaction':
     tag==='object'?'data':tag==='script'||tag==='embed'||frame&&!inlineDocument?'src':null;
    const destination=routeAttribute?url(node,routeAttribute):null;
    if(destination){
     if(destination.protocol==='javascript:'&&tag!=='base')note('script-scheme-declared',tag);
     if((frame||tag==='object'||tag==='embed')&&activeData(destination))note('inline-active-media-declared',tag);
-    if(documentURL.protocol==='https:'&&destination.protocol==='http:'&&['script','iframe','frame','object','embed','form'].includes(tag))
+    if(documentURL.protocol==='https:'&&destination.protocol==='http:'&&
+       (routeAttribute==='formaction'||['script','iframe','frame','object','embed','form'].includes(tag)))
      note('insecure-target-declared',tag);
     if((tag==='form'||routeAttribute==='formaction')&&['https:','http:'].includes(destination.protocol)&&destination.origin!==documentURL.origin)
      note('cross-origin-form-target',tag);
@@ -106,7 +109,7 @@ export const pageSafety108Methods={async inspectPageSafety(tabId,options={}){
  inspectData066(options,{maxBytes:4096,maxNodes:16,maxDepth:3,phase:'input'});
  const {scope='html',maxNodes=600,maxItems=24,budgetMs=100}=options??{};
  if(!options||typeof options!=='object'||Array.isArray(options)||Object.keys(options).some(k=>!Object.hasOwn(pageSafety108Schemas.inspectPageSafety.properties,k))||
-    typeof scope!=='string'||scope.length>512||!scope.trim()||!integer(maxNodes,1,5000)||!integer(maxItems,1,100)||!integer(budgetMs,1,500))
+    !withinCodePoints(scope,512)||!scope.trim()||!integer(maxNodes,1,5000)||!integer(maxItems,1,100)||!integer(budgetMs,1,500))
   throw Object.assign(Error('Invalid page safety scope or budget'),{code:'PAGE_SAFETY_INVALID',dispatch:'not-attempted',effectUnknown:false});
  const p={scope,maxNodes,maxItems,budgetMs};
  const {result,before}=await boundPageObservation108(this,tabId,pageSafetyRuntime108,p);

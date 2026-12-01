@@ -16,6 +16,14 @@ test('DOM naming diagnostics are discoverable and failed preflight feedback reta
  assert.equal(item.inputSchema.properties.shadowHost.maxLength,512);
  assert.equal(item.invoke.mcp.requestMethod,'inspectDOMHazards');
  assert.ok(describeCatalogue({recipe:'ambiguous-elements'}).steps.some(step=>step.method===item.id));
+ const provider='playwright-extension-pages';
+ const recipe=describeCatalogue({recipe:'ambiguous-elements',recipeSurface:'mcp',provider});
+ assert.equal(recipe.surfaceCoverage.complete,true);
+ assert.deepEqual(recipe.steps.slice(2).map(step=>step.method),['browser.observeAria','browser.observeRetained082']);
+ assert.equal(recipe.steps[2].invoke.mcp.requestMethod,'observeAria');
+ for(const name of ['inspectDOMHazards','inspectPageSafety','preflight','observeAria','observeRetained082'])
+  assert.equal(describeCatalogue({id:'browser.'+name,provider}).item.providerFit.state,'scoped-page-route');
+ assert.equal(describeCatalogue({id:'browser.findTargets',provider}).item.providerFit.state,'native-route-unavailable');
  const projection=projectFailedPreflight({count:2,url:'https://fixture.test/?context=hidden',candidates:[{index:0,visible:true,ariaLabel:'private'}]});
  assert.equal(projection.targetFeedback.state,'ambiguous');
  assert.doesNotMatch(JSON.stringify(projection),/context=hidden|private/);
@@ -24,6 +32,16 @@ test('DOM naming diagnostics are discoverable and failed preflight feedback reta
  const client=new BrowserAccess('naming-validation109');
  for(const options of [null,{budgetMs:0},{scanLimit:20001},{shadowHost:' '},{unknown:true}])
   await assert.rejects(client.inspectDOMHazards(1,options),{code:'DOM_HAZARDS_INVALID',dispatch:'not-attempted'});
+ const Ajv=require('ajv'),schema=new Ajv({strict:false}).compile(item.inputSchema);
+ const supplemental='#'+'𐐀'.repeat(511);
+ for(const input of [{shadowHost:supplemental},{shadowPath:[supplemental,'#inner']}]){
+  assert.equal(schema(input),true);
+  await assert.rejects(client.inspectDOMHazards(1,input),{code:'CLAIM_CHANGED'});
+ }
+ for(const input of [{shadowHost:supplemental+'𐐀'},{shadowHost:'#a',shadowPath:['#a']},{shadowPath:[]}]){
+  assert.equal(schema(input),false);
+  await assert.rejects(client.inspectDOMHazards(1,input),{code:'DOM_HAZARDS_INVALID'});
+ }
 });
 
 test('Chrome naming evidence separates real lookup conflicts, ordinary repeated labels and independent trees',
@@ -118,8 +136,64 @@ test('Chrome naming evidence separates real lookup conflicts, ordinary repeated 
   const params={selector:null,scope:'body',role:'button',name:'First label',depth:20,boxes:false,maxItems:20,scanLimit:1000,maxMs:250,maxValueChars:2000,ttlMs:1000,includeName:true};
   const routine=await page.evaluate(runInNewContext('p=>('+routineFindRuntime.toString()+')(p,('+domNative057.toString()+')())'),params);
   assert.deepEqual(routine.rows,[]);
-  assert.equal(routine.nameUncertain,2);
+  assert.equal(routine.nameUncertain,1);
   const valid=await page.evaluate(runInNewContext('p=>('+routineFindRuntime.toString()+')(p,('+domNative057.toString()+')())'),{...params,name:'A labelled name'});
   assert.equal(valid.rows.length,1);
   assert.match(valid.rows[0].id,/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
+  const narrowed=await page.evaluate(runInNewContext('p=>('+routineFindRuntime.toString()+')(p,('+domNative057.toString()+')())'),
+   {...params,selector:'#missing',name:'Fallback only'});
+  assert.equal(narrowed.rows.length,1);
+  assert.equal(narrowed.rows[0].name,'Fallback only');
+  assert.equal(narrowed.nameUncertain,0);
+  assert.equal(narrowed.truncated,false);
+
+  await page.setContent(
+   '<p id="rich" aria-label="Published label">Literal label</p><p id="other">Reflected label</p>'+
+   '<button id="fallback" aria-labelledby="unknown" aria-label="Fallback label">Fallback</button>'+
+   '<button id="partial" aria-labelledby="rich missing">Partial</button>'+
+   '<button id="reflected">Local text</button><button id="plain">Plain</button>'+
+   '<label for="plain-custom">Unbound label</label><x-plain id="plain-custom"></x-plain>'+
+   '<label for="custom">Bound label</label><form id="custom-form"></form><x-choice id="custom" form="custom-form" name="submit"></x-choice>'+
+   '<form id="image-form"><input type="image" name="submit"></form>'+
+   '<table><tr><th id="same-table">Local</th><td headers="same-table foreign-table">Cell</td></tr></table>'+
+   '<table><tr><th id="foreign-table">Foreign</th></tr></table>'+
+   '<button type="button" popovertarget="inactive">Panel</button><div id="inactive"></div>'+
+   '<button type="button" popovertarget="active">Panel</button><div id="active" popover></div>'+
+   '<button class="repeated">Outside</button><div id="outer"></div>');
+  await page.evaluate(()=>{
+   customElements.define('x-choice',class extends HTMLElement{
+    static formAssociated=true;
+    constructor(){super();this.attachInternals();}
+   });
+   document.querySelector('#reflected').ariaLabelledByElements=[document.querySelector('#other')];
+   const outer=document.querySelector('#outer').attachShadow({mode:'open'});
+   outer.innerHTML='<button class="repeated">Inside</button><div id="inner"></div>';
+   outer.querySelector('#inner').attachShadow({mode:'open'}).innerHTML=
+    '<span id="'+'x'.repeat(4097)+'"></span><button aria-controls="missing">Nested</button>';
+  });
+  const observed=await client.semanticControls(1,{selector:'body',selectorDetail:'hints'});
+  for(const [id,expected] of [['fallback','Fallback label'],['partial','Published label'],['reflected','Reflected label'],['plain','Plain']]){
+   assert.equal(await page.getByRole('button',{name:expected,exact:true}).count(),1);
+   assert.equal(observed.controls.find(row=>row.selectorHints.id===id).name,expected);
+  }
+  const viaAria=await client.observeAria(1,{selector:'#fallback',maxItems:5});
+  assert.match(viaAria.items.join('\n'),/Fallback label/);
+  assert.equal(viaAria.retainedOriginal,undefined);
+  assert.equal(viaAria.contentTrust.representation,'aria');
+  const current=await client.inspectDOMHazards(1,{budgetMs:500});
+  assert.equal(current.coverage.reflectedNamesObserved,1);
+  assert.deepEqual(current.formNameCollisions.map(row=>[row.formId,row.basis]),[['custom-form','observed-named-property']]);
+  assert.equal(current.referenceIssues.some(row=>row.kind==='empty-reference'),false);
+  for(const [target,kind] of [['plain-custom','first-target-not-labelable'],['foreign-table','target-outside-table'],['inactive','unexpected-target-type']]){
+   assert.ok(current.referenceIssues.some(row=>row.target===target&&row.kind===kind));
+  }
+  for(const target of ['custom','same-table','active'])assert.equal(current.referenceIssues.some(row=>row.target===target),false);
+  const {candidates}=await client.preflight(1,{selector:'.repeated'});
+  assert.deepEqual(candidates.map(candidate=>candidate.domTree),['document','shadow-root']);
+  const deep=await client.inspectDOMHazards(1,{shadowPath:['#outer','#inner']});
+  assert.equal(deep.state,'partial');
+  assert.equal(deep.coverage.overlongIdentifiers,1);
+  assert.ok(deep.referenceIssues.some(row=>row.target==='missing'&&row.kind==='unresolved-id'));
+  const pathError=await client.inspectDOMHazards(1,{shadowPath:['#outer','#not-a-host']});
+  assert.equal(pathError.shadowPathIndex,1);
  });

@@ -442,8 +442,12 @@ export function fieldRuntime(request,suppliedRoot,projectPath) {
   const descriptions=context?.descriptions??[],references=widget?.controls??[];
   const resolved=name==='description'?descriptions.length>0&&descriptions.every(row=>row.state==='found'&&row.complete===true)&&descriptionCoverageComplete
    :name==='widget'?references.length>0&&references.every(row=>row.state==='observed'&&row.coverage?.truncated!==true)&&!widget.refsOmitted&&widgetSourcesAdmitted
-   :activeReference?.state==='unique'||references.some(row=>row.state==='observed'&&row.activeReference?.state==='unique'&&row.layoutVisible&&row.coverage?.truncated!==true);
-  required[name]={state:resolved?'resolved':'unresolved'};
+   :activeReference?.state==='unique'&&optionRows.some(row=>row.active===true)||
+     references.some(row=>row.state==='observed'&&row.activeReference?.state==='unique'&&row.layoutVisible&&
+      row.coverage?.truncated!==true&&row.options?.some(option=>option.active===true));
+  required[name]={state:resolved?'resolved':'unresolved',
+   ...(!resolved&&name==='active-option'&&activeReference?.state==='unique'
+    ?{reason:'active-option-not-in-returned-rows'}:{})};
  }
  const representations={dom:{complete:!truncated&&!moreRows,reason:domReasons[0]??null,...(gridPage?{scope:'Grid page only. General DOM prose omitted.'}:{}),...(domReasons.length>1?{reasons:domReasons}:{})},
   ...(gridStructure?{[listbox?'listbox':'grid']:{complete:!gridTruncated,reasons:gridReasons}}:{})};

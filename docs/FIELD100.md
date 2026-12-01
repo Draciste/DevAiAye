@@ -64,6 +64,12 @@ and reuse the existing browser permissions and ownership records.
   for the selected task. Keep catalogue metadata, a rendered map and the
   original measured product distinct. Use only the documented query scope
   supported by the service.
+- The `visible-viewer-evidence` recipe starts with a bounded panel read for
+  maps and document viewers. It offers selected-frame discovery, a deliberately
+  requested element capture or scoped clip when pixels matter, and separate
+  source diagnostics. Confirm the expected page, layer or viewer state from
+  the returned evidence. Use `textBlocks:true, compactWhitespace:true` for
+  block-separated text or the ordinary read for original spacing.
 - Select the scoped route with `provider:"playwright-extension-pages"` and
   `recipeSurface:"mcp"` if using that MCP connection. Use a small
   `visualInventory` count to list scoped visual-element and frame-owner boxes.
@@ -101,7 +107,10 @@ entries a subsequent step consumes. The read enables the relevant context
 and reports `coverage.required` per entry. A uniquely resolved description,
 a fully observed referenced widget, and a resolved local active option are
 separate assertions. A fully observed empty widget can satisfy `widget`.
-Unresolved entries make timed and persisted workflow reads incomplete.
+Unresolved entries make timed and persisted workflow reads incomplete. An active
+option must be present in the returned rows. An in-page unique ID lookup on its
+own cannot satisfy a paged result. Follow `coverage.nextSteps` for the next
+page when available. A returned row may carry `idOmitted` alongside `active:true`.
 
 To read a large mounted table, select a table, grid, row group or row and pass
 `gridPage:{rows:20}`. Use its returned `nextOffset` as `gridPage.offset` and

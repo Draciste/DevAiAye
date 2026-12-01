@@ -102,7 +102,15 @@ test('disposable Chrome distinguishes capture ancestors and page declarations wi
     <form action="https://elsewhere.test/"><button>Form</button></form>
     <a href="/file.txt" download>Attachment</a>
     <iframe srcdoc="<p>Embedded text</p>" sandbox></iframe>
-    </article><div id="outside">Outside article</div></body>`
+    </article><div id="outside">Outside article</div>
+    <section id="destinations"><form action="http://fixture.test/post"><button>Default</button></form>
+    <form action="https://fixture.test/post">
+     <button formaction="http://fixture.test/post">Override</button>
+     <input type="submit" formaction="http://fixture.test/post">
+     <input type="text" formaction="http://fixture.test/post">
+     <button type="button" formaction="http://fixture.test/post">Ordinary button</button>
+     <button formaction="https://fixture.test/post">Secure override</button>
+    </form></section></body>`
   }));
   await page.goto('https://fixture.test/');
   const client=new BrowserAccess('safety-contrast108');
@@ -120,6 +128,18 @@ test('disposable Chrome distinguishes capture ancestors and page declarations wi
   assert.equal(bounded.coverage.itemsOmitted,4);
   assert.equal((await client.inspectPageSafety(1,{scope:'['})).state,'invalid-scope-selector');
   assert.equal((await client.inspectPageSafety(1,{scope:'#missing'})).state,'scope-not-found');
+  const supplemental='#'+'𐐀'.repeat(511);
+  assert.equal((await client.inspectPageSafety(1,{scope:supplemental})).state,'scope-not-found');
+  await assert.rejects(client.inspectPageSafety(1,{scope:supplemental+'𐐀'}),{code:'PAGE_SAFETY_INVALID'});
+  const destinations=await client.inspectPageSafety(1,{scope:'#destinations',budgetMs:250});
+  assert.equal(destinations.counters['insecure-target-declared'],3);
+  assert.equal(destinations.counters['cross-origin-form-target'],3);
+  const aria=await client.observeRetained082(1,{selector:'#sample',source:'aria',maxItems:1});
+  assert.equal(aria.contentTrust.authority,'none');
+  assert.ok(aria.contentTrust.signals.some(signal=>signal.kind==='instruction-like-text'));
+  const stored=await client.readObservation082({handle:aria.retainedOriginal.handle,action:'full',acknowledgeCost:true});
+  assert.deepEqual(stored.value.contentTrust,aria.contentTrust);
+  await client.readObservation082({handle:aria.retainedOriginal.handle,action:'release'});
   const capture=await client.inspectCaptureConstraints(1,{scope:'#sample',budgetMs:500});
   const ancestor=capture.printCSS.items.find(row=>row.effects.displayNone);
   assert.equal(ancestor.targetMatches,0);

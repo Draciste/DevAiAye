@@ -4,28 +4,38 @@ Use the **ambiguous-elements** catalogue recipe to compare three kinds of eviden
 
 - **Current locator.** Use preflight to get the match count and bounded
   candidate descriptions. Repeated labels such as Save can be valid.
+  The candidate's `domTree` distinguishes the document from a shadow root.
   Independently confirm the parent, row, dialog or other stable context
   before selecting a candidate. Counts apply to the current snapshot.
   A provider check that fails leaves enabled state unknown and the action
   gate cannot use it to authorize an action.
 - **DOM declarations.** Call inspectDOMHazards for the main light DOM, or
   pass shadowHost with CSS identifying one main-document host to inspect
-  its open shadow tree separately. Each tree indexes exact ID strings.
+  its open shadow tree separately. Use `shadowPath` with one to four CSS
+  selectors to select nested open roots. Each step must identify one host
+  in the preceding tree. Choose either `shadowHost` or `shadowPath`.
+  Each selector supports 512 Unicode code points. Each tree indexes exact ID strings.
   Findings cover duplicate IDs, HTML IDs with empty values or ASCII
   whitespace, native label.control status, named form-prototype collisions,
   and sampled declarations for labels, form owners, datalists, table headers,
   popup controls and ARIA references. Reused native form names can be
   legitimate, including radio groups. Missing, duplicate and wrong-type
-  targets are separate findings. ARIA ownership checks include self-ownership
+  targets are separate findings. Table headers are checked against the
+  owner table, popover targets against their declaration, and labels against
+  native `label.control`. Form name collisions use observed named properties.
+  Reflected name relationships have their own coverage count. ARIA ownership checks include self-ownership
   and multiple observed owners.
-- **Accessible representation.** Use `observe` in the CLI or Node library,
-  or the typed MCP developer route `observeRetained082`, with `source: "aria"`
-  on a specifically selected target to compare browser-derived names. DOM
+- **Accessible representation.** Use the typed `observeAria` call with a unique
+  selector for a compact snapshot. Use `observeRetained082` with `source: "aria"`
+  when the acquired original is needed and release its handle when done. DOM
   hints can contain hidden labels or omit labels assembled through
   descendants, CSS, reflected element properties or ElementInternals.
-  Semantic lookup leaves an ambiguous or unavailable declared name unassigned
-  and carries nameEvidence. Exact-name routine lookup reports when uncertain
-  names were left out. Native associations and DOM approximations can differ.
+  Semantic lookup carries `nameEvidence` with the source, relationship state
+  and whether it used referenced text or a local fallback. A broken reference
+  can coexist with a usable local name or the usable portion of a reference.
+  Ambiguous or unobservable relationships can still leave the name unassigned.
+  Exact-name routine lookup counts uncertainty among eligible candidates.
+  Use the accessibility snapshot and a current locator before acting on a name.
 
 The census is read-only and excludes field values. Default limits are 5,000
 elements, 50 sample rows per finding family, 128 UTF-16 units for legacy
@@ -33,7 +43,8 @@ identifier excerpts and a 250 ms cooperative renderer budget. It also caps
 reference tokens, retained string units and short label samples. Check
 coverage for time, node, source and output limits. Evidence of duplicates
 among visited nodes remains valid when later nodes were omitted. Negative
-evidence or a unique target needs a complete index in the relevant tree.
+evidence or a unique target needs a complete index for that length in the relevant
+tree. An over-limit identifier cannot match a reference within the limit.
 Child frames and other trees remain separate. Only explicitly selected open
 shadow trees are available here. The census does not assert runtime impact,
 intent, script execution or general accessibility conformance.
