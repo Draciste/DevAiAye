@@ -2,6 +2,15 @@
 
 For live browser coverage, choose scenarios from [DevAiAye Battleground](../DEVAIAYE_BATTLEGROUND.md) that exercise the changed behavior and its neighboring paths.
 
+## 0.5.7 qualification on Windows
+
+The pre-release checkout passed 130 tests with Node.js 26.14.0, disposable
+Chrome, FFmpeg and ffprobe. The verification checks exercise multilingual
+phrases, grace timing and overrides, lookalike frame hosts, hidden widget
+declarations, document changes, and the original scope of response headers.
+A fresh MCP client in system Chrome checked a controlled localized
+verification page and a regular result page, including owned Page cleanup.
+
 ## 0.5.6 qualification on Windows
 
 The pre-release checkout passed 126 checks with Node.js 26.14.0, disposable

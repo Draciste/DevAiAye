@@ -5,6 +5,7 @@ import {createHash} from 'node:crypto';
 import {inspectData066} from './data-boundary066.mjs';
 import {originalClaimGuard083} from './claim-guard083.mjs';
 import {sampleNavigationPage072} from './navigation-page-sample072.mjs';
+import {verificationSignals107} from './verification-signals107.mjs';
 import {scriptValue} from './script-data.mjs';
 const goalSelectorSchema={type:'string',minLength:1,maxLength:1024,pattern:'\\S'};
 const validGoalSelector=value=>typeof value==='string'&&!!value.trim()&&value.length<=1024;
@@ -60,7 +61,7 @@ export const navigation072Methods={
    return withGoalCoverage(result,page);
   };
   const readPageSample=async()=>{
-   const code=await this.targetCode(tabId,`return target.evaluate(${sampleNavigationPage072.toString()},${scriptValue({goal:goalSelector??null,shadowPath:goalShadowPath??[]})});`);
+   const code=await this.targetCode(tabId,`return target.evaluate(input=>(${sampleNavigationPage072.toString()})(input,(${verificationSignals107.toString()})()),${scriptValue({goal:goalSelector??null,shadowPath:goalShadowPath??[]})});`);
    const sample=await this.run(code,{admissionGuard:guard.check});
    inspectData066(sample,{maxBytes:32768,maxNodes:512,maxDepth:8,phase:'output'});
    return sample;

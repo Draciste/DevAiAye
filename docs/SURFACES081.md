@@ -1,5 +1,8 @@
 # Access surfaces: observations before actions
 
+The shared [verification evidence guide](VERIFICATION107.md) describes the
+provider frame and multilingual control hints used by this inspection.
+
 `browser.inspectAccessSurface081` is a read-only, typed developer operation. Query
 the catalogue for `consent`, `cookie banner`, `captcha`, or `human verification`,
 then request its schema or the `access-surface` recipe. Its options go in `options`.

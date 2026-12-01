@@ -29,7 +29,7 @@ const current = await browser.observeContent(tabId, {
   markers: {loading: '#loading', challenge: '#human-check'},
   callBudgetMs: 30000,
   totalBudgetMs: 60000,
-  verificationGraceMs: 3000,
+  verificationGraceMs: 4000,
   capture: true
 });
 let active = current.continuation?.handle;
@@ -77,7 +77,7 @@ initial tuning values rather than measured universal service timings.
 | `callBudgetMs` | 30000, range 1–300000. Each next command is admitted against the remaining call and total deadlines. |
 | `requireWithinCallBudget` | `false`. With `true`, readiness must be established by a coherent sample received before the call deadline. A late match remains visible but cannot release a dependent workflow step. |
 | `totalBudgetMs` | 60000, range 1–300000. The absolute deadline starts at binding and includes time between continuations. Events and spinner changes do not renew it. |
-| `verificationGraceMs` | 3000, range 0–30000. Applied once per unresolved episode, including recognized human-check candidates with unknown addon presence. |
+| `verificationGraceMs` | 4000, range 0–30000. Applied once per unresolved episode in a waiting policy, subject to the call and total budgets. |
 | `pollMs` | 500, range 10–5000. A host wait between bounded samples; no page timers are patched or enumerated. |
 | `capture` | `false`; `true` uses the existing bounded `readPage` route (16000 chars, 10000 nodes, 100 items, no form values). |
 | `allowNavigation` | `true`; reobserve document and URL epochs on the same exact owned/borrowed claim. `false` ends on a changed source. A transition's initiator is unknown unless separately observed. |
@@ -152,6 +152,20 @@ A control or embedded provider candidate alone cannot block an already fulfilled
 goal. Control hints come from bounded labels on visible controls, including
 button text and supported ARIA references. They report the label source and
 coverage reports labels skipped because of their bounds.
+`verification.candidateEvidence` in compact and full output identifies the
+strongest observed candidate and its provider or matched phrase language when
+available. `und` indicates wording shared by several supported languages. The
+detector uses selected phrases across 17 languages. For site-specific wording,
+an explicit `markers.challenge` selector works regardless of language.
+Automatic candidates include a visible verification heading or status backed
+by a matching title or a recognized route, a visible labeled control, and
+recognized Cloudflare, reCAPTCHA, hCaptcha or DataDome frame declarations.
+Frame declarations identify markup. Loaded child content, viewport
+intersection, occlusion and successful verification require separate evidence.
+Known background variants and hidden frames appear as
+`verification.providerIntegrations` without starting grace on their own.
+The [verification evidence guide](VERIFICATION107.md) documents examples,
+provider sources and limits.
 `verification.episodes` retains up to four observed episodes even after the
 current goal is observed and the active verification state clears. Each episode
 reports its host elapsed start, scheduled grace deadline, the first subsequent

@@ -1,8 +1,9 @@
 import {prefixUTF16} from './utf16-slice.mjs';
+import {verificationSignals107} from './verification-signals107.mjs';
 
 // Serialized into the selected document's observation code. Only a label
 // heuristic, with no current field values, widget internals or page actions.
-export function verificationControl081(node,{maxChars=128,deadline=Infinity}={},prefix=prefixUTF16){
+export function verificationControl081(node,{maxChars=128,deadline=Infinity}={},prefix=prefixUTF16,phrase){
  const tag=String(node.tagName||'').toLowerCase();
  const role=(node.getAttribute('role')||'').slice(0,32).trim().toLowerCase();
  const type=tag==='input'?(node.getAttribute('type')||'').slice(0,16).toLowerCase():'';
@@ -61,6 +62,6 @@ export function verificationControl081(node,{maxChars=128,deadline=Infinity}={},
   label=limit(part.text,'visible-control-text');
   label.truncated||=part.truncated;
  }
- const matched=!label.truncated&&/^(verify you are human|i am human|i['’]m not a robot|nejsem robot|jsem člověk)$/i.test(label.text.normalize('NFKC'));
- return {...label,matched};
+ const language=!label.truncated?(phrase??verificationSignals107().phrase)('control',label.text):null;
+ return {...label,matched:language!==null,...(language?{language}:{})};
 }

@@ -1,5 +1,8 @@
 # Navigation outcome and recoverable diagnostics output
 
+For verification response headers, localized interstitials and passive
+follow-up, see [Verification evidence](VERIFICATION107.md).
+
 If the later document read fails after a successful goto, `open` retains the returned response and reports `snapshotState: "unavailable"`. Read the current document on the same owned tab. A missing response to goto itself still leaves its outcome uncertain.
 
 When `goto` returns, the attempt is recorded as `commandOutcome: "completed"`.

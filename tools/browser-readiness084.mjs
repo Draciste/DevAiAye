@@ -7,6 +7,7 @@ import {visibleTextPredicate} from './field-runtime.mjs';
 import {sampleReadiness084,assessReadiness084,validateReadinessOptions084} from './readiness-signals084.mjs';
 import {verificationControl081} from './verification-control081.mjs';
 import {prefixUTF16} from './utf16-slice.mjs';
+import {verificationSignals107} from './verification-signals107.mjs';
 import {retainObservation082} from './observation082.mjs';
 import {resultDeliveryPolicySchema,validateResultDeliveryPolicy} from './result-delivery049.mjs';
 
@@ -16,6 +17,9 @@ const selector={type:'string',minLength:1,maxLength:1024};
 const goal=object({selector,text:{type:'string',minLength:1,maxLength:4096},attribute:object({name:{type:'string',maxLength:128,pattern:'^[a-zA-Z_:][a-zA-Z0-9_.:-]*$'},value:{type:'string',maxLength:4096}},['name','value']),value:{type:'string',maxLength:4096}},['selector']);
 const markerNames=['ready','empty','error','login','challenge','loading'];
 const verificationLabelSources=new Set(['aria-labelledby','aria-label','button-value-attribute','associated-label','visible-control-text']);
+const verificationKinds=new Set(['verification-control-candidate','verification-frame-candidate','checking-interstitial-candidate']);
+const verificationProviders=new Set(['cloudflare-turnstile','google-recaptcha','hcaptcha','datadome']);
+const verificationGraceMs=4000;
 const nativePendingState=native=>native?.status==='loading'||!!native?.pendingUrl;
 const nativeBinding=(s,url)=>!s.native?.url?'scope-unverified':s.native.url===url?'same-url-document-unverified':
  s.transitions.some(t=>t.from===s.native.url)?'prior-source':'scope-unverified';
@@ -37,7 +41,7 @@ function nativeEventSummary(entries,tabId,identity){
 }
 export const contentObservation084HandleSchema=object({kind:{const:'content-observation084'},id:{type:'string',pattern:'^[a-f0-9-]{36}$'},tabId:integer(0,Number.MAX_SAFE_INTEGER)},['kind','id','tabId']);
 const callProperties={callBudgetMs:integer(1,300000),requireWithinCallBudget:{type:'boolean',description:'Require a coherent sample before the call deadline to establish readiness.'},pollMs:integer(10,5000),capture:{type:'boolean'},detail:{enum:['full','compact']},retention:resultDeliveryPolicySchema};
-const properties={...callProperties,goal:{anyOf:[goal,{type:'null'}]},markers:object(Object.fromEntries(markerNames.map(k=>[k,selector]))),expectedURL:{type:'string',minLength:1,maxLength:8192},policy:{enum:['snapshot','adaptive','until-goal']},totalBudgetMs:integer(1,300000),verificationGraceMs:integer(0,30000),allowNavigation:{type:'boolean'},watch:{type:'boolean'},maxNodes:integer(1,20000),budgetMs:integer(1,500)};
+const properties={...callProperties,goal:{anyOf:[goal,{type:'null'}]},markers:object(Object.fromEntries(markerNames.map(k=>[k,selector]))),expectedURL:{type:'string',minLength:1,maxLength:8192},policy:{enum:['snapshot','adaptive','until-goal']},totalBudgetMs:integer(1,300000),verificationGraceMs:{...integer(0,30000),default:verificationGraceMs,description:'Passive grace per unresolved verification episode in milliseconds, subject to observation budgets.'},allowNavigation:{type:'boolean'},watch:{type:'boolean'},maxNodes:integer(1,20000),budgetMs:integer(1,500)};
 const snapshotProperties={...properties,
  policy:{const:'snapshot',description:'One-shot observation. Use observeContent to wait for a goal.'},
  watch:{const:false,description:'One-shot observation has no watcher. Use observeContent for watch support.'},
@@ -71,7 +75,7 @@ function options(input={}, {continuing=false,single=false}={}){
  if(single&&(policy!=='snapshot'||(input.watch!==undefined&&input.watch!==false)))throw fail('READINESS_INVALID','pageReadiness accepts only snapshot policy and watch:false. Use observeContent for waiting or watching.');
  if(input.policy===null||!['snapshot','adaptive','until-goal'].includes(policy))throw fail('READINESS_INVALID','Invalid observation policy');
  if(input.expectedURL!==undefined&&(typeof input.expectedURL!=='string'||!input.expectedURL||input.expectedURL.length>8192))throw fail('READINESS_INVALID','Invalid expectedURL');
- return {...out,...structuredClone(signal),policy,expectedURL:input.expectedURL??null,totalBudgetMs:uint(input.totalBudgetMs,60000,1,300000,'totalBudgetMs'),verificationGraceMs:uint(input.verificationGraceMs,3000,0,30000,'verificationGraceMs'),allowNavigation:boolean(input.allowNavigation,true,'allowNavigation'),watch:boolean(input.watch,!single,'watch')};
+ return {...out,...structuredClone(signal),policy,expectedURL:input.expectedURL??null,totalBudgetMs:uint(input.totalBudgetMs,60000,1,300000,'totalBudgetMs'),verificationGraceMs:uint(input.verificationGraceMs,verificationGraceMs,0,30000,'verificationGraceMs'),allowNavigation:boolean(input.allowNavigation,true,'allowNavigation'),watch:boolean(input.watch,!single,'watch')};
 }
 export function validateReadinessRequest084(input={}){return options(input);}
 
@@ -83,7 +87,7 @@ const defaultSensors={
   return {id:tab.id,url:typeof tab.url==='string'?tab.url.slice(0,8192):null,pendingUrl:typeof tab.pendingUrl==='string'?tab.pendingUrl.slice(0,8192):null,status:tab.status??'unknown',active:typeof tab.active==='boolean'?tab.active:null,frozen:typeof tab.frozen==='boolean'?tab.frozen:null,discarded:typeof tab.discarded==='boolean'?tab.discarded:null};
  },
  async probe(c,s,ctx){
-  const expression=`(${sampleReadiness084.toString()})(${scriptValue({goal:s.options.goal,markers:s.options.markers,maxNodes:s.options.maxNodes,budgetMs:s.options.budgetMs})},(${visibleTextPredicate.toString()}),(${verificationControl081.toString()}),(${prefixUTF16.toString()}))`;
+  const expression=`(${sampleReadiness084.toString()})(${scriptValue({goal:s.options.goal,markers:s.options.markers,maxNodes:s.options.maxNodes,budgetMs:s.options.budgetMs})},(${visibleTextPredicate.toString()}),(${verificationControl081.toString()}),(${prefixUTF16.toString()}),(${verificationSignals107.toString()})())`;
   if(s.scoped){
    const code=await c.targetCode(s.tabId,`return target.evaluate(()=>${expression});`);
    const sample=await ctx.command('scoped-page-probe',t=>c.run(code,t));
@@ -176,10 +180,16 @@ export function createReadiness084Coordinator({now=()=>performance.now(),sleep=m
   const goalMatched=goalSpecified&&contentMatched&&urlMatched&&!incomplete;
   const explicitVerification=active.includes('challenge');
   const contentGoalSpecified=!!s.options.goal||!!s.options.markers.ready;
-  const observedCandidate=a.hints?.find(h=>['verification-control-candidate','verification-frame-candidate','checking-interstitial-candidate'].includes(h.kind));
+  const candidates=(a.hints??[]).filter(h=>verificationKinds.has(h.kind));
+  const observedCandidate=candidates.find(h=>h.kind==='checking-interstitial-candidate')??candidates.find(h=>h.basis?.surface==='challenge')??candidates[0];
   const candidate=contentGoalSpecified&&goalMatched?null:observedCandidate;
   const verificationCandidate=!!candidate;
-  const labelSource=candidate?.basis?.labelSource;
+  const labelSource=candidates.find(h=>verificationLabelSources.has(h.basis?.labelSource))?.basis.labelSource;
+  const basis=observedCandidate?.basis;
+  const integrations=[...new Set((a.hints??[]).filter(h=>h.kind==='verification-integration-present'&&verificationProviders.has(h.basis?.provider)).map(h=>h.basis.provider))];
+  const candidateEvidence=observedCandidate?{kind:observedCandidate.kind,
+   ...(verificationProviders.has(basis?.provider)?{provider:basis.provider}:{}),
+   ...(typeof basis?.language==='string'&&/^[a-z]{2}$/.test(basis.language)?{language:basis.language}:{})}:null;
   const verification=explicitVerification||verificationCandidate;
   const observedAt=now(),observedElapsedMs=Math.max(0,observedAt-s.started);
   // A disappearance/rerender does not reset the episode. Only a clean verified
@@ -197,7 +207,7 @@ export function createReadiness084Coordinator({now=()=>performance.now(),sleep=m
   const declaredTransition=a.refresh?.some(x=>x.state==='declared')===true;
   const nativePending=nativePendingState(s.native);
   const nativeUnscoped=nativePending&&s.native?.url&&s.native.sourceBinding!=='same-url-document-unverified';
-  const pendingHints=(a.hints??[]).filter(h=>['busy-declaration','checking-interstitial-candidate'].includes(h.kind)).map(h=>h.kind);
+  const pendingHints=(a.hints??[]).filter(h=>h.kind==='busy-declaration'||h.kind==='checking-interstitial-candidate'&&verificationCandidate).map(h=>h.kind);
   const pending=verification||active.includes('loading')||declaredTransition||nativePending||pendingHints.length>0;
   const status=a.navigationTiming?.state==='observed'?a.navigationTiming.status:null;
   const refusal=status===401?'http-unauthorized':status===403?'http-forbidden':status===429?'http-rate-limited':status>=500?'http-server-error':null;
@@ -216,7 +226,7 @@ export function createReadiness084Coordinator({now=()=>performance.now(),sleep=m
   else if(incomplete){state='observation-unavailable';reason='incomplete-probe';}
   else if(pending||goalSpecified&&!goalMatched){state='pending';reason=nativeUnscoped?'native-loading-source-unverified':pending?'transition-or-loading-evidence':'goal-not-observed';wait=true;}
   else if(active.includes('empty')){reason='explicit-empty-marker';}
-  return {state,reason,terminal,wait,task:{state:active.includes('empty')&&!contentGoalSpecified&&!incomplete?'observed-empty':goalMatched?'matched-at-sample':goalSpecified?'not-yet-matched':'unknown',goalSpecified,urlMatched,navigationPredicate:s.options.expectedURL?(urlMatched?'matched':'not-matched'):'not-requested',contentPredicate:contentGoalSpecified?(incomplete?'incomplete':contentMatched?'matched':'not-matched'):'not-requested',emptyMarker:{observed:active.includes('empty'),requestedOperationCorrelation:'not-established'},correlation:{state:goalSpecified?'explicit-current-source-predicate':'not-evaluated',digest:goalSpecified?s.goalDigest:null,causality:'not-established'}},verification:{state:explicitVerification?'observed-marker':verificationCandidate?'verification-candidate':s.verification?'episode-retained':'not-observed',candidateObserved:!!observedCandidate,...(verificationLabelSources.has(labelSource)?{labelSource}:{}),graceRemainingMs:graceRemaining,actor:'unknown',helperPresence:'not-inspected',completion:'requested-goal-must-be-observed'},transition:{state:declaredTransition?'declared':nativePending?'native-pending':pendingHints.length?'declared-or-inferred-hint':'none-observed',pendingHints,futureTimers:'not-observed'}};
+  return {state,reason,terminal,wait,task:{state:active.includes('empty')&&!contentGoalSpecified&&!incomplete?'observed-empty':goalMatched?'matched-at-sample':goalSpecified?'not-yet-matched':'unknown',goalSpecified,urlMatched,navigationPredicate:s.options.expectedURL?(urlMatched?'matched':'not-matched'):'not-requested',contentPredicate:contentGoalSpecified?(incomplete?'incomplete':contentMatched?'matched':'not-matched'):'not-requested',emptyMarker:{observed:active.includes('empty'),requestedOperationCorrelation:'not-established'},correlation:{state:goalSpecified?'explicit-current-source-predicate':'not-evaluated',digest:goalSpecified?s.goalDigest:null,causality:'not-established'}},verification:{state:explicitVerification?'observed-marker':verificationCandidate?'verification-candidate':s.verification?'episode-retained':'not-observed',candidateObserved:!!observedCandidate,...(candidateEvidence?{candidateEvidence}:{}),...(integrations.length?{providerIntegrations:integrations}:{}),...(verificationLabelSources.has(labelSource)?{labelSource}:{}),graceRemainingMs:graceRemaining,actor:'unknown',helperPresence:'not-inspected',completion:'requested-goal-must-be-observed'},transition:{state:declaredTransition?'declared':nativePending?'native-pending':pendingHints.length?'declared-or-inferred-hint':'none-observed',pendingHints,futureTimers:'not-observed'}};
  }
  async function closeOwned(c,s,ctx){
   if(!s.watch?.handle)return {state:'not-required'};

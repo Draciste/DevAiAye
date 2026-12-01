@@ -18,6 +18,7 @@ import {mcpErrorResult} from '../tools/mcp-result.mjs';
 import {sampleReadiness084,validateReadinessOptions084} from '../tools/readiness-signals084.mjs';
 import {prefixUTF16} from '../tools/utf16-slice.mjs';
 import {verificationControl081} from '../tools/verification-control081.mjs';
+import {verificationSignals107} from '../tools/verification-signals107.mjs';
 
 const require=createRequire(new URL('../runtime/package.json',import.meta.url));
 const exec=promisify(execFile);
@@ -184,7 +185,7 @@ test('disposable Chrome preserves each title, form field, label and refresh decl
  await page.evaluate(()=>{
   const meta=document.createElement('meta');meta.httpEquiv='refresh';meta.content='99999;url=/'+'x'.repeat(500)+'🐎';document.head.append(meta);
  });
- const sample=await page.evaluate(({source,verification,prefix,options})=>new Function('return ('+source+')')()(options,()=>({visible:true}),new Function('return ('+verification+')')(),new Function('return ('+prefix+')')()),
-  {source:sampleReadiness084.toString(),verification:verificationControl081.toString(),prefix:prefixUTF16.toString(),options:validateReadinessOptions084({budgetMs:300})});
+ const sample=await page.evaluate(({source,verification,prefix,signals,options})=>new Function('return ('+source+')')()(options,()=>({visible:true}),new Function('return ('+verification+')')(),new Function('return ('+prefix+')')(),new Function('return ('+signals+')')()()),
+  {source:sampleReadiness084.toString(),verification:verificationControl081.toString(),prefix:prefixUTF16.toString(),signals:verificationSignals107.toString(),options:validateReadinessOptions084({budgetMs:300})});
  assert.equal(sample.refresh[0].truncated,true);inspectData066(sample);
 });

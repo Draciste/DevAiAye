@@ -8,9 +8,11 @@ export async function openResponse072(target,url,options){
    catch{metadataWarnings.push('response-'+method+'-failed');return null;}
    metadataWarnings.push('response-'+method+'-unavailable');return null;
   };
-  const headers=observe('headers');
-  return {status:observe('status'),url:observe('url'),fromServiceWorker:observe('fromServiceWorker'),
-   retryAfter:headers?.['retry-after']??null,challengeHeader:headers?headers['cf-mitigated']==='challenge'?'challenge':Object.hasOwn(headers,'cf-mitigated')?'other':'absent':'unavailable'};
+  const headers=observe('headers'),status=observe('status');
+  const action=headers?.['x-amzn-waf-action'];
+  const wafAction=status===202&&action==='challenge'||status===405&&action==='captcha'?action:null;
+  return {status,url:observe('url'),fromServiceWorker:observe('fromServiceWorker'),
+   retryAfter:headers?.['retry-after']??null,challengeHeader:headers?headers['cf-mitigated']==='challenge'?'challenge':Object.hasOwn(headers,'cf-mitigated')?'other':'absent':'unavailable',...(wafAction?{wafAction}:{})};
  };
  const withoutHash=value=>{const u=new URL(value);u.hash='';return u.href;};
  const requested=withoutHash(url);
