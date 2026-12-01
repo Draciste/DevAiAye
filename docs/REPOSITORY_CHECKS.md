@@ -2,6 +2,14 @@
 
 For live browser coverage, choose scenarios from [DevAiAye Battleground](../DEVAIAYE_BATTLEGROUND.md) that exercise the changed behavior and its neighboring paths.
 
+## 0.5.6 qualification on Windows
+
+The pre-release checkout passed 126 checks with Node.js 26.14.0, disposable
+Chrome, FFmpeg and ffprobe. The frameset regression inspects the MCP error
+projection and distinguishes default framesets from explicit missing selectors.
+A fresh MCP client in system Chrome followed the typed recommendation from a
+controlled frameset through frame inventory to successful child-document reading.
+
 ## 0.5.5 qualification on Windows
 
 The pre-release checkout passed 126 checks with Node.js 26.14.0, disposable

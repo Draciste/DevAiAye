@@ -25,7 +25,14 @@ function safeError(raw){
  e.effectDiagnostic.source=fields(get(d,'source'),['tabId','connectionDocument','dispatchDocument','returnedDocument']);
  e.effectDiagnostic.artifact=fields(get(d,'artifact'),['state','path','bytes','maxBytes','sha256']);
  e.defense=fields(get(raw,'defense'),['state','control','scope','reason','maliciousIntent'],512);
- e.diagnostic=fields(get(raw,'diagnostic'),['kind','state','phase','reason','field','limit','observed','matches','scope','next'],1024);
+ const diagnostic=get(raw,'diagnostic');
+ e.diagnostic=fields(diagnostic,['kind','state','phase','reason','field','limit','observed','matches','scope','next'],1024);
+ const childFrames=get(diagnostic,'childFrames');
+ if(e.code==='READ_PAGE_SCOPE_NOT_FOUND'&&e.diagnostic.kind==='semantic-scope'&&e.diagnostic.reason==='scope_not_found'&&
+    Number.isSafeInteger(childFrames)&&childFrames>0){
+  e.diagnostic.childFrames=childFrames;
+  e.diagnostic.nextStep={method:'browser.frameSummary',options:{includeReadTargets:true}};
+ }
  if(e.diagnostic.kind==='routine-input')Object.assign(e.diagnostic,fields(get(raw,'diagnostic'),['visibility','hasFocus','visible','inViewport','hitState','stability'],64));
  const systemCode=get(get(raw,'diagnostic'),'systemCode');
  if(e.diagnostic.kind==='data-boundary066'&&e.diagnostic.phase==='transport'&&typeof systemCode==='string'&&/^[A-Z][A-Z0-9_]{1,39}$/.test(systemCode))e.diagnostic.systemCode=systemCode;

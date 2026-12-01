@@ -136,6 +136,11 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
  const directory=await mkdtemp(join(tmpdir(),'devaiaye-handoff-'));
  t.after(()=>rm(directory,{recursive:true,force:true}));
  const server=createServer((req,res)=>{
+  if(req.url==='/frameset'){
+   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
+   res.end('<!doctype html><html><head><title>Frame fixture</title></head><frameset rows="100%"><frame src="/routes"></frameset></html>');
+   return;
+  }
   if(req.url==='/child.xml'){
    res.writeHead(200,{'Content-Type':'application/xml; charset=utf-8'});
    res.end('<inventory><title>Kniha 42</title><title>Další titul</title></inventory>');
@@ -430,4 +435,17 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
  assert.equal((await client.diagnoseRoutes(1,{frameTarget:routeFrame})).state,'source-changed');
  await page.goto(origin+'/renewed');
  await assert.rejects(client.readPage(1,{selector:'#choices',gridPage:{rows:2,offset:2,expectedDocument:first.gridPage.document}}),{code:'READ_PAGE_GRID_DOCUMENT_CHANGED'});
+ await page.goto(origin+'/frameset');
+ const nextFrame={method:'browser.frameSummary',options:{includeReadTargets:true}};
+ await assert.rejects(client.readPage(1),error=>{
+  assert.equal(error.diagnostic.scope,'frameset');
+  assert.deepEqual(error.diagnostic.nextStep,nextFrame);
+  const {diagnostic}=mcpErrorResult(error);
+  assert.equal(diagnostic.childFrames,1);
+  assert.deepEqual(diagnostic.nextStep,nextFrame);
+  return true;
+ });
+ await assert.rejects(client.readPage(1,{selector:'#absent'}),error=>mcpErrorResult(error).diagnostic.scope==='explicit');
+ const result=await client.frameSummary(1,{includeReadTargets:true});
+ assert.equal((await client.readFrame050(1,{target:result.frames.find(row=>row.readTarget).readTarget,selector:'#frame-lines',textBlocks:true})).read.text,'A\nB');
 });
