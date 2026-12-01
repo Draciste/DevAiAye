@@ -1,4 +1,4 @@
-# Existing Chrome: qualified optional capabilities
+# Existing Chrome: current capabilities and historical qualification
 
 Current release and scoped qualification: RELEASE.json. Actual operation discovery:
 CATALOG.md. See [connection setup](CONNECTION077.md) for admission,
@@ -6,6 +6,12 @@ CATALOG.md. See [connection setup](CONNECTION077.md) for admission,
 and [access workflows](ACCESS_WORKFLOWS.md) for available routes. The receipts
 below record particular earlier runs, not the current complete feature inventory
 or universal Chrome/CDP certification.
+
+Use the [README capability overview](../README.md#devaiaye-capabilities)
+to choose a workflow. For an exact operation, query the
+[catalogue](../CATALOG.md) with the active provider. Use the
+[scoped connection guide](EXTENSION092.md#available-methods) to decide whether
+the current Page relay or a separately authorized native connection is needed.
 
 ## Earlier CLI/MCP qualification (2026-11-07)
 

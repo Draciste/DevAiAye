@@ -24,3 +24,31 @@ Use `--interactive-consent` when you want the ordinary extension picker for
 this connection. DevAiAye omits the automatic token on that path.
 
 Use the same session ID and state root throughout an operation. Before replaying an interrupted operation, check its actual effect on the original tab and connection. Close only tabs owned by your task. Detach and Chrome's visible tab group state are separate observations.
+
+## First read in a task-owned tab
+
+After setup and authorization above, attach using a fresh session name. Use the
+picker with `--interactive-consent`, or omit that flag if the authorized token
+is already in the process environment.
+
+```sh
+node bin/devaiaye.mjs --session first-read01 attach --interactive-consent
+node bin/devaiaye.mjs --session first-read01 open https://example.com/ --wait-until domcontentloaded
+```
+
+Replace `TAB_ID` in the next commands with the `tabId` reported by `open`.
+The ID belongs to this connection. The compact snapshot shows the current
+accessible representation. Check the original tab and the command receipt
+before retrying a navigation that timed out.
+
+```sh
+node bin/devaiaye.mjs --session first-read01 observe TAB_ID --source aria --mode compact --max-items 8
+node bin/devaiaye.mjs --session first-read01 close TAB_ID --verify-absent
+node bin/devaiaye.mjs --session first-read01 detach
+```
+
+For MCP, use the same session name with `devaiaye_browser`. For a selected
+ARIA or DOM snapshot, look up the typed developer route
+`browser.observeRetained082` in `devaiaye_catalog`. This route requests a
+bounded retained original in addition to the snapshot. Its handle belongs to
+that MCP session. See [snapshot options](OBSERVATION082.md).

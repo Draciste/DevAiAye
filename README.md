@@ -2,18 +2,23 @@
 
 *“He who treads the web and brings its hidden workings to light for AI.”*
 
-**Primary** — After the initial setup and authorization, your AI agent can
-launch Google Chrome or connect to an already running instance through DevAiAye.
-It can use the profile you choose, signed in or signed out, do the work, and
-clean up its own tabs and session. Routine sessions can run automatically
-without asking you to approve the connection each time.
+**Primary** — Your AI agent can start Google Chrome when needed and use
+DevAiAye to attach to the profile you choose, signed in or signed out.
+Once the Playwright Extension token is authorized, routine sessions can run
+without the hassle of manually approving each connection. For example,
+Chrome DevTools MCP shows an approval prompt for each new `--autoConnect`
+connection. The agent can clean up its own tabs and session when the work
+is done. To share a tab you
+already opened, select it in the official Playwright picker or assign it
+to the existing connection. [Browser connection](docs/CONNECTION077.md)
 
-**Secondary** — Use DevAiAye as an AI helper for web research, data extraction,
-testing, and browser diagnostics.
+**Secondary** — Use DevAiAye as an AI helper for daily browsing, web research,
+data extraction, data mining, testing browser diagnostics, or DEV things.
 
 **Unexpected bonus** — When a website says “Done,” your AI can check whether
-that message agrees with what changed in the browser and what the server
-returned. It can also trace what’s on screen to the resources behind it,
+that message agrees with what changed in the browser. Where response evidence
+is available, it can compare that with what the server returned. It can also
+trace what’s on screen to the resources behind it,
 such as an archive viewer’s image manifest, a map’s layers, or the video
 segments the browser loaded. With saved page snapshots, network traces, and
 extracted records, it can continue investigating offline without loading the
@@ -40,11 +45,11 @@ More than just another browser Dev Tool. Built for AI agents to browse websites,
 - **Routes beyond the visible interface.** Look for advertised APIs and page tools, structured data, export hints, and resources the browser actually loaded. An agent can use these observations to choose a more direct route and check what access it requires. [Route discovery](docs/DIAGNOSTICS_AND_DISCOVERY.md#available-routes-outside-the-visible-ui)
 - **Archives, maps, and rich web applications.** Look for archive viewer manifests such as IIIF, inspect map layers and imagery dates, and collect evidence from selected canvas, 3D, and media views. Reports describe which view or resources were actually observed. [Archives and viewers](docs/MINING_WORKFLOWS.md#discovery-and-optional-expensive-paths) · [Maps and GIS](docs/MAP053.md) · [Rich applications](docs/RICH040_WORKFLOWS.md)
 - **Lower overhead and token use.** Where the task allows, DevAiAye can read just the relevant sections or fields, return compact structured results, and reuse saved evidence across steps. Targeted reads can reduce work in the browser, while compact results give the agent less to process even when the underlying capture is larger. If a result is incomplete or unexpected, or the task calls for deeper investigation, the agent can request full diagnostics, raw observations, and original artifacts where available. Coverage and omissions help the agent judge whether the result is sufficient before relying on it. [Token-aware browser workflows](docs/MINING_WORKFLOWS.md) · [Diagnostics](docs/DIAGNOSTICS_AND_DISCOVERY.md)
-- **Unusual site behavior and action outcomes.** Investigate redirects, delayed content, overlays, hidden or duplicate elements, and differences between screen and print rendering. Schedule follow-up reads of the same tab and check an action against an expected change in the page. [Page behavior](docs/MECHANICS058.md) · [Timed observations](docs/TEMPORAL084.md) · [Action outcomes](docs/FIELDWORK090.md) · [Print comparison](docs/PRINT059.md)
+- **Unusual site behavior and action outcomes.** Distinguish loading, redirects, and verification signals from the requested result. Recheck the same tab after a selected delay and verify an action against an observable change. Diagnose overlays and ambiguous controls, including duplicate IDs, broken label or ARIA references, and Unicode naming cues. [Readiness and verification](docs/READINESS084.md) · [Timed observations](docs/TEMPORAL084.md) · [Action outcomes](docs/FIELDWORK090.md) · [Ambiguous targets](docs/DOM_HARDENING057.md)
 - **Screenshots and responsive testing.** Capture a viewport, full page, element, or region. Compare layouts across mobile and desktop profiles and inspect what changed. A separate window capture can include browser chrome when supported and selected through the share picker. [Visual testing](docs/VISUAL051.md)
-- **Downloads and media verification.** Track download progress and verify the resulting file. For supported HLS and DASH streams, inventory declared tracks and segments, collect selected assets, and report gaps in the capture. Inspect saved media for format, tracks, and duration with local tools where available. [Downloads and resources](docs/ACCESS_WORKFLOWS.md#downloads-observation-action-actual-effect) · [Media workflows](docs/RICH040_WORKFLOWS.md#full-selected-media-and-dependency-acquisition)
+- **Downloads and media verification.** Track progress when the selected route exposes transfer evidence, and verify the resulting file separately. For supported HLS and DASH streams, inventory declared tracks and segments, collect selected assets, and report gaps in the capture. Inspect saved media for format, tracks, and duration with local tools where available. [Downloads and resources](docs/ACCESS_WORKFLOWS.md#downloads-observation-action-actual-effect) · [Media workflows](docs/RICH040_WORKFLOWS.md#full-selected-media-and-dependency-acquisition)
 - **Debugging, performance, and accessibility.** On supported connections, inspect console and network activity, record action traces, and use source maps and logpoints to investigate scripts. Check accessibility with Deque's axe-core, run Google Lighthouse audits, investigate slow loading and layout shifts, or reproduce test conditions with scoped request mocks and HAR replay in a disposable browser. [Developer workflows](docs/COMMUNITY030_WORKFLOWS.md#debugging-and-observer-cost-c10-c13c15) · [Action traces and test controls](docs/PARITY045_WORKFLOWS.md#implemented-scope) · [Performance diagnostics](docs/GOOGLECHROME071.md#attributed-performance-observations)
-- **Environment diagnostics and threat indicators.** Inspect browser, runtime, and connection capabilities, including graphics support where observable. Look for signs of extension interference or suspicious and disruptive page behavior. Reports include the scope and uncertainty of observations. [Environment diagnostics](docs/DIAGNOSTICS_AND_DISCOVERY.md#environment-configuration-and-versions) · [Extension interference](docs/SERVICE046_WORKFLOWS.md#add-on-interference-with-loading) · [Disruption signals](docs/ATTACK067.md)
+- **Environment diagnostics and threat indicators.** Inspect browser, runtime, and connection capabilities, including graphics support where observable. Diagnose extension interference, capture and print restrictions, and potentially unsafe page declarations. Supported observers report browser policy events separately from markup and heuristic cues in content read by the AI. Reports include the scope and uncertainty of observations. [Environment diagnostics](docs/DIAGNOSTICS_AND_DISCOVERY.md#environment-configuration-and-versions) · [Extension interference](docs/SERVICE046_WORKFLOWS.md#add-on-interference-with-loading) · [Page safety](docs/SAFETY108.md)
 - **Offline evidence and deobfuscation.** Reopen saved captures and extracted records to compare evidence without revisiting the site. Inspect local HTML, JavaScript, PDFs, and fonts. Decode supported encoding and compression layers and analyze JavaScript strings and simple expressions without executing the decoded script. [Saved evidence](docs/MINING_WORKFLOWS.md#local-artefacts-queries-and-keyed-differences) · [Offline inspection](docs/ARTIFACT059.md) · [Static analysis](docs/DATAMINING057.md#bounded-decoding-and-static-javascript-analysis)
 - **Batch workflows and recovery.** Combine reads, waits, and actions in repeatable workflows. Check progress, pause or cancel owned runs, and resume from saved checkpoints. Inspect uncertain effects before retrying an action. [Batch workflows](docs/BATCH047_WORKFLOWS.md) · [Function catalogue](CATALOG.md)
 
@@ -88,7 +93,7 @@ SHA-256 hashes, and installed under `runtime/toolchains/`. Setup uses the system
 after updating DevAiAye to pick up changed pins. An unchanged media build is
 reused. [Installation and updates](docs/PORTABILITY.md#standard-diagnostic-dependencies)
 
-For an existing Chrome profile, install the official [Microsoft Playwright Extension](https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm) and follow the [browser connection guide](docs/CONNECTION077.md). For OpenAI Codex or another MCP client, use the [example MCP configuration](mcp.config.example.toml). It starts the same checkout as the CLI.
+For an existing Chrome profile, install the official [Microsoft Playwright Extension](https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm) and follow the [connection and first-read example](docs/CONNECTION077.md#first-read-in-a-task-owned-tab). For OpenAI Codex, use the [example MCP configuration](mcp.config.example.toml). Other stdio MCP clients can use the same Node command, script path, and environment in their own configuration format.
 
 ## Where to start
 
@@ -100,10 +105,12 @@ For an existing Chrome profile, install the official [Microsoft Playwright Exten
 - [Release metadata](RELEASE.json) and [repository checks](docs/REPOSITORY_CHECKS.md).
 
 Browser capabilities vary with the Chrome build, connection, granted permissions,
-OS, and installed dependencies. Connecting to an existing Chrome session requires
-the Playwright Extension in the selected profile. A separate disposable test mode
-uses installed Microsoft Playwright builds of Chromium, Firefox, or WebKit. Use the generated
-catalogue and scoped diagnostics to check what is available in your environment.
+OS, and installed dependencies. The scoped Playwright Extension connection handles
+assigned Pages. Independent native CDP watches, raw resource bodies, and native
+DOM, MHTML, or PDF captures require a provider with those capabilities. The
+separate disposable test route uses installed Microsoft Playwright builds of
+Chromium, Firefox, or WebKit. Use the [connection comparison](docs/EXTENSION092.md#available-methods)
+and generated catalogue to check the route you need.
 
 ## Optional tools
 

@@ -18,8 +18,9 @@ Use the **ambiguous-elements** catalogue recipe to compare three kinds of eviden
   legitimate, including radio groups. Missing, duplicate and wrong-type
   targets are separate findings. ARIA ownership checks include self-ownership
   and multiple observed owners.
-- **Accessible representation.** Use observe with source aria on
-  a specifically selected target to compare browser-derived names. DOM
+- **Accessible representation.** Use `observe` in the CLI or Node library,
+  or the typed MCP developer route `observeRetained082`, with `source: "aria"`
+  on a specifically selected target to compare browser-derived names. DOM
   hints can contain hidden labels or omit labels assembled through
   descendants, CSS, reflected element properties or ElementInternals.
   Semantic lookup leaves an ambiguous or unavailable declared name unassigned
