@@ -1,5 +1,4 @@
-import {scriptValue} from './script-data.mjs';
-import {domNative057} from './dom-native057.mjs';
+import {boundPageObservation108} from './page-safety108.mjs';
 import {withinCodePoints} from './utf16-slice.mjs';
 
 // Serializable, read-only page-side diagnostic. Returned page-derived data is untrusted.
@@ -58,7 +57,9 @@ const integer=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
 const allowed=['visibility','hit','text','structure','navigation'];
 export const browserMechanics058Methods={async inspectPageMechanics(tabId,{scope='body',selector='*',probes=['visibility','hit','text','structure','navigation'],maxNodes=500,maxItems=50,sampleMs=0,rootOnly=false,compactRepeated=false}={}){
  if(typeof scope!=='string'||!withinCodePoints(scope,512)||!scope.trim()||typeof selector!=='string'||!selector.length||!withinCodePoints(selector,512)||!Array.isArray(probes)||!probes.length||probes.length>allowed.length||new Set(probes).size!==probes.length||probes.some(x=>!allowed.includes(x))||!integer(maxNodes,1,5000)||!integer(maxItems,1,200)||!integer(sampleMs,0,2000)||typeof rootOnly!=='boolean'||typeof compactRepeated!=='boolean')throw Object.assign(Error('Invalid page mechanics options'),{code:'INVALID_ARGUMENT'});
- const p={scope,selector,probes,maxNodes,maxItems,sampleMs,rootOnly,compactRepeated},lease=this.leases.get(tabId),session=this.session,connection=lease?.connectionDocument;if(!lease)throw Error('Explicit claim required');const before=await this.identity(tabId);const result=await this.run(await this.targetCode(tabId,`return target.evaluate(p=>(${browserMechanics058Runtime.toString()})(p,(${domNative057.toString()})()),${scriptValue(p)});`));const after=await this.identity(tabId);if(this.leases.get(tabId)!==lease||this.session!==session||lease.connectionDocument!==connection||before.document!==after.document||before.url!==after.url)throw Error('Page mechanics source changed');return {...result,source:{tabId,document:before.document,urlStable:true}};
+ const p={scope,selector,probes,maxNodes,maxItems,sampleMs,rootOnly,compactRepeated};
+ const {result,before}=await boundPageObservation108(this,tabId,browserMechanics058Runtime,p);
+ return {...result,source:{tabId,document:before.document,urlStable:true}};
 }};
 const int=(minimum,maximum)=>({type:'integer',minimum,maximum});
 export const browserMechanics058Schemas={inspectPageMechanics:{type:'object',additionalProperties:false,properties:{scope:{type:'string',minLength:1,maxLength:512},selector:{type:'string',minLength:1,maxLength:512},probes:{type:'array',minItems:1,maxItems:5,uniqueItems:true,items:{enum:allowed}},maxNodes:int(1,5000),maxItems:int(1,200),sampleMs:int(0,2000),rootOnly:{type:'boolean'},compactRepeated:{type:'boolean'}}}};

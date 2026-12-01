@@ -2,7 +2,7 @@ import {projectWatchIdentity} from './watch-identity.mjs';
 import {sliceUTF16} from './utf16-slice.mjs';
 import {types} from 'node:util';
 import {originalClaimGuard083} from './claim-guard083.mjs';
-import {dataProperty066} from './data-boundary066.mjs';
+import {dataProperty066,inspectData066} from './data-boundary066.mjs';
 
 const SOURCE_EVENTS = {
  console: ['Runtime.consoleAPICalled'], exceptions: ['Runtime.exceptionThrown'],
@@ -10,6 +10,33 @@ const SOURCE_EVENTS = {
 };
 const SOURCE_DOMAINS = {console:'Runtime', exceptions:'Runtime', network:'Network', log:'Log', audit:'Audits'};
 const DEFAULT_SOURCES = ['console','exceptions','network','log'];
+const networkPolicySignals=new Set(['csp','mixed-content','origin','integrity','inspector','subresource-filter','content-type']);
+const auditPolicySignals=new Map([
+ ['BlockedByResponseIssue','response-policy'],['CorsIssue','cors'],
+ ['SRIMessageSignatureIssue','integrity'],['UnencodedDigestIssue','integrity'],
+ ['PermissionElementIssue','permission-element'],['SelectivePermissionsInterventionIssue','permission-intervention']
+]);
+export function browserPolicySignal108(event){
+ const get=dataProperty066,params=get(event,'params'),method=get(event,'method');
+ if(method==='Network.loadingFailed'){
+  const reason=get(params,'blockedReason');
+  if(networkPolicySignals.has(reason))return {rule:reason,disposition:'blocked-reported',source:'Network.loadingFailed'};
+ }
+ if(method==='Audits.issueAdded'){
+  const issue=get(params,'issue'),type=get(issue,'code'),details=get(issue,'details');
+  if(type==='MixedContentIssue'){
+   const state=get(get(details,'mixedContentIssueDetails'),'resolutionStatus');
+   const disposition={MixedContentBlocked:'blocked-reported',MixedContentAutomaticallyUpgraded:'upgraded-reported',MixedContentWarning:'warning-reported'};
+   return {rule:'mixed-content',disposition:typeof state==='string'&&Object.hasOwn(disposition,state)?disposition[state]:'issue-reported',source:method};
+  }
+  if(type==='ContentSecurityPolicyIssue'){
+   const reportOnly=get(get(details,'contentSecurityPolicyIssueDetails'),'isReportOnly');
+   return {rule:'csp',disposition:reportOnly===true?'report-only':reportOnly===false?'enforced-policy-reported':'issue-reported',source:method};
+  }
+  if(auditPolicySignals.has(type))return {rule:auditPolicySignals.get(type),disposition:'issue-reported',source:method};
+ }
+ return null;
+}
 function cleanText(v) {
  if (typeof v !== 'string') return undefined;
  return v.replace(/\b(?:https?|wss?):\/\/[^\s"'<>]+/gi, s => {
@@ -26,7 +53,7 @@ function compact(e) {
   if(text.length<value.length)clipped=true;
   return text;
  };
- const clean=value=>short(cleanText(value));
+ const clean=value=>short(cleanText(short(value,4096)));
  const args=Array.isArray(p.args)?p.args:[];
  if(e.method==='Runtime.consoleAPICalled') {
   record.type=short(p.type,80);
@@ -37,7 +64,11 @@ function compact(e) {
  else if(e.method==='Network.loadingFailed') { record.type=short(p.type,80); record.errorText=clean(p.errorText); record.canceled=p.canceled; record.blockedReason=short(p.blockedReason,80); }
  else if(e.method==='Log.entryAdded') { record.level=short(l.level,80); record.category=short(l.source,80); record.text=clean(l.text); record.url=clean(l.url); record.line=l.lineNumber; }
  else if(e.method==='Audits.issueAdded') record.code=short(p.issue?.code,120);
- record.summaryTruncated = clipped || args.length>8 || JSON.stringify(p).length>500;
+ const policySignal=browserPolicySignal108(e);
+ if(policySignal)record.policySignal=policySignal;
+ let large=false;
+ try{inspectData066(p,{maxBytes:500,maxNodes:64,maxDepth:8,phase:'output'});}catch{large=true;}
+ record.summaryTruncated = clipped || args.length>8 || large;
  return record;
 }
 function validSources(sources) {
@@ -228,7 +259,20 @@ export const diagnosticsMethods = {
   const r=await this.readWatch(source.watch,{after,limit});
   const tabBinding=checkWatchPage(r,source);
   // A reset only carries the requested tab for the existing reader contract.
-  return {...r,tabId:r.tabId??source.tabId,tabBinding,sources:source.sources,mode,entries:mode==='full'?r.entries:r.entries.map(compact),privacy:mode==='full'?'Raw events may contain sensitive page data':'Best-effort redaction; text may still contain sensitive data'};
+  const policySignals=new Map();
+  for(const entry of r.entries){
+   const signal=browserPolicySignal108(entry);
+   if(signal){
+    const key=signal.source+':'+signal.rule+':'+signal.disposition;
+    if(policySignals.has(key))policySignals.get(key).count++;
+    else policySignals.set(key,{...signal,count:1});
+   }
+  }
+  return {...r,tabId:r.tabId??source.tabId,tabBinding,sources:source.sources,mode,entries:mode==='full'?r.entries:r.entries.map(compact),
+   policyFeedback:{state:tabBinding==='reset-unverified'?'source-reset-unverified':policySignals.size?'signals-observed':'no-signal-in-returned-events',
+    signals:[...policySignals.values()],scope:'Returned events for this diagnostic page',intent:'unverified',
+    ...(policySignals.size?{next:'Compare policy disposition with the current source, caller goal and independent effect receipts.'}:{})},
+   privacy:mode==='full'?'Raw events may contain sensitive page data':'Best-effort redaction; text may still contain sensitive data'};
  },
  async closeDiagnostics(handle) {
   const source=validateHandle(handle);

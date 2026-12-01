@@ -7,6 +7,7 @@ import {inspectData066} from './data-boundary066.mjs';
 import {gridPageNextStep,gridReadRecovery,validateReadPageOptions} from './browser-workflow.mjs';
 import {audit078Schemas} from './audit078.mjs';
 import {projectedReadSources} from './result-completeness086.mjs';
+import {pageContentTrust108} from './page-safety108.mjs';
 
 const natural=(n,max)=>Number.isSafeInteger(n)&&n>=0&&n<=max;
 const frameDocument=`()=>String(performance.timeOrigin)`;
@@ -111,7 +112,7 @@ export const frameSummaryMethods={
    }`,{verifyTop:true});
   const out=captured.sample??captured;
   const paging=gridPageNextStep(out.read,req,{method:'browser.readFrame050',maxItems:200,maxChars:32000,maxNodes:10000});
-  const result={kind:'frame-read050',...out,...(paging?{nextStep:paging}:{}),...(Object.hasOwn(gridReadRecovery,out.reason)?{next:gridReadRecovery[out.reason]}:{}),
+  const result={kind:'frame-read050',...out,...(out.read?{read:{...out.read,contentTrust:pageContentTrust108(out.read.text)}}:{}),...(paging?{nextStep:paging}:{}),...(Object.hasOwn(gridReadRecovery,out.reason)?{next:gridReadRecovery[out.reason]}:{}),
    target,scope:'Read-only light DOM of the selected frame document. The frame reference belongs to the originating Playwright connection. Re-inventory after a source change.'};
   if(captured.topIdentity)projectedReadSources.set(result,[captured.topIdentity]);
   return result;

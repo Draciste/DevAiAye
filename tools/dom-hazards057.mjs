@@ -1,5 +1,4 @@
-import {scriptValue} from './script-data.mjs';
-import {domNative057} from './dom-native057.mjs';
+import {boundPageObservation108} from './page-safety108.mjs';
 // Read-only, bounded light-DOM census. This is neither a security scan nor an accessibility audit.
 export function domHazards057Runtime(p,access){
  const {prop,attr,tree}=access;
@@ -20,6 +19,6 @@ export function domHazards057Runtime(p,access){
  return {kind:'dom-hazards',identity:{url:location.href,document:String(performance.timeOrigin)},duplicateIds:duplicates,formNameCollisions:collisions,labels:labelResults,coverage:{scanned,scanLimit:limit,scanTruncated:truncated,overlongIdentifiers:overlong,duplicateIdsObserved:duplicateCount,duplicateItemsTruncated:duplicateCount>duplicates.length,collisionsObserved:collisionCount,collisionItemsTruncated:collisionCount>collisions.length,labelsObserved:labelsCount,labelItemsTruncated:labelsCount>labels.length,scope:'Current main document light DOM only; includes controls associated through form attribute; excludes child frames and shadow roots',meaning:'Observed names, IDs and label references are diagnostic candidates only. A single ID is not proof of a labelable target or accessibility. Form-associated custom elements, dynamic changes, omitted nodes, past-names map and runtime sinks are not covered. No XSS or exploitability conclusion.',trust:'Native prototype access mitigates named property collisions; modified prototypes are not trusted or detected.'}};
 }
 const integer=(x,a,b)=>Number.isSafeInteger(x)&&x>=a&&x<=b;
-export const domHazards057Methods={async inspectDOMHazards(tabId,{scanLimit=5000,maxItems=50,maxNameChars=128}={}){if(!integer(scanLimit,1,20000)||!integer(maxItems,1,200)||!integer(maxNameChars,1,512))throw Error('Invalid DOM hazard bounds');const p={scanLimit,maxItems,maxNameChars};return this.run(await this.targetCode(tabId,`return target.evaluate(p=>(${domHazards057Runtime.toString()})(p,(${domNative057.toString()})()),${scriptValue(p)});`));}};
+export const domHazards057Methods={async inspectDOMHazards(tabId,{scanLimit=5000,maxItems=50,maxNameChars=128}={}){if(!integer(scanLimit,1,20000)||!integer(maxItems,1,200)||!integer(maxNameChars,1,512))throw Error('Invalid DOM hazard bounds');const p={scanLimit,maxItems,maxNameChars};const {result,before}=await boundPageObservation108(this,tabId,domHazards057Runtime,p);return {...result,source:{tabId,document:before.document,urlStable:true}};}};
 const int=(minimum,maximum)=>({type:'integer',minimum,maximum});
 export const domHazards057Schemas={inspectDOMHazards:{type:'object',additionalProperties:false,properties:{scanLimit:int(1,20000),maxItems:int(1,200),maxNameChars:int(1,512)}}};

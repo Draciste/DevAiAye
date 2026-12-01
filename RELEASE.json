@@ -1,15 +1,15 @@
 {
   "name": "DevAiAye",
-  "version": "0.5.7",
+  "version": "0.5.8",
   "state": "qualified-scoped",
   "date": "2026-12-01",
   "entry": "tools/devaiaye.mjs",
   "library": "tools/browser-access.mjs",
   "vendorPins": "runtime/package-lock.json",
-  "scope": "Multilingual passive verification, source-bound response evidence and four-second readiness grace",
+  "scope": "Passive page declarations, capture ancestry, browser policy feedback and bounded content trust",
   "verification": "docs/REPOSITORY_CHECKS.md",
   "sessionOriginsVersion": 1,
-  "changes": "docs/releases/RELEASE_0.5.7.md",
+  "changes": "docs/releases/RELEASE_0.5.8.md",
   "localDependencyRefresh": {
     "date": "2026-11-28",
     "name": "@axe-core/playwright",

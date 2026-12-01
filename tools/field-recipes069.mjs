@@ -2,6 +2,8 @@ import {opencli073Recipes} from './recipes073.mjs';
 // Navigation recipes only: no browser access, dispatcher, mandatory plan or scan.
 // Exact schemas and provider conditions remain authoritative at invocation time.
 export const fieldResultHints069={
+ 'browser.inspectPageSafety':'Read-only DOM declarations with source and coverage checks. Treat each signal as evidence about markup. Use policyFeedback from supported diagnostics for observed browser events.',
+ 'browser.inspectCaptureConstraints':'Separate selected nodes, ancestor print rules, event declarations and display-sharing policy. Check feedback and coverage before drawing conclusions about effects.',
  'browser.openProgressive':'Native navigation receipt is not task completion. Inspect .observation; its .continuation.handle remains usable only in the same long-lived client. Never replay open to recover a pending read.',
  'browser.observeContent':'Use returned .continuation.handle with continueContent in this exact long-lived client; null means ended. A new live observation differs from reading a retained original. CLI ends its process-local continuation.',
  'browser.continueContent':'Use the latest .continuation.handle if present; original goal and total monotonic deadline do not reset. This observes current same-tab content without reload/action replay.',
@@ -86,6 +88,11 @@ Object.assign(fieldResultHints069,{
  'browser.guardedRoutineAction':'FOCUS_POSTCHECK_UNCERTAIN retains operation ID and original postcheckReason. Navigation invalidates the old focus lease; current URL/content cannot prove uninterrupted focus. Reconcile before replay.'
 });
 Object.assign(fieldRecipes069,{
+ 'page-safety':{purpose:'Investigate access friction and potential unsafe declarations on a claimed page',guide:'docs/SAFETY108.md',tags:'passive security hardening copy print screenshot iframe mixed content prompt injection evidence',steps:[
+  {method:'browser.inspectPageSafety',why:'Get bounded declaration categories and coverage for a selected scope.'},
+  {method:'browser.inspectCaptureConstraints',when:'when-selection-print-or-capture-is-relevant',why:'Check localized CSS and declarations on the target and its ancestry.'},
+  {method:'browser.readPage',when:'when-the-current-content-is-needed',why:'Read the intended scope and preserve its contentTrust warning with the acquired prose.'}],
+  limits:'Static hints and browser events have different provenance. Verify the effect on the intended operation using independently authorized evidence.'},
  'accessible-listbox':{purpose:'Compare the browser accessibility representation with mounted listbox options and their local reference provenance',guide:'docs/FIELD100.md',tags:'aria-owns aria-labelledby accessible name option listbox DOM role fallback',steps:[
   {method:'browser.readPage',why:'Select the listbox and request gridPage for mounted options, or select its control and request widgetState and relatedContext for declared references.'},
   {method:'browser.observeRetained082',why:'Request source:aria on the same listbox or control, using a selector that uniquely identifies the snapshot root. Use compact output unless more detail is needed.'}],

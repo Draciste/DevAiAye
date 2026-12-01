@@ -10,6 +10,7 @@ import {originalClaimGuard083} from './claim-guard083.mjs';
 import {dataProperty066} from './data-boundary066.mjs';
 import {unsatisfiedBaselineSchema078,validateAudit078} from './audit078.mjs';
 import {fieldRuntimeSource,visibleTextPredicate} from './field-runtime.mjs';
+import {pageContentTrust108} from './page-safety108.mjs';
 
 // Private evidence for projected reads. Keeping it off the result object also
 // keeps it out of stdout, retained artifacts and structural inspections.
@@ -296,7 +297,7 @@ export const workflowMethods={
   else if(coverage?.representations?.grid?.complete===false||coverage?.representations?.listbox?.complete===false)nextSteps.push({method:'browser.readPage',reason:'Selected rows or options are incomplete. Review the coverage reasons and inspect a narrower scope or increase the relevant budget.'});
   if(req.relatedContext)nextSteps.push({method:'browser.observeRetained082',options:{source:'aria'},reason:'For the browser-derived accessible name, set the selector for this same control and inspect the ARIA snapshot separately.'});
   if(result?.visualInventory?.items?.length)nextSteps.push({method:'browser.captureVisual',reason:'Capture the current viewport or target for pixel evidence. Use diagnoseRoutes for passive resource observations.'});
-  const output={kind:'page-read',...result,scopeChoice:acquired.scopeChoice,...(nextSteps.length?{coverage:{...coverage,nextSteps}}:{})};
+  const output={kind:'page-read',...result,scopeChoice:acquired.scopeChoice,contentTrust:pageContentTrust108(result.text),...(nextSteps.length?{coverage:{...coverage,nextSteps}}:{})};
   if(req.urlMode==='path'&&page!==undefined){
    const sources=dataProperty066(acquired,'sources');
    if(Array.isArray(sources)&&sources.length===2)projectedReadSources.set(output,sources);

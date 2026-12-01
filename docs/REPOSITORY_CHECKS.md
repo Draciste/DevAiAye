@@ -2,6 +2,14 @@
 
 For live browser coverage, choose scenarios from [DevAiAye Battleground](../DEVAIAYE_BATTLEGROUND.md) that exercise the changed behavior and its neighboring paths.
 
+## 0.5.8 qualification on Windows
+
+The pre-release checkout passed 136 tests with disposable Chrome and the
+local FFmpeg and ffprobe. The focused checks cover passive declarations,
+ancestor CSS, bounded content cues, source change, and compact/full policy
+feedback. A fresh MCP connection in system Chrome checked the passive
+declaration, capture and prose observations on a controlled page.
+
 ## 0.5.7 qualification on Windows
 
 The pre-release checkout passed 130 tests with Node.js 26.14.0, disposable

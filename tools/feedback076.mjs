@@ -167,6 +167,19 @@ export function appendMCPFeedback076({value,feedback}){
 // Retained/unavailable envelopes must not hide important flags until the full body is read.
 export function deliveryFeedback076(value){
  const out={};for(const key of ['complete','partial','truncated','outputTruncated','reset','closed','next','dropped','applicationVerification']){const v=dataProperty066(value,key);if(typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v)||typeof v==='string'&&v.length<=256)out[key]=v;}
+ const kind=dataProperty066(value,'kind');
+ if(kind==='page-read'||kind==='frame-read050'){
+  const read=kind==='frame-read050'?dataProperty066(value,'read'):value;
+  const trust=dataProperty066(read,'contentTrust'),signals=dataProperty066(trust,'signals');
+  if(dataProperty066(trust,'authority')==='none'){
+   const observed=[];
+   for(let index=0;index<2;index++){
+    const signal=dataProperty066(dataProperty066(signals,index),'kind');
+    if(['instruction-like-text','bidirectional-formatting'].includes(signal))observed.push(signal);
+   }
+   out.contentTrust={authority:'none',signals:observed,partial:dataProperty066(dataProperty066(trust,'coverage'),'partial')===true};
+  }
+ }
  const warnings=dataProperty066(value,'warnings');if(warnings!==undefined)out.warnings=projectWarnings076(warnings);
  const coverage=dataProperty066(value,'coverage');if(coverage!==undefined){try{out.coverage=JSON.parse(stringifyData066(coverage,{maxBytes:8192,maxNodes:512,maxDepth:8,phase:'output'}));}catch{out.coverage={state:'summary-unavailable',meaning:'Coverage metadata exceeds the summary contract or is invalid; inspect retained full output when available.'};}}
  const performanceCleanup=projectPerformanceCleanup(dataProperty066(value,'performanceCleanup'));if(performanceCleanup)out.performanceCleanup=performanceCleanup;
@@ -199,6 +212,9 @@ export function actionRecovery076(raw){
 
 export function errorFeedback076(raw,sanitize=s=>s){
  const get=(v,k)=>dataProperty066(v,k,{inherit:true}),out={},code=get(raw,'code'),d=get(raw,'diagnostic');
+ if(['PAGE_OBSERVATION_SOURCE_UNAVAILABLE','PAGE_OBSERVATION_SOURCE_CHANGED'].includes(code))
+  out.observationSource={state:code==='PAGE_OBSERVATION_SOURCE_CHANGED'?'source-changed':'source-unavailable',bodyWithheld:true,
+   next:'Verify the currently claimed tab and its document before requesting another passive observation.'};
  const pick=(v,keys)=>{const result={};for(const key of keys){const x=get(v,key);if(typeof x==='string'){try{result[key]=sanitize(x.slice(0,2048).toWellFormed()).slice(0,2048).toWellFormed();}catch{}}else if(typeof x==='boolean'||typeof x==='number'&&Number.isFinite(x)||x===null)result[key]=x;}return result;};
  if(get(raw,'warnings')!==undefined)out.warningFeedback=projectWarnings076(get(raw,'warnings'),sanitize);
  const diagnosticsCleanup=projectDiagnosticsCleanup(get(raw,'diagnosticsCleanup'));if(diagnosticsCleanup)out.diagnosticsCleanup=diagnosticsCleanup;

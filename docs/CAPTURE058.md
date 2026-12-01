@@ -1,5 +1,11 @@
 # Capture constraint hints 058
 
+The target subtree and up to 32 light-DOM ancestors have separate evidence.
+Ancestor inline event names are in `ancestry.handlers`, and each print hint
+includes `ancestorMatches`. `budgetMs` sets the cooperative per-phase
+renderer budget, 250 ms by default. Check `feedback`, `state` and
+`coverage.truncated` before using the counts. See [passive page safety](SAFETY108.md).
+
 `tools/browser-capture058.mjs` exports `browserCapture058Runtime`, `browserCapture058Methods` and `browserCapture058Schemas`. The method and schema are integrated into BrowserAccess, the developer dispatcher and catalogue. A claimed tab is required, and source identity and lease continuity are checked around the evaluation.
 
 ```js
