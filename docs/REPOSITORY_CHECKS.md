@@ -2,6 +2,17 @@
 
 For live browser coverage, choose scenarios from [DevAiAye Battleground](../DEVAIAYE_BATTLEGROUND.md) that exercise the changed behavior and its neighboring paths.
 
+## 0.5.4 qualification on Windows
+
+The candidate passed 126 checks with Node.js 26.13.1, disposable Chrome,
+FFmpeg and ffprobe enabled. Scoped read contrasts verify acquired empty,
+clipped and excluded data through direct and timed reads, workflow decisions
+and reopened checkpoints. Browser checks cover guarded continuation,
+independent limits, selector diagnostics, ARIA references and frame selection.
+The MCP test consumes a generated example with the originating handle.
+The unpacked npm package runs two standalone smoke checks and publishes
+the provider and catalogue guide files referenced by its metadata.
+
 ## 0.5.3 qualification on Windows
 
 The checkout suite exercises compositional read contracts in disposable Chrome.
@@ -113,8 +124,11 @@ admission and debugger response limits with a controlled provider. Chrome
 observations used owned local fixtures in an isolated browser session.
 
 
-From a source checkout run `npm run setup` and then `npm test`. The packaged runtime
-contains the browser and local tools. The checkout also contains the test suite.
+From a source checkout run `npm run setup` and then `npm test`. The checkout
+runs the regression suite and the distribution smoke checks. In an unpacked
+npm package, `npm test` runs the smoke checks for the included files and
+standalone CLI version. Browser qualification uses a compatible installed
+Chrome and the setup dependencies.
 Set `DEVAIAYE_TEST_DISPOSABLE_CHROME=1` to exercise the disposable Chrome checks
 on a host with Chrome installed. Set `DEVAIAYE_TEST_FFMPEG` and
 `DEVAIAYE_TEST_FFPROBE` to approved local executables for the optional native media

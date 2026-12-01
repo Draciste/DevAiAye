@@ -270,7 +270,11 @@ setup, native-dispatch and observation budgets are separate. MCP browser `open`
 accepts `progressive:true`, `readiness`, `dispatchBudgetMs`; legacy open accepts
 `navigationTimeoutMs`, independently from attach `timeoutMs`.
 
-The stateful MCP and library can continue the exact observer handle. CLI invocations
+The stateful MCP and library can continue the exact observer handle. For MCP,
+replace the placeholder in the generated `browser.continueContent` example
+with the latest `continuation.handle` as `request.handle`. Use the original
+session and the same `tabId`. A null continuation means the observer has ended.
+CLI invocations
 end their coordinator-local continuation before delivery and clean their own
 observer; the output explicitly says `unavailable-after-cli-exit`. The tab/claim
 remains; a later CLI call may start a new live observation, without repeating the

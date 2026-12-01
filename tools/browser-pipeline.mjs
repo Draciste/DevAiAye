@@ -66,15 +66,30 @@ export function declaredAnchorHref(node){
  if(!raw)return '';
  try{return new URL(raw,node.baseURI||globalThis.location?.href).href;}catch{return raw;}
 }
+export function referenceLength(value,maxCodePoints,maxCodeUnits){
+ if(value.length>maxCodeUnits||!value.isWellFormed())return null;
+ let count=0;
+ for(const ch of value)if(++count>maxCodePoints)return null;
+ return count;
+}
 
 // Stringified into the current claimed page; bounds apply before transport.
-export function imageRuntime({selector,maxNodes,maxItems,maxChars,maxBytes},anchorHref=declaredAnchorHref){
+export function imageRuntime({selector,maxNodes,maxItems,maxChars,maxBytes},anchorHref=declaredAnchorHref,lengthOf=referenceLength){
  const roots=document.querySelectorAll(selector);if(roots.length!==1)return {error:roots.length?'ambiguous_scope':'scope_missing'};
  const root=roots[0],items=[];let node=root,visited=0,truncated=false,chars=0;
  const clip=s=>{let out='';for(const ch of String(s||'')){if(chars>=maxChars||out.length+ch.length>4096){truncated=true;break;}out+=ch;chars++;}return out;};
+ const references=(url,srcset)=>{
+  const item={},omittedFields=[];
+  for(const [key,value] of Object.entries({url,srcset})){
+   const length=lengthOf(value,maxChars-chars,4096);
+   if(length===null){omittedFields.push(key);truncated=true;}
+   else{item[key]=value;chars+=length;}
+  }
+  return omittedFields.length?{...item,omittedFields}:item;
+ };
  while(node&&visited<maxNodes&&items.length<maxItems){visited++;
   if(node.nodeType===1){const tag=node.tagName?.toLowerCase();if(tag==='img'||tag==='source'||tag==='a'&&/\.(dzi|xml|json)(?:[?#]|$)|iiif|manifest|zoomify/i.test(node.getAttribute('href')||node.getAttribute('xlink:href')||'')){
-   const item={tag,url:clip(tag==='a'?anchorHref(node):node.currentSrc||node.src||''),srcset:clip(node.getAttribute('srcset')),alt:clip(node.getAttribute('alt')),width:node.naturalWidth||null,height:node.naturalHeight||null,declaredWidth:clip(node.getAttribute('width')),declaredHeight:clip(node.getAttribute('height')),representation:tag==='img'?'currently selected image; not necessarily full-resolution original':'candidate declaration'};
+   const item={tag,...references(tag==='a'?anchorHref(node):node.currentSrc||node.src||'',node.getAttribute('srcset')??''),alt:clip(node.getAttribute('alt')),width:node.naturalWidth||null,height:node.naturalHeight||null,declaredWidth:clip(node.getAttribute('width')),declaredHeight:clip(node.getAttribute('height')),representation:tag==='img'?'currently selected image; not necessarily full-resolution original':'candidate declaration'};
    if(new TextEncoder().encode(JSON.stringify(items.concat(item))).length>maxBytes-2048){truncated=true;break;}items.push(item);
   }}
   if(chars>=maxChars&&truncated)break;if(node.firstChild){node=node.firstChild;continue;}while(node&&node!==root&&!node.nextSibling)node=node.parentNode;if(node===root){node=null;break;}node=node?.nextSibling;
@@ -90,7 +105,7 @@ export const pipelineMethods={
  async imageSources(tabId,options={}){
   const {selector,maxNodes,maxItems,maxChars,maxBytes}=imageSourceOptions(options);
   const before=await this.identity(tabId);
-  const result=await this.run(await this.targetCode(tabId,`return target.evaluate(p=>(${imageRuntime.toString()})(p,${declaredAnchorHref.toString()}),${scriptValue({selector,maxNodes,maxItems,maxChars,maxBytes})});`));
+  const result=await this.run(await this.targetCode(tabId,`return target.evaluate(p=>(${imageRuntime.toString()})(p,${declaredAnchorHref.toString()},${referenceLength.toString()}),${scriptValue({selector,maxNodes,maxItems,maxChars,maxBytes})});`));
   const after=await this.identity(tabId);if(identityKey(before)!==identityKey(after))throw Error('Image source document changed');
   if(result?.error)throw Error('Image source read: '+result.error);return {kind:'image-sources',...result};
  },

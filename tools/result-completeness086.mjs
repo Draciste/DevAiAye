@@ -8,11 +8,24 @@ const observationKinds=new Set(['content-observation084','progressive-open084'])
 // Raw renderer receipts stay process-local. Public URL projections never act as
 // source witnesses, and serialized data cannot opt into this registry.
 export const projectedReadSources=new WeakMap();
+function scopedReadGaps(v,path,gaps){
+ if(v.coverage?.endReason==='scope-excluded'){
+  const excluded=Object.entries(v.coverage.representations??{}).filter(([,scope])=>scope?.state==='excluded');
+  if(excluded.length)for(const [name] of excluded)gaps.push({path:path+'.coverage.representations.'+name,reason:'scope-excluded'});
+  else gaps.push({path,reason:'scope-excluded'}); // Older retained reads.
+ }
+ if(v.visualInventory?.complete===false)gaps.push({path:path+'.visualInventory',reason:'visual-inventory-incomplete'});
+ if(v.widget?.refsOmitted===true)gaps.push({path:path+'.widget',reason:'widget-references-omitted'});
+ if(v.widget?.valueTruncated===true)gaps.push({path:path+'.widget',reason:'widget-value-truncated'});
+ for(const [i,control] of (Array.isArray(v.widget?.controls)?v.widget.controls:[]).entries())
+  if(control?.coverage?.truncated===true||control?.state==='id-over-limit')
+   gaps.push({path:path+'.widget.controls/'+i,reason:'widget-control-incomplete'});
+}
 function* children(v,path){
  if(v.kind==='progressive-open084'&&observationKinds.has(v.observation?.kind))yield {value:v.observation,path:path+'.observation'};
  // Untagged rows are traversed only in the known top-level projected result
  // collections. A typed record must opt into a recognized protocol shape.
- const wrap=v.kind==='temporal084'||path==='result'&&!v.kind||typeof v.kind==='string'&&/^(batch-|temporal-|source-recipe-|content-observation|site-adapter|field-|snapshot|page-read|subtree)/.test(v.kind);
+ const wrap=v.kind==='temporal084'||v.kind==='article-view'||path==='result'&&!v.kind||typeof v.kind==='string'&&/^(batch-|temporal-|source-recipe-|content-observation|site-adapter|field-|snapshot|page-read|subtree)/.test(v.kind);
  if(wrap){
   if(v.result&&typeof v.result==='object')yield {value:v.result,path:path+'.result'};
   for(const key of ['results','steps','sections'])if(Array.isArray(v[key]))for(const [i,value] of v[key].entries())yield {value,path:path+'.'+key+'/'+i};
@@ -26,13 +39,13 @@ export function resultIncompleteness086(result){
   const add=(reason,guard=guarded)=>gaps.push({path,reason,...(guard?{blocking:true}:{})});
   if(v.batchIncomplete===true)add('batch-incomplete');
   if(v.truncated===true||v.coverage?.truncated===true)add('truncated');
-  if(v.kind==='page-read'){
-   if(v.visualInventory?.complete===false)gaps.push({path:path+'.visualInventory',reason:'visual-inventory-incomplete'});
-   if(v.widget?.refsOmitted===true)gaps.push({path:path+'.widget',reason:'widget-references-omitted'});
-   if(v.widget?.valueTruncated===true)gaps.push({path:path+'.widget',reason:'widget-value-truncated'});
-   for(const [i,control] of (Array.isArray(v.widget?.controls)?v.widget.controls:[]).entries())
-    if(control?.coverage?.truncated===true||control?.state==='id-over-limit')
-     gaps.push({path:path+'.widget.controls/'+i,reason:'widget-control-incomplete'});
+  if(v.kind==='page-read')scopedReadGaps(v,path,gaps);
+  if(v.kind==='frame-read050'){
+   if(['scope-not-found','scope-ambiguous'].includes(v.state))add(v.reason??v.state);
+   if(v.read){
+    if(v.read.coverage?.truncated===true)gaps.push({path:path+'.read',reason:'truncated'});
+    scopedReadGaps(v.read,path+'.read',gaps);
+   }
   }
   for(const key of ['state','status'])if(incomplete.has(v[key]))add(v[key],guarded||(v[key]==='drift'?!dataDrift(v):blocking(v[key])));
   if(v.kind==='site-adapter061'&&Array.isArray(v.issues))for(const issue of v.issues)if(blocking(issue)&&issue!=='recipe-drift')add(issue,true);

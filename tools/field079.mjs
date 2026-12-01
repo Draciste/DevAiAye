@@ -1,5 +1,5 @@
 import {scriptValue} from './script-data.mjs';
-import {declaredAnchorHref,imageRuntime} from './browser-pipeline.mjs';
+import {declaredAnchorHref,imageRuntime,referenceLength} from './browser-pipeline.mjs';
 import {createRequire} from 'node:module';
 import {inspectData066} from './data-boundary066.mjs';
 const integer=(minimum,maximum)=>({type:'integer',minimum,maximum});
@@ -29,7 +29,7 @@ export async function observeElementRuntime079(p){
 }
 
 // Bounded light-DOM traversal; labels identify declarations, never original quality.
-export function visualDetailsRuntime079(p,anchorHref=declaredAnchorHref){
+export function visualDetailsRuntime079(p,anchorHref=declaredAnchorHref,lengthOf=referenceLength){
  const roots=document.querySelectorAll(p.selector);if(roots.length!==1)return {state:roots.length?'ambiguous':'inaccessible',matches:roots.length};
  let node=roots[0],visited=0,chars=0,truncated=false,labelsClipped=0;
  const canvases=[],links=[];
@@ -56,10 +56,12 @@ export function visualDetailsRuntime079(p,anchorHref=declaredAnchorHref){
  const clip=v=>{const s=String(v??'');let out=s.slice(0,Math.max(0,Math.min(2048,p.maxChars-chars)));
   if(out.length<s.length&&/[\uD800-\uDBFF]$/.test(out)&&/[\uDC00-\uDFFF]/.test(s.charAt(out.length)))out=out.slice(0,-1);chars+=out.length;if(out.length<s.length)truncated=true;return out;};
  while(node&&visited<p.maxNodes){visited++;if(node.nodeType===1){const tag=node.tagName?.toLowerCase();if(tag==='canvas'&&canvases.length>=p.maxItems){truncated=true;}else if(tag==='canvas'){const r=node.getBoundingClientRect();canvases.push({backing:{width:node.width,height:node.height},cssBox:{width:r.width,height:r.height},meaning:'Canvas contents and rendered source unknown'});}else if(tag==='a'){const href=node.getAttribute('href')||node.getAttribute('xlink:href')||'',rel=node.getAttribute('rel')||'',download=node.getAttribute('download');const {text:label,clipped:sourceClipped}=boundedText(node);if(/original|download|permalink|permanent|full.?size|stáhn|originál/i.test(label+' '+href+' '+rel)||download!==null){if(links.length<p.maxItems){
-   const resolvedHref=clip(anchorHref(node));
+   const resolvedHref=anchorHref(node),length=lengthOf(resolvedHref,p.maxChars-chars,Math.min(p.maxChars-chars,2048));
+   if(length===null)truncated=true;
+   else chars+=resolvedHref.length;
    const emittedLabel=clip(label);
    if(!sourceClipped&&emittedLabel.length<label.length)labelsClipped++;
-   links.push({href:resolvedHref,text:emittedLabel,rel:clip(rel),download:download===null?null:clip(download),meaning:'Candidate based on declaration or label; original and availability unverified'});
+   links.push({...(length===null?{omittedFields:['href']}:{href:resolvedHref}),text:emittedLabel,rel:clip(rel),download:download===null?null:clip(download),meaning:'Candidate based on declaration or label; original and availability unverified'});
   }else truncated=true;}}}
  if(chars>=p.maxChars){truncated=true;break;}if(node.firstChild){node=node.firstChild;continue;}while(node&&node!==roots[0]&&!node.nextSibling)node=node.parentNode;if(node===roots[0]){node=null;break;}node=node?.nextSibling;}
  if(node)truncated=true;return {state:'observed',canvases,links,coverage:{visited,truncated,labelsClipped,scope:'Selected main-document light DOM subtree; child frames and shadow roots excluded',linkSelection:'Bounded label/href/rel/download hints; not exhaustive'}};
@@ -71,12 +73,13 @@ export const field079Methods={
   let images,details,documentCollectionMs=null;
   if(collection==='separate'){
    images=await this.imageSources(id,p);
-   details=await this.run(await this.targetCode(id,`return target.evaluate(p=>(${visualDetailsRuntime079.toString()})(p,${declaredAnchorHref.toString()}),${scriptValue(p)});`));
+   details=await this.run(await this.targetCode(id,`return target.evaluate(p=>(${visualDetailsRuntime079.toString()})(p,${declaredAnchorHref.toString()},${referenceLength.toString()}),${scriptValue(p)});`));
   }else{
    const sample=await this.run(await this.targetCode(id,`return target.evaluate(p=>{
     const started=performance.now();
     const anchorHref=${declaredAnchorHref.toString()};
-    const images=(${imageRuntime.toString()})(p,anchorHref),details=(${visualDetailsRuntime079.toString()})(p,anchorHref);
+    const lengthOf=${referenceLength.toString()};
+    const images=(${imageRuntime.toString()})(p,anchorHref,lengthOf),details=(${visualDetailsRuntime079.toString()})(p,anchorHref,lengthOf);
     return {images,details,documentCollectionMs:performance.now()-started};
    },${scriptValue(p)});`));
    await finish(this,id,b,before);
@@ -85,7 +88,10 @@ export const field079Methods={
   }
   if(collection==='separate')await finish(this,id,b,before);
   const collectionMs=performance.now()-started;
-  const result={kind:'visual-source-bundle079',source:{tabId:id,...before,frame:'main document'},images,details,collection,limits:['Selected representation only; rendered image and original quality are unverified.','Main document light DOM only; no child frame, shadow root or virtualized/unloaded content coverage.','No download, fetch, OCR or pixel inspection. Links are candidates and are not ranked as originals.']};const formatStart=performance.now();
+  const result={kind:'visual-source-bundle079',source:{tabId:id,...before,frame:'main document'},images,details,collection,
+   evidence:{declarations:details.state,canvasGeometry:details.canvases?.length?'observed':'no-observation',
+    renderedPixels:{state:'not-observed',method:'browser.captureVisual'},networkResources:{state:'not-observed',method:'browser.diagnoseRoutes'}},
+   limits:['Selected representation only; rendered image and original quality are unverified.','Main document light DOM only; no child frame, shadow root or virtualized/unloaded content coverage.','No download, fetch, OCR or pixel inspection. Links are candidates and are not ranked as originals.']};const formatStart=performance.now();
   const payloadBytes=Buffer.byteLength(JSON.stringify(result),'utf8');
   result.measurement={documentCollectionMs,collectionAndIdentityMs:collectionMs,formatMs:performance.now()-formatStart,payloadBytes,scope:'UTF-8 JSON before measurement and transport envelopes'};
   if(Buffer.byteLength(JSON.stringify(result),'utf8')>p.maxBytes)throw Error('Result exceeds maxBytes; reduce bounds');return result;}

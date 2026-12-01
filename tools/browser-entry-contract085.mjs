@@ -61,10 +61,16 @@ export function browserMcpInvocation085(action,{method,kind}={}){
  if(action==='open')Object.assign(exampleArguments,{url:'https://example.test/',navigationTimeoutMs:30000});
  if(['claim','closeOwned','release'].includes(action)||action==='dev'&&kind!=='global')exampleArguments.tabId=1;
  if(action==='dev')exampleArguments.request={method:method??'readPage'};
+ const needsHandle=action==='dev'&&kind==='handle';
+ const handleSource=['continueContent','closeContentObservation'].includes(method)?'continuation.handle from the latest observation': 'handle from the method that created or continued this operation';
+ if(needsHandle)exampleArguments.request.handle={tabId:exampleArguments.tabId};
  return {
   tool:'devaiaye_browser',action,...(method?{requestMethod:method}:{}),
   ...(!method?{schemaId:action==='attach'?attachMcpSchemaId085:'browser.'+action}:{}),
   requiredWrapperFields,optionalWrapperFields,exampleArguments,
+  ...(needsHandle?{requiredRequestFields:['method','handle'],exampleBindings:{
+   'request.handle':'Replace the entire placeholder with the exact '+handleSource+' in this same session. Use its tabId as the wrapper tabId.'
+  }}:{}),
   meaning:action==='dev'
    ? 'Example shows the outer MCP wrapper. Supply the selected method inputs in request; include tabId for a tab or handle method.'
    : 'Supply these fields directly in the MCP arguments object. Use an authorized session and real target values.'

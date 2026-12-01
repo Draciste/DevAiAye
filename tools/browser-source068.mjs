@@ -28,7 +28,7 @@ function sample(root,{o,read,visible}){
  if(o.text!==undefined){let node=root,visited=0,offset=0;while(node){if(++visited>10000)return {state:'incomplete',reason:'text-node-budget'};if(node.nodeType===3){const s=node.substringData(0,o.text.length-offset+1);if(offset+s.length>o.text.length||o.text.slice(offset,offset+s.length)!==s)return {state:'not-ready'};offset+=s.length;}if(node.firstChild){node=node.firstChild;continue;}while(node&&node!==root&&!node.nextSibling)node=node.parentNode;if(node===root)break;node=node?.nextSibling;}if(offset!==o.text.length)return {state:'not-ready'};}
  const result=read(o,root);if(result.error)return {state:result.error==='source_changed'||result.error==='document_changed'?'source-changed':'incomplete',reason:result.error};
  if(!root.isConnected||root.ownerDocument!==document)return {state:'source-changed'};
- return {state:result.coverage.truncated?'partial':'matched',read:result};
+ return {state:result.coverage.truncated||result.coverage.endReason==='scope-excluded'?'partial':'matched',read:result};
 }
 export const browserSource068Methods={async waitAndRead068(tabId,input={}){
  const o=options(input),guard=originalClaimGuard083(this,tabId);

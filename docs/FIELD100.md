@@ -68,7 +68,10 @@ and reuse the existing browser permissions and ownership records.
   `recipeSurface:"mcp"` if using that MCP connection. Use a small
   `visualInventory` count to list scoped visual-element and frame-owner boxes.
   Add `visualTypes:["canvas","iframe"]` to spend that budget on relevant
-  types. Filtering occurs before the item limit.
+  types. Filtering occurs before the item limit. For canvas, the inventory
+  reports backing dimensions and CSS geometry separately. Use
+  `captureVisual` for current pixels and `diagnoseRoutes` for declarations
+  and existing Resource Timing. Each observation has its own scope.
   Follow `frameSummary` and the selected `readTarget` into embedded documents.
   Pass the same receipt as `diagnoseRoutes.frameTarget` for passive child
   document discovery. A stale target returns `source-changed`; obtain a new
@@ -79,7 +82,13 @@ and reuse the existing browser permissions and ownership records.
 Use `readPage` with `widgetState:true` on a selected control to read its
 declared `aria-controls` targets, layout visibility, bounded grid text and
 mounted listbox options. The option fields report local ARIA declarations
-and bounded DOM labels. For computed accessible names, use an ARIA snapshot.
+and bounded DOM labels. `listboxActiveReference` reports the resolution
+state and observed match count. A long ID may be omitted from display even
+when the active relationship was resolved. Ambiguous candidates have
+`active:null`. With `relatedContext:true`, inspect `descriptions` and
+`nameSources` for declared labels and resolved same-tree reference text.
+Use `observe` with `source:"aria"` and the selected control for the
+browser-derived accessible name.
 Use `includeFormValues:true` only when the selected value is needed. Compare
 the local state before and after the action when establishing a change.
 
@@ -87,7 +96,11 @@ To read a large mounted table, select a table, grid, row group or row and pass
 `gridPage:{rows:20}`. Use its returned `nextOffset` as `gridPage.offset` and
 `gridPage.document` as `gridPage.expectedDocument` with the same selection and
 visibility options. Check `completeWithinPage` and `hasMore`. If the page could
-not be completed, adjust the row, node or text bounds before continuing.
+not be completed, inspect `gridPage.reasons` and `coverage.nextSteps`.
+`hasMore:true` can mean eligible rows were omitted from the requested page.
+With `continuationUnavailable:"incomplete-page"`, retry the same page
+reference and selection before advancing. Apply a suggested `optionsPatch`
+to the original read, or narrow the scope and start a fresh read.
 General DOM prose is omitted from this mode. This is pagination of mounted
 DOM rows, which can change without navigation. It does not enumerate
 unmounted virtual rows or server-side pages.
@@ -95,7 +108,11 @@ unmounted virtual rows or server-side pages.
 For drift detection, opt in with `gridPage:{rows:20,guardContinuation:true}`,
 then pass `gridPage:{rows:20,cursor:previous.gridPage.nextCursor}` and keep
 the selection, visibility and exclusions. The cursor compares document,
-root, options and a bounded fingerprint of the preceding DOM. It may
+structural address, options and a bounded fingerprint of the preceding DOM.
+`cursorCoverage` identifies the observed attributes and listbox selection
+state. An equivalent replacement at the same DOM address can pass the
+structural test. Identity of that live element and changes outside the
+observed prefix remain unverified. The cursor may
 reject a changed or unverified prefix, and can be unavailable when the
 witness budget runs out. Restart from the current root if the prefix
 changed. This is a local drift check, not a transactional dataset snapshot.
@@ -107,14 +124,23 @@ An ARIA listbox root uses the same bounds and continuation fields.
 instead of table rows. A cell or cell descendant uses
 `gridStructure:true` to read its row context. `readFrame050` accepts
 `gridPage`, `widgetState` and `visualTypes` for the selected child document.
+An explicit frame CSS selector must match exactly one element.
+
+Use `textBlocks:true` for an opt-in bounded DOM view with line breaks
+between blocks and controls. The default retains the original concatenated
+DOM text. Structured control URLs and IDs that exceed the output budget
+appear in that item's `omittedFields`. Prose previews may still be shortened.
 
 For `timedObservations`, `delayedRead` and `runTimedCommands`, a
 `readPage` with `urlMode:"path"` projects the corresponding receipt URL
 as well as the read. The run source is projected if any scheduled read
 requests it. Source continuity still checks the exact acquired URL and
 document internally. A clipped requested visual inventory or widget
-returns a partial status. A complete grid page may have additional rows
-without making that page partial.
+returns a partial status. If the selected scope is excluded, the requested
+representations are marked `excluded`. Workflow skips steps that depend
+on the incomplete result by default. A caller can explicitly accept a partial read with
+`acceptPartialSteps`. An acquired empty representation is a valid result.
+A complete grid page may have additional rows without making that page partial.
 
 [Playwright actionability](https://playwright.dev/docs/actionability)
 · [Playwright downloads](https://playwright.dev/docs/downloads)

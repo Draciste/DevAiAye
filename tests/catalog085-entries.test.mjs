@@ -42,6 +42,17 @@ test('actual stdio MCP returns qualified contracts and rejects missing or mispla
  const open=value(await call('devaiaye_catalog',{id:'browser.open',minimal:true})).item.invoke.mcp;
  assert.ok(open.optionalWrapperFields.includes('navigationTimeoutMs'));assert.ok(!open.optionalWrapperFields.includes('timeoutMs'));
  await call('devaiaye_browser',{session:'audit085',action:'attach'});
+ const continuation=value(await call('devaiaye_schema',{method:'browser.continueContent'})).mcp;
+ assert.ok(continuation.requiredRequestFields.includes('handle'));
+ assert.match(continuation.exampleBindings['request.handle'],/continuation\.handle/);
+ const example=continuation.exampleArguments;
+ assert.equal(example.request.handle.tabId,example.tabId);
+ const observed=value(await call('devaiaye_browser',{session:'audit085',action:'dev',tabId:example.tabId,request:{method:'observeContent'}}));
+ example.session='audit085';
+ example.request.handle=observed.continuation.handle;
+ const continued=await call(continuation.tool,example);
+ assert.equal(continued.isError,undefined);
+ assert.equal(value(continued).state,'observed');
  for(const a of [{action:'open'},{action:'open',url:'https://example.test/',timeoutMs:1500},{action:'claim'},{action:'closeOwned'},{action:'dev'},{action:'tabs',url:'https://example.test/'}]){r=await call('devaiaye_browser',{session:'audit085',...a});assert.equal(r.isError,true);assert.equal(value(r).code,'INVALID_MCP_INPUT');assert.equal(value(r).effectUnknown,false);}
  r=await call('devaiaye_browser',{session:'audit085',action:'tabs'});assert.equal(value(r).effects,0);r=await call('devaiaye_browser',{session:'audit085',action:'open',url:'https://example.test/'});assert.equal(value(r).effects,1);
  }finally{await client.close();}

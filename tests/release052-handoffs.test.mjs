@@ -6,11 +6,12 @@ import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {dirname,join} from 'node:path';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {runInNewContext} from 'node:vm';
 import {BrowserAccess} from '../tools/browser-access.mjs';
+import {readWorkflowRun084} from '../tools/run-evidence084.mjs';
 import {describeCatalogue} from '../tools/function-catalogue.mjs';
 import {mcpErrorResult} from '../tools/mcp-result.mjs';
 import {observationUsage082} from '../tools/observation082.mjs';
@@ -137,7 +138,7 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
  const server=createServer((req,res)=>{
   if(req.url==='/child.xml'){
    res.writeHead(200,{'Content-Type':'application/xml; charset=utf-8'});
-   res.end('<inventory><title>Kniha 42</title></inventory>');
+   res.end('<inventory><title>Kniha 42</title><title>Další titul</title></inventory>');
    return;
   }
   if(req.url==='/routes'){
@@ -153,7 +154,10 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
    '<input id="list-query" role="combobox" aria-controls="options" aria-activedescendant="first-option">'+
    '<input id="large-widget" aria-controls="choices a b c d">'+
    '<div id="options" role="listbox"><div id="first-option" role="option" aria-selected="true">Česká</div><div role="option" aria-label="All other options">Other</div></div>'+
-   '<canvas id="canvas" width="32" height="24"></canvas><svg width="20" height="25"></svg>'+
+   '<section id="exclude-test"><canvas id="canvas" width="32" height="24"></canvas></section><svg width="20" height="25"></svg>'+
+   '<div id="empty-source"></div><nav id="links-test"><a href="/reference?long=destination">Original</a><a href="/second">Second</a></nav>'+
+   '<button id="context" aria-describedby="hint" aria-labelledby="accessible">DOM text</button>'+
+   '<p id="hint">Description</p><p id="accessible">Accessible name</p>'+
    '<iframe src="/child.xml"></iframe><iframe src="/routes"></iframe></main>');
  });
  server.listen(0,'127.0.0.1');
@@ -200,6 +204,8 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
  assert.deepEqual(visual.visualInventory.items.map(x=>x.tag),['canvas','svg']);
  assert.equal(visual.visualInventory.complete,false);
  assert.equal(visual.visualInventory.items[0].box.width,32);
+ assert.deepEqual(visual.visualInventory.items[0].backingSize,{width:32,height:24});
+ assert.ok(visual.coverage.nextSteps.some(item=>item.method==='browser.captureVisual'));
  const filtered=await client.readPage(1,{selector:'main',visualInventory:1,visualTypes:['canvas']});
  assert.equal(filtered.visualInventory.complete,true);
  assert.deepEqual(filtered.visualInventory.items.map(x=>x.id),['canvas']);
@@ -212,6 +218,39 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
  assert.equal(widget.widget.controls[0].layoutVisible,true);
  assert.deepEqual(widget.widget.controls[0].grid.rows.map(row=>row.cells[0].text),['Alpha','Almond','Alpine']);
  assert.equal((await client.readPage(1,{selector:'#query',widgetState:true})).widget.value,undefined);
+ for(const [args,field] of [[{selector:'['},'selector'],[{target:{selector:'['}},'target.selector'],[{selector:'#one',exclude:['#nothing','[']},'exclude/1']]){
+  await assert.rejects(client.readPage(1,args),error=>{
+   const receipt=mcpErrorResult(error);
+   assert.equal(receipt.code,'READ_PAGE_INVALID_SELECTOR');
+   assert.equal(receipt.dispatch,'attempted-result-unusable');
+   assert.equal(receipt.diagnostic.field,field);
+   return true;
+  });
+ }
+ const links={selector:'#links-test',independentBudgets:true};
+ assert.equal((await client.readPage(1,links)).text,'OriginalSecond');
+ assert.equal((await client.readPage(1,{...links,textBlocks:true})).text,'Original\nSecond');
+ const shortLink=(await client.readPage(1,{...links,maxChars:34})).items[0];
+ assert.equal(shortLink.href,'/reference?long=destination');
+ assert.equal(shortLink.resolvedHref,undefined);
+ assert.deepEqual(shortLink.omittedFields,['resolvedHref']);
+ const completeLink=(await client.readPage(1,links)).items[0];
+ assert.equal(completeLink.resolvedHref,origin+'/reference?long=destination');
+ for(const collection of ['combined','separate']){
+  const bundle=await client.visualSourceBundle079(1,{selector:'#links-test',maxChars:8,collection});
+  assert.deepEqual(bundle.details.links[0].omittedFields,['href']);
+  assert.equal(bundle.details.links[0].href,undefined);
+  assert.equal(bundle.evidence.renderedPixels.state,'not-observed');
+ }
+ const context=await client.readPage(1,{selector:'#context',relatedContext:true});
+ assert.equal(context.text,'DOM text');
+ assert.equal(context.relatedContext.descriptions[0].text,'Description');
+ assert.equal(context.relatedContext.nameSources.labelledBy[0].text,'Accessible name');
+ assert.equal(context.relatedContext.nameSources.browserAccessibleName,'not-observed');
+ assert.match((await client.observe(1,{selector:'#context',source:'aria'})).items.join(' '),/Accessible name/);
+ await page.locator('#hint').evaluate(el=>{const duplicate=el.cloneNode();duplicate.textContent='Other';el.before(duplicate);});
+ const duplicateContext=await client.readPage(1,{selector:'#context',relatedContext:true});
+ assert.deepEqual(duplicateContext.relatedContext.descriptions[0],{id:'hint',state:'ambiguous',matches:2,complete:false});
  await assert.rejects(client.readPage(1,{selector:'.duplicate'}),error=>{
   assert.equal(error.code,'READ_PAGE_SCOPE_AMBIGUOUS');
   assert.match(error.diagnostic.next,/current document/);
@@ -233,6 +272,22 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
  assert.equal(laterOptions.gridPage.hasMore,false);
  const listWidget=await client.readPage(1,{selector:'#list-query',widgetState:true});
  assert.equal(listWidget.widget.controls[0].options[0].active,true);
+ const continueList=()=>client.readPage(1,{selector:'#options',gridPage:{rows:1,cursor:list.gridPage.nextCursor}});
+ await page.locator('#options').evaluate(el=>el.firstElementChild.setAttribute('aria-labelledby','accessible'));
+ await assert.rejects(continueList(),{code:'READ_PAGE_GRID_CONTINUATION_CHANGED'});
+ await page.locator('#options').evaluate(el=>el.firstElementChild.removeAttribute('aria-labelledby'));
+ const longId='a'.repeat(129);
+ await page.locator('#options').evaluate((el,id)=>{el.firstElementChild.id=id;el.setAttribute('aria-activedescendant',id);},longId);
+ await assert.rejects(continueList(),{code:'READ_PAGE_GRID_CONTINUATION_CHANGED'});
+ const longer=await client.readPage(1,{selector:'#options',gridPage:{rows:2}});
+ assert.deepEqual(longer.listboxOptions.map(option=>option.active),[true,false]);
+ assert.equal(longer.listboxOptions[0].idOmitted,true);
+ assert.equal(longer.listboxActiveReference.state,'unique');
+ await page.locator('#options').evaluate((el,id)=>{el.lastElementChild.id=id;},longId);
+ const duplicate=await client.readPage(1,{selector:'#options',gridPage:{rows:2}});
+ assert.deepEqual(duplicate.listboxOptions.map(option=>option.active),[null,null]);
+ assert.equal(duplicate.listboxActiveReference.matches,2);
+ assert.equal(duplicate.gridPage.completeWithinPage,false);
  const first=await client.readPage(1,{selector:'#choices',gridPage:{rows:2}});
  assert.deepEqual(first.grid.rows.map(row=>row.cells[0].text),['Alpha','Almond']);
  assert.equal(first.gridPage.nextOffset,2);
@@ -242,6 +297,8 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
  const guarded=await client.readPage(1,{selector:'#choices',gridPage:{rows:2,guardContinuation:true}});
  const cursor=guarded.gridPage.nextCursor;
  assert.ok(cursor);
+ assert.equal(guarded.gridPage.cursorCoverage.liveElementIdentity,'unverified');
+ await page.locator('#choices').evaluate(el=>el.replaceWith(el.cloneNode(true)));
  assert.equal((await client.readPage(1,{selector:'#choices',gridPage:{rows:2,cursor}})).grid.rows[0].cells[0].text,'Alpine');
  await assert.rejects(client.readPage(1,{selector:'#other',gridPage:{rows:2,cursor}}),{code:'READ_PAGE_GRID_CONTINUATION_CHANGED'});
  await page.locator('#choices').evaluate(el=>{el.insertRow(0).insertCell().textContent='Inserted';});
@@ -249,6 +306,18 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
  const clipped=await client.readPage(1,{selector:'#choices',maxChars:2,gridPage:{rows:2}});
  assert.equal(clipped.gridPage.completeWithinPage,false);
  assert.equal(clipped.gridPage.nextOffset,null);
+ const lowItems={selector:'#choices',maxItems:1,gridPage:{rows:4,guardContinuation:true}};
+ const capped=await client.readPage(1,lowItems);
+ assert.equal(capped.gridPage.returned,1);
+ assert.equal(capped.gridPage.visitedRows,4);
+ assert.equal(capped.gridPage.hasMore,true);
+ assert.equal(capped.gridPage.continuationUnavailable,'incomplete-page');
+ assert.equal(capped.gridPage.nextCursor,null);
+ const retry=capped.coverage.nextSteps.find(step=>step.optionsPatch?.maxItems);
+ const retried=await client.readPage(1,{...lowItems,...retry.optionsPatch});
+ assert.equal(retried.gridPage.returned,4);
+ assert.equal(retried.gridPage.completeWithinPage,true);
+ assert.equal(retried.gridPage.hasMore,false);
  const {frames}=await client.frameSummary(1,{includeReadTargets:true});
  const target=frames.find(row=>row.readTarget).readTarget;
  const xml=await client.readFrame050(1,{target});
@@ -257,7 +326,11 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
  const absent=await client.readFrame050(1,{target,selector:'body'});
  assert.equal(absent.reason,'selector-no-match');
  assert.equal((await client.readFrame050(1,{target,selector:'['})).reason,'invalid-selector');
- assert.equal((await client.readFrame050(1,{target,selector:'title'})).read.text,'Kniha 42');
+ const multiple=await client.readFrame050(1,{target,selector:'title'});
+ assert.equal(multiple.state,'scope-ambiguous');
+ assert.equal(multiple.matches,2);
+ assert.equal(multiple.read,undefined);
+ assert.equal((await client.readFrame050(1,{target,selector:'title:first-child'})).read.text,'Kniha 42');
  const routeFrame=frames.find(row=>row.url?.endsWith('/routes')).readTarget;
  const routes=await client.diagnoseRoutes(1,{frameTarget:routeFrame,details:true,includePerformance:true});
  assert.equal(routes.state,'observed');
@@ -283,7 +356,7 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
  const limitedWidget=await client.delayedRead(1,{delayMs:0,options:{selector:'#large-widget',widgetState:true}});
  assert.equal(limitedWidget.status,'partial');
  assert.equal(limitedWidget.steps[1].result.widget.refsOmitted,true);
- const execute=(id,method,args)=>client.runWorkflow(1,{runId:id,full:true,plan:{preset:'read',steps:[
+ const execute=(id,method,args,settings={})=>client.runWorkflow(1,{runId:id,full:true,...settings,plan:{preset:'read',steps:[
   {id:'sample',kind:'read',method,args},
   {id:'dependent',kind:'read',method:'readPage',args:{selector:'#one'},dependsOn:['sample']},
  ]}});
@@ -295,6 +368,24 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
  }
  const partial=await execute('limited','readPage',{selector:'main',visualInventory:1});
  assert.deepEqual(partial.full.steps.map(step=>step.status),['partial','skipped-dependency']);
+ const excludedRead={selector:'#canvas',exclude:['#exclude-test'],visualInventory:1,widgetState:true};
+ const omitted=await client.readPage(1,excludedRead);
+ for(const name of ['dom','visualInventory','widget'])assert.equal(omitted.coverage.representations[name].state,'excluded');
+ assert.equal(omitted.visualInventory,undefined);
+ for(const [id,method,args] of [['excluded','readPage',excludedRead],['excluded-timed','delayedRead',{delayMs:0,options:excludedRead}]]){
+  const flow=await execute(id,method,args,{persist:true});
+  assert.equal(flow.steps[0].readRecovery.reason,'scope-excluded');
+  for(const steps of [flow.steps,flow.full.steps,(await readWorkflowRun084({directory:dirname(flow.checkpoint)})).steps]){
+   assert.deepEqual(steps.map(step=>step.status),['partial','skipped-dependency']);
+  }
+ }
+ assert.equal((await client.waitAndRead068(1,{selector:'#canvas',exclude:['#exclude-test'],timeoutMs:1000})).state,'partial');
+ const empty=await execute('empty-acquired','readPage',{selector:'#empty-source',visualInventory:1});
+ assert.deepEqual(empty.full.steps.map(step=>step.status),['completed','completed']);
+ assert.deepEqual(empty.full.steps[0].result.visualInventory.items,[]);
+ const accepted=await execute('accepted','readPage',excludedRead,{acceptPartialSteps:['sample']});
+ assert.deepEqual(accepted.full.steps.map(step=>step.status),['completed','completed']);
+ assert.equal(accepted.full.steps[0].result.partialAcceptance,'explicit acceptPartialSteps');
  const bounded=await execute('grid','readPage',{selector:'#choices',gridPage:{rows:1}});
  assert.equal(bounded.full.steps[0].result.gridPage.hasMore,true);
  assert.deepEqual(bounded.full.steps.map(step=>step.status),['completed','completed']);

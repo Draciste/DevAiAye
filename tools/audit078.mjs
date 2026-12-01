@@ -18,6 +18,7 @@ const readProperties={exclude:{type:'array',maxItems:50,items:selector},includeF
 const observeAfter={type:'object',additionalProperties:false,properties:{selector,exclude:{type:'array',maxItems:30,items:text},maxNodes:integer(100000),maxChars:integer(100000),maxItems:integer(1000),collectControls:{type:'boolean'},full:{type:'boolean'},acknowledgeCost:{type:'boolean'}},allOf:[{if:{required:['full'],properties:{full:{const:true}}},then:{required:['acknowledgeCost'],properties:{acknowledgeCost:{const:true}}}}]};
 export const audit078Schemas={
  readPage:{type:'object',additionalProperties:false,properties:{...locator,...readProperties,independentBudgets:{type:"boolean"},gridStructure:{type:"boolean"},visibility:{enum:["dom","css-visible"]},frameOwnerHint:{type:"boolean"},visualContentHint:{type:"boolean"},
+  textBlocks:{type:'boolean',description:'Preserve boundaries between selected DOM blocks and controls with newlines within the text budget.'},
   visualInventory:{type:'integer',minimum:0,maximum:24,description:'Opt-in bounded list of visual elements and frame owners with CSS boxes; zero disables it.'},
   visualTypes:{type:'array',minItems:1,uniqueItems:true,items:{enum:['canvas','svg','video','embed','object','iframe','frame']},description:'Restrict visualInventory to the selected element types before applying its item limit.'},
   widgetState:{type:'boolean',description:'Read the selected control and its directly declared aria-controls targets. Values require includeFormValues.'},

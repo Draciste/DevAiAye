@@ -4,7 +4,7 @@ import {scriptValue} from './script-data.mjs';
 import {fieldRuntimeSource} from './field-runtime.mjs';
 import {originalClaimGuard083} from './claim-guard083.mjs';
 import {inspectData066} from './data-boundary066.mjs';
-import {gridReadRecovery,validateReadPageOptions} from './browser-workflow.mjs';
+import {gridPageNextStep,gridReadRecovery,validateReadPageOptions} from './browser-workflow.mjs';
 import {audit078Schemas} from './audit078.mjs';
 
 const natural=(n,max)=>Number.isSafeInteger(n)&&n>=0&&n<=max;
@@ -93,18 +93,23 @@ export const frameSummaryMethods={
   if(selector!==undefined&&(typeof selector!=='string'||!selector.trim()||selector.length>1024)||!natural(maxNodes,10000)||!maxNodes||!natural(maxChars,32000)||!maxChars||!natural(maxItems,200)||!maxItems)throw Error('Invalid frame read bounds or selector');
   const {req}=validateReadPageOptions({...readOptions,maxNodes,maxChars,maxItems,urlMode:'path'});
   const out=await runSelectedFrame(this,tabId,target,{...req,selector:selector??null},`request=>{
-    let root;
-    try{root=request.selector===null?document.body??document.documentElement:document.querySelector(request.selector);}
+    let root,matches;
+    try{
+     if(request.selector===null)root=document.body??document.documentElement;
+     else{matches=document.querySelectorAll(request.selector);root=matches[0];}
+    }
     catch(error){
      if(error.name==='SyntaxError')return {state:'unavailable',reason:'invalid-selector',next:'Correct the CSS selector and repeat with the same frame target.'};
      throw error;
     }
     const scopeChoice={selection:request.selector!==null?'explicit':root===document.body&&root?'body':'document-root',contentType:document.contentType};
-    if(!root)return {state:'scope-not-found',scopeChoice,reason:request.selector===null?'no-document-root':'selector-no-match'};
+    if(!root)return {state:'scope-not-found',scopeChoice,reason:request.selector===null?'no-document-root':'selector-no-match',matches:0};
+    if(matches?.length>1)return {state:'scope-ambiguous',scopeChoice,reason:'selector-multiple-matches',matches:matches.length,next:'Narrow the CSS selector to one element in this same frame.'};
     const read=(${fieldRuntimeSource})(request,root);
     return read.error?{state:'unavailable',reason:read.error,scopeChoice}:{state:'observed',read,scopeChoice};
    }`);
-  return {kind:'frame-read050',...out,...(Object.hasOwn(gridReadRecovery,out.reason)?{next:gridReadRecovery[out.reason]}:{}),
+  const paging=gridPageNextStep(out.read,req,{method:'browser.readFrame050',maxItems:200,maxChars:32000,maxNodes:10000});
+  return {kind:'frame-read050',...out,...(paging?{nextStep:paging}:{}),...(Object.hasOwn(gridReadRecovery,out.reason)?{next:gridReadRecovery[out.reason]}:{}),
    target,scope:'Read-only light DOM of the selected frame document. The frame reference belongs to the originating Playwright connection. Re-inventory after a source change.'};
  }
 };
@@ -112,5 +117,5 @@ export const frameReadTarget={type:'object',additionalProperties:false,required:
 const frameBound=maximum=>({type:'integer',minimum:1,maximum});
 export const frameSummarySchemas={
  frameSummary:{type:'object',properties:{provider:{enum:['playwright','both']},maxFrames:frameBound(1000),includeReadTargets:{type:'boolean'}},allOf:[{if:{properties:{includeReadTargets:{const:true}},required:['includeReadTargets']},then:{properties:{maxFrames:frameBound(24)}}}],additionalProperties:false},
- readFrame050:{type:'object',properties:{target:frameReadTarget,selector:{type:'string',minLength:1,maxLength:1024,pattern:'\\S'},maxNodes:frameBound(10000),maxChars:frameBound(32000),maxItems:frameBound(200),gridStructure:{type:'boolean'},collectControls:{type:'boolean'},independentBudgets:{type:'boolean'},visibility:{enum:['dom','css-visible']},visualInventory:audit078Schemas.readPage.properties.visualInventory,visualTypes:audit078Schemas.readPage.properties.visualTypes,gridPage:audit078Schemas.readPage.properties.gridPage,widgetState:{type:'boolean'}},required:['target'],additionalProperties:false}
+ readFrame050:{type:'object',properties:{target:frameReadTarget,selector:{type:'string',minLength:1,maxLength:1024,pattern:'\\S'},maxNodes:frameBound(10000),maxChars:frameBound(32000),maxItems:frameBound(200),gridStructure:{type:'boolean'},collectControls:{type:'boolean'},independentBudgets:{type:'boolean'},visibility:{enum:['dom','css-visible']},visualInventory:audit078Schemas.readPage.properties.visualInventory,visualTypes:audit078Schemas.readPage.properties.visualTypes,gridPage:audit078Schemas.readPage.properties.gridPage,widgetState:{type:'boolean'},textBlocks:audit078Schemas.readPage.properties.textBlocks},required:['target'],additionalProperties:false}
 };
