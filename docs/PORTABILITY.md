@@ -113,6 +113,42 @@ Use `node bin/devaiaye.mjs doctor --request-file FILE` with
 connecting to Chrome. The media inspection result reports the version of the
 tool it actually invoked.
 
+## Required Chrome diagnostics
+
+A Chrome installation has two host prerequisites for independent diagnosis.
+Check them when setting up Chrome for DevAiAye and when maintaining the
+installation. `npm run setup` handles DevAiAye's own runtime. The host checks
+below use the browser and agent tools selected for the installation.
+Browser-independent commands can use the ordinary runtime setup.
+
+1. **Google Chrome and its built-in DevTools.** In the intended browser,
+   `chrome://version` identifies the running build. For standard Chrome,
+   check **Help → About Google Chrome** (`chrome://settings/help`) or the
+   distribution's package manager. Record a pending restart separately from
+   the running version. For **Chrome for Testing**, compare the selected
+   build with the published build for its channel and platform, keeping an
+   intentional test pin visible. DevTools updates with that browser. To verify
+   actual availability, open its DevTools on a disposable tab outside an
+   active Playwright debugging session. [Google Chrome updates](https://support.google.com/chrome/answer/95414) · [Chrome for Testing channels](https://googlechromelabs.github.io/chrome-for-testing/)
+2. **Google Chrome DevTools for agents.** The official npm package
+   `chrome-devtools-mcp` provides both the `chrome-devtools` CLI and the
+   `chrome-devtools-mcp` server. Reuse the copy selected by the AI host.
+   Run both installed entries with `--version` and compare them with
+   `npm view chrome-devtools-mcp@latest version`. When the host uses absolute
+   Node entry paths, check those exact entries. Running `npx …@latest` tests
+   the version npm resolves for that invocation. If the registry is
+   unreachable, record the installed version and leave freshness unverified.
+   [Official package and setup](https://github.com/ChromeDevTools/chrome-devtools-mcp) · [CLI reference](https://github.com/ChromeDevTools/chrome-devtools-mcp/blob/main/docs/cli.md)
+
+For a missing package, choose a dedicated tools directory and run
+`npm install --prefix "/absolute/path/to/ai-tools" --save-exact chrome-devtools-mcp@latest`.
+Update an existing copy through its owning installation. Connect the chosen
+server using the AI host's documented stdio configuration. An MCP handshake
+and tool listing verify the server. When browser access needs qualification,
+use its normal Chrome approval flow and read a uniquely identified disposable
+tab. Keep the existing Playwright connection and any unrelated tabs intact.
+Routine Playwright sessions can continue to use their existing authorization.
+
 ## Slow emulation and independent time budgets
 
 Keep browser action deadlines, observer lifetimes, whole-workflow limits, outer

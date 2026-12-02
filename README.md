@@ -94,6 +94,14 @@ SHA-256 hashes, and installed under `runtime/toolchains/`. Setup uses the system
 after updating DevAiAye to pick up changed pins. An unchanged media build is
 reused. [Installation and updates](docs/PORTABILITY.md#standard-diagnostic-dependencies)
 
+**Required for Chrome use.** Keep Google Chrome's built-in DevTools and
+Google's separate `chrome-devtools-mcp` package available as a diagnostic
+fallback when Playwright loses a tab or lacks a native observation. DevTools
+updates with the selected Chrome build. The package supplies both the
+`chrome-devtools` CLI and MCP server and has its own release cycle. Check
+both during Chrome setup and maintenance. Reuse an existing installation.
+[Chrome setup and version checks](docs/PORTABILITY.md#required-chrome-diagnostics)
+
 For an existing Chrome profile, install the official [Microsoft Playwright Extension](https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm) and follow the [connection and first-read example](docs/CONNECTION077.md#first-read-in-a-task-owned-tab). For OpenAI Codex, use the [example MCP configuration](mcp.config.example.toml). Other stdio MCP clients can use the same Node command, script path, and environment in their own configuration format.
 
 ## Where to start

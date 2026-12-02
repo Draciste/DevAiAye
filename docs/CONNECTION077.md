@@ -1,5 +1,8 @@
 # Connect an authorized browser
 
+When setting up or maintaining the Chrome host, complete the
+[required DevTools and agent-package checks](PORTABILITY.md#required-chrome-diagnostics).
+
 1. Start Chrome with the intended profile, and install the official [Playwright Extension](https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm) in that profile.
 2. On first setup, copy the checked-in example to a local `bridge.config.json`. Keep settings and credentials specific to your machine.
 
@@ -24,6 +27,14 @@ Use `--interactive-consent` when you want the ordinary extension picker for
 this connection. DevAiAye omits the automatic token on that path.
 
 Use the same session ID and state root throughout an operation. Before replaying an interrupted operation, check its actual effect on the original tab and connection. Close only tabs owned by your task. Detach and Chrome's visible tab group state are separate observations.
+
+If Playwright loses a Page while Chrome still displays it, an independently
+authorized DevTools connection can check the original native tab. An HTTP
+success or a matching URL alone cannot establish tab identity. If Chrome
+reports an extension origin for an ordinary web page, its
+`chrome://process-internals/#web-contents` view can expose the effective
+site. Compare its ID with the installed manifest and `chrome://apps` for
+legacy hosted apps. Internal diagnostics vary by Chrome build.
 
 ## First read in a task-owned tab
 
