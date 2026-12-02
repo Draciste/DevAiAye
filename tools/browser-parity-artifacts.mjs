@@ -107,7 +107,7 @@ export const parityBrowserMethods={
     {field:r.field,next:'Correct the indicated selector or font before requesting another capture.'});
    if(r?.refused==='deadline')throw captureRefusal('CAPTURE_DEADLINE','Screenshot ran out of capture time',r.phase,
     {limit:captureTimeoutMs,unit:'milliseconds',...(r.phase==='during-capture'?{browserEffects:'capture-may-have-changed-scroll-or-animation'}:{}),
-     next:'Check target stability, use a smaller scope or select a suitable captureTimeoutMs and a longer caller deadline.'});
+     next:'Check the selected target with preflight on the same tab, including visibility and focus when available. Then choose a stable element, a smaller capture or a suitable captureTimeoutMs and caller deadline.'});
    if(r?.refused==='pixel-budget')throw captureRefusal('CAPTURE_PIXEL_LIMIT','Screenshot dimensions exceed maxPixels','preflight',
     {width:r.width,height:r.height,limit:maxPixels,unit:'pixels',next:'Choose a smaller element, clip or CSS scale, or explicitly increase maxPixels.'});
    if(r?.refused==='transfer-budget')throw screenshotByteLimit('CAPTURE_BYTE_LIMIT',r.measuredBytes,maxBytes);

@@ -166,7 +166,13 @@ access marker. An HTTP response and a product match are separate
 observations. If a selected field is unresolved, use the same-card
 `nextStep` to recheck the narrower claims and their identity anchors.
 
+For grouped and decimal amounts, the reader uses the currency's minor-unit precision and retains the original field text. If both separators are plausible, supply a known BCP 47 tag in `priceLocale` or inspect the field's declared language. An unsupported or ambiguous format stays unresolved. A separated minor unit can be verified against a visible fraction element or a matching label on the very same node. The candidate records this evidence. Keep seller, branch, delivery charge, order limit and loyalty points as distinct fields on the selected card.
+
 ## Widget state and tables
+
+With `gridStructure:true`, native cells expose declared IDs, scope and spans. Each explicit `headers` ID reports whether it resolves uniquely to a header in the same table. Unresolved or over-budget relationships mark the grid incomplete. Implicit header associations and the screen reader's interpretation require separate evidence.
+
+For a map, viewer or virtual grid, record the frame, panel, selected layer or row keys and viewport before one input. Read the same scope again. A condition such as `{"selector":"#map .tile.loaded","atLeast":1}` accepts several matches. To establish a transition, record the baseline or use the action's transition mode. An already-loaded tile proves presence only. For pixel comparisons, take a second stable baseline at the same bounds and scale to identify changing overlays.
 
 Use `readPage` with `widgetState:true` on a selected control to read its
 declared or same-tree reflected `aria-controls` targets, layout visibility, bounded grid text and

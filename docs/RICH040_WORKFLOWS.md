@@ -296,8 +296,7 @@ The runtime lockfile pins `fast-xml-parser` for bounded DASH XML processing.
 can use those executables directly. Explicit absolute paths and existing compatible
 `runtime/media-tools.local.json` overrides are also supported. Playwright's own
 version-matched media helper is separate. See [installation and updates](PORTABILITY.md#standard-diagnostic-dependencies).
-Real-framework fixtures use separately pinned Three, MapLibre, Plotly and Cytoscape
-in `tests/vendor`; these are not loaded into ordinary target sites.
+Historical qualification used separately pinned Three, MapLibre, Plotly and Cytoscape fixtures. In a source checkout, run the current media regressions with node --test tests/release085-media.test.mjs.
 
 New live qualification is Windows existing Chrome only. Portable Node design and
 synthetic Linux provider tests do not newly qualify Linux/macOS browser behavior.

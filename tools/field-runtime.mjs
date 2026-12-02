@@ -246,7 +246,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
   for(let i=0;i<value.length;i++)hash=Math.imul(hash^value.charCodeAt(i),16777619);
   return Math.imul(hash^65536,16777619);
  };
- const witnessAttributes=['id','role','aria-rowindex','aria-rowcount','aria-label','aria-labelledby','aria-selected','aria-checked','aria-disabled'];
+ const witnessAttributes=['id','role','headers','scope','rowspan','colspan','aria-colindex','aria-rowspan','aria-colspan','aria-rowindex','aria-rowcount','aria-label','aria-labelledby','aria-selected','aria-checked','aria-disabled'];
  let prefix=2166136261,witnessChars=0,witnessNodes=0,witnessComplete=true,nextPrefix=null,cursorMatched=false,gridScope=null;
  function activeNodeIdentity(element){
   if(!element)return '0';
@@ -351,6 +351,40 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
   const {x,y,width,height}=el.getBoundingClientRect();
   return [x,y,width,height].every(Number.isFinite)?{x,y,width,height}:null;
  };
+ let headerIncomplete=false,refCount=0;
+ const headerLookup=new Map();
+ function tableRelations(node){
+  const attributes={};
+  for(const name of ['id','scope','rowspan','colspan','aria-colindex','aria-rowindex','aria-colspan','aria-rowspan']){
+   const raw=node.getAttribute(name);
+   if(raw==null)continue;
+   if(raw.length>128){headerIncomplete=true;continue;}
+   attributes[name]=raw.toWellFormed();
+  }
+  const raw=node.getAttribute('headers');
+  if(raw!=null){
+   const list=raw.length<=1024?raw.trim().split(/[\t\n\f\r ]+/u).filter(Boolean):[];
+   attributes.headers=[];
+   if(raw.length>1024||list.length>16){headerIncomplete=true;attributes.headersTruncated=true;}
+   const owner=node.closest('table');
+   for(const id of list.slice(0,16)){
+    let state='lookup-limit';
+    if(boundedId(id)&&refCount<256){
+     refCount++;
+     let ref=headerLookup.get(id);
+     if(!ref&&headerLookup.size<64){
+      ref=findReference(node.getRootNode(),id);
+      headerLookup.set(id,ref);
+     }
+     if(ref)state=ref.state==='unique'?
+      (ref.target.localName==='th'&&owner&&ref.target.closest('table')===owner?'same-table-header':'different-target'):ref.state;
+    }
+    if(state!=='same-table-header')headerIncomplete=true;
+    attributes.headers.push({id:boundedId(id),state});
+   }
+  }
+  return attributes;
+ }
  const rememberCell=(node,subtreeOnly=false)=>{
   const rowElement=closest(node,isRow);
   if(gridPage&&pageRows.has(rowElement)&&closest(node,isGrid)===pagedOwner)visitedCells++;
@@ -358,7 +392,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
   if(!row)return;
   if(gridCells.size>=maxItems){gridOmitted=true;return;}
   const cell={role:node.getAttribute('role')?.slice(0,32)??node.tagName.toLowerCase(),text:'',
-   ...(subtreeOnly?{textScope:'selected-subtree'}:{})};
+   ...tableRelations(node),...(subtreeOnly?{textScope:'selected-subtree'}:{})};
   row.cells.push(cell);
   gridCells.set(node,cell);
  };
@@ -614,7 +648,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
  const traversalStop=endReason==='end-of-scope'?null:endReason;
  const domReasons=[...(traversalStop?[traversalStop]:[]),...(textOmitted?['text-char-limit']:[]),
   ...(controlCharsOmitted?['control-char-limit']:[]),...(controlsCountOmitted?['control-item-limit']:[]),...(urlOmitted?['url-projection-limit']:[])];
- const gridReasons=[...(traversalStop&&!moreRows?[traversalStop]:[]),...(gridTextOmitted?['grid-text-limit']:[]),
+ const gridReasons=[...(headerIncomplete?['table-cell-relations-incomplete']:[]),...(traversalStop&&!moreRows?[traversalStop]:[]),...(gridTextOmitted?['grid-text-limit']:[]),
   ...(gridOmitted?['grid-items-limit']:[]),...(activeItemsOmitted?['active-items-limit']:[]),
   ...(activeReferenceUnresolved||['ambiguous','id-over-limit'].includes(activeReference?.state)?['active-reference-unresolved']:[])];
  const gridTruncated=gridReasons.length>0;
@@ -670,7 +704,16 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
  const inventory=visualInventory?{visualInventory:{items:visuals,complete:!visualOmitted&&!traversalStop,
   reasons:[...(visualOmitted?['item-limit']:[]),...(traversalStop?[traversalStop]:[])],
   scope:'Selected light DOM. CSS viewport boxes and canvas backing dimensions are separate observations. Painted pixels, loaded resources and interaction are unverified.'}}:{};
- return {identity:sourceIdentity,text:textParts.join(''),...grid,...pagination,...inventory,...(listbox?{listboxOptions:optionRows,listboxActiveReference:activeReference,...(activeOption?{activeOption}:{})}:{}),...(widget?{widget}:{}),items,...(relatedContext?{relatedContext:context}:{}),coverage:{visited,chars,truncated:truncated||gridStructure&&gridTruncated,representations,...(requireResolved.length?{required}:{}),omissions:['excluded nodes','script/style/template','password values','child frames','shadow roots'],formValues:includeFormValues?'included except passwords':'omitted',endReason,...urlCoverage, ...(independentBudgets?{textChars,controlChars,controlsOmitted,textOmitted,budgetPolicy:'independent text and control character budgets; maxItems bounds controls and each requested grid collection'}:{}),...(textBlocks?{textBoundaries:'Newlines between observed DOM blocks and controls, preserving explicit HTML line breaks within budget.'}:{}),...(compactWhitespace?{whitespace:'HTML whitespace runs compacted outside computed preformatted text.'}:{}),textPolicy:visibility==='dom'?'DOM text, including hidden text':'CSS layout-visible approximation including selected-root ancestors and closed details; aria-hidden and inert do not establish visual hiding; viewport intersection, occlusion, opacity, content-visibility:auto and accessibility are not established',...visualHint,...(frameOwnerHint?{frameOwnerHint:{count:frameOwners,layoutVisibleCount:visibleFrameOwners,scope:'visited selected DOM under current exclusion and visibility policy only',complete:endReason==='end-of-scope',nextMethods:[{method:'frameSummary',surface:'library and developer feature'},{method:'targetGraph',surface:'library and developer feature'},{method:'inspectFrames',surface:'library and developer feature'}],limits:'Counts do not bind owners to frames or establish frame content, accessibility, viewport intersection or OOPIF coverage.'}}:{})}};
+ let httpStatus;
+ if(endReason!=='end-of-scope'||!textParts.length||textOmitted){
+  try{
+   const entry=performance.getEntriesByType('navigation')[0];
+   const same=url=>{const u=new URL(url);u.hash='';return u.href;};
+   if(entry&&same(entry.name)===same(location.href)&&Number.isInteger(entry.responseStatus)&&entry.responseStatus>=100&&entry.responseStatus<=599)
+    httpStatus=entry.responseStatus;
+  }catch{}
+ }
+ return {identity:sourceIdentity,...(httpStatus!==undefined?{navigationTiming:{status:httpStatus,source:'current-document-navigation-timing'}}:{}),text:textParts.join(''),...grid,...pagination,...inventory,...(listbox?{listboxOptions:optionRows,listboxActiveReference:activeReference,...(activeOption?{activeOption}:{})}:{}),...(widget?{widget}:{}),items,...(relatedContext?{relatedContext:context}:{}),coverage:{visited,chars,truncated:truncated||gridStructure&&gridTruncated,representations,...(requireResolved.length?{required}:{}),omissions:['excluded nodes','script/style/template','password values','child frames','shadow roots'],formValues:includeFormValues?'included except passwords':'omitted',endReason,...urlCoverage, ...(independentBudgets?{textChars,controlChars,controlsOmitted,textOmitted,budgetPolicy:'independent text and control character budgets; maxItems bounds controls and each requested grid collection'}:{}),...(textBlocks?{textBoundaries:'Newlines between observed DOM blocks and controls, preserving explicit HTML line breaks within budget.'}:{}),...(compactWhitespace?{whitespace:'HTML whitespace runs compacted outside computed preformatted text.'}:{}),textPolicy:visibility==='dom'?'DOM text, including hidden text':'CSS layout-visible approximation including selected-root ancestors and closed details; aria-hidden and inert do not establish visual hiding; viewport intersection, occlusion, opacity, content-visibility:auto and accessibility are not established',...visualHint,...(frameOwnerHint?{frameOwnerHint:{count:frameOwners,layoutVisibleCount:visibleFrameOwners,scope:'visited selected DOM under current exclusion and visibility policy only',complete:endReason==='end-of-scope',nextMethods:[{method:'frameSummary',surface:'library and developer feature'},{method:'targetGraph',surface:'library and developer feature'},{method:'inspectFrames',surface:'library and developer feature'}],limits:'Counts do not bind owners to frames or establish frame content, accessibility, viewport intersection or OOPIF coverage.'}}:{})}};
 }
 
 // Serialized into the page. Conservative rendered-text policy, not an accessibility tree.

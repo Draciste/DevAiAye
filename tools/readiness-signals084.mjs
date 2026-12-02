@@ -73,7 +73,7 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
   }
   if(tag==='meta'&&(node.getAttribute('http-equiv')||'').trim().toLowerCase()==='refresh'){if(refresh.length<16){const raw=node.getAttribute('content')||'',part=prefix(raw,512),valid=part.isWellFormed();refresh.push({content:valid?part:'',truncated:!valid||part.length<raw.length});}else refreshOmitted++;}
   if(hints.length<12&&(tag==='body'||tag==='main')&&(node.getAttribute('aria-busy')||'').trim().toLowerCase()==='true'){const v=visibleTextPredicate(node);if(v.visible)hints.push({kind:'busy-declaration',strength:'declared',source:'visible-main-or-body-aria-busy',interaction:'unresolved'});}
-  if(!checkingLanguage&&(titleLanguage||providerPath))checkingLanguage=verification.statusElement(node,start+p.budgetMs);
+  if(!checkingLanguage)checkingLanguage=verification.statusElement(node,start+p.budgetMs);
   // Candidate labels come only from rendered controls.
   if(hints.length<11){
    const label=verificationControl(node,{deadline:start+p.budgetMs},prefix,verification.phrase);
@@ -92,12 +92,14 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
   }
   node=walker.nextNode();
  }
- if(checkingLanguage)hints.push({kind:'checking-interstitial-candidate',strength:'heuristic',source:'title-status-provider-corroboration',basis:{checkingTitle:!!titleLanguage,providerPath,visibleStatus:true,language:checkingLanguage},interaction:'unresolved'});
+ const providerFrame=hints.some(h=>h.kind==='verification-frame-candidate');
+ const errorResponse=navigationTiming.status>=400;
+ if(checkingLanguage&&(titleLanguage||providerPath||providerFrame||errorResponse))hints.push({kind:'checking-interstitial-candidate',strength:'heuristic',source:titleLanguage?'visible-status-and-title':providerPath?'visible-status-and-provider-path':providerFrame?'visible-status-and-provider-frame':'visible-status-and-http-error',basis:{checkingTitle:!!titleLanguage,providerPath,providerFrame,errorResponse,visibleStatus:true,language:checkingLanguage},interaction:'unresolved'});
  if(document.title.length<=256&&/\bbitdefender(?:u)?\b/iu.test(document.title))clientWarningBrand=true;
  const interstitial=clientWarning&&clientWarningBrand?{kind:'client-warning-candidate',source:'visible-warning-heading-and-brand',provider:'bitdefender'}:
   marketSelection?{kind:'market-selection-candidate',source:'visible-country-or-region-heading'}:null;
  const truncated=!!node;if(truncated){if(goal)goal.incomplete=true;for(const m of Object.values(markers))if(m)m.incomplete=true;}
- return {before,after:identity(),readyState:document.readyState,visibilityState:document.visibilityState,navigationTiming,goal,markers,refresh,hints,...(interstitial?{interstitial}:{}),coverage:{visited,reason,truncated,invalidSelector,elapsedMs:performance.now()-start,frame:'selected document only',tree:'light DOM; selected text predicate may traverse open shadow roots',refreshLimit:16,refreshOmitted,hintLimit:12,hintsMayBeOmitted:hints.length>=11||verificationLabelsTruncated>0,verificationLabelsTruncated,limits:'Frame owners and declarations only. No child-document content, network events, future timers, occlusion, render completion or server state observed.'}};
+ return {before,after:identity(),readyState:document.readyState,visibilityState:document.visibilityState,navigationTiming,goal,markers,refresh,hints,...(checkingLanguage?{checkingLanguage}:{}),...(interstitial?{interstitial}:{}),coverage:{visited,reason,truncated,invalidSelector,elapsedMs:performance.now()-start,frame:'selected document only',tree:'light DOM; selected text predicate may traverse open shadow roots',refreshLimit:16,refreshOmitted,hintLimit:12,hintsMayBeOmitted:hints.length>=11||verificationLabelsTruncated>0,verificationLabelsTruncated,limits:'Frame owners and declarations only. No child-document content, network events, future timers, occlusion, render completion or server state observed.'}};
 }
 
 export function parseRefresh084(item,base){
@@ -146,7 +148,10 @@ export function assessReadiness084(sample,{response=null,now=Date.now()}={}){
  const providers=!changed&&Array.isArray(frames?.providers)?[...new Set(frames.providers.filter(name=>verificationProviders.has(name)))]:[];
  const providerFrameInventory=providers.length||!changed&&frames?.truncated===true?
   {providers,truncated:frames.truncated===true,source:'playwright-page-frame-inventory',binding:'same-page-post-sample',visibility:'not-checked',taskEffect:'unverified'}:null;
- return {state,goal,markers,conflicts:contradictions?['goal-or-ready-with-other-marker']:[],refresh,hints:sample.hints,
+ const hints=sample.hints.slice();
+ if(!changed&&providers.length&&/^[a-z]{2,3}$/.test(sample.checkingLanguage??'')&&!hints.some(h=>h.kind==='checking-interstitial-candidate'))
+  hints.push({kind:'checking-interstitial-candidate',strength:'heuristic',source:'visible-status-and-frame-inventory',basis:{visibleStatus:true,providerFrame:true,language:sample.checkingLanguage},interaction:'unresolved'});
+ return {state,goal,markers,conflicts:contradictions?['goal-or-ready-with-other-marker']:[],refresh,hints,
   ...(interstitial?{interstitial}:{}),
   ...(providerFrameInventory?{providerFrameInventory}:{}),
   ...(accessRoute?{accessRoute}:{}),response:responseHint,navigationTiming:sample.navigationTiming??{state:'unavailable',status:null,source:'current-document-navigation-timing',meaning:'Sensor not supplied.'},headers,coverage:sample.coverage,identity:sample.after,readyState:sample.readyState,visibilityState:sample.visibilityState,limits:['Point-in-time selected document evidence only; no generic loaded or server success conclusion.','Selectors and hints are task/local evidence; verification interaction may already be completed by user or addon.','Refresh declarations do not establish execution or earliest effective schedule. No requests or actions performed.','Missing sensors: browser navigation events, child frames, network, application model, renderer and future timers.']};

@@ -1,8 +1,9 @@
+import {validateBatchEnvelope,validateExtractOptions} from './browser-extraction.mjs';
 import {scriptValue} from './script-data.mjs';
 import {acquisitionIdentityConflicts087,resultAcquisitionIdentities087,resultIncompleteness086} from './result-completeness086.mjs';
 import {inspectData066,stringifyData066} from './data-boundary066.mjs';
 import {createHash,randomUUID} from 'node:crypto';
-import {controlBudgetRecovery,validateWaitForState} from './browser-workflow.mjs';
+import {controlBudgetRecovery,partialScopeRecovery,validateWaitForState} from './browser-workflow.mjs';
 import {mkdir,open,lstat,unlink,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -93,13 +94,15 @@ function readSourceGaps(outcome,before,after,{sameOrigin=false,temporalEpochs=fa
 function controlBudgetReceipt(step,outcome,tabId,document){
  const frame=step.method==='readFrame050'&&outcome?.kind==='frame-read050';
  if(!frame&&(step.method!=='readPage'||outcome?.kind!=='page-read'))return;
- const next=controlBudgetRecovery(frame?outcome.read?.coverage:outcome.coverage,'browser.'+step.method);
- if(!next)return;
- return workflowReadRecovery076({reason:'control-item-limit',next,tabId,document,frameTarget:frame?outcome.target:undefined});
+ const read=frame?outcome.read:outcome,method='browser.'+step.method;
+ const control=controlBudgetRecovery(read?.coverage,method);
+ const reason=control?'control-item-limit':partialScopeRecovery(read);
+ if(!reason)return;
+ return workflowReadRecovery076({reason,next:control??{method},tabId,document,httpStatus:read.navigationTiming?.status,frameTarget:frame?outcome.target:undefined});
 }
 function workflowInput(o){return options(JSON.parse(stringifyData066(o,{maxBytes:2*1024*1024,phase:'input'})));}
-function condition(c){fields(c,['selector','text','attribute','value','count','expectedURL','ready','empty','error','login','challenge','loading','timeoutMs','pollMs']);if(!Object.keys(c).some(k=>!['timeoutMs','pollMs'].includes(k)))throw Error('Empty batch condition');validateWaitForState(c);return c;}
-function planCheck(p,c){const r=compileBatchPlan(p);for(const s of r.plan.steps){if(methods[s.method]!==s.kind||(!['waitDelay','waitRetryAfter','waitDownloadProgress','waitJobProgress'].includes(s.method)&&typeof c[s.method]!=='function'))throw Error('Unsupported batch method or effect classification: '+s.method);if(s.precondition)condition(s.precondition);if(s.postcondition)condition(s.postcondition);if(s.args?.id!==undefined)throw Error('Batch owns operation IDs');if(s.args?.focusTarget===true)throw Error('Batch does not implicitly take foreground');}return r;}
+function condition(c){fields(c,['selector','text','attribute','value','count','atLeast','expectedURL','ready','empty','error','login','challenge','loading','timeoutMs','pollMs']);if(!Object.keys(c).some(k=>!['timeoutMs','pollMs'].includes(k)))throw Error('Empty batch condition');validateWaitForState(c);return c;}
+function planCheck(p,c){const r=compileBatchPlan(p);for(const s of r.plan.steps){if(methods[s.method]!==s.kind||(!['waitDelay','waitRetryAfter','waitDownloadProgress','waitJobProgress'].includes(s.method)&&typeof c[s.method]!=='function'))throw Error('Unsupported batch method or effect classification: '+s.method);if(s.method==='readBatch')validateBatchEnvelope(s.args??{});if(s.method==='extract')validateExtractOptions(s.args??{});if(s.precondition)condition(s.precondition);if(s.postcondition)condition(s.postcondition);if(s.args?.id!==undefined)throw Error('Batch owns operation IDs');if(s.args?.focusTarget===true)throw Error('Batch does not implicitly take foreground');}return r;}
 
 // Deliberately serializes batch controllers in this local user's shared state.
 // Normal non-batch tools do not participate; this is cooperative coordination.

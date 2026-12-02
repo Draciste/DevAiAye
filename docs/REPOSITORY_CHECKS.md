@@ -2,6 +2,27 @@
 
 For live browser coverage, choose scenarios from [DevAiAye Battleground](../DEVAIAYE_BATTLEGROUND.md) that exercise the changed behavior and its neighboring paths.
 
+## 0.5.16 qualification on Windows
+
+All 181 checkout tests passed before assigning the version, with disposable
+Chrome, FFmpeg and ffprobe enabled. The currency regression covers eight
+locales. A replay of 2,544 previously recorded price strings yielded 2,502
+correct amounts and 42 explicitly unresolved values without locale evidence.
+Using the known formatting locale resolved all 2,544 correctly.
+
+The system Chrome test read explicit header relationships on the W3C tables
+tutorial, a two-column span at the ECB, and the public Photopea document.
+On PEMA it observed a Czech verification status corroborated by the current
+document's HTTP error response. It kept the product goal pending.
+A deliberate ownership write failure on a controlled page produced zero
+navigation requests. Recovery retained a mismatched receipt, reconciled the
+matching receipt and verified closure of the provider Page. Native tabs and
+groups were outside this provider's observations.
+
+A fresh packed installation downloaded and validated both media tools. Two
+concurrent installers for the same empty media destination also completed.
+Both final executable hashes matched the first installation.
+
 ## 0.5.15 qualification on Windows
 
 Before versioning, 174 checkout tests passed with no skips using disposable

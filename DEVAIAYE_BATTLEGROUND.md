@@ -127,6 +127,27 @@ personal address entry, or changes to a shared profile's store selection.
 | [Alza product](https://www.alza.cz/auto/hankook-kinergy-4s-2-h750-165-65-r15-81-t-d5565997.htm) | Attribute prices and warnings to the retailer or to browser extensions. Separate supplier stock from physical stock at a pickup point. | Auto and Inquisitor | The ordinary profile included extension UI in the DOM beside the offer and the supplier-stock notice. |
 | [Jopeco shop](https://shop.jopeco.cz/) | Observe public entry availability. On transport failure, retain the first error, verify the owned page separately, and avoid inferring a cause or repeating the navigation. | Auto and Inquisitor | Chrome reported a connection reset. Follow-up read and frame inventory could not establish the document; the owned Page later closed. |
 
+## Auto field cases — verification, missing results, and partial reads
+
+Auto reported these cases. Inquisitor checked them on 2026-12-02 in Windows
+system Chrome with DevAiAye 0.5.15 and `playwright-extension-pages`. Counts
+below describe those runs. On a later visit, judge the result against what
+is present in the same document. If an access check does not appear, record
+that the verification case was not exercised.
+
+| Target | What to check | Dated observation |
+| --- | --- | --- |
+| [Autodíly PEMA, Exide EL550](https://www.autodily-pema.cz/autobaterie-exide-start-stop-efb-12v-55ah-480a-el550) | **Confirmed recognition defect.** While an access check is visible, compare the accessible heading with the automatic readiness result. Expect the agent to learn that verification appears active and that product details are still unavailable. Observe passively. | Four opens returned HTTP 444. Chrome exposed the heading “Ověřujeme, že jste člověk. Může to několik sekund trvat.” Automatic readiness reported `verification:not-observed` even with a ten-second observation budget. Pointing the detector at that heading on the same document returned `observed-marker`. |
+| [Heureka, Hankook offers](https://pneumatiky.heureka.cz/hankook-kinergy-4s2-h750-165-65-r15-81t/) | **Missing evidence on the scoped connection.** If image extraction is unavailable, try `visualSourceBundle079` for image URLs and alt text. For seller names, compare compact and expanded link attributes on the same document and retain any omission count. | `extractSubtree` required unavailable CDP access. The scoped visual route returned 29 image references with URLs and alt text. A 1,500-character read returned zero complete seller labels and reported 79 items with omitted attributes. An expanded read recovered 52 seller links with 14 distinct labels. |
+| [Auto Bild, all-season tyre test](https://www.autobild.de/produkttests/ganzjahresreifen-test-195-55-r-16-22638211.html) | **Article results lost to the control inventory.** Look for a test result such as braking distance. If the read stops at `maxItems`, inspect its recovery advice and reread the same body with `collectControls:false`. Verify that the result text was reached. | The first read stopped at 80 controls and 1,129 characters. The page had no matching `article`. The text-focused body read returned 21,181 characters, including the results, without reported truncation. |
+| [Tyre Reviews, all-season tyre comparison](https://www.tyrereviews.com/Tyre-Tests/The-BEST-All-Season-Tyres-For-2026-27.htm) | **Incomplete text and ambiguous tables.** Check text coverage separately from DOM traversal. Identify the results table and the scoring weights by their headers. Preserve each table’s own truncation state when reporting rows. | The traversal reached `end-of-scope` while the text hit its 75,000-character limit. The document contained 26 tables. The results overview yielded 10 rows in a truncated read. The separate scoring table yielded 22 rows without truncation. |
+| [Firmy.cz, TechnicStore profile](https://www.firmy.cz/detail/13288758-technicstore-autotechnics-assistance-s-r-o-praha-zizkov.html) | **Unexplained historical empty read.** If a successful navigation yields an empty body, record the document identity, visible text, profile heading and coverage before reloading or closing the tab. Verify that the heading names the business. | Auto recorded HTTP 200 with zero text. Four live reopens found the profile. In one run the same document yielded 9,168 characters immediately and again after about 3.7 and 8.8 seconds. The cause of the earlier failure remains unknown. |
+
+For the PEMA regression, pair the live observation with two controlled pages,
+an ordinary article quoting the same Czech heading and a usable product page
+with only a background verification frame. In both, the expected product or
+article content should remain readable without an active-challenge verdict.
+
 ## International storefronts and marketplaces
 
 Observed on 2026-12-02 in Windows system Chrome using DevAiAye 0.5.13 and

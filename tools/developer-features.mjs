@@ -115,7 +115,9 @@ const object=v=>v&&typeof v==='object'&&!Array.isArray(v);
 const invalid078=(message,code='INVALID_DEVELOPER_REQUEST')=>Object.assign(Error(message),{code,dispatch:'not-attempted',effectUnknown:false});
 export function validateDeveloperRequest(request){
  inspectData066(request,{phase:'input'});
- if(!object(request)||Object.keys(request).some(k=>!['method','options','handle'].includes(k))||!developerMethodNames.includes(request.method)||!object(request.options??{}))throw invalid078('Invalid developer feature request');
+ if(object(request)&&developerMethodNames.includes(request.method)&&Object.keys(request).some(k=>!['method','options','handle'].includes(k)))
+  throw invalid078('Place method arguments in request.options alongside request.method. Inspect the published method schema.');
+ if(!object(request)||!developerMethodNames.includes(request.method)||!object(request.options??{}))throw invalid078('Invalid developer feature request');
  const {method,options={},handle}=request;
  validateFieldPrimitive069(method,options);
  if(method==='readPage')validateReadPageOptions(options);
@@ -136,7 +138,16 @@ async function dispatchDeveloperCore066(client,tabId,{method,options,handle},con
 export async function dispatchDeveloperFeature(client,tabId,request,context){
  let validated;
  try{validated=validateDeveloperRequest(request);}catch(e){e.dispatch='not-attempted';e.effectUnknown=false;throw e;}
- const result=await dispatchDeveloperCore066(client,tabId,validated,context);
+ let result;
+ try{result=await dispatchDeveloperCore066(client,tabId,validated,context);}
+ catch(error){
+  if(error.code==='PROVIDER_CAPABILITY_UNAVAILABLE'){
+   const next={extractSubtree:'Use readPage or extract for selected DOM content, or visualSourceBundle079 for image sources.',
+    focusInfo:'Use preflight on the same control and inspect interactionHints.document for visibility and focus.'}[validated.method];
+   if(next){error.message+=' '+next;error.diagnostic={kind:'provider-capability',reason:'unavailable',next};}
+  }
+  throw error;
+ }
  try{inspectData066(result??null,{maxBytes:100663296,maxNodes:1000000,phase:'output'});}catch(e){e.dispatch='attempted-result-unusable';e.effectUnknown=true;throw e;}return result;
 }
 export const developerMethods={async developerFeature(tabId,request,context){return dispatchDeveloperFeature(this,tabId,request,context);}};

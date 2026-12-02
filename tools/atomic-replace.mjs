@@ -6,15 +6,15 @@ import { setTimeout as delay } from 'node:timers/promises';
 const windowsDelays = [10, 25, 50, 100, 200, 400];
 const transientWindowsCodes = new Set(['EPERM', 'EACCES', 'EBUSY']);
 
-export function createAtomicReplacer({ platform = process.platform, renameFile = rename, wait = delay } = {}) {
+export function createAtomicReplacer({ platform = process.platform, renameFile = rename, wait = delay, retryDelays = windowsDelays } = {}) {
   return async function atomicReplace(source, destination) {
     for (let attempt = 0; ; attempt++) {
       try {
         await renameFile(source, destination);
         return;
       } catch (error) {
-        if (platform !== 'win32' || !transientWindowsCodes.has(error?.code) || attempt >= windowsDelays.length) throw error;
-        await wait(windowsDelays[attempt]);
+        if (platform !== 'win32' || !transientWindowsCodes.has(error?.code) || attempt >= retryDelays.length) throw error;
+        await wait(retryDelays[attempt]);
       }
     }
   };

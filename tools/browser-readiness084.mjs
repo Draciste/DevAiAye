@@ -201,6 +201,7 @@ export function createReadiness084Coordinator({now=()=>performance.now(),sleep=m
   const integrations=[...new Set((a.hints??[]).filter(h=>h.kind==='verification-integration-present'&&verificationProviders.has(h.basis?.provider)).map(h=>h.basis.provider))];
   const providerFrames=a.providerFrameInventory;
   const candidateEvidence=observedCandidate?{kind:observedCandidate.kind,
+   ...(['visible-status-and-title','visible-status-and-http-error','visible-status-and-provider-path','visible-status-and-provider-frame','visible-status-and-frame-inventory'].includes(observedCandidate.source)?{corroboration:observedCandidate.source}:{}),
    ...(verificationProviders.has(basis?.provider)?{provider:basis.provider}:{}),
    ...(typeof basis?.language==='string'&&/^[a-z]{2}$/.test(basis.language)?{language:basis.language}:{})}:null;
   const verification=explicitVerification||verificationCandidate;

@@ -11,6 +11,7 @@ implementation notes and verification records.
 
 | Version | Published (UTC) | Main changes |
 | --- | --- | --- |
+| [0.5.16](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.16) | 2026-12-02 | Reject extraction typos before collection, read localized prices and table headers, recover interrupted tab creation, and retry Windows media publication. [Notes](docs/releases/RELEASE_0.5.16.md) |
 | [0.5.15](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.15) | 2026-12-02 | Preserve signed prices, verify active labels, improve access and readiness diagnostics, and separate Page cleanup from native tab evidence. [Notes](docs/releases/RELEASE_0.5.15.md) |
 | [0.5.14](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.14) | 2026-12-02 | Verify visible continuation and embedded captures, retain recovery in workflows, validate artifacts, and add scoped product-offer evidence. [Notes](docs/releases/RELEASE_0.5.14.md) |
 | [0.5.13](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.13) | 2026-12-01 | Verify active locators and paging, preserve navigation and action recovery, publish complete screenshots, and repair MCP recipe contracts. [Notes](docs/releases/RELEASE_0.5.13.md) |

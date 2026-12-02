@@ -277,6 +277,12 @@ export async function nativeCommand(session,args,{root=ROOT,cwd=root,timeoutMs=3
 }
 
 // No new transport: every browser operation uses the existing Playwright CLI session.
+function requireNavigatedClaim(lease){
+ if(lease?.navigationNotAttempted)throw Object.assign(Error('Creation succeeded but its navigation was never sent. Reconcile or close this exact creation before reading the requested site.'),{
+  code:'OPEN_RECONCILE_REQUIRED',tabId:lease.tabId,creationId:lease.creationId,dispatch:'not-attempted',creationDispatch:'command-completed',navigationDispatch:'not-attempted',effectUnknown:false
+ });
+}
+
 export class BrowserAccess {
  #bootstrapClosure092;
  constructor(session,{root=ROOT,stateRoot,env=process.env,command=nativeCommand,onWarning,transportGraceMs=env.DEVAIAYE_TRANSPORT_GRACE_MS===undefined?0:Number(env.DEVAIAYE_TRANSPORT_GRACE_MS)}={}){
@@ -513,6 +519,7 @@ export class BrowserAccess {
      throw Object.assign(Error('Persisted native target claim changed'),{code:'CLAIM_CHANGED',dispatch:'not-attempted',effectUnknown:false});
    }
   }
+  if(action!=='tab.closeCreated')for(const guard of guards)requireNavigatedClaim(guard.lease);
   if(binding===undefined)binding=await this.pageProviderBinding092();
   if(binding&&!['tab.create','tab.creation','tab.closeCreated','tab.verifyCreatedClosed'].includes(action))
    throw unavailablePageCapability092(action);
@@ -690,16 +697,24 @@ export class BrowserAccess {
   const prepared={id,connectionDocument:before.connectionDocument,state:'prepared',urlHash:hash(u.href)};
   await mkdir(this.dir,{recursive:true,mode:0o700});
   try{await persistOpenReceipt(receiptPath,prepared,{reserve:true});}
-  catch(e){if(e.code==='EEXIST')throw Object.assign(Error('Creation already has a local receipt; reconcile its original navigation.'),{code:'OPEN_RECONCILE_REQUIRED',creationId:id,dispatch:'not-attempted',effectUnknown:false});throw e;}
+  catch(e){if(e.code==='EEXIST')throw Object.assign(Error('Creation already has a local receipt; reconcile its original navigation.'),{code:'OPEN_RECONCILE_REQUIRED',creationId:id,dispatch:'not-attempted',creationDispatch:'not-attempted',navigationDispatch:'not-attempted',effectUnknown:false});throw e;}
   let created,creationError;
-  try{created=await this.bridgeCall('tab.create',{creationId:id,background,expectedConnectionDocument:before.connectionDocument});}catch(e){if(['not-attempted','not-dispatched'].includes(e.dispatch)||['CREATION_LIMIT','ENROLLMENT_UNAVAILABLE','PROVIDER_CAPABILITY_UNAVAILABLE'].includes(e.code)){e.dispatch='not-attempted';e.effectUnknown=false;e.creationId=id;e.creationDispatch='not-attempted';await persistOpenReceipt(receiptPath,{...prepared,state:'not-dispatched',creationDispatch:'not-attempted',navigationDispatch:'not-attempted'}).catch(()=>{});throw e;}creationError=e;try{created=await this.bridgeCall('tab.creation',{creationId:id,expectedConnectionDocument:before.connectionDocument});}catch{}}
-  if(!Number.isSafeInteger(created?.tabId)){const e=new Error('Created-tab identity unknown; no automatic create retry.');e.code='CREATED_IDENTITY_UNKNOWN';e.creationId=id;e.effectUnknown=true;e.cause=creationError;throw e;}
-  if(created.reused&&!creationError)throw Object.assign(Error('Creation already exists; reconcile its original navigation and lease.'),{code:'OPEN_RECONCILE_REQUIRED',tabId:created.tabId,creationId:id,creationState:created.state,navigation:'prior-effect-unknown',currentDispatch:'none'});
+  try{created=await this.bridgeCall('tab.create',{creationId:id,background,expectedConnectionDocument:before.connectionDocument});}catch(e){if(['not-attempted','not-dispatched'].includes(e.dispatch)||['CREATION_LIMIT','ENROLLMENT_UNAVAILABLE','PROVIDER_CAPABILITY_UNAVAILABLE'].includes(e.code)){e.dispatch='not-attempted';e.effectUnknown=false;e.creationId=id;e.creationDispatch='not-attempted';e.navigationDispatch='not-attempted';await persistOpenReceipt(receiptPath,{...prepared,state:'not-dispatched',creationDispatch:'not-attempted',navigationDispatch:'not-attempted'}).catch(()=>{});throw e;}creationError=e;try{created=await this.bridgeCall('tab.creation',{creationId:id,expectedConnectionDocument:before.connectionDocument});}catch{}}
+  if(!Number.isSafeInteger(created?.tabId)){const e=new Error('Created-tab identity unknown; no automatic create retry.');e.code='CREATED_IDENTITY_UNKNOWN';e.creationId=id;e.creationDispatch='attempted-effect-unknown';e.navigationDispatch='not-attempted';e.effectUnknown=true;e.cause=creationError;throw e;}
+  if(created.reused&&!creationError)throw Object.assign(Error('Creation already exists; reconcile its original navigation and lease.'),{code:'OPEN_RECONCILE_REQUIRED',tabId:created.tabId,creationId:id,creationState:created.state,creationDispatch:'command-completed',navigationDispatch:'not-attempted',navigation:'prior-effect-unknown',currentDispatch:'none'});
   const lease={tabId:created.tabId,owned:true,creationId:id,connectionDocument:before.connectionDocument,claimedAt:now(),claimGeneration:randomUUID(),enrolled:created.state==='enrolled'};this.leases.set(lease.tabId,lease);let leasePersistence='failed';
   try{await this.persistLeases();leasePersistence='saved';const enrolled={...prepared,tabId:lease.tabId,state:created.state};await persistOpenReceipt(receiptPath,enrolled);await persistOpenReceipt(lastOpen,enrolled).catch(()=>this.warn('Last-open hint unavailable; per-creation evidence was saved.'));}
-  catch(cause){throw Object.assign(Error('Tab created but local persistence failed; reconcile this exact tab before retry'),{code:'OPEN_PERSIST_FAILED',tabId:lease.tabId,creationId:id,lease,navigation:'not-dispatched',dispatch:'command-completed',effectUnknown:false,creationState:created.state,leasePersistence,cause});}
-  if(creationError)throw Object.assign(Error('The original creation was found. Inspect the retained tab before continuing.'),{code:'OPEN_RECONCILE_REQUIRED',tabId:lease.tabId,creationId:id,lease,creationState:created.state,navigation:'not-dispatched',dispatch:'command-completed',effectUnknown:false,leasePersistence});
-  if(!lease.enrolled)throw Object.assign(Error('Own tab created but enrollment unavailable; exact ownership retained.'),{code:'CREATED_NOT_ENROLLED',tabId:lease.tabId,lease,navigation:'not-dispatched',currentDispatch:'none'});
+  catch(cause){
+   lease.navigationNotAttempted=true;
+   if(leasePersistence==='saved')await this.persistLeases(lease.tabId).catch(()=>this.warn?.('Navigation barrier was retained in this client only.'));
+   const evidence={...prepared,tabId:lease.tabId,state:'ownership-persistence-failed',creationDispatch:'command-completed',navigationDispatch:'not-attempted'};
+   await persistOpenReceipt(receiptPath,evidence).catch(()=>this.warn?.('Creation receipt remains prepared. Reconcile this exact creation on the original connection.'));
+   throw Object.assign(Error('Tab created; navigation was not sent. Stop dependent reads and reconcile the original creation before retrying.'),{
+    code:'OPEN_PERSIST_FAILED',tabId:lease.tabId,creationId:id,lease,navigation:'not-dispatched',dispatch:'command-completed',
+    creationDispatch:evidence.creationDispatch,navigationDispatch:evidence.navigationDispatch,effectUnknown:false,creationState:created.state,leasePersistence,cause});
+  }
+  if(creationError)throw Object.assign(Error('The original creation was found. Inspect the retained tab before continuing.'),{code:'OPEN_RECONCILE_REQUIRED',tabId:lease.tabId,creationId:id,lease,creationState:created.state,creationDispatch:'command-completed',navigationDispatch:'not-attempted',navigation:'not-dispatched',dispatch:'command-completed',effectUnknown:false,leasePersistence});
+  if(!lease.enrolled)throw Object.assign(Error('Own tab created but enrollment unavailable; exact ownership retained.'),{code:'CREATED_NOT_ENROLLED',tabId:lease.tabId,creationId:id,lease,creationDispatch:'command-completed',navigationDispatch:'not-attempted',navigation:'not-dispatched',currentDispatch:'none'});
   const guard=originalClaimGuard083(this,lease.tabId,{requireOwned:true});
   const originalLease={...lease};
   const startedAtUTC=now();let navResult,navigationStarted=false;
@@ -749,6 +764,7 @@ export class BrowserAccess {
  }
  async targetCode(tabId,body,{trustedDocument:requireTrustedDocument=false}={}){
   const lease=this.leases.get(tabId);if(!lease)throw new Error('Explicit claim required');
+  requireNavigatedClaim(lease);
   const binding=await this.pageProviderBinding092();
   if(binding){
    if(lease.connectionDocument!==binding)throw Object.assign(Error('Target claim belongs to a different connection'),{code:'CLAIM_CHANGED',dispatch:'not-attempted',effectUnknown:false});
@@ -1171,6 +1187,14 @@ export class BrowserAccess {
    if(!this.leases.has(tabId))this.leases.set(tabId,lease);
    throw Object.assign(Error('Browser close returned, but local lease persistence failed; inspect the original creation before replay',{cause}),{code:'OWNED_CLOSE_PERSIST_FAILED',phase:'lease-persistence',dispatch:'command-completed',effectUnknown:true,tabId,ownedCloseReceipt:{...receipt,leasePersistence:'failed'}});
   }
+  if(verified&&lease.navigationNotAttempted&&idOK(creationId)){
+   const file=path.join(this.dir,'open-'+creationId+'.json');
+   try{
+    const open=await readBoundedJSON(file,{maxBytes:8192,maxNodes:64,maxDepth:4});
+    if(open.id===creationId&&open.connectionDocument===lease.connectionDocument&&(open.tabId==null||open.tabId===tabId))
+     await persistOpenReceipt(file,{...open,tabId,state:'closed-verified',verification:verificationState,navigationDispatch:'not-attempted'});
+   }catch{this.warn?.('The closure is verified. Per-creation receipt reconciliation remains available on the original connection.');}
+  }
   return closureEvidence070(r||{closed:true},{tabId,creationId,
    scoped:r?.nativeTabClosure==='unverified'||r?.verification?.scope?.startsWith('Playwright Page')===true});
  }
@@ -1197,19 +1221,53 @@ export class BrowserAccess {
   }
   return [...this.leases.values()].filter(lease=>lease.owned===true&&lease.connectionDocument===document);
  }
- async #unresolvedCreations(attempt,targets){
+ async #unresolvedCreations(attempt,targets,registered,ownedTabs){
   const names=(await readdir(this.dir)).filter(name=>/^open-[A-Za-z0-9_-]{1,96}\.json$/.test(name));
   if(names.length>4096)throw Error('Owned creation inventory exceeds the inspection bound');
-  const accounted=new Set(targets.map(lease=>lease.creationId));
+  const accounted=new Map(targets.map(lease=>[lease.creationId,lease]));
   const remaining=[];
   const document=attempt.connectionDocument??attempt.pageBinding;
   for(const name of names){
    const creationId=name.slice(5,-5);
-   if(accounted.has(creationId))continue;
+   const local=accounted.get(creationId);
+   if(local&&!local.navigationNotAttempted)continue;
    const record=await readBoundedJSON(path.join(this.dir,name),{maxBytes:8192,maxNodes:64,maxDepth:4});
-   if(record?.connectionDocument===document&&record.state==='prepared'){
+   if(record?.connectionDocument===document&&['prepared','ownership-persistence-failed'].includes(record.state)){
     if(record.id!==creationId)throw Error('Creation receipt identity differs from its filename');
-    remaining.push({tabId:null,creationId,reason:'creation-effect-unverified'});
+    let reason='creation-effect-unverified';
+    if(registered)try{
+     if(!await registered())throw Error('registration-changed');
+     const expected={creationId,expectedConnectionDocument:document};
+     const known=await this.bridgeCall('tab.creation',expected);
+     const matches=known?.creationId===creationId&&known.connectionDocument===document&&Number.isSafeInteger(known.tabId)&&known.tabId>=0&&
+      (record.tabId==null||record.tabId===known.tabId)&&(!local||known.tabId===local.tabId);
+     if(matches&&known.state==='closed'){
+      const checked=await this.bridgeCall('tab.verifyCreatedClosed',expected),v=checked?.verification;
+      if(checked?.creationId===creationId&&v?.tabId===known.tabId&&['absent-observed','page-closure-observed'].includes(v.state)&&await registered()){
+       if(local){
+        // Keep the existing lease until closeOwned verifies the exact closure and commits its removal.
+        local.closeReconciliationPending=true;
+        await this.persistLeases(local.tabId);
+        continue;
+       }
+       await persistOpenReceipt(path.join(this.dir,name),{...record,tabId:known.tabId,state:'closed-verified',verification:v.state});
+       ownedTabs.observedClosed++;
+       if(v.state==='absent-observed')ownedTabs.nativeAbsentObserved++;else ownedTabs.providerPageClosureOnly++;
+       continue;
+      }
+     }
+     if(matches&&!local&&record.state==='ownership-persistence-failed'&&record.tabId===known.tabId&&
+        known.state==='enrolled'&&!this.leases.has(known.tabId)&&!(await this.#readLeaseFile()).has(known.tabId)&&await registered()){
+      const recovered={tabId:known.tabId,owned:true,creationId,connectionDocument:document,claimedAt:now(),claimGeneration:randomUUID(),enrolled:true,navigationNotAttempted:true};
+      this.leases.set(known.tabId,recovered);
+      try{await this.persistLeases(known.tabId);}
+      catch(error){this.leases.delete(known.tabId);throw error;}
+      targets.push(recovered);
+      continue;
+     }
+    }catch{reason='creation-reconciliation-unverified';}
+    if(local)continue;
+    remaining.push({tabId:record.tabId??null,creationId,reason});
    }
   }
   return remaining;
@@ -1237,12 +1295,12 @@ export class BrowserAccess {
    if(current.state!=='absent'&&current.identity!==attempt.registration)return incomplete('provider-registration-changed');
    this.attachAttempt077=attempt;
    let targets,remaining;
+   const ownedTabs={observedClosed:0,nativeAbsentObserved:0,providerPageClosureOnly:0,unresolved:0,groupStatus:'not-observed'};
    try{
     targets=await this.#ownedTabsForDetach(attempt);
-    remaining=await this.#unresolvedCreations(attempt,targets);
+    remaining=await this.#unresolvedCreations(attempt,targets,async()=>(await lookup()).identity===attempt.registration,ownedTabs);
    }
    catch{return incomplete('owned-claims-unverified');}
-   const ownedTabs={observedClosed:0,nativeAbsentObserved:0,providerPageClosureOnly:0,unresolved:0,groupStatus:'not-observed'};
    for(const lease of targets){
     let reason='original-registration-absent';
     if(current.identity===attempt.registration){

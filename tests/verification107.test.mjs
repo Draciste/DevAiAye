@@ -197,6 +197,8 @@ test('Chrome observes localized interstitials and correct frame provenance throu
   assert.equal(market.interstitial.kind,'market-selection-candidate');
   await page.setContent('<main><h1>Article about Bitdefender</h1><h2 hidden>Choose a country.</h2><p>Podezřelá stránka zablokována pro vaši ochranu</p></main>');
   assert.equal((await observation()).interstitial,undefined);
+  await page.setContent('<title>Just a moment</title><main><blockquote><h2>Ověřujeme, že jste člověk. Může to několik sekund trvat.</h2></blockquote></main>');
+  assert.equal((await observation()).verification.candidateObserved,false);
   const providerURL='https://challenges.cloudflare.com/cdn-cgi/challenge-platform/fixture';
   await page.route(providerURL,route=>route.fulfill({body:'Fixture provider frame',contentType:'text/html'}));
   const frameReady=page.waitForEvent('framenavigated',frame=>frame.url()===providerURL);

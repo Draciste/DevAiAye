@@ -7,14 +7,17 @@ import {originalClaimGuard083} from './claim-guard083.mjs';
 import {pageContentTrust108} from './page-safety108.mjs';
 import {inspectObservationSource} from './observation-source.mjs';
 
+import {priceCandidates} from './offer-money.mjs';
+
 const priceKinds=['current-price','former-price'];
 const selectorText={type:'string',minLength:1,maxLength:512,pattern:'\\S'};
 const typedObject=(properties,required)=>({type:'object',additionalProperties:false,properties,required});
 const priceParts=typedObject({major:selectorText,minor:selectorText,currency:selectorText},['major','minor','currency']);
 export const productOfferSchema=typedObject({
  selector:selectorText,
+ priceLocale:{type:'string',minLength:2,maxLength:64,description:'Known locale of the displayed price; otherwise the selected field language may resolve ambiguous separators.'},
  fields:{type:'array',minItems:1,maxItems:12,items:{...typedObject({
-  kind:{enum:['sku','ean','variant',...priceKinds,'discount','tax','seller-stock','supplier-stock','branch-stock','pickup','access-marker']},
+  kind:{enum:['sku','ean','variant',...priceKinds,'discount','tax','seller','delivery-charge','order-limit','loyalty-points','branch','seller-stock','supplier-stock','branch-stock','pickup','access-marker']},
   selector:selectorText,
   source:{enum:['rendered-text','native-aria','price-parts','selected-option']},
   parts:priceParts
@@ -70,7 +73,7 @@ function sampleOffer(request,inspectSource){
     if(!boxless&&element.getClientRects().length)chunks.push(' ');
     return;
    }
-   const selfVisible=visible(element),block=!boxless&&!style.display.startsWith('inline')&&style.display!=='ruby';
+   const selfVisible=visible(element),block=element.namespaceURI!=='http://www.w3.org/2000/svg'&&!boxless&&!style.display.startsWith('inline')&&style.display!=='ruby';
    if(!selfVisible){
     filtered=true;
     if(!boxless&&style.visibility==='visible')return;
@@ -98,7 +101,8 @@ function sampleOffer(request,inspectSource){
   collect(node);
   if(overBudget)return {state:'field-source-limit',reason:'time'};
   if(!seenVisible)return {state:'not-css-visible'};
-  return filtered?{...bounded(chunks.join('').trim()),textSource:'css-filtered-dom-text'}:bounded(node.innerText??'');
+  if(filtered||typeof node.innerText!=='string')return {...bounded(chunks.join('').trim()),textSource:'css-filtered-dom-text'};
+  return bounded(node.innerText);
  }
  const card=select(document,request.selector);
  if(!card.node)return {...result,...card};
@@ -113,6 +117,10 @@ function sampleOffer(request,inspectSource){
   const descriptor={kind,selector,source};
   const field=select(card.node,selector);
   if(!field.node)return {...descriptor,...field};
+  if(kind==='current-price'||kind==='former-price'){
+   const lang=field.node.closest('[lang]')?.getAttribute('lang');
+   if(lang&&lang.length<=64)descriptor.language=lang;
+  }
   if(source==='selected-option'){
    if(!visible(field.node))return {...descriptor,state:'not-css-visible'};
    if(field.node.tagName!=='SELECT'||field.node.selectedOptions.length!==1)return {...descriptor,state:'single-selected-option-unavailable'};
@@ -135,54 +143,32 @@ function sampleOffer(request,inspectSource){
    const admission=inspectSource(field.node,sourceBudget);
    return {...descriptor,...(admission.error?{state:'field-source-limit',reason:admission.error}:{state:'native-pending'})};
   }
-  return {...descriptor,...visibleText(field.node)};
+  const observed=visibleText(field.node);
+  if((kind==='current-price'||kind==='former-price')&&observed.state==='observed'&&/\p{Nd}\s+\p{Nd}/u.test(observed.text)){
+   const label=field.node.getAttribute('aria-label');
+   if(label&&label.length<=256)observed.declaredLabel=label.toWellFormed();
+   const minor=select(field.node,'sup,.a-price-fraction');
+   if(minor.node){
+    const value=visibleText(minor.node);
+    if(value.state==='observed'&&/^\p{Nd}{1,4}$/u.test(value.text))observed.minorFragment=value.text;
+   }
+  }
+  return {...descriptor,...observed};
  });
  return result;
 }
 
-const currencies=new Set(Intl.supportedValuesOf('currency'));
-const knownCurrency=token=>!/^[A-Z]{3}$/.test(token)||currencies.has(token);
-const amountFormat=/^(?<whole>\d{1,3}(?<group>[,. \u00a0\u202f])\d{3}(?:\k<group>\d{3})*|\d+)(?:(?<decimal>[,.])(?<fraction>\d{1,2}))?$/u;
-function decimalAmount(raw){
- const numeric=amountFormat.exec(raw)?.groups;
- if(!numeric||numeric.decimal===numeric.group&&numeric.decimal!==undefined)return null;
- const whole=numeric.whole.replace(/\D/g,'').replace(/^0+(?=\d)/,'');
- return numeric.fraction===undefined?whole:whole+'.'+numeric.fraction;
-}
-const currencyToken='(?:[A-Z]{3}|Kč|(?:(?:CA|AU|NZ|HK|SG|US|C|A)?\\$)|\\p{Sc})';
-const amountToken='(?:\\d{1,3}(?:[,. \\u00a0\\u202f]\\d{3})+|\\d+)(?:[,.]\\d{1,2})?';
-const sign='[+−﹣－-]',space='[ \\t\\u00a0\\u202f]*';
-const money=new RegExp(`(?<![\\p{L}+−-])(?:(?<beforeCurrency>${sign})${space})?(?<pre>${currencyToken})${space}(?:(?<afterCurrency>${sign})${space})?(?<leading>${amountToken})(?!\\d|[.,]\\d)|(?<![\\p{L}\\d.,+−-])(?:(?<beforeAmount>${sign})${space})?(?<trailing>${amountToken})${space}(?<post>${currencyToken})(?!\\p{L})`,'gu');
-const tokenOnly=new RegExp(`^${currencyToken}$`,'u');
-const signedMajor=new RegExp(`^(?<sign>${sign})?${space}(?<number>\\d.*)$`,'u');
-const danglingSign=new RegExp(`${sign}\\s*$`,'u');
-const signAmount=(sign,amount)=>sign&&sign!=='+'?'-'+amount:amount;
 const valueKey=({currency,amount})=>JSON.stringify([currency,amount.replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'')]);
-function priceCandidates(field){
- if(field.state!=='observed')return [];
- if(field.source==='price-parts'){
-  const major=field.fragments.major.text.trim(),minor=field.fragments.minor.text.trim(),currency=field.fragments.currency.text.trim();
-  const match=signedMajor.exec(major)?.groups;
-  const whole=match?decimalAmount(match.number):null;
-  return whole!==null&&!whole.includes('.')&&/^\d{2}$/.test(minor)&&tokenOnly.test(currency)&&knownCurrency(currency)?
-   [{amount:signAmount(match.sign,whole+'.'+minor),currency,raw:[major,minor,currency]}]:[];
- }
- const evidence=field.source==='native-aria'?field.text.split('\n').filter(line=>line.startsWith('- ')).map(line=>line.slice(2)).join('\n'):field.text;
- return [...evidence.matchAll(money)].flatMap(match=>{
-  const {pre,leading,trailing,post,beforeCurrency,afterCurrency,beforeAmount}=match.groups;
-  const sign=beforeCurrency??afterCurrency??beforeAmount;
-  if(beforeCurrency&&afterCurrency||danglingSign.test(evidence.slice(0,match.index)))return [];
-  const currency=pre??post,amount=decimalAmount(leading??trailing);
-  const accounting=evidence.slice(0,match.index).trimEnd().endsWith('(')&&evidence.slice(match.index+match[0].length).trimStart().startsWith(')');
-  if(accounting&&sign)return [];
-  return amount!==null&&knownCurrency(currency)?[{amount:signAmount(accounting?'-':sign,amount),currency,raw:match[0]}]:[];
- });
-}
 
 export const productOfferMethods={
  async readProductOffer(tabId,request={}){
   inspectData066(request,{maxBytes:48*1024,maxNodes:256,maxDepth:8,phase:'input'});
   if(!validate(request))throw schemaFailure082(validate.errors,{method:'readProductOffer',schemaId:'browser.readProductOffer'});
+  if(request.priceLocale!==undefined){
+   let supported=false;
+   try{supported=Intl.NumberFormat.supportedLocalesOf([request.priceLocale]).length>0;}catch{}
+   if(!supported)throw Object.assign(Error('priceLocale must be a supported BCP 47 locale'),{code:'INVALID_ARGUMENT',dispatch:'not-attempted',effectUnknown:false});
+  }
   const claim=originalClaimGuard083(this,tabId);
   const sample=await runTargetRead(this,tabId,`
    const req=${scriptValue(request)};
@@ -215,15 +201,16 @@ export const productOfferMethods={
   claim.check();
   const fields=(sample.fields??[]).map(field=>{
    if(!priceKinds.includes(field.kind))return field;
-   const candidates=priceCandidates(field);
+   const {candidates,unresolved}=priceCandidates(field,request.priceLocale);
    const nested=field.source==='native-aria'&&field.state==='observed'&&!candidates.length&&
     field.text.split('\n').some(line=>/^\s+- /u.test(line));
-   return {...field,candidates,...(nested?{candidateState:'native-aria-nested-scope'}:{})};
+   return {...field,candidates,...(unresolved?{candidateState:'numeric-format-unresolved'}:{}),...(nested?{candidateState:'native-aria-nested-scope'}:{})};
   });
   const prices=Object.fromEntries(priceKinds.filter(kind=>fields.some(field=>field.kind===kind)).map(kind=>{
    const candidates=fields.filter(field=>field.kind===kind).flatMap(field=>field.candidates);
    const distinct=new Map(candidates.map(candidate=>[valueKey(candidate),candidate]));
-   return [kind,{state:distinct.size===1?'candidate-observed':distinct.size>1?'competing-candidates':'unresolved',
+   const uncertain=fields.some(field=>field.kind===kind&&field.candidateState==='numeric-format-unresolved');
+   return [kind,{state:distinct.size===1&&!uncertain?'candidate-observed':distinct.size>1?'competing-candidates':'unresolved',
     values:[...distinct.values()].map(({amount,currency})=>({amount,currency}))}];
   }));
   const partial=sample.state!=='observed'||fields.some(field=>field.state!=='observed'||field.candidates?.length===0)||
@@ -237,7 +224,7 @@ export const productOfferMethods={
    {method:'browser.readProductOffer',tabId,reuseClaim:true,options:{...request,fields:narrowFields.length?narrowFields:request.fields},
     reason:fields.some(field=>field.candidateState==='native-aria-nested-scope')?
      'The native snapshot has nested entries and no top-level price candidate. Select the intended price node within the same card and read it directly.':
-     sample.state==='observed'?'Check the unresolved claim under the same card. Narrow the field selector, confirm the active variant, and compare explicit price parts or native ARIA where available.':'Check the selected card in the same claimed tab. If the intended card is still loading, re-read only that scope when it is present.'};
+     sample.state==='observed'?'Check the same card and variant. If the displayed locale is known, supply priceLocale. For split amounts, compare explicit major/minor/currency parts or read the price node through native ARIA.':'Check the selected card in the same claimed tab. If the intended card is still loading, re-read only that scope when it is present.'};
   return {kind:'product-offer-evidence',tabId,selector:request.selector,...sample,
    ...(sample.state==='observed'?{state:partial?'partial':'observed',fields,prices,
     contentTrust:pageContentTrust108(fields.map(field=>field.text??Object.values(field.fragments??{}).map(part=>part.text??'').join(' ')).join('\n'))}:{}),

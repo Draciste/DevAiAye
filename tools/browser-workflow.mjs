@@ -29,6 +29,15 @@ export function controlBudgetRecovery(coverage,method){
  return {method,reuseScope:true,optionsPatch:{collectControls:false},
   reason:'The control inventory stopped the text traversal. Read the same scope without collecting controls. Use a separate control inspection if needed.'};
 }
+export function partialScopeRecovery(read){
+ const coverage=read?.coverage;
+ if(!coverage||Object.keys(coverage.required??{}).length)return;
+ if(coverage.textOmitted||coverage.endReason==='maxChars'||coverage.endReason==='maxNodes')
+  return 'scope-budget-reached';
+ if(typeof read.text==='string'&&!read.text.trim()&&!coverage.truncated&&coverage.endReason==='end-of-scope'&&
+    !read.grid&&!read.widget&&!read.listboxOptions&&!read.visualInventory?.items?.length&&!read.items?.length)
+  return 'scope-without-text';
+}
 export function gridPageNextStep(result,request,{method='browser.readPage',maxItems=1000,maxChars=100000,maxNodes=100000}={}){
  const page=result?.gridPage;
  const required=result?.coverage?.required?.['active-option'];
@@ -178,9 +187,9 @@ export async function observePostcondition075(target,p,predicate){
   if(p.url!==undefined&&(before?before.url:target.url())!==p.url)return await unchanged()?{matched:false,complete:true,reason:'url-not-matched'}:{matched:null,complete:false,reason:'source-changed'};
   if(p.selector===undefined)return await unchanged()?{matched:true,complete:true}:{matched:null,complete:false,reason:'source-changed'};
   const loc=target.locator(p.selector),count=await loc.count();
-  if(p.count!==undefined||count!==1){
+  if(p.count!==undefined||p.atLeast!==undefined||count!==1){
    if(!await unchanged())return {matched:null,complete:false,reason:'source-changed'};
-   if(p.count!==undefined)return count===p.count?{matched:true,complete:true}:{matched:false,complete:true,reason:'count-mismatch'};
+   if(p.count!==undefined||p.atLeast!==undefined)return (p.atLeast!==undefined?count>=p.atLeast:count===p.count)?{matched:true,complete:true}:{matched:false,complete:true,reason:'count-mismatch'};
    return {matched:false,complete:true,reason:count===0?'selector-not-found':'selector-ambiguous'};
   }
   // Strict evaluate resolves the unique current node once. The callback collects
@@ -204,20 +213,21 @@ function locatorSpec(spec, fallback){
  else expr=`${base}.getByText(${scriptValue(spec.text)},{exact:true})`;
  return spec.nth===undefined?expr:`${expr}.nth(${spec.nth})`;
 }
-function postcondition(p){if(!p||typeof p!=='object'||Array.isArray(p))throw new Error('Explicit postcondition required');const keys=Object.keys(p);if(keys.some(k=>!['selector','text','url','attribute','value','count'].includes(k))||!keys.length)throw new Error('Invalid postcondition');if(p.selector!==undefined)selector(p.selector,'postcondition selector');if(p.text!==undefined&&(typeof p.text!=='string'||!p.text||!withinCodePoints(p.text,4096)||!p.selector))throw new Error('Postcondition text requires selector');assertions(p);if(p.url!==undefined&&(typeof p.url!=='string'||!p.url||!withinCodePoints(p.url,8192)))throw new Error('Invalid postcondition URL');}
+function postcondition(p){if(!p||typeof p!=='object'||Array.isArray(p))throw new Error('Explicit postcondition required');const keys=Object.keys(p);if(keys.some(k=>!['selector','text','url','attribute','value','count','atLeast'].includes(k))||!keys.length)throw new Error('Invalid postcondition');if(p.selector!==undefined)selector(p.selector,'postcondition selector');if(p.text!==undefined&&(typeof p.text!=='string'||!p.text||!withinCodePoints(p.text,4096)||!p.selector))throw new Error('Postcondition text requires selector');assertions(p);if(p.url!==undefined&&(typeof p.url!=='string'||!p.url||!withinCodePoints(p.url,8192)))throw new Error('Invalid postcondition URL');}
 function assertions(p){
  if(p.attribute!==undefined){const a=p.attribute;if(!a||typeof a!=='object'||Array.isArray(a)||Object.keys(a).some(k=>!['name','value'].includes(k))||typeof a.name!=='string'||! /^[a-zA-Z_:][a-zA-Z0-9_.:-]{0,127}$/.test(a.name)||typeof a.value!=='string'||!withinCodePoints(a.value,4096)||!p.selector)throw new Error('Invalid attribute assertion');}
  if(p.value!==undefined&&(typeof p.value!=='string'||!withinCodePoints(p.value,4096)||!p.selector))throw new Error('Invalid value assertion');
+ if(p.atLeast!==undefined&&(!Number.isSafeInteger(p.atLeast)||p.atLeast<1||p.atLeast>10000||!p.selector||['count','text','attribute','value'].some(k=>p[k]!==undefined)))throw Error('Invalid minimum count assertion');
  if(p.count!==undefined&&(!Number.isSafeInteger(p.count)||p.count<0||p.count>10000||!p.selector||p.text!==undefined||p.attribute!==undefined||p.value!==undefined))throw new Error('Invalid count assertion');
 }
 export function validateWaitForState(options={}){
   validateAudit078('waitForState',options);
-  const {selector:sel,text,attribute,value,count,expectedURL,ready,empty,error,login,challenge,loading,timeoutMs=10000,pollMs=200}=options;
+  const {selector:sel,text,attribute,value,count,atLeast,expectedURL,ready,empty,error,login,challenge,loading,timeoutMs=10000,pollMs=200}=options;
   if(sel!==undefined)selector(sel);for(const [name,s] of Object.entries({ready,empty,error,login,challenge,loading}))if(s!==undefined)selector(s,name);
-  assertions({selector:sel,text,attribute,value,count});if(text!==undefined&&(typeof text!=='string'||!text||!withinCodePoints(text,4096)||!sel))throw new Error('Text requires a selector');if(expectedURL!==undefined&&(typeof expectedURL!=='string'||!expectedURL||!withinCodePoints(expectedURL,8192)))throw new Error('Invalid expectedURL');if(!sel&&!expectedURL&&!ready&&!empty&&!error&&!login&&!challenge&&!loading)throw new Error('At least one predicate required');positive(timeoutMs,'timeoutMs',30000);positive(pollMs,'pollMs',5000);
-  return {selector:sel,text,attribute,value,count,expectedURL,ready,empty,error,login,challenge,loading,timeoutMs,pollMs};
+  assertions({selector:sel,text,attribute,value,count,atLeast});if(text!==undefined&&(typeof text!=='string'||!text||!withinCodePoints(text,4096)||!sel))throw new Error('Text requires a selector');if(expectedURL!==undefined&&(typeof expectedURL!=='string'||!expectedURL||!withinCodePoints(expectedURL,8192)))throw new Error('Invalid expectedURL');if(!sel&&!expectedURL&&!ready&&!empty&&!error&&!login&&!challenge&&!loading)throw new Error('At least one predicate required');positive(timeoutMs,'timeoutMs',30000);positive(pollMs,'pollMs',5000);
+  return {selector:sel,text,attribute,value,count,atLeast,expectedURL,ready,empty,error,login,challenge,loading,timeoutMs,pollMs};
 }
-export const workflowSchemas={scrollPage:{type:'object',additionalProperties:false,properties:{id:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,96}$'},selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},rowWitness:{type:'object',additionalProperties:false,required:['selector','keyAttribute'],properties:{selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},keyAttribute:{type:'string',pattern:'^(?:id|aria-rowindex|data-[a-zA-Z0-9_-]{1,64})$'}}},deltaX:{type:'integer',minimum:-100000,maximum:100000},deltaY:{type:'integer',minimum:-100000,maximum:100000},timeoutMs:{type:'integer',minimum:1,maximum:30000},postcondition:{type:'object',additionalProperties:false,minProperties:1,properties:{selector:{type:'string',minLength:1,maxLength:4096},text:{type:'string',minLength:1,maxLength:4096},url:{type:'string',minLength:1,maxLength:8192},attribute:{type:'object',additionalProperties:false,required:['name','value'],properties:{name:{type:'string',pattern:'^[a-zA-Z_:][a-zA-Z0-9_.:-]{0,127}$'},value:{type:'string',maxLength:4096}}},value:{type:'string',maxLength:4096},count:{type:'integer',minimum:0,maximum:10000}}}},anyOf:[{required:['deltaX'],properties:{deltaX:{not:{const:0}}}},{required:['deltaY'],properties:{deltaY:{not:{const:0}}}}]}};
+export const workflowSchemas={scrollPage:{type:'object',additionalProperties:false,properties:{id:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,96}$'},selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},rowWitness:{type:'object',additionalProperties:false,required:['selector','keyAttribute'],properties:{selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},keyAttribute:{type:'string',pattern:'^(?:id|aria-rowindex|data-[a-zA-Z0-9_-]{1,64})$'}}},deltaX:{type:'integer',minimum:-100000,maximum:100000},deltaY:{type:'integer',minimum:-100000,maximum:100000},timeoutMs:{type:'integer',minimum:1,maximum:30000},postcondition:{type:'object',additionalProperties:false,minProperties:1,properties:{selector:{type:'string',minLength:1,maxLength:4096},text:{type:'string',minLength:1,maxLength:4096},url:{type:'string',minLength:1,maxLength:8192},attribute:{type:'object',additionalProperties:false,required:['name','value'],properties:{name:{type:'string',pattern:'^[a-zA-Z_:][a-zA-Z0-9_.:-]{0,127}$'},value:{type:'string',maxLength:4096}}},value:{type:'string',maxLength:4096},count:{type:'integer',minimum:0,maximum:10000},atLeast:{type:'integer',minimum:1,maximum:10000}}}},anyOf:[{required:['deltaX'],properties:{deltaX:{not:{const:0}}}},{required:['deltaY'],properties:{deltaY:{not:{const:0}}}}]}};
 export function validateReadPageOptions(options={}){
  validateAudit078('readPage',options);
  const {selector:sel='body',target:spec,exclude=[],includeFormValues=false,gridPage=null,collectControls=gridPage===null,maxNodes=10000,maxChars=16000,maxItems=100,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,visualInventory=0,visualTypes,widgetState=false,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw',textBlocks=false,compactWhitespace=false,requireResolved=[]}=options;
@@ -349,6 +359,10 @@ export const workflowMethods={
   if(coverage?.controlsOmitted)nextSteps.push({method:'browser.semanticControls',surface:'developer and library',reason:'Control metadata omitted; inspect the selected control scope without repeating all prose.',optionsHint:'Choose selectorDetail hints/none and includeContext/includeCandidates only when needed.',detail:'catalog --method browser.semanticControls'});
   if(coverage?.textOmitted||coverage?.endReason==='maxNodes'||coverage?.endReason==='maxChars')nextSteps.push({method:'browser.readPage',surface:'developer and library',reason:'Selected text or traversal incomplete; choose a narrower meaningful scope or explicit larger budget.',detail:'catalog --method browser.readPage'});
   const paging=gridPageNextStep(result,req);
+  if(partialScopeRecovery(result)==='scope-without-text'){
+   nextSteps.push({method:'browser.readPage',reason:'The selected scope yielded no text. Check the actual document and the intended panel or frame before assuming the requested content is absent.',reuseScope:false,
+    options:{selector:'body',collectControls:false,frameOwnerHint:true,visualContentHint:true,urlMode:'path',maxNodes:500,maxChars:1500}});
+  }
   if(coverage?.endReason==='scope-excluded')nextSteps.push({method:'browser.readPage',reason:'Requested scope was excluded. Check the original selector and exclusions before repeating.',reuseScope:false});
   else if(paging)nextSteps.push(paging);
   else if(coverage?.representations?.grid?.complete===false||coverage?.representations?.listbox?.complete===false)nextSteps.push({method:'browser.readPage',reason:'Selected rows or options are incomplete. Review the coverage reasons and inspect a narrower scope or increase the relevant budget.'});
@@ -404,7 +418,8 @@ while(now()<end){
   const loc=target.locator(p.selector);
   selectedCount=await loc.count();
   if(now()>=end)return late('selector-count');
-  if(p.count!==undefined)selected=selectedCount===p.count;
+  if(p.atLeast!==undefined)selected=selectedCount>=p.atLeast;
+  else if(p.count!==undefined)selected=selectedCount===p.count;
   else if(selectedCount===1){
    try{
     const result=await loc.evaluate(${visibleTextPredicate.toString()},{...p,source:before});
@@ -425,7 +440,7 @@ while(now()<end){
  if(markerIncomplete)return {kind:'state',state:'incomplete',reason:markerReason,observed:last,coverage};
  const m=marker;
  let state=m.challenge?'challenge':m.login?'login':m.error?'error':m.empty?'empty':null;
- if(!state&&p.count===undefined&&last.selectedCount>1)state='ambiguous';
+ if(!state&&p.count===undefined&&p.atLeast===undefined&&last.selectedCount>1)state='ambiguous';
  if(!state&&m.loading)state='loading';
  const dataMatch=(!p.selector||last.selected)&&(!p.expectedURL||last.url===p.expectedURL)&&(!p.ready||m.ready);
  if(!state&&dataMatch&&(p.selector||p.expectedURL||p.ready))state='ready';
@@ -477,7 +492,7 @@ return {${selection?'selection,':''}verified:true,dispatch:'completed',postcondi
   try{return await this.effect(tabId,{...(id===undefined?{}:{id}),summary:`${kind} on selected control`,code,...transport},guard,{effectDocument:original.document,url:original.url},{checkActionResult:result=>{
     checkPostconditionResult(result,receipt,postconditionMode);
     if(result?.commandTimeoutReceipt===receipt)throw Object.assign(Error('Provider action timed out before it supplied a completion receipt.'),{
-     code:'ACTION_COMMAND_TIMEOUT',effectUnknown:true,dispatch:'attempted-effect-unknown',
+     code:'ACTION_COMMAND_TIMEOUT',tabId,effectUnknown:true,dispatch:'attempted-effect-unknown',
      diagnostic:{kind:'action-command',phase:'browser-command',reason:result.interceptionReported===true?'pointer-interception-reported':'provider-timeout',
       ...(candidate.centerHit===false?{preflightCenterHit:false}:{}),
       next:'Read the original tab and verify the intended change. Inspect a fresh locator and possible overlay before issuing more input.'}
@@ -588,7 +603,7 @@ workflowMethods.pointerGesture=async function(tabId,o={}){
  if(visualInput!==undefined&&coordinateSystem!=='viewport')throw Error('Visual input uses screenshot pixels mapped to viewport CSS coordinates.');
  if(hitSelector!==undefined)selector(hitSelector,'hitSelector');if(post!==undefined)postcondition(post);
  const moveCount=1+(points.length-1)*steps,buttonCount=kind==='move'?0:1,dispatchEstimate={move:moveCount,down:buttonCount,up:buttonCount,total:moveCount+buttonCount*2};
- const beforeDown=visualInput!==undefined&&buttonCount?1:0,geometryReads=1+moveCount+beforeDown,hitCalls=hitSelector===undefined?0:2,postIdentityReads=post===undefined?0:2,postLocatorCounts=post?.selector===undefined?0:1,postLocatorEvaluations=post?.selector!==undefined&&post.count===undefined?1:0;
+ const beforeDown=visualInput!==undefined&&buttonCount?1:0,geometryReads=1+moveCount+beforeDown,hitCalls=hitSelector===undefined?0:2,postIdentityReads=post===undefined?0:2,postLocatorCounts=post?.selector===undefined?0:1,postLocatorEvaluations=post?.selector!==undefined&&post.count===undefined&&post.atLeast===undefined?1:0;
  const rpcEstimate={nativeInput:dispatchEstimate,identityAndGeometry:{initial:1,beforeEachMove:moveCount,...(beforeDown?{beforeButtonDown:beforeDown}:{}),total:geometryReads},locatorHit:{count:hitCalls?1:0,evaluate:hitCalls?1:0,total:hitCalls},postcondition:{identity:postIdentityReads,locatorCount:postLocatorCounts,locatorEvaluate:postLocatorEvaluations,total:postIdentityReads+postLocatorCounts+postLocatorEvaluations},totalMinimum:dispatchEstimate.total+geometryReads+hitCalls+postIdentityReads+postLocatorCounts+postLocatorEvaluations,
   basis:'Lower-bound explicit remote Playwright calls for a complete successful path and one matching postcondition observation; failed/partial paths may exit earlier. Provider internals can add calls.',scope:'Serialized gesture body; input deadline is checked between commands. The outer CLI/effect identity, source and journal preparation are excluded. This counts remote operations, not host CLI invocations.'};
  const requestedDelayMs=points.length>1?durationMs:0,warnings=moveCount>1000?[{code:'HIGH_OVERHEAD',message:'HIGH OVERHEAD: explicit path plans '+moveCount+' native move commands plus button commands. Dispatch latency is unknown; execution deadline may stop a partial path.'}]:[];

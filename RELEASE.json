@@ -1,15 +1,15 @@
 {
   "name": "DevAiAye",
-  "version": "0.5.15",
+  "version": "0.5.16",
   "state": "qualified-scoped",
   "date": "2026-12-02",
   "entry": "tools/devaiaye.mjs",
   "library": "tools/browser-access.mjs",
   "vendorPins": "runtime/package-lock.json",
-  "scope": "Signed and visible offer fields, exact option handoffs, scoped navigation, access evidence and cleanup",
+  "scope": "Checked extraction scopes, localized offer prices, table header evidence, recovery after interrupted tab creation, and Windows media installation",
   "verification": "docs/REPOSITORY_CHECKS.md",
   "sessionOriginsVersion": 1,
-  "changes": "docs/releases/RELEASE_0.5.15.md",
+  "changes": "docs/releases/RELEASE_0.5.16.md",
   "localDependencyRefresh": {
     "date": "2026-12-01",
     "name": "cross-spawn",

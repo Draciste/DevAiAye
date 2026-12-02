@@ -61,8 +61,9 @@ export function workflowActionFailure076(value,tabId=dataProperty066(value,'tabI
 export function workflowReadRecovery076(value){
  const get=dataProperty066,next=get(value,'next'),method=get(next,'method'),tabId=get(value,'tabId'),document=get(value,'document');
  const validDocument=v=>typeof v==='string'&&v.length>0&&v.length<=128&&v.isWellFormed();
- if(get(value,'reason')!=='control-item-limit'||!['browser.readPage','browser.readFrame050'].includes(method)||
-    get(next,'reuseScope')!==true||get(get(next,'optionsPatch'),'collectControls')!==false||
+ const reason=get(value,'reason'),status=get(value,'httpStatus');
+ if(!['control-item-limit','scope-budget-reached','scope-without-text'].includes(reason)||!['browser.readPage','browser.readFrame050'].includes(method)||
+    reason==='control-item-limit'&&(get(next,'reuseScope')!==true||get(get(next,'optionsPatch'),'collectControls')!==false)||
     !Number.isSafeInteger(tabId)||tabId<0||!validDocument(document))return;
  let frameTarget;
  if(method==='browser.readFrame050'){
@@ -73,7 +74,10 @@ export function workflowReadRecovery076(value){
   if(framePath.some(n=>!Number.isSafeInteger(n)||n<0||n>1000))return;
   frameTarget={tabId,frameRef:ref,path:framePath,document:frameDocument,topDocument:document};
  }
- return {reason:'control-item-limit',tabId,document,...(frameTarget?{frameTarget}:{}),
+ const source={tabId,document,...(frameTarget?{frameTarget}:{}),...(Number.isInteger(status)&&status>=100&&status<=599?{httpStatus:status}:{})};
+ if(reason!=='control-item-limit')return {reason,...source,next:{method,
+  reason:reason==='scope-budget-reached'?'Read a narrower panel or explicitly increase its acquisition budget on this document.':'The selected region yielded no text. Check the original document, then inspect an enclosing region or the owning frame.'}};
+ return {reason,...source,
   next:{method,reuseScope:true,optionsPatch:{collectControls:false},
    reason:'Verify the same tab and document before applying this patch to the original read scope.'}};
 }
@@ -274,6 +278,10 @@ export function actionRecovery076(raw){
    action:{method:'browser.actOn',options:{focusTarget:true,acknowledgeFocusChange:true},condition:'Only if input is still needed and a focus change is intentional, select the current verified target and supply an explicit UI postcondition.'},
    meaning:'The document lacked focus when sampled after the attempt. This does not identify the cause or resolve the earlier action outcome.'};
  }
+ if(code==='ACTION_POSTCONDITION_NOT_OBSERVED'||code==='ACTION_COMMAND_TIMEOUT')
+  return {tabId,state:'same-tab-read-required',evidence:'effect-unconfirmed',
+   read:{method:'browser.waitForState',condition:'Check the intended panel on the original tab and document. Compare its previous value or row keys. Use atLeast: 1 when several matches are valid. Reconcile this observation before repeating input.'}};
+
 }
 
 export function errorFeedback076(raw,sanitize=s=>s){

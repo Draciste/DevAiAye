@@ -11,8 +11,8 @@ const locator={
  target:{...target,description:'Takes precedence over the separate selector when both are supplied.'}
 };
 const attribute={type:'object',additionalProperties:false,required:['name','value'],properties:{name:{type:'string',pattern:'^[a-zA-Z_:][a-zA-Z0-9_.:-]{0,127}$'},value:{type:'string',maxLength:4096}}};
-const assertionProperties={selector,text,attribute,value:{type:'string',maxLength:4096},count:{type:'integer',minimum:0,maximum:10000}};
-const assertionRules=[{if:{anyOf:[{required:['text']},{required:['attribute']},{required:['value']},{required:['count']}]},then:{required:['selector']}},{if:{required:['count']},then:{not:{anyOf:[{required:['text']},{required:['attribute']},{required:['value']}]}}}];
+const assertionProperties={selector,text,attribute,value:{type:'string',maxLength:4096},count:{type:'integer',minimum:0,maximum:10000},atLeast:integer(10000)};
+const assertionRules=[{if:{anyOf:[{required:['text']},{required:['attribute']},{required:['value']},{required:['count']},{required:['atLeast']}]},then:{required:['selector']}},{not:{required:['count','atLeast']}},{if:{anyOf:[{required:['count']},{required:['atLeast']}]},then:{not:{anyOf:[{required:['text']},{required:['attribute']},{required:['value']}]}}}];
 const post={type:'object',additionalProperties:false,minProperties:1,properties:{...assertionProperties,url:{type:'string',minLength:1,maxLength:8192}},allOf:assertionRules};
 const readProperties={exclude:{type:'array',maxItems:50,items:selector},includeFormValues:{type:'boolean'},collectControls:{type:'boolean'},maxNodes:integer(100000),maxChars:integer(100000),maxItems:integer(1000)};
 const observeAfter={type:'object',additionalProperties:false,properties:{selector,exclude:{type:'array',maxItems:30,items:text},maxNodes:integer(100000),maxChars:integer(100000),maxItems:integer(1000),collectControls:{type:'boolean'},full:{type:'boolean'},acknowledgeCost:{type:'boolean'}},allOf:[{if:{required:['full'],properties:{full:{const:true}}},then:{required:['acknowledgeCost'],properties:{acknowledgeCost:{const:true}}}}]};

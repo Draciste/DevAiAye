@@ -8,6 +8,7 @@ import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import { loadLighthouse064 } from './lighthouse-plan064.mjs';
 import { installedMediaDirectory, mediaBuild, mediaFileName, mediaRoot, mediaToolNames, resolveMediaTool } from './media-toolchain.mjs';
+import { createAtomicReplacer } from './atomic-replace.mjs';
 import { openNodeAsset } from './asset-transfer.mjs';
 
 const exec = promisify(execFile);
@@ -47,7 +48,13 @@ async function checkTool(name, executable) {
   return firstLine;
 }
 
-const checkPair = directory => Promise.all(mediaToolNames.map(name => checkTool(name, path.join(directory, mediaFileName(name)))));
+async function checkPair(directory) {
+  // Both probes must finish before cleanup can remove a staged executable.
+  const checks = await Promise.allSettled(mediaToolNames.map(name => checkTool(name, path.join(directory, mediaFileName(name)))));
+  const failed = checks.find(result => result.status === 'rejected');
+  if (failed) throw failed.reason;
+  return checks.map(result => result.value);
+}
 
 async function installPair(destination) {
   const toolchains = path.dirname(destination);
@@ -81,17 +88,19 @@ async function installPair(destination) {
         if (process.platform !== 'win32') await chmod(output, 0o755);
       }
     }
-    const versions = await checkPair(payload);
+    await checkPair(payload);
+    // Antivirus or the loader can retain a validated executable briefly on Windows.
+    const publish = createAtomicReplacer({ retryDelays: [50, 100, 200, 400, 800, 1000, 1500, 2000] });
     try {
-      await rename(payload, destination);
+      await publish(payload, destination);
     } catch (error) {
       // Another setup may have completed the same install while we downloaded it.
       if (!(await lstat(destination).catch(() => null))?.isDirectory()) throw error;
       return await checkPair(destination);
     }
-    return versions;
+    return await checkPair(destination);
   } finally {
-    if (path.dirname(await realpath(staging)) === await realpath(toolchains)) await rm(staging, { recursive: true, force: true });
+    if (path.dirname(await realpath(staging)) === await realpath(toolchains)) await rm(staging, { recursive: true, force: true, maxRetries: 6, retryDelay: 250 });
   }
 }
 

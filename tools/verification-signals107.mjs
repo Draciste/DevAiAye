@@ -36,7 +36,10 @@ export function verificationSignals107(){
   if(typeof value!=='string'||value.length>256||!value.isWellFormed())return null;
   const key=normalize(value.replaceAll('’',"'")).replace(/^[¿¡]+/u,'');
   if(kind==='control')return control.get(key)??null;
-  if(kind==='status')return status.get(key)??null;
+  if(kind==='status'){
+   const first=key.split(/[.!?…。！？؟](?:\s*|$)/u,1)[0].trim();
+   return status.get(key)??status.get(first)??null;
+  }
   return status.get(key)??title.get(key)??null;
  };
  const address=(value,base)=>{
@@ -81,7 +84,7 @@ export function verificationSignals107(){
   const role=(node.getAttribute('role')||'').slice(0,32).trim().toLowerCase();
   const live=(node.getAttribute('aria-live')||'').slice(0,16).trim().toLowerCase();
   if(!['h1','h2'].includes(node.localName)&&!['status','alert'].includes(role)&&!['polite','assertive'].includes(live))return null;
-  if(!node.closest('main,body')||!visible(node))return null;
+  if(!node.closest('main,body')||node.closest('blockquote,q,pre,code')||!visible(node))return null;
   let text='',count=0,n=node.firstChild;
   while(n){
    if(count++>=32||performance.now()>=deadline)return null;

@@ -88,7 +88,16 @@ server.setRequestHandler(CallToolRequestSchema,async({params},{signal})=>{
   const methodForLimit=dataProperty066(argsForLimit,'method');
   const revisionRequest=toolName==='devaiaye_artifact'&&['exchangeSnapshot074','reconstructSnapshot074'].includes(methodForLimit);
   try{inspectData066(params,{phase:'input',...(revisionRequest?{maxDepth:70}:{})});}catch(e){e.dispatch='not-attempted';e.effectUnknown=false;throw e;}
-  const rawArgs=params.arguments??{},validate=validators.get(params.name);if(!validate||!validate(rawArgs))throw schemaFailure082(validate?.errors,{method:params.name,code:'INVALID_MCP_INPUT'});let result;
+  const rawArgs=params.arguments??{},validate=validators.get(params.name);if(!validate||!validate(rawArgs)){
+   const error=schemaFailure082(validate?.errors,{method:params.name,code:'INVALID_MCP_INPUT'});
+   if(params.name==='devaiaye_browser'&&rawArgs.action==='dev'&&typeof rawArgs.request?.method==='string'&&
+      Object.keys(rawArgs.request).some(key=>!['method','options','handle'].includes(key))){
+    error.diagnostic.next='Place browser method arguments inside request.options, alongside request.method. Inspect the exact method schema.';
+    error.message+=' '+error.diagnostic.next;
+   }
+   throw error;
+  }
+  let result;
   const {delivery:deliveryPolicy,conventions:conventionsOptions,...a}=rawArgs;
   const conventionMode=conventions.accept(conventionsOptions);
   if(params.name==='devaiaye_browser')validateBrowserAction085(a);

@@ -57,7 +57,7 @@ export function sampleNavigationPage072(input,verification=verificationSignals10
     const signature=verification.frame(node,before.url);
     if(signature&&signature.surface!=='background'&&verification.visible(node))verificationProviders.add(signature.provider);
    }
-   if(!verificationLanguage&&(titleLanguage||verificationRoute))verificationLanguage=verification.statusElement(node,budget);
+   if(!verificationLanguage)verificationLanguage=verification.statusElement(node,budget);
    if(node.matches('button,a,[role="button"]')&&rendered(node)){
     const label=(node.getAttribute('aria-label')??(node.childElementCount===0&&node.firstChild?.nodeType===3?node.firstChild.substringData(0,100):'')).trim();
     if(/^(back to safety|go back to safety|zpátky do bezpečí|zpet do bezpeci|zpět do bezpečí)$/i.test(label))warningControl=true;
@@ -72,10 +72,11 @@ export function sampleNavigationPage072(input,verification=verificationSignals10
   const comparable=url=>{const u=new URL(url);u.hash='';return u.href;};
   if(entry&&comparable(entry.name)===comparable(before.url)&&Number.isInteger(entry.responseStatus)&&entry.responseStatus>=100&&entry.responseStatus<=599)status=entry.responseStatus;
  }catch{}
+ const checkingPage=!!verificationLanguage&&!!(titleLanguage||verificationRoute||verificationProviders.size||status>=400);
  const certificateWarning=/certifikát|certificate|NET::ERR_CERT/i.test(text);
  return {before,after:source(),document:before.document,passwordInputs,frameElements,bodyTextLength:length,
   textSampleComplete:!node,frameset:document.body?.tagName==='FRAMESET',status,
   clientWarning:warningControl&&certificateWarning,widget:verificationProviders.size>0,verificationProviders:[...verificationProviders],
-  verificationPageHint:verificationLanguage!==null,...(verificationLanguage?{verificationLanguage}:{}),
+  verificationPageHint:checkingPage,...(checkingPage?{verificationLanguage}:{}),
   goal:task};
 }
