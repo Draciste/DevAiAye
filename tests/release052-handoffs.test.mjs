@@ -148,6 +148,52 @@ test('observation diagnostics preserve the decisive bounds for client recovery',
  }
 });
 
+test('ARIA observation reports the failed read phase and the selector evidence available afterwards', async () => {
+ const cases = [
+  {phase:'source-preflight', matches:1, code:'OBSERVATION_READ_TIMEOUT'},
+  {phase:'aria-snapshot', matches:1, code:'OBSERVATION_READ_TIMEOUT'},
+  {phase:'aria-snapshot', matches:2, selection:'first', code:'OBSERVATION_READ_TIMEOUT'},
+  {phase:'aria-snapshot', matches:0, code:'OBSERVATION_SELECTOR_NOT_FOUND'},
+  {phase:'aria-snapshot', matches:2, code:'OBSERVATION_SELECTOR_AMBIGUOUS'},
+  {phase:'aria-snapshot', matches:1, strict:true, code:'OBSERVATION_SELECTOR_CHANGED'},
+  {phase:'aria-snapshot', matches:1, navigationDuringRecount:true, code:'SOURCE_CHANGED'},
+ ];
+ for (const fixture of cases) {
+  const client = new BrowserAccess('read-timeout');
+  client.leases.set(1,{connectionDocument:'fixture',claimGeneration:'generation'});
+  client.targetCode = async (_tab,body) => body;
+  const context = {performance:{timeOrigin:1},document:{body:{}}};
+  let counts = 0;
+  const fail = () => {
+   if (fixture.strict) throw Error('strict mode violation: multiple matching elements');
+   throw Object.assign(Error('Timed out waiting for the locator'),{name:'TimeoutError'});
+  };
+  const locator = {
+   first:() => locator,
+   count:() => {
+    if (++counts === 1) return 1;
+    if (fixture.navigationDuringRecount) context.performance.timeOrigin++;
+    return fixture.matches;
+   },
+   evaluate:() => fixture.phase === 'source-preflight' ? fail() : {document:'1'},
+   ariaSnapshot:fail,
+  };
+  const target = {locator:()=>locator, evaluate:fn=>runInNewContext('('+fn.toString()+')()',context)};
+  client.run = async body => runInNewContext('(async target=>{'+body+'})')(target);
+  await assert.rejects(client.observe(1,{source:'aria',selector:'#goal',selection:fixture.selection}),error => {
+   const result = mcpErrorResult(error);
+   assert.equal(result.code,fixture.code,JSON.stringify(fixture));
+   if (fixture.code === 'OBSERVATION_READ_TIMEOUT') {
+    assert.equal(result.diagnostic.phase,fixture.phase);
+    assert.equal(result.diagnostic.matches,fixture.matches);
+    assert.equal(result.diagnostic.limit,1000);
+    assert.equal(result.effectUnknown,false);
+   }
+   return true;
+  });
+ }
+});
+
 test('retained Unicode diff uses the same-session handle and rolls back an unavailable artifact',async t=>{
  const directory=await mkdtemp(join(tmpdir(),'devaiaye-052-'));
  t.after(()=>rm(directory,{recursive:true,force:true}));

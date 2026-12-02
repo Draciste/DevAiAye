@@ -18,12 +18,12 @@ A Git checkout reports its revision and working-tree state. The published ZIP in
 Starting with **0.5.18**, choose the named ZIP attached to the release. Substitute the intended tag everywhere in this example. Use a new directory for the download and another for extraction.
 
 ```text
-gh release download v0.5.19 --repo Draciste/DevAiAye --dir downloads --pattern "DevAiAye-v0.5.19.zip"
-gh release verify v0.5.19 --repo Draciste/DevAiAye
-gh release verify-asset v0.5.19 downloads/DevAiAye-v0.5.19.zip --repo Draciste/DevAiAye
+gh release download v0.5.20 --repo Draciste/DevAiAye --dir downloads --pattern "DevAiAye-v0.5.20.zip"
+gh release verify v0.5.20 --repo Draciste/DevAiAye
+gh release verify-asset v0.5.20 downloads/DevAiAye-v0.5.20.zip --repo Draciste/DevAiAye
 ```
 
-The same verification command accepts the attached `DevAiAye-v0.5.19.manifest.json` and `SHA256SUMS` after downloading them. GitHub's automatically generated source archives have a different verification path. For a Git installation, fetch from the trusted remote and compare the tag's resolved **commit**, including for annotated tags, before selecting it. Older releases have only the evidence actually published with them. [GitHub release verification](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/verify-release-integrity)
+The same verification command accepts the attached `DevAiAye-v0.5.20.manifest.json` and `SHA256SUMS` after downloading them. GitHub's automatically generated source archives have a different verification path. For a Git installation, fetch from the trusted remote and compare the tag's resolved **commit**, including for annotated tags, before selecting it. Older releases have only the evidence actually published with them. [GitHub release verification](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/verify-release-integrity)
 
 Extract the verified ZIP into an empty installation directory using the native archive tool. Run `npm run setup` in the extracted directory and check `node bin/devaiaye.mjs version`. For an existing managed installation, preserve its state root, bridge settings and session ownership. Point new clients at the qualified installation. Use the MCP catalogue's runtime identity to inspect the connected process. Leave a working previous installation available until the new invocation succeeds. For shared dependencies, keep the installation channel and package manager that own them.
 
@@ -47,3 +47,8 @@ tool uses Python's standard library. Installed guide reads use Node.js.
 2. Commit the intended source, create an annotated `vX.Y.Z` tag on that commit and push the branch and new tag together with `git push --atomic origin main refs/tags/vX.Y.Z`. A tag selects a candidate. The portability workflow builds one ZIP from the committed tree and tests those bytes on each operating system. A simultaneous branch push defers to the tag run.
 3. Identify the **Portability** run for this tag. From a trusted checkout, use `python .github/scripts/publish-release.py vX.Y.Z RUN_ID` with an authenticated maintainer GitHub CLI. It can wait for the run, retrieves the tested archive by its workflow receipt, checks the tag and repository immutability, fills a draft, compares GitHub's asset digests, publishes it and verifies each asset. The workflow token only needs read access to repository contents. An interrupted attempt can be resumed with the same tag and run. Existing conflicting assets stop publication.
 4. Confirm the latest release, download its named ZIP from GitHub and qualify the local installation from those verified bytes. Record the active CLI and the identity of a newly connected MCP. An already running client may still hold the previous version. Use a new patch release for corrections to a published payload.
+
+If GitHub reports that it could not assign a macOS runner and the job has no
+executed steps, the artifact still needs verification on Apple Silicon. Re-run
+the affected job for the same tag. When a job reached setup or tests, inspect
+the first failed step before retrying. [GitHub job reruns](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)

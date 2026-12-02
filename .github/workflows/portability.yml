@@ -123,7 +123,7 @@ jobs:
       - name: Test release with disposable Chrome
         env:
           DEVAIAYE_TEST_DISPOSABLE_CHROME: '1'
-        run: npm test
+        run: npm test -- --serial
       - name: Verify the packaged CLI at the minimum Node.js version
         if: matrix.node == '22.19.0'
         shell: bash

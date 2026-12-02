@@ -88,7 +88,12 @@ test('Battleground controls separate provider result, document, target, and effe
   };
 
   const open = async route => {
+    await page.bringToFront();
     const response = await page.goto(base + route);
+    // The following assertions cover stable fixture pages. Force the first
+    // layout before starting any deliberately short in-page sampling budget.
+    await page.waitForFunction(() => document.visibilityState === 'visible' &&
+      document.documentElement.getBoundingClientRect().width > 0, null, {timeout: 5000});
     const headers = response.headers();
     return makeNavigationReceipt072({ session: client.session, lease: { ...client.leases.get(7), tabId: 7 }, requestedUrl: response.url(), startedAtUTC: new Date().toISOString(), result: {
       navigationSnapshot: await client.identity(7), mainResponse: { status: response.status(), url: response.url(), retryAfter: headers['retry-after'], challengeHeader: headers['cf-mitigated'] ?? 'absent' },
@@ -101,9 +106,18 @@ test('Battleground controls separate provider result, document, target, and effe
   assert.match(observed.items.join('\n'),/Ready on this page/);
   const markup=await client.observe(7,{source:'dom',selector:'#goal'});
   assert.match(markup.items[0],/Ready on this page/);
-  await page.locator('#goal').evaluate(el=>{el.textContent='a'.repeat(1050000);});
+  await page.locator('#goal').evaluate(el=>{
+    const largeText = document.createElement('span');
+    largeText.hidden = true;
+    largeText.textContent = 'a'.repeat(1050000);
+    el.append(largeText);
+  });
   for(const source of ['dom','aria']){
-   await assert.rejects(client.observe(7,{source,selector:'#goal'}),{code:'OBSERVATION_SOURCE_LIMIT'});
+   await assert.rejects(client.observe(7,{source,selector:'#goal'}),error=>{
+    assert.equal(error.code,'OBSERVATION_SOURCE_LIMIT',source);
+    assert.equal(error.diagnostic.reason,'code-units',source);
+    return true;
+   });
   }
   receipt=await open('/ready');
   assert.equal((await client.navigationStatus072(7, { receipt, goalSelector: '#goal' })).taskPostcondition.state, 'observed');

@@ -866,10 +866,13 @@ export class BrowserAccess {
    if(!count)return {error:'no-match',matches:0};
    if(count>1&&input.selection==='unique')return {error:'ambiguous-match',matches:count};
    const targetLocator=input.selection==='first'?locator.first():locator;
+   const readTimeoutMs=1000;
+   let phase='source-preflight';
    try{
-    const first=await targetLocator.evaluate(inspect,input,{timeout:1000});
+    const first=await targetLocator.evaluate(inspect,input,{timeout:readTimeoutMs});
     if(first.error)return first;
-    const text=await targetLocator.ariaSnapshot({timeout:1000});
+    phase='aria-snapshot';
+    const text=await targetLocator.ariaSnapshot({timeout:readTimeoutMs});
     if(text.length>input.limits.codeUnits)return {error:'code-units'};
     const after=await target.evaluate(identify);
     if(first.document!==initial.document||first.document!==after)return {error:'source_changed'};
@@ -878,7 +881,11 @@ export class BrowserAccess {
     if(await target.evaluate(identify)!==initial.document)return {error:'source_changed'};
     if(error.name==='TimeoutError'||/strict mode violation/i.test(error.message)){
      const matches=await locator.count();
-     return {error:matches===0?'no-match':matches>1&&input.selection==='unique'?'ambiguous-match':'selection-changed',matches};
+     if(await target.evaluate(identify)!==initial.document)return {error:'source_changed'};
+     if(matches===0)return {error:'no-match',matches};
+     if(matches>1&&input.selection==='unique')return {error:'ambiguous-match',matches};
+     if(error.name==='TimeoutError')return {error:'read-timeout',phase,matches,readTimeoutMs};
+     return {error:'selection-changed',matches};
     }
     throw error;
    }`,{admissionGuard:guard.check,maxOutputBytes:observationLimits.transportBytes});
@@ -888,6 +895,10 @@ export class BrowserAccess {
    code:'OBSERVATION_INVALID_SELECTOR',dispatch:'attempted-result-unusable',effectUnknown:false,
    diagnostic:{kind:'observation-selector',state:'unavailable',phase:'collection',reason:'invalid-selector',next:'Correct the selector and repeat on the same document.'}});
   if(['nodes','code-units','attributes','time'].includes(collected?.error))throw observationSourceLimit(collected.error);
+  if(collected?.error==='read-timeout')throw Object.assign(Error('The ARIA read timed out. The selector still matched during the follow-up check.'),{
+   code:'OBSERVATION_READ_TIMEOUT',dispatch:'attempted-result-unusable',effectUnknown:false,
+   diagnostic:{kind:'observation-selector',state:'unavailable',phase:collected.phase,reason:'provider-timeout',matches:collected.matches,limit:collected.readTimeoutMs,
+    next:'Read the same target again after rendering settles, or use a smaller scope. A matching count alone cannot establish element identity.'}});
   if(['no-match','ambiguous-match','selection-changed'].includes(collected?.error)){
    const reason=collected.error;
    const message={'no-match':'Selector not found','ambiguous-match':'Selector is ambiguous','selection-changed':'Selection changed before it could be read'}[reason];

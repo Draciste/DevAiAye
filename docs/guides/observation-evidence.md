@@ -50,6 +50,13 @@ reported immediately unless you request `selectorWaitMs` or
 `--selector-wait-ms` in the range 0–10,000 ms. Selection ambiguity is reported
 separately. Counts are point-in-time observations.
 
+`OBSERVATION_READ_TIMEOUT` means the provider ran out of time while the
+selector still matched on the same document. The diagnostic gives the phase
+(`source-preflight` or `aria-snapshot`), its limit in milliseconds and the
+match count at recheck. Read the same target after rendering settles, or
+select a smaller region. A page may replace an element while preserving its
+selector and match count.
+
 The compact response includes `retainedOriginal`: handle, bytes/hash, expiry and
 availability. `readObservation082({handle,action})` is a global client operation:
 no active tab is needed to read this immutable, already acquired value. Actions:

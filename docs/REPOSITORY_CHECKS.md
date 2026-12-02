@@ -2,6 +2,20 @@
 
 For live browser coverage, choose scenarios from [DevAiAye Battleground](../DEVAIAYE_BATTLEGROUND.md) that exercise the changed behavior and its neighboring paths.
 
+## 0.5.20 Chrome and provider diagnostics
+
+Hosted portability jobs run `npm test -- --serial` with
+`DEVAIAYE_TEST_DISPOSABLE_CHROME=1`. Each OS still runs independently.
+The stable-page fixture confirms that Chrome has laid out the page before
+sampling it. Its oversized input remains in the selected subtree and checks
+the exact UTF-16 budget in both DOM and ARIA modes. The scroll comparison
+checks the visible keys before and after the single action.
+
+A separate provider fixture covers timeouts during admission and snapshot
+collection, first-match selection, target disappearance, ambiguity, a strict
+selection error and navigation during recovery. It also checks the structured
+diagnostic returned to the MCP client.
+
 ## 0.5.19 guide and readiness qualification
 
 The Windows qualification includes 188 tests with disposable Google Chrome,
