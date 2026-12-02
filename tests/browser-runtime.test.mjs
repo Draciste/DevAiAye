@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { browserRuntime } from '../tools/browser-runtime.mjs';
 import { welcomeLifecycleRuntime } from '../tools/welcome-lifecycle.mjs';
-import { runInNewContext } from 'node:vm';
+import { createContext, runInContext } from 'node:vm';
 
 
 const event = () => { const listeners = new Set(); return {addListener: f => listeners.add(f), removeListener: f => listeners.delete(f), emit: (...a) => { for (const f of [...listeners]) f(...a); }, get size() { return listeners.size; }}; };
@@ -173,17 +173,25 @@ test('native close reconciles the recorded ID against an unfiltered inventory wi
 });
 
 test('welcome cleanup waits for disconnection and preserves tabs with incomplete ownership evidence', async () => {
-  for (const scenario of ['disconnected', 'other-session', 'unknown-membership', 'unknown-tab-id', 'document-changed', 'owner-changed', 'expired']) {
+  for (const scenario of ['disconnected', 'other-session', 'unknown-membership', 'unknown-tab-id', 'unknown-status', 'unknown-response', 'document-changed', 'document-changed-during-status', 'owner-changed', 'expired']) {
     const timers = [], removed = [];
     let documentId = 'original', now = 0, connections = [{ connectedTabIds: [11] }];
-    const context = {
+    let changeDuringStatus = false;
+    const context = createContext({
       performance: { now: () => now }, setTimeout: fn => timers.push(fn),
       chrome: {
         tabs: { getCurrent: async () => ({ id: 11 }), remove: async id => { removed.push(id); } },
-        runtime: { getContexts: async () => [{ documentId }], sendMessage: async () => ({ connections }) },
+        runtime: {
+          getContexts: async () => [{ documentId }],
+          sendMessage: async () => {
+            if (changeDuringStatus) documentId = 'replacement';
+            if (connections instanceof Error) throw connections;
+            return { connections };
+          },
+        },
       },
-    };
-    const invoke = runInNewContext('(' + welcomeLifecycleRuntime.toString() + ')', context);
+    });
+    const invoke = runInContext('(' + welcomeLifecycleRuntime.toString() + ')', context);
     const record = { kind: 'welcome-owner', session: 'own', nonce: 'one', tabId: 11, connectionDocument: 'original' };
     await invoke({ action: 'enroll', record });
     await assert.rejects(invoke({ action: 'schedule', record: { ...record, nonce: 'other' } }), /owner/);
@@ -195,8 +203,14 @@ test('welcome cleanup waits for disconnection and preserves tabs with incomplete
     if (scenario === 'other-session') connections = [{ connectedTabIds: [9] }];
     if (scenario === 'unknown-membership') connections = [{ connectedTabIds: [9] }, {}];
     if (scenario === 'unknown-tab-id') connections = [{ connectedTabIds: [null] }];
+    if (scenario === 'unknown-status') connections = undefined;
+    if (scenario === 'unknown-response') connections = Error('not ready');
     if (scenario === 'document-changed') documentId = 'replacement';
-    if (scenario === 'owner-changed') delete context.__devaiayeWelcomeOwnership045;
+    if (scenario === 'document-changed-during-status') changeDuringStatus = true;
+    if (scenario === 'owner-changed') {
+      runInContext('delete globalThis.__devaiayeWelcomeOwnership045', context);
+      await assert.rejects(invoke({ action: 'inspect', record }), /owner/);
+    }
     if (scenario === 'expired') now = receipt.maxWaitMs;
     await timers.shift()();
     assert.deepEqual(removed, ['disconnected','other-session'].includes(scenario) ? [11] : [], scenario);

@@ -93,6 +93,8 @@ class PublisherTests(unittest.TestCase):
         for field, value in [("head_branch", "main"), ("workflow_id", 43), ("head_sha", "b" * 40),
                              ("event", "pull_request"), ("repository", other), ("head_repository", other)]:
             with self.subTest(field=field), patch.dict(self.run, {field: value}):
+                self.cli.reset_mock()
+                self.publish.reset_mock()
                 with self.assertRaisesRegex(ValueError, "exact release tag"):
                     self.invoke()
                 self.cli.assert_not_called()
@@ -102,6 +104,8 @@ class PublisherTests(unittest.TestCase):
         for obj, change in [(self.run, {"conclusion": "failure"}), (self.job, {"conclusion": "skipped"}),
                             (self.job, {"name": "another job"})]:
             with self.subTest(change=change), patch.dict(obj, change):
+                self.cli.reset_mock()
+                self.publish.reset_mock()
                 with self.assertRaisesRegex(ValueError, "passed the platform matrix"):
                     self.invoke()
                 self.cli.assert_not_called()
@@ -114,6 +118,7 @@ class PublisherTests(unittest.TestCase):
                                       ("DIGEST", "0" * 64, "archive used"),
                                       ("GUIDES_DIGEST", "0" * 64, "guide pack used")]:
             with self.subTest(field=field), patch.dict(self.proof, {field: value}):
+                self.publish.reset_mock()
                 with self.assertRaisesRegex(ValueError, message):
                     self.invoke()
                 self.publish.assert_not_called()

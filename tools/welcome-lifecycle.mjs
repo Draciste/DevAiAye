@@ -28,13 +28,19 @@ export async function welcomeLifecycleRuntime(req){
    if(!own()||performance.now()>=end)return;
    const live=await chrome.runtime.getContexts({contextTypes:['TAB'],tabIds:[self.id]});
    if(!live.some(c=>c.documentId===document))return;
-   const status=await chrome.runtime.sendMessage({type:'getConnectionStatus'});
-   if(!Array.isArray(status?.connections)||performance.now()>=end||!own())return;
-   const disconnected = status.connections.every(connection => {
+   let status;
+   try { status=await chrome.runtime.sendMessage({type:'getConnectionStatus'}); }
+   catch { /* The extension may still be disconnecting; recheck within the deadline. */ }
+   if(performance.now()>=end||!own())return;
+   const disconnected = Array.isArray(status?.connections) && status.connections.every(connection => {
     const ids = connection?.connectedTabIds;
     return Array.isArray(ids) && ids.every(id => Number.isSafeInteger(id) && id >= 0) && !ids.includes(self.id);
    });
-   if(disconnected){await chrome.tabs.remove(self.id);return;}
+   if(disconnected){
+    const current=await chrome.runtime.getContexts({contextTypes:['TAB'],tabIds:[self.id]});
+    if(current.some(c=>c.documentId===document)&&own()&&performance.now()<end)await chrome.tabs.remove(self.id);
+    return;
+   }
    if(performance.now()<end)setTimeout(poll,200);
   }catch{/* Unknown state is not permission to close a different tab. */}
  };
