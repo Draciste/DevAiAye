@@ -2,6 +2,15 @@
 
 For live browser coverage, choose scenarios from [DevAiAye Battleground](../DEVAIAYE_BATTLEGROUND.md) that exercise the changed behavior and its neighboring paths.
 
+## 0.5.18 release qualification
+
+The Windows x64 checkout passed all 181 tests with disposable Chrome enabled.
+Release fixtures separately covered clean and modified checkouts, an unpacked
+installation inside another checkout, a modified distributed file and a
+publisher presented with a mismatched tag or unsuccessful workflow. The
+tag's Portability run records verification of the actual distribution ZIP
+on each runner. [Release procedure](RELEASES.md)
+
 ## 0.5.17 local Windows x64 runtime checks
 
 All 181 checkout tests passed before and after the local version change, with

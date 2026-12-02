@@ -1,15 +1,15 @@
 {
   "name": "DevAiAye",
-  "version": "0.5.17",
+  "version": "0.5.18",
   "state": "qualified-scoped",
   "date": "2026-12-02",
   "entry": "tools/devaiaye.mjs",
   "library": "tools/browser-access.mjs",
   "vendorPins": "runtime/package-lock.json",
-  "scope": "Windows x64 runtime dependency refresh",
+  "scope": "Verifiable portable release with the Windows runtime refresh from local build 0.5.17",
   "verification": "docs/REPOSITORY_CHECKS.md",
   "sessionOriginsVersion": 1,
-  "changes": "docs/releases/RELEASE_0.5.17.md",
+  "changes": "docs/releases/RELEASE_0.5.18.md",
   "localDependencyRefresh": {
     "date": "2026-12-02",
     "platform": "win32-x64",

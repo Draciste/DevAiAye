@@ -24,8 +24,9 @@ segments the browser loaded. With saved page snapshots, network traces, and
 extracted records, it can continue investigating offline without loading the
 site again.
 
-**Current release** — See the [release metadata](RELEASE.json) and
-[GitHub Releases](https://github.com/Draciste/DevAiAye/releases). The
+**Current release** — See the [version in this checkout](RELEASE.json), the
+[latest public release](https://github.com/Draciste/DevAiAye/releases/latest) and
+[how to verify an installation or update](docs/RELEASES.md). The
 [full version history and changelog](CHANGELOG.md) includes intermediate
 local versions and the original source import. DevAiAye
 supports desktop Chrome on Windows, Linux, and macOS, including standard
