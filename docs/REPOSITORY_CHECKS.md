@@ -18,6 +18,14 @@ exercises Git checkout and archive identity and a simulated publisher handoff.
 In an ordinary local run, the test summary lists skipped optional cases.
 Platform privileges such as file symlink creation can also affect local coverage.
 
+## 0.5.21 test coverage
+
+The tab tests model accepted removal, incomplete inventory, reconnection,
+ownership changes and the native document changing during a status request.
+They count removal calls separately from observations. Real Chrome fixtures
+exercise form control association and partial effects. The publisher tests start
+with a successful simulated release and vary one identity or asset at a time.
+
 ## 0.5.20 Chrome and provider diagnostics
 
 The 0.5.20 portability jobs ran `npm test -- --serial` with

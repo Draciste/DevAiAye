@@ -15,6 +15,7 @@ implementation notes and verification records.
 
 | Version | Published (UTC) | Main changes |
 | --- | --- | --- |
+| [0.5.21](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.21) | 2026-12-03 | Verify tab membership and ownership before reporting cleanup and add full release qualification. [Notes](docs/releases/0.5.md#v0-5-21) |
 | [0.5.20](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.20) | 2026-12-02 | Distinguish an ARIA read timeout from a changed selector and run real Chrome checks on every portability runner. [Notes](docs/releases/0.5.md#v0-5-20) |
 | [0.5.19](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.19) | 2026-12-02 | Read documentation by method or guide ID through CLI, MCP and Node. Release archives support selective offline reads, and the default passive verification grace is six seconds. [Notes](docs/releases/0.5.md#v0-5-19) |
 | [0.5.18](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.18) | 2026-12-02 | Verifiable release archive, source and file inventory checks, and the dependency updates from local build 0.5.17. [Notes](docs/releases/0.5.md#v0-5-18) |
