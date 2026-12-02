@@ -7,13 +7,13 @@ export const mediaPlatform = `${process.platform}-${process.arch}`;
 export const mediaToolNames = ['ffmpeg', 'ffprobe'];
 export const mediaFileName = name => name + (process.platform === 'win32' ? '.exe' : '');
 
-const btbnTag = 'autobuild-2026-10-31-12-59';
-const btbnBuild = 'ffmpeg-n9.0.2-39-g7adfbe40dc';
-function btbn(target, extension, sha256) {
-  const folder = `${btbnBuild}-${target}-gpl-9.0`;
+const octoberBuild = {tag:'autobuild-2026-10-31-12-59', name:'ffmpeg-n9.0.2-39-g7adfbe40dc', series:'9.0'};
+const decemberBuild = {tag:'autobuild-2026-12-02-15-56', name:'ffmpeg-n9.1-7-gb19b76de55', series:'9.1'};
+function btbn(target, extension, sha256, build = octoberBuild) {
+  const folder = `${build.name}-${target}-gpl-${build.series}`;
   return {
     folder: `${folder}/bin`,
-    archives: [{ url: `https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/${btbnTag}/${folder}.${extension}`, sha256, tools: mediaToolNames }]
+    archives: [{ url: `https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/${build.tag}/${folder}.${extension}`, sha256, tools: mediaToolNames }]
   };
 }
 
@@ -26,7 +26,7 @@ function riedl(target, build, ffmpeg, ffprobe) {
 }
 
 export const mediaBuild = {
-  'win32-x64': btbn('win64', 'zip', '693f3e224bc184b40524a62ca47526cfebaf2504414021b92fe75f677ad868b9'),
+  'win32-x64': btbn('win64', 'zip', '55d94aedd8f23505e27cd1bb91644fa21f6efdfeee0e087b424543e1420cb7cf', decemberBuild),
   'win32-arm64': btbn('winarm64', 'zip', '8b3c394762f26716ccef03ac1b7ac76430759080e1255aa9bc01d74db590bcb5'),
   'linux-x64': btbn('linux64', 'tar.xz', '73e29a56974ae5a651133a04584c7483b21afe941e17dc91d79814a758b608d3'),
   'linux-arm64': btbn('linuxarm64', 'tar.xz', '6cad88ae5bcec356cfc5d7979a036cc4007128201928a0cf243df3db483276cc'),

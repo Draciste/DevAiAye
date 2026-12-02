@@ -2,6 +2,22 @@
 
 For live browser coverage, choose scenarios from [DevAiAye Battleground](../DEVAIAYE_BATTLEGROUND.md) that exercise the changed behavior and its neighboring paths.
 
+## 0.5.17 local Windows x64 runtime checks
+
+All 181 checkout tests passed before and after the local version change, with
+disposable Chrome and both media tools enabled. Both package checks passed
+after a fresh install. The stable CLI, library and a newly started MCP server
+reported 0.5.17. The installed extension route read a local fixture in the
+system Chrome and detached. The provider observed Page closure. Native tab and group closure
+were outside its observations.
+
+Sharp preserved the pixels of a PNG round trip. FFmpeg generated a quarter
+second of 16 kHz audio and ffprobe identified its duration, sample rate and
+codec. Lighthouse audited the document title in an isolated system Chrome.
+The optional disposable provider launched its matching Chromium, Firefox and
+WebKit builds, read Czech text and closed each browser. These checks cover
+Windows x64. Dependency updates for other platforms have their own qualification.
+
 ## 0.5.16 qualification on Windows
 
 All 181 checkout tests passed before assigning the version, with disposable

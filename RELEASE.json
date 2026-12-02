@@ -1,20 +1,21 @@
 {
   "name": "DevAiAye",
-  "version": "0.5.16",
+  "version": "0.5.17",
   "state": "qualified-scoped",
   "date": "2026-12-02",
   "entry": "tools/devaiaye.mjs",
   "library": "tools/browser-access.mjs",
   "vendorPins": "runtime/package-lock.json",
-  "scope": "Checked extraction scopes, localized offer prices, table header evidence, recovery after interrupted tab creation, and Windows media installation",
+  "scope": "Windows x64 runtime dependency refresh",
   "verification": "docs/REPOSITORY_CHECKS.md",
   "sessionOriginsVersion": 1,
-  "changes": "docs/releases/RELEASE_0.5.16.md",
+  "changes": "docs/releases/RELEASE_0.5.17.md",
   "localDependencyRefresh": {
-    "date": "2026-12-01",
-    "name": "cross-spawn",
-    "version": "7.1.2",
-    "priorVersion": "7.0.6",
-    "qualification": "Clean lockfile install, production advisory check, Windows source tests and stdio MCP"
+    "date": "2026-12-02",
+    "platform": "win32-x64",
+    "playwrightCore": "1.65.2",
+    "sharp": "0.35.6",
+    "ffmpeg": "n9.1-7-gb19b76de55",
+    "qualification": "Windows checkout regression suite and local runtime checks"
   }
 }

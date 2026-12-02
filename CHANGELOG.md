@@ -7,6 +7,10 @@ on 28 November 2026. The first entry in GitHub Releases was
 The local version history is reconstructed from dated release manifests,
 implementation notes and verification records.
 
+## Local builds
+
+[0.5.17](docs/releases/RELEASE_0.5.17.md) updates the Windows runtime dependencies on 2 December 2026.
+
 ## Tagged releases
 
 | Version | Published (UTC) | Main changes |
