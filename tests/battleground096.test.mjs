@@ -203,12 +203,35 @@ test('Battleground controls separate provider result, document, target, and effe
   await assert.rejects(client.scrollPage(7, { selector: '#absent', deltaY: 20 }), { code: 'SCROLL_PRECONDITION_FAILED', dispatch: 'not-attempted' });
   await assert.rejects(client.scrollPage(7, { selector: '#same,#other', deltaY: 20 }), { code: 'SCROLL_PRECONDITION_FAILED', dispatch: 'not-attempted' });
   const rowWitness = { selector: '[data-key]', keyAttribute: 'data-key' };
-  const moved = (await client.scrollPage(7, { selector: '#scroll', deltaY: 250, timeoutMs: 800, rowWitness })).result;
-  assert.equal(moved.geometry.moved, true);
-  assert.equal(moved.rowProgress.state, 'keys-changed');
-  const unchanged = (await client.scrollPage(7, { selector: '#sticky', deltaY: 150, timeoutMs: 600, rowWitness })).result;
-  assert.equal(unchanged.geometry.moved, true);
-  assert.equal(unchanged.rowProgress.state, 'keys-unchanged-at-sample');
+  // This case exercises a rendered foreground list. Check the starting
+  // condition independently before issuing the single scroll action.
+  await page.bringToFront();
+  const firstRow = await page.locator('#scroll [data-key="first"]').evaluate(row => new Promise(resolve => {
+    const finish = visible => {
+      observer.disconnect();
+      clearTimeout(timer);
+      resolve({ visible, visibility: document.visibilityState, scrollTop: row.parentElement.scrollTop });
+    };
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting && entry.intersectionRect.height > 0)) finish(true);
+    });
+    const timer = setTimeout(() => finish(false), 5000);
+    observer.observe(row);
+  }));
+  assert.deepEqual(firstRow, { visible: true, visibility: 'visible', scrollTop: 0 });
+  const evidence = result => JSON.stringify({
+    platform: process.platform, chrome: browser.version(), geometry: result.geometry, rows: result.rowProgress,
+  });
+  const moved = (await client.scrollPage(7, { selector: '#scroll', deltaY: 250, rowWitness })).result;
+  assert.equal(moved.geometry.moved, true, evidence(moved));
+  assert.equal(moved.rowProgress.state, 'keys-changed', evidence(moved));
+  assert.deepEqual(moved.rowProgress.before, ['first']);
+  assert.deepEqual(moved.rowProgress.after, ['second']);
+  const unchanged = (await client.scrollPage(7, { selector: '#sticky', deltaY: 150, timeoutMs: 2000, rowWitness })).result;
+  assert.equal(unchanged.geometry.moved, true, evidence(unchanged));
+  assert.equal(unchanged.rowProgress.state, 'keys-unchanged-at-sample', evidence(unchanged));
+  assert.deepEqual(unchanged.rowProgress.before, ['same']);
+  assert.deepEqual(unchanged.rowProgress.after, ['same']);
   const dialog = (await client.routineAction(7, { kind: 'click', target: { selector: '#alert' }, dialog: { action: 'dismiss' } })).result;
   assert.equal(dialog.dialogs[0].state, 'resolved');
   const popup = (await client.routineAction(7, { kind: 'click', target: { selector: '#popup' }, observePopupMs: 1500 })).result;
