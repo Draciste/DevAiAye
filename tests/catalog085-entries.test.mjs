@@ -11,6 +11,16 @@ test('CLI, root package and runtime bundle carry the release version',()=>{
  }
 });
 test('actual CLI accepts precise qualified catalogue IDs for schema lookup',()=>{for(const id of ['browser.readPage','local.assessExtractionCoverage']){const r=spawnSync(process.execPath,[fileURLToPath(new URL('tools/devaiaye.mjs',root)),'schema',id],{encoding:'utf8',windowsHide:true,timeout:10000});assert.equal(r.status,0,r.stderr);assert.equal(JSON.parse(r.stdout).result.id,id);}});
+test('CLI fuzzy suggestions stay on the selected MCP surface',()=>{
+ const r=spawnSync(process.execPath,[fileURLToPath(new URL('bin/devaiaye.mjs',root)),
+  'catalog','--surface','mcp','--query','openDOMWatch readPage fixturemissingword'],
+ {encoding:'utf8',windowsHide:true,timeout:10000});
+ assert.equal(r.status,0,r.stderr);
+ const page=JSON.parse(r.stdout).result;
+ assert.equal(page.matched,0);
+ assert.ok(page.suggestions.some(({id})=>id==='browser.readPage'));
+ assert.ok(page.suggestions.every(({id})=>id!=='browser.openDOMWatch'));
+});
 test('expanded developer help names usable guides in the release',()=>{
  const r=spawnSync(process.execPath,[fileURLToPath(new URL('bin/devaiaye.mjs',root)),'dev','--help','--full'],{encoding:'utf8',windowsHide:true,timeout:10000});
  assert.equal(r.status,0,r.stderr);
@@ -39,6 +49,13 @@ test('actual stdio MCP returns qualified contracts and rejects missing or mispla
  let r=await call('devaiaye_schema',{method:'browser.readPage'});
  assert.equal(r.isError,undefined);assert.equal(value(r).id,'browser.readPage');
  assert.deepEqual(value(r).mcp.exampleArguments,{session:'session-id',action:'dev',tabId:1,request:{method:'readPage'}});
+ const partial=value(await call('devaiaye_catalog',{query:'openDOMWatch readPage fixturemissingword',surface:'mcp'}));
+ assert.equal(partial.matched,0);
+ assert.ok(partial.suggestions.some(({id})=>id==='browser.readPage'));
+ for(const {id} of partial.suggestions){
+  const row=value(await call('devaiaye_catalog',{id,minimal:true})).item;
+  assert.ok(row.invoke.mcp);
+ }
  const open=value(await call('devaiaye_catalog',{id:'browser.open',minimal:true})).item.invoke.mcp;
  assert.ok(open.optionalWrapperFields.includes('navigationTimeoutMs'));assert.ok(!open.optionalWrapperFields.includes('timeoutMs'));
  await call('devaiaye_browser',{session:'audit085',action:'attach'});

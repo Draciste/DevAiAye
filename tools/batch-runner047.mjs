@@ -5,7 +5,8 @@ import { performance } from 'node:perf_hooks';
 import { atomicReplace } from './atomic-replace.mjs';
 import { readBoundedJSON } from './bounded-json.mjs';
 import { dataProperty066, inspectData066, parseJSON066, stringifyData066 } from './data-boundary066.mjs';
-import { readLimitReceipt076, findTimedFailure076, timedFailureReceipt076, hasUnresolvedWorkflowCleanup } from './feedback076.mjs';
+import { readLimitReceipt076, findTimedFailure076, timedFailureReceipt076, hasUnresolvedWorkflowCleanup,
+  workflowActionFailure076, workflowReadRecovery076, workflowResultCompleteness076 } from './feedback076.mjs';
 import { projectDiagnosticsCleanup, unverifiedFocusRelease } from './browser-diagnostics.mjs';
 import { projectOperationVerification } from './operation-journal.mjs';
 
@@ -47,7 +48,8 @@ const lockfile = d => path.join(d, 'batch.lock');
 const checkpointReadLimit=8*1024*1024, checkpointWriteLimit=7*1024*1024;
 const checkpointBounds={maxBytes:checkpointReadLimit,maxNodes:2000000,maxDepth:64};
 const attemptMetadata=['operationId','dispatchedAt','completedAt','error','errorCode','dispatch',
-  'applicationVerification','stepPostcondition','stepDiagnostic','conditionObservations','readFailure','limitFailure','timedFailure','bodyWithheld','diagnosticsCleanup','actionEvidence','focusCleanup','pauseScope','pauseReason','reconciliation','operationVerification'];
+  'applicationVerification','stepPostcondition','stepDiagnostic','conditionObservations','readFailure','readRecovery','actionFailure',
+  'resultCompleteness','limitFailure','timedFailure','bodyWithheld','diagnosticsCleanup','actionEvidence','focusCleanup','pauseScope','pauseReason','reconciliation','operationVerification'];
 const attemptResult=['result','resultStorage','delivery'];
 const attemptFields=[...attemptMetadata,...attemptResult];
 function clearAttempt(step) {
@@ -529,6 +531,7 @@ export async function runBatch(input, {adapter,directory,resume=false,signal} = 
       if (step.timeoutMs && performance.now()-stepStart>=step.timeoutMs) { record.status='failed'; record.error='step-timeout'; await save(directory,state); continue; }
       delete record.error; delete record.errorCode; delete record.actionEvidence; delete record.readFailure; delete record.limitFailure; delete record.timedFailure;
       delete record.bodyWithheld; delete record.diagnosticsCleanup;
+      delete record.readRecovery; delete record.actionFailure; delete record.resultCompleteness;
       delete record.dispatch; delete record.applicationVerification; delete record.stepPostcondition;
       record.attempt=(record.attempt || 0)+1; const operationId='batch-'+digest([state.runId,step.id,record.attempt]).slice(0,48);
       record.operationId=operationId; record.status='dispatched'; record.dispatchedAt=new Date().toISOString(); if(step.kind==='action') await save(directory,state);
@@ -551,6 +554,11 @@ export async function runBatch(input, {adapter,directory,resume=false,signal} = 
         if(step.kind==='action'){
           if(notAttempted) record.dispatch='not-attempted';
           else preserveActionCommand(record,r.value??r.error);
+          const actionFailure=record.status==='uncertain'&&workflowActionFailure076(dataProperty066(r.error,'actionFailure'));
+          if(actionFailure){
+            record.actionFailure=actionFailure;
+            record.dispatch='attempted-effect-unknown';
+          }
           if(record.dispatch==='completed'&&step.postcondition)record.stepPostcondition='not-checked';
           const verification=projectOperationVerification(dataProperty066(r.error,'operationVerification'));
           if(verification)record.operationVerification=verification;
@@ -592,6 +600,13 @@ export async function runBatch(input, {adapter,directory,resume=false,signal} = 
       }
       const bodyWithheld=dataProperty066(r.value,'bodyWithheld')==='source-not-verified';
       if(step.kind==='read'&&bodyWithheld)record.bodyWithheld='source-not-verified';
+      if(step.kind==='read'&&!bodyWithheld){
+        const readRecovery=workflowReadRecovery076(dataProperty066(r.value,'readRecovery'));
+        if(readRecovery)record.readRecovery=readRecovery;
+        const resultCompleteness=workflowResultCompleteness076(dataProperty066(r.value,'resultCompleteness'));
+        if(resultCompleteness&&dataProperty066(r.value,'batchIncomplete')===false)
+          record.resultCompleteness=resultCompleteness;
+      }
       if(step.kind==='read'&&['delayedRead','timedObservations','runTimedCommands'].includes(step.method)){
         const temporal=dataProperty066(r.value,'kind')==='temporal084'?r.value:dataProperty066(r.value,'result');
         const failure=bodyWithheld?timedFailureReceipt076(dataProperty066(r.value,'timedFailure')):findTimedFailure076(temporal);

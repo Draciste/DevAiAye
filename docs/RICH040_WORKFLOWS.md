@@ -277,7 +277,9 @@ expectations; editorial intent and perceptual quality require external evidence.
 
 `inspect` and `derive` use `timeoutMs` as one deadline for hashing and native
 tool work. `maxInputBytes` defaults to 4 GiB. For inspection, `maxOutputBytes`
-bounds combined native stdout and stderr. This is separate from input file size.
+bounds combined native stdout and stderr. If the probe or decoder crosses it,
+that phase reports `unverified-output-budget` with the observed byte count
+and the configured limit.
 `derive` selects explicit streams for remux or transcode to a fresh single-file
 output. `maxDerivativeBytes` defaults to 1 GiB. A derivative at or beyond
 the limit stays unpublished. FFmpeg may briefly exceed the threshold while

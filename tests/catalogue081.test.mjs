@@ -75,6 +75,18 @@ test('recipe capture declarations supply every field required by each emitted br
     assert.equal(validate(withoutTarget),false);
     assert.equal(validate({...options,[target==='selector'?'clip':'selector']:fixture[target==='selector'?'clip':'selector']}),false);
    }
+   const embeddedRead=route.steps.find(step=>step.method==='browser.readFrame050');
+   assert.equal(embeddedRead.options.viewportGeometry,true);
+   assert.equal(embeddedRead.binding.field,'frames[].readTarget');
+   assert.equal(captures[1].binding.from,embeddedRead.method);
+   assert.equal(captures[1].binding.field,'geometry.clip');
+   const diagnose=route.steps.find(step=>step.method==='browser.diagnoseRoutes');
+   if(provider||id==='visible-viewer-evidence'){
+    assert.equal(diagnose.binding.when,embeddedRead.branch);
+    assert.equal(diagnose.binding.option,'frameTarget');
+    assert.equal(diagnose.binding.field,embeddedRead.binding.field);
+    assert.equal(diagnose.options.frameTarget,undefined);
+   }
   }
  }
 });
@@ -83,15 +95,35 @@ test('product offer comparison uses bounded read-only selectors and observed cla
  const route=describeCatalogue({recipe:'compare-product-offers',recipeSurface:'mcp'});
  assert.equal(route.surfaceCoverage.complete,true);
  assert.equal(route.steps.length,3);
- const validate=ajv.compile(describeParityContract('browser.readPage').inputSchema);
  for(const step of route.steps){
-  assert.equal(step.invoke.mcp.requestMethod,'readPage');
-  assert.deepEqual(step.requiredFields,['selector']);
-  assert.equal(validate({...step.options,selector:'#offer'}),true,JSON.stringify(validate.errors));
-  assert.equal(step.options.collectControls,false);
+  const validate=ajv.compile(describeParityContract(step.method).inputSchema);
+  const options={...step.options,selector:'#offer'};
+  if(step.method==='browser.readProductOffer'){
+   assert.deepEqual(step.requiredFields,['selector','fields']);
+   assert.equal(step.invoke.mcp.requestMethod,'readProductOffer');
+   options.fields=[{kind:'sku',selector:'.sku'}];
+  }else{
+   assert.equal(step.method,'browser.readPage');
+   assert.equal(step.options.collectControls,false);
+  }
+  assert.equal(validate(options),true,JSON.stringify(validate.errors));
  }
  for(const query of ['branch stock','switch branch','pobočka'])
   assert.ok(describeCatalogue({query}).relatedRecipes.items.some(item=>item.id===route.id));
+});
+
+test('zero-match method suggestions stay within the requested surface and family',()=>{
+ const query='openDOMWatch readPage fixturemissingword';
+ const unrestricted=describeCatalogue({query});
+ assert.equal(unrestricted.matched,0);
+ assert.ok(unrestricted.suggestions.some(row=>row.id==='browser.openDOMWatch'));
+ const mcp=describeCatalogue({query,surface:'mcp'});
+ assert.equal(mcp.matched,0);
+ assert.ok(mcp.suggestions.some(row=>row.id==='browser.readPage'));
+ assert.ok(mcp.suggestions.every(row=>detail(row.id).invoke.mcp));
+ const read=describeCatalogue({query,family:'read'});
+ assert.ok(read.suggestions.every(row=>detail(row.id).family==='read'));
+ assert.equal(describeCatalogue({query:'openDOMWatch fixturemissingword',surface:'mcp'}).suggestions,undefined);
 });
 
 test('ARIA field rejection and typed-name guidance survive MCP error projection',async()=>{

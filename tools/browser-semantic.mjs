@@ -4,6 +4,7 @@ import {domNative057} from './dom-native057.mjs';
 import {select057,selectBySchema057,selectValueSchema057,selectReceiptCode057} from './browser-select057.mjs';
 import {randomUUID} from 'node:crypto';
 import {actionRecovery076} from './feedback076.mjs';
+import {runTargetRead} from './browser-read-failure.mjs';
 
 // Point-in-time evidence from the original element after a failed command.
 export function semanticActionSample(element) {
@@ -88,7 +89,25 @@ export function semanticRuntime(p,access){
 }
 const string=(x,max)=>typeof x==='string'&&x.trim().length>0&&withinCodePoints(x,max);
 const int=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
-const invoke=async(client,tabId,req)=>{const result=await client.run(await client.targetCode(tabId,`return target.evaluate(p=>{try{return (${semanticRuntime.toString()})(p,(${domNative057.toString()})());}catch(e){if(e?.code==='SEMANTIC_REFERENCE_STALE')return {kind:'semantic-runtime-error',code:'SEMANTIC_REFERENCE_STALE'};if(e?.code==='SEMANTIC_SCOPE'&&Number.isSafeInteger(e.scopeMatches)&&e.scopeMatches>=0&&e.scopeMatches!==1)return {kind:'semantic-runtime-error',code:'SEMANTIC_SCOPE',matches:e.scopeMatches};throw e;}},${scriptValue(req)});`));if(result?.kind==='semantic-runtime-error'&&result.code==='SEMANTIC_REFERENCE_STALE'){const e=Error('Semantic reference unavailable, expired, or from another document');e.code='SEMANTIC_REFERENCE_STALE';throw e;}if(result?.kind==='semantic-runtime-error'&&result.code==='SEMANTIC_SCOPE'&&Number.isSafeInteger(result.matches)&&result.matches>=0&&result.matches!==1){const e=Error('Selector must identify exactly one element');e.code='SEMANTIC_SCOPE';e.dispatch='not-attempted';e.effectUnknown=false;e.diagnostic={kind:'semantic-scope',state:'unavailable',reason:result.matches===0?'missing-scope':'ambiguous-scope',matches:result.matches,scope:'one selected main-document DOM subtree',next:'Choose a selector matching exactly one element; no action was dispatched.'};throw e;}return result;};
+async function invoke(client,tabId,req){
+ const result=await runTargetRead(client,tabId,`return target.evaluate(p=>{
+  try{return (${semanticRuntime.toString()})(p,(${domNative057.toString()})());}
+  catch(e){
+   if(e?.code==='SEMANTIC_REFERENCE_STALE')return {kind:'semantic-runtime-error',code:'SEMANTIC_REFERENCE_STALE'};
+   if(e?.code==='SEMANTIC_SCOPE'&&Number.isSafeInteger(e.scopeMatches)&&e.scopeMatches>=0&&e.scopeMatches!==1)
+    return {kind:'semantic-runtime-error',code:'SEMANTIC_SCOPE',matches:e.scopeMatches};
+   throw e;
+  }
+ },${scriptValue(req)});`);
+ if(result?.kind==='semantic-runtime-error'&&result.code==='SEMANTIC_REFERENCE_STALE')
+  throw Object.assign(Error('Semantic reference unavailable, expired, or from another document'),{code:'SEMANTIC_REFERENCE_STALE'});
+ if(result?.kind==='semantic-runtime-error'&&result.code==='SEMANTIC_SCOPE'&&Number.isSafeInteger(result.matches)&&result.matches>=0&&result.matches!==1)
+  throw Object.assign(Error('Selector must identify exactly one element'),{
+   code:'SEMANTIC_SCOPE',dispatch:'not-attempted',effectUnknown:false,
+   diagnostic:{kind:'semantic-scope',state:'unavailable',reason:result.matches===0?'missing-scope':'ambiguous-scope',matches:result.matches,scope:'one selected main-document DOM subtree',next:'Choose a selector matching exactly one element; no action was dispatched.'}
+  });
+ return result;
+}
 export const semanticMethods={
  async semanticControls(tabId,{selector='body',mode='interactive',scopeMode='subtree',selectorDetail,includeSelector=false,includeContext=false,includeCandidates=false,maxCandidates=20,maxItems=40,scanLimit=2000,maxValueChars=256}={}){validateSemanticOptions065(arguments[1],semanticSchemas['semanticControls']);if(!string(selector,4096)||!['interactive','all'].includes(mode)||!['subtree','form-associated'].includes(scopeMode)||selectorDetail!==undefined&&!['full','hints','none'].includes(selectorDetail)||typeof includeSelector!=='boolean'||typeof includeContext!=='boolean'||typeof includeCandidates!=='boolean'||!int(maxCandidates,1,100)||!int(maxItems,1,100)||!int(scanLimit,1,10000)||!int(maxValueChars,1,1024))throw Error('Invalid semantic controls options');return invoke(this,tabId,{selector,mode,scopeMode,selectorDetail,includeSelector,includeContext,includeCandidates,maxCandidates,maxItems,scanLimit,maxValueChars});},
  async formSummary(tabId,{selector='body',scopeMode='subtree',selectorDetail,valueSelectors=[],includeGeometry=false,includeLabels=false,maxItems=40,scanLimit=2000,maxValueChars=256}={}){validateSemanticOptions065(arguments[1],semanticSchemas['formSummary']);if(!string(selector,4096)||!['subtree','form-associated'].includes(scopeMode)||selectorDetail!==undefined&&!['full','hints','none'].includes(selectorDetail)||!Array.isArray(valueSelectors)||valueSelectors.length>20||valueSelectors.some(s=>!string(s,512))||typeof includeGeometry!=='boolean'||typeof includeLabels!=='boolean'||!int(maxItems,1,100)||!int(scanLimit,1,10000)||!int(maxValueChars,1,1024))throw Error('Invalid form summary options');return invoke(this,tabId,{selector,scopeMode,selectorDetail,valueSelectors,includeGeometry,includeLabels,maxItems,scanLimit,maxValueChars,formSummary:true});},

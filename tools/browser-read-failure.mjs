@@ -32,22 +32,30 @@ export async function readTargetIdentity(client,tabId,stage){
  catch(cause){throw await targetReadError(client,tabId,stage,cause,lease);}
 }
 
-async function targetReadError(client,tabId,stage,cause,lease){
-  if(cause?.code==='PROVIDER_CAPABILITY_UNAVAILABLE')throw cause;
+export async function targetReadError(client,tabId,stage,cause,lease){
+  const code=dataProperty066(cause,'code');
+  if(code==='PROVIDER_CAPABILITY_UNAVAILABLE')return cause;
   const message=dataProperty066(cause,'message');
   const invalidSelector=stage==='read-command'&&playwrightSelectorSyntaxError(message);
-  const claimUnavailable=cause?.code==='CLAIM_CHANGED'||typeof message==='string'&&
+  const claimUnavailable=code==='CLAIM_CHANGED'||typeof message==='string'&&
    /(?:^|\n)(?:Error: )?Stale or released tab lease(?:\r?\n|$)/.test(message);
+  const observation=dataProperty066(cause,'commandObservation');
+  const contextLost=code==='TRANSPORT_RESULT_UNAVAILABLE'&&
+   dataProperty066(observation,'commandErrorObserved')===true&&
+   dataProperty066(observation,'resultEnvelopeReceived')===true&&typeof message==='string'&&
+   /^page\.evaluate: (?:Execution context was destroyed\b|Cannot find context with specified id\b)/i.test(message.slice(0,128));
   const receipt=invalidSelector?undefined:await failedOpen(client,tabId,lease);
-  const category=invalidSelector?'invalid-selector':claimUnavailable?'claim-unavailable':undefined;
+  const category=invalidSelector?'invalid-selector':claimUnavailable?'claim-unavailable':contextLost?'execution-context-lost':undefined;
   const err=Object.assign(Error(invalidSelector?'The provider rejected the CSS selector syntax.':
    claimUnavailable?'The provider could not resolve the original tab claim for this read.':
+   contextLost?'The browser provider reported loss of the execution context during a read.':
    'Read operation failed; no mutation was dispatched.',{cause}),{
    code:'READ_OPERATION_FAILED',tabId,effectUnknown:false,
-   dispatch:stage==='target-preparation'||cause?.dispatch==='not-attempted'?'not-attempted':'attempted-result-unusable',
+   dispatch:stage==='target-preparation'||dataProperty066(cause,'dispatch')==='not-attempted'?'not-attempted':'attempted-result-unusable',
    readDiagnostic:{stage,category,claim:lease&&client.leases?.get(tabId)===lease?'present-locally':'unverified'},
    ...(receipt?{navigationReceipt:receipt}:{}),
   });
-  if(cause?.targetDiagnostic)err.targetDiagnostic=cause.targetDiagnostic;
+  const targetDiagnostic=dataProperty066(cause,'targetDiagnostic');
+  if(targetDiagnostic)err.targetDiagnostic=targetDiagnostic;
   return err;
 }

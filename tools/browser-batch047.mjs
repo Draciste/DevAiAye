@@ -2,7 +2,7 @@ import {scriptValue} from './script-data.mjs';
 import {acquisitionIdentityConflicts087,resultAcquisitionIdentities087,resultIncompleteness086} from './result-completeness086.mjs';
 import {inspectData066,stringifyData066} from './data-boundary066.mjs';
 import {createHash,randomUUID} from 'node:crypto';
-import {validateWaitForState} from './browser-workflow.mjs';
+import {controlBudgetRecovery,validateWaitForState} from './browser-workflow.mjs';
 import {mkdir,open,lstat,unlink,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -16,7 +16,7 @@ import {atomicReplace} from './atomic-replace.mjs';
 import {windowsSnapshot,linuxSnapshot} from './host-diagnostics.mjs';
 import {checkpointReadiness089} from './cli-readiness084.mjs';
 import {formCleanupReceipt058,formFailureReason058} from './browser-routine.mjs';
-import {errorFeedback076,findTimedFailure076,workflowCleanupHistory076,workflowReconciliationReceipt076} from './feedback076.mjs';
+import {errorFeedback076,findTimedFailure076,workflowActionFailure076,workflowCleanupHistory076,workflowReadRecovery076,workflowReconciliationReceipt076} from './feedback076.mjs';
 import {projectDiagnosticsCleanup,projectFocusWatchCleanup,unverifiedFocusRelease} from './browser-diagnostics.mjs';
 import {redactError} from './error-redaction.mjs';
 
@@ -90,6 +90,13 @@ function readSourceGaps(outcome,before,after,{sameOrigin=false,temporalEpochs=fa
  }
  return acquired.filter(item=>acquisitionIdentityConflicts087(item.identity,readinessTransition?after:before)).map(({path})=>({path,reason:'acquisition-source-conflict',blocking:true}));
 }
+function controlBudgetReceipt(step,outcome,tabId,document){
+ const frame=step.method==='readFrame050'&&outcome?.kind==='frame-read050';
+ if(!frame&&(step.method!=='readPage'||outcome?.kind!=='page-read'))return;
+ const next=controlBudgetRecovery(frame?outcome.read?.coverage:outcome.coverage,'browser.'+step.method);
+ if(!next)return;
+ return workflowReadRecovery076({reason:'control-item-limit',next,tabId,document,frameTarget:frame?outcome.target:undefined});
+}
 function workflowInput(o){return options(JSON.parse(stringifyData066(o,{maxBytes:2*1024*1024,phase:'input'})));}
 function condition(c){fields(c,['selector','text','attribute','value','count','expectedURL','ready','empty','error','login','challenge','loading','timeoutMs','pollMs']);if(!Object.keys(c).some(k=>!['timeoutMs','pollMs'].includes(k)))throw Error('Empty batch condition');validateWaitForState(c);return c;}
 function planCheck(p,c){const r=compileBatchPlan(p);for(const s of r.plan.steps){if(methods[s.method]!==s.kind||(!['waitDelay','waitRetryAfter','waitDownloadProgress','waitJobProgress'].includes(s.method)&&typeof c[s.method]!=='function'))throw Error('Unsupported batch method or effect classification: '+s.method);if(s.precondition)condition(s.precondition);if(s.postcondition)condition(s.postcondition);if(s.args?.id!==undefined)throw Error('Batch owns operation IDs');if(s.args?.focusTarget===true)throw Error('Batch does not implicitly take foreground');}return r;}
@@ -146,7 +153,7 @@ export function batchEffectProxy(client,identity,policy,h,{signal,checkClaim=()=
 function compact(state){
  const steps=state.steps.map(s=>{
   const row={id:s.id,kind:s.kind,status:s.status};
-  for(const key of ['error','errorCode','stepDiagnostic','readFailure','limitFailure','timedFailure','bodyWithheld','invalidation',
+  for(const key of ['error','errorCode','stepDiagnostic','readFailure','readRecovery','actionFailure','resultCompleteness','limitFailure','timedFailure','bodyWithheld','invalidation',
    'actionEvidence','dispatch','applicationVerification','stepPostcondition','focusCleanup','diagnosticsCleanup','operationId','evidenceInvalidated','pauseScope','pauseReason','operationVerification']){
    if(s[key])row[key]=s[key];
   }
@@ -154,12 +161,15 @@ function compact(state){
    row.fieldSummary=s.result.fields.reduce((counts,f)=>{counts[f.state]=(counts[f.state]??0)+1;return counts;},Object.create(null));
   }
   const gaps=Array.isArray(s.result?.incompleteness)?s.result.incompleteness:[];
-  if(s.kind==='read'&&s.status==='partial'&&gaps.some(gap=>gap?.reason==='scope-excluded')){
+  if(!row.readRecovery&&s.kind==='read'&&s.status==='partial'&&gaps.some(gap=>gap?.reason==='scope-excluded')){
    row.readRecovery={reason:'scope-excluded',next:'Review the selected scope and exclusions before repeating the read. Dependent steps have not used this result.'};
   }else if(s.kind==='read'&&s.status==='partial'){
    const active=gaps.find(gap=>gap?.reason==='required-active-option-unresolved');
-   if(active?.detail)row.readRecovery={reason:active.detail,next:active.next??
-    'Inspect the active-option coverage and any emitted next steps before continuing. Dependent steps have not used this result.'};
+   if(active?.detail){
+    const activeOption={reason:active.detail,next:active.next??
+     'Inspect the active-option coverage and any emitted next steps before continuing. Dependent steps have not used this result.'};
+    row.readRecovery=row.readRecovery?{...row.readRecovery,activeOption}:activeOption;
+   }
   }
   if(storedBatchResultArtifact(s))row.resultArtifact=s.result;
   if(s.delivery==='unavailable'||(s.delivery===undefined&&(s.result?.truncated||s.result?.unserializable))){
@@ -345,7 +355,14 @@ export const batch047Methods={
       }
       if(readiness&&sameOrigin&&(!gaps.length||accepted))readinessSources.set(step.id,readinessSampleIdentity(outcome));
       if(!gaps.length)qualifiedRead();else breaker.abandon(route,admission.probe);
-      if(gaps.length)return {batchIncomplete:!accepted,result:outcome,incompleteness:gaps,...(diagnostic?{stepDiagnostic:{...diagnostic,partialAccepted:accepted}}:{}),...(accepted?{partialAcceptance:'explicit acceptPartialSteps'}:{})};
+      if(gaps.length){
+       const readRecovery=controlBudgetReceipt(step,outcome,tabId,readIdentity.document);
+       const unresolvedRequirements=['description','widget','active-option'].filter(name=>gaps.some(g=>g.reason===`required-${name}-unresolved`));
+       return {batchIncomplete:!accepted,result:outcome,incompleteness:gaps,
+        ...(readRecovery?{readRecovery}:{}),...(diagnostic?{stepDiagnostic:{...diagnostic,partialAccepted:accepted}}:{}),
+        ...(accepted?{partialAcceptance:'explicit acceptPartialSteps',
+         resultCompleteness:{state:'partial-accepted',policy:'explicit acceptPartialSteps',unresolvedRequirements}}:{})};
+      }
       if(diagnostic)return {...outcome,stepDiagnostic:diagnostic};
      }
      return actionReceipt?{...outcome,...actionReceipt}:outcome;
@@ -364,6 +381,8 @@ export const batch047Methods={
       const dispatch=notAttempted?'not-attempted':completed?'completed':undefined;
       const {readFailure,limitFailure}=!cancelled&&step.kind==='read'&&['READ_OPERATION_FAILED','DATA_LIMIT_EXCEEDED'].includes(e.code)
        ?errorFeedback076(e,redactError):{};
+      const actionFailure=step.method==='actOn'&&e.code==='ACTION_COMMAND_TIMEOUT'&&e.effectUnknown===true
+       ?workflowActionFailure076(e.diagnostic,tabId):undefined;
       const diagnosticsCleanup=projectDiagnosticsCleanup(e.diagnosticsCleanup);
       throw Object.assign(Error(message),{
        code:cancelled?'BATCH_CANCELLED':e.code??'BATCH_METHOD_FAILED',operationId:e.operationId,
@@ -372,6 +391,7 @@ export const batch047Methods={
        ...(e.operationVerification?{operationVerification:e.operationVerification}:{}),
        ...(pauseActions?{pauseActions:true}:{}),
        ...(readFailure?{readFailure}:{}),
+       ...(actionFailure?{actionFailure}:{}),
        ...(limitFailure?{limitFailure}:{}),
        ...(diagnosticsCleanup?{diagnosticsCleanup}:{}),
        ...(e.waitState?{waitState:e.waitState}:{}),...(waitReasons.has(e.waitReason)?{waitReason:e.waitReason}:{}),

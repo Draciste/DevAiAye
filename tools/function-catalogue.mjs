@@ -62,7 +62,7 @@ const classify=name=>name==='inspectAccessSurface081'?'diagnostics':name==='obse
  :/media|Audio|rtc|timeline|richApp|map053|virtual|Numeric/i.test(name)?'media'
  :/captureBrowserWindow|DisplayProfile|displayProfiles|testResponsive|diagnos|doctor|health|performance|profile|sourceMap|scriptSource|logpoint|css|style|heap|environment|qualify|visual|accessibility|testMock|testState|testStorage|testClipboard/i.test(name)?'diagnostics'
  :/actOn|routineAction|fillForm|preflight|Target|focus|dialog|popup|upload|dropFiles|editor|compose|waitForState|controlCandidates|semanticControls|semanticOptions|semanticResolve|semanticAction|formSummary|scrollPage/i.test(name)?'interact'
- :/readPage|readFrame|waitAndRead|reader|readArticle|readingSession|verifyText|inspectSections|readSections|readBatch|extract|observe$|captureDOM|discoverRepresentations|imageSources|ImageManifest|SourceRecipe|sourceRecon|subtree|frames|frameSummary|traverse/i.test(name)?'read':'gateway');
+ :/readPage|readFrame|readProductOffer|waitAndRead|reader|readArticle|readingSession|verifyText|inspectSections|readSections|readBatch|extract|observe$|captureDOM|discoverRepresentations|imageSources|ImageManifest|SourceRecipe|sourceRecon|subtree|frames|frameSummary|traverse/i.test(name)?'read':'gateway');
 const guidance={read:'docs/MINING_WORKFLOWS.md',interact:'docs/PARITY045_WORKFLOWS.md',workflow:'docs/BATCH047_WORKFLOWS.md',network:'docs/NETWORK_SCOPE.md',assets:'docs/ACCESS_WORKFLOWS.md',media:'docs/RICH040_WORKFLOWS.md',diagnostics:'docs/DIAGNOSTICS_AND_DISCOVERY.md',addons:'docs/SERVICE046_WORKFLOWS.md',local:'docs/PARITY045_WORKFLOWS.md',gateway:'docs/ACCESS_WORKFLOWS.md'};
 const internals=new Set(['executorInitialize073','executorOperation073','executorStatus073','siteRelease073','call','run','warn','bridgeCall','persistLeases','pageProviderBinding092','pageProviderCall092','loadPersistedLeases','targetCode','responseCall','observedCall','developerFeature','parityTraceDetachStatus','ensureSessionOrigin']);
 
@@ -226,6 +226,7 @@ const aliases={
  'browser.captureBrowserWindow':'screenshot window browser chrome UI okno lista zalozky snimek',
  'browser.actOn':'click consent cookie banner caller selected choice explicit postcondition captcha human verification observation klik kliknout stisknout tlacitko ovladat souhlas',
  'browser.readPage':'read cist precist stranka text scope role accessible name label aria-labelledby semantic locator visual inventory canvas widget combobox aria-controls table grid pagination',
+ 'browser.readProductOffer':'product card SKU EAN sale price decimal split native ARIA variant stock supplier branch availability pickup tax cena sklad pobočka',
  'browser.pointerGesture':'coordinate coordinates point souradnice bod pointer mouse gesture canvas draw kreslit tah drag path screenshot-bound visual input',
  'local.readWorkflowRun084':'checkpoint durable status progress recover revision poll wait batch run',
  'local.exportWorkflowReplay084':'export independent evidence replay timeline checkpoint bundle batch',
@@ -310,7 +311,7 @@ function providerRoute(row,provider){
  }};
  if(row.name==='findTargets')return {providerFit:{provider,state:'native-route-unavailable',...scopedTargetDiscovery100()}};
  if(['pageReadiness','observeContent','continueContent','closeContentObservation','navigationStatus072','frameSummary','readFrame050','diagnoseRoutes','waitAndRead068','scrollPage','routineAction','claimScopedPopup','readPage','release',
-  'inspectDOMHazards','inspectPageSafety','preflight','observeAria','observeRetained082'].includes(row.name))return {providerFit:{provider,state:'scoped-page-route',meaning:'Uses the selected Playwright Page. Native events, independent CDP identity and server-side effects require separate evidence.'}};
+  'inspectDOMHazards','inspectPageSafety','preflight','observeAria','observeRetained082','readProductOffer'].includes(row.name))return {providerFit:{provider,state:'scoped-page-route',meaning:'Uses the selected Playwright Page. Native events, independent CDP identity and server-side effects require separate evidence.'}};
  const navigation={action:'open',waitUntil:'commit',requires:['session','url'],
   preserves:['owned tab creation','navigation commit as the wait milestone'],omits:['progressive readiness observations','native navigation watch','continuation receipts']};
  const variants={
@@ -460,13 +461,14 @@ function describeCatalogueCore083(o={}){
    availability:'Recipes are navigation, not provider qualification or mandatory execution.'};
  }
  if(o.id){if(o.query||o.family||o.surface||o.offset!==undefined||o.limit!==undefined)throw Error('Select exact ID or filters, not both');let matches=all.filter(x=>x.id===o.id);if(!matches.length)matches=all.filter(x=>x.name===o.id&&x.id!==attachMcpSchemaId085);if(matches.length!==1)throw Error(matches.length?'Ambiguous method; use exact catalogue ID':'Unknown catalogue ID');const item=matches[0];return {kind:'function-detail',item:{...structuredClone(item),...providerRoute(item,o.provider)},...(o.minimal?{}:{depth:depthRoutes080(families[item.family],all)}),schema:item.schemaAvailable?'included':'not-available; method implementation/guide authoritative',availability:'not-probed',warning:methodWarning(item),familyBoundary:families[item.family].boundary};}
- const filtered=all.filter(x=>(!o.family||x.family===o.family)&&(!o.surface||matchesSurface(x,o.surface))&&(!o.query||matchesQuery(o.query,`${x.id} ${x.family} ${x.guide?.split('/').at(-1)} ${families[x.family].purpose} ${aliases[x.id]??''}`)));
+ const inScope=all.filter(x=>(!o.family||x.family===o.family)&&(!o.surface||matchesSurface(x,o.surface)));
+ const filtered=inScope.filter(x=>!o.query||matchesQuery(o.query,`${x.id} ${x.family} ${x.guide?.split('/').at(-1)} ${families[x.family].purpose} ${aliases[x.id]??''}`));
  if(o.surface==='mcp'||o.query){
   const priority=new Map(mcpEntrypoints.map((id,index)=>[id,index]));
   const rank=row=>priority.get(row.id)??mcpEntrypoints.length;
   filtered.sort((a,b)=>rank(a)-rank(b));
  }
- const suggestions=o.query&&!filtered.length?all.map(x=>({x,score:o.query.toLowerCase().split(/\s+/).filter(t=>t.length>2&&(`${x.id} ${aliases[x.id]??''}`).toLowerCase().includes(t)).length})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,5).map(({x})=>({id:x.id,detail:'catalog --method '+x.id,meaning:'Partial-word suggestion only; not an exact query match or automatic execution'})):[];
+ const suggestions=o.query&&!filtered.length?inScope.map(x=>({x,score:o.query.toLowerCase().split(/\s+/).filter(t=>t.length>2&&(`${x.id} ${aliases[x.id]??''}`).toLowerCase().includes(t)).length})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,5).map(({x})=>({id:x.id,detail:'catalog --method '+x.id,meaning:'Partial-word suggestion within the selected filters. No invocation attempted.'})):[];
  const relatedRecipes=o.query?Object.entries(fieldRecipes069).filter(([id,r])=>matchesQuery(o.query,`${id} ${r.purpose} ${r.tags??''}`)).map(([id])=>({id,detail:'catalog --recipe '+id})):[];
  const brief=x=>({id:x.id,via:x.surface,typed:x.schemaAvailable,...(x.requiredCapability?{requiredCapability:x.requiredCapability}:{}),...(x.role==='internal-low-level'?{advanced:true}:{}),
   ...(x.invoke.mcp&&(o.surface==='mcp'||x.invoke.mcp.schemaId)?{invoke:{mcp:structuredClone(x.invoke.mcp)}}:{}),

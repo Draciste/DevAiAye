@@ -100,12 +100,23 @@ async function runMediaTool(tool,args,file,before,{maxOutputBytes},deadline){
   child.on('error',error=>{failure??=error;});
   child.once('close',(code,signal)=>{
    clearTimeout(timer);
-   if(failure)return reject(failure);
+   if(failure){
+    if(failure.code==='ERR_CHILD_PROCESS_STDIO_MAXBUFFER')
+     failure.outputBudget={kind:'media-budget',field:'maxOutputBytes',limit:maxOutputBytes,
+      observed:stdoutBytes+stderrBytes,stdoutBytes,stderrBytes,
+      next:'Increase maxOutputBytes and rerun inspection of the same artifact if appropriate.'};
+    return reject(failure);
+   }
    if(code!==0)return reject(Object.assign(Error('Media tool failed'),{code:code??signal??'MEDIA_TOOL_FAILED'}));
    try{deadline.remaining();resolve(Buffer.concat(output,stdoutBytes).toString('utf8'));}catch(error){reject(error);}
   });
   });
  });
+}
+function mediaInspectionFailure(error,defaultState){
+ const {outputBudget}=error;
+ return {state:outputBudget?'unverified-output-budget':error.killed?'unverified-timeout':defaultState,
+  exitCode:error.code??null,...(outputBudget?{diagnostic:outputBudget}:{})};
 }
 function checkInputLimit(stat,limit){
  if(stat.size>limit)throw Object.assign(Error('Local media input exceeds its byte budget'),{
@@ -129,10 +140,44 @@ export function compareMediaExpectation(info,expected={}){
 }
 export async function inspectMediaArtifact({file,ffprobe,ffmpeg,expected={},decode=false,streamIndices,timeoutMs=30000,maxOutputBytes=4194304,maxInputBytes=4*gib,acknowledgeCost=false}={}){
  if(typeof file!=='string'||!path.isAbsolute(file)||!Number.isSafeInteger(timeoutMs)||timeoutMs<100||timeoutMs>10800000||!Number.isSafeInteger(maxOutputBytes)||maxOutputBytes<1024||maxOutputBytes>67108864||!validBytes(maxInputBytes)||typeof decode!=='boolean')throw Error('Invalid media inspection/budget');if(decode&&acknowledgeCost!==true)throw Error('Full selected decode requires acknowledgeCost:true');if(streamIndices!==undefined&&(!Array.isArray(streamIndices)||!streamIndices.length||streamIndices.some(x=>!Number.isSafeInteger(x)||x<0)))throw Error('Invalid streamIndices');
- const deadline=mediaDeadline(timeoutMs),stat=await lstat(file);if(!stat.isFile())throw Error('Local regular artifact required');checkInputLimit(stat,maxInputBytes);const sha256=await digestMediaInput(file,stat,deadline),probe=await executable(ffprobe,'ffprobe'),configuration=configurationFor(timeoutMs,maxOutputBytes);let info,probeVersion;
- try{probeVersion=await toolVersion(probe,deadline);const stdout=await runMediaTool(probe,['-v','error',...inputArguments,'-show_format','-show_streams','-show_chapters','-of','json'],file,stat,configuration,deadline);info=parseJSON066(stdout,{maxBytes:maxOutputBytes,maxNodes:1000000,phase:'artifact'});}catch(e){if(e.code==='SOURCE_CHANGED')throw e;return {kind:'media-artifact-inspection',file,sha256,bytes:stat.size,structure:{state:e.killed?'unverified-timeout':'invalid-or-unsupported',exitCode:e.code??null,tool:probe,toolVersion:probeVersion??{state:'not-observed'},configuration},decode:{state:'not-run'},expectation:{state:'unverified'},error:'Local probe failed or unavailable; inspect scoped tool error separately'};}
+ const deadline=mediaDeadline(timeoutMs),stat=await lstat(file);if(!stat.isFile())throw Error('Local regular artifact required');checkInputLimit(stat,maxInputBytes);const sha256=await digestMediaInput(file,stat,deadline),probe=await executable(ffprobe,'ffprobe'),configuration=configurationFor(timeoutMs,maxOutputBytes,maxInputBytes);let info,probeVersion;
+ try{
+  probeVersion=await toolVersion(probe,deadline);
+  const stdout=await runMediaTool(probe,['-v','error',...inputArguments,'-show_format','-show_streams','-show_chapters','-of','json'],file,stat,configuration,deadline);
+  info=parseJSON066(stdout,{maxBytes:maxOutputBytes,maxNodes:1000000,phase:'artifact'});
+ }catch(e){
+  if(e.code==='SOURCE_CHANGED')throw e;
+  const failure=mediaInspectionFailure(e,'invalid-or-unsupported');
+  return {kind:'media-artifact-inspection',file,sha256,bytes:stat.size,
+   structure:{...failure,tool:probe,toolVersion:probeVersion??{state:'not-observed'},configuration},
+   decode:{state:'not-run'},expectation:{state:'unverified'},
+   error:e.outputBudget?'Local probe exceeded its diagnostic output budget. Media structure is unverified.':
+    'Local probe failed or unavailable; inspect scoped tool error separately'};
+ }
  const streams=(info.streams||[]).map(s=>{const {tags,...rest}=s;return {...rest,...(tags?.language?{tags:{language:tags.language}}:{})};}),normalized={streams,format:{...info.format,...(info.format?.filename==='fd:'?{filename:file}:{}),tags:undefined},chapters:(info.chapters||[]).map(x=>({...x,tags:undefined}))};
- let decoded={state:'not-requested'};if(decode){const tool=await executable(ffmpeg,'ffmpeg');let version={state:'not-observed'};const selected=streamIndices||streams.filter(s=>['video','audio'].includes(s.codec_type)).map(s=>s.index);if(selected.some(i=>!streams.some(s=>s.index===i)))throw Error('Selected stream absent');if(!selected.length)decoded={state:'unverified-no-decodable-selection',tool,toolVersion:version,configuration};else{const args=['-nostdin','-v','error','-xerror',...inputArguments,...selected.flatMap(i=>['-map','0:'+i]),'-f','null','-'];try{version=await toolVersion(tool,deadline);await runMediaTool(tool,args,file,stat,configuration,deadline);decoded={state:'selected-decode-complete',tool,toolVersion:version,configuration,streamIndices:selected,uninspected:streams.filter(s=>!selected.includes(s.index)).map(s=>({index:s.index,type:s.codec_type})),meaning:'Actual selected-stream full decode, not perceptual/editorial correctness or proof of all unselected streams.'};}catch(e){if(e.code==='SOURCE_CHANGED')throw e;decoded={state:e.killed?'unverified-timeout':'decode-error-or-unsupported',tool,toolVersion:version,configuration,streamIndices:selected,exitCode:e.code??null,meaning:'Failure can include unsupported format/decoder; not automatically corrupt content.'};}}}
+ let decoded={state:'not-requested'};
+ if(decode){
+  const tool=await executable(ffmpeg,'ffmpeg');
+  let version={state:'not-observed'};
+  const selected=streamIndices||streams.filter(s=>['video','audio'].includes(s.codec_type)).map(s=>s.index);
+  if(selected.some(i=>!streams.some(s=>s.index===i)))throw Error('Selected stream absent');
+  if(!selected.length)decoded={state:'unverified-no-decodable-selection',tool,toolVersion:version,configuration};
+  else{
+   const args=['-nostdin','-v','error','-xerror',...inputArguments,...selected.flatMap(i=>['-map','0:'+i]),'-f','null','-'];
+   try{
+    version=await toolVersion(tool,deadline);
+    await runMediaTool(tool,args,file,stat,configuration,deadline);
+    decoded={state:'selected-decode-complete',tool,toolVersion:version,configuration,streamIndices:selected,
+     uninspected:streams.filter(s=>!selected.includes(s.index)).map(s=>({index:s.index,type:s.codec_type})),
+     meaning:'Actual selected-stream full decode, not perceptual/editorial correctness or proof of all unselected streams.'};
+   }catch(e){
+    if(e.code==='SOURCE_CHANGED')throw e;
+    decoded={...mediaInspectionFailure(e,'decode-error-or-unsupported'),tool,toolVersion:version,configuration,streamIndices:selected,
+     meaning:e.outputBudget?'The decoder exceeded its diagnostic output budget. Full selected-stream decode is unverified.':
+      'Failure can include unsupported format/decoder; not automatically corrupt content.'};
+   }
+  }
+ }
  const after=await lstat(file);if(!sameMediaFile(stat,after))throw Error('Artifact changed during inspection');return {kind:'media-artifact-inspection',file,sha256,bytes:stat.size,structure:{state:'parsed',tool:probe,toolVersion:probeVersion??{state:'not-observed'},configuration},info:normalized,decode:decoded,expectation:compareMediaExpectation(normalized,expected),publisherIntent:'not-established',scope:'Input uses the selected regular file descriptor and a single-file demuxer allowlist. Probe metadata alone does not prove full decode or intended content.'};
 }
 const derivativeExtensions=new Set([

@@ -9,18 +9,55 @@ import {runTargetRead} from './browser-read-failure.mjs';
 import {audit078Schemas} from './audit078.mjs';
 import {projectedReadSources} from './result-completeness086.mjs';
 import {pageContentTrust108} from './page-safety108.mjs';
+import {schemaFailure082} from './schema-feedback082.mjs';
 
 const natural=(n,max)=>Number.isSafeInteger(n)&&n>=0&&n<=max;
 const frameDocument=`()=>String(performance.timeOrigin)`;
 const frameReadPath=`frame=>{const path=[];for(let child=frame,parent=child.parentFrame();parent;child=parent,parent=child.parentFrame()){const index=parent.childFrames().indexOf(child);if(index<0||index>1000||path.length===16)return null;path.unshift(index);}return path;}`;
 const frameRegistry=`const registryKey=Symbol.for('DevAiAye.frame-read050');
  const registry=target.context()[registryKey]??=( {ids:new WeakMap(),next:1} );`;
+const frameInputFailure=(instancePath,keyword='type',params={},schemaId='browser.readFrame050')=>
+ schemaFailure082([{instancePath,keyword,params}],{schemaId});
 
-export async function runSelectedFrame(client,tabId,selected,request,collect,{verifyTop=false}={}){
+// Runs in Playwright. ElementHandle.boundingBox() projects child-frame
+// elements to the main viewport; child DOM rectangles stay frame-local.
+async function panelGeometry(frame,top,node,selector){
+ const failure=reason=>({state:'unavailable',reason});
+ const usable=box=>box&&[box.x,box.y,box.width,box.height].every(Number.isFinite)&&box.width>0&&box.height>0;
+ const bounds=await top.evaluate(()=>({x:0,y:0,width:innerWidth,height:innerHeight}));
+ const box=await node.boundingBox();
+ if(!usable(box)||!usable(bounds))return failure('panel-not-measurable');
+ let left=Math.max(0,box.x),topEdge=Math.max(0,box.y),right=Math.min(bounds.width,box.x+box.width),bottom=Math.min(bounds.height,box.y+box.height);
+ for(let current=frame,parent=current.parentFrame();parent;current=parent,parent=current.parentFrame()){
+  const owner=await current.frameElement();
+  try{
+   const region=await owner.boundingBox();
+   if(!usable(region))return failure('frame-owner-not-measurable');
+   left=Math.max(left,region.x);topEdge=Math.max(topEdge,region.y);
+   right=Math.min(right,region.x+region.width);bottom=Math.min(bottom,region.y+region.height);
+  }finally{await owner.dispose();}
+ }
+ if(right-left<1||bottom-topEdge<1)return failure('panel-outside-bounded-viewport');
+ if(right-left>15360||bottom-topEdge>15360)return failure('panel-exceeds-clip-limit');
+ const current=await node.evaluate((el,css)=>{
+  const matches=document.querySelectorAll(css);
+  return el.isConnected&&matches.length===1&&matches[0]===el;
+ },selector);
+ const after=await node.boundingBox();
+ if(!current||!usable(after)||['x','y','width','height'].some(key=>after[key]!==box[key]))return failure('panel-selection-or-layout-changed');
+ return {state:'observed',coordinateSpace:'main-viewport-css',
+  clip:{x:left,y:topEdge,width:right-left,height:bottom-topEdge},selector,
+  limits:'Axis-aligned bounds intersect the viewport and frame-owner boxes. Occlusion, precise border clipping and later layout changes are unverified.'};
+}
+
+export async function runSelectedFrame(client,tabId,selected,request,collect,{verifyTop=false,viewportGeometry=false}={}){
+ const targetField=verifyTop?'target':'frameTarget';
+ const schemaId=verifyTop?'browser.readFrame050':'browser.diagnoseRoutes';
+ if(selected===undefined)throw frameInputFailure('','required',{missingProperty:targetField},schemaId);
  if(!selected||Object.keys(selected).some(key=>!Object.hasOwn(frameReadTarget.properties,key))||selected.tabId!==tabId||
   !natural(selected.frameRef,Number.MAX_SAFE_INTEGER)||!selected.frameRef||!Array.isArray(selected.path)||!selected.path.length||
   selected.path.length>16||selected.path.some(i=>!natural(i,1000))||
-  ![selected.document,selected.topDocument].every(x=>typeof x==='string'&&x.length>0&&x.length<=128))throw Error('Invalid frame read target');
+  ![selected.document,selected.topDocument].every(x=>typeof x==='string'&&x.length>0&&x.length<=128))throw frameInputFailure('/'+targetField,'type',{},schemaId);
  const guard=originalClaimGuard083(client,tabId);
  const out=await runTargetRead(client,tabId,`
   ${frameRegistry}
@@ -31,14 +68,26 @@ export async function runSelectedFrame(client,tabId,selected,request,collect,{ve
   for(const index of expected.path){frame=frame.childFrames()[index];if(!frame)return {state:'source-changed'};}
   if(registry.ids.get(frame)!==expected.frameRef)return {state:'source-changed'};
   const originalUrl=frame.url();
+  let geometryRoot=null;
   try{
-   const sample=await frame.evaluate(({request,expectedDocument})=>{
+   ${viewportGeometry?`geometryRoot=await frame.evaluateHandle(selector=>{
+    try{const values=document.querySelectorAll(selector);return values.length===1?values[0]:null;}
+    catch(error){if(error.name==='SyntaxError')return null;throw error;}
+   },request.selector);`:''}
+   const sample=await frame.evaluate(({request,expectedDocument,geometryRoot})=>{
     if(String(performance.timeOrigin)!==expectedDocument)return {state:'source-changed'};
-    return (${collect})(request);
-   },{request,expectedDocument:expected.document});
+    return (${collect})(request,geometryRoot);
+   },{request,expectedDocument:expected.document,geometryRoot});
+   ${viewportGeometry?`if(sample.state==='observed'){
+    const node=geometryRoot?.asElement();
+    sample.geometry=node&&sample.geometryEligible?await (${panelGeometry.toString()})(frame,top,node,request.selector):
+     {state:'unavailable',reason:'panel-not-measurable'};
+    delete sample.geometryEligible;
+   }`:''}
    if(frame.isDetached()||frame.url()!==originalUrl||top.url()!==topUrl||JSON.stringify(pathOf(frame))!==JSON.stringify(expected.path)||await top.evaluate(identify)!==expected.topDocument||await frame.evaluate(identify)!==expected.document)return {state:'source-changed'};
    return ${verifyTop}?{sample,topIdentity:{url:topUrl.length<=8192?topUrl:null,document:expected.topDocument}}:sample;
-  }catch(error){if(frame.isDetached()||frame.url()!==originalUrl||top.url()!==topUrl)return {state:'source-changed'};throw error;}`,{admissionGuard:guard.check,timeoutMs:12000});
+  }catch(error){if(frame.isDetached()||frame.url()!==originalUrl||top.url()!==topUrl)return {state:'source-changed'};throw error;}
+  finally{if(geometryRoot)await geometryRoot.dispose().catch(()=>{});}`,{admissionGuard:guard.check,timeoutMs:12000});
  guard.check();
  inspectData066(out,{maxBytes:262144,maxNodes:50000,phase:'output'});
  return out;
@@ -90,12 +139,14 @@ export const frameSummaryMethods={
  async readFrame050(tabId,options={}){
   inspectData066(options,{maxBytes:8192,maxNodes:128,maxDepth:8,phase:'input'});
   if(!options||Object.keys(options).some(key=>!Object.hasOwn(frameSummarySchemas.readFrame050.properties,key)))throw Error('Invalid frame read options');
-  const {target,maxNodes=3000,maxChars=8000,maxItems=50,...readOptions}=options;
+  const {target,maxNodes=3000,maxChars=8000,maxItems=50,viewportGeometry=false,...readOptions}=options;
   const {selector}=readOptions;
+  if(typeof viewportGeometry!=='boolean')throw frameInputFailure('/viewportGeometry');
+  if(viewportGeometry&&selector===undefined)throw frameInputFailure('','required',{missingProperty:'selector'});
   if(selector!==undefined)requireCodePointText(selector,'selector',1024);
   if(!natural(maxNodes,10000)||!maxNodes||!natural(maxChars,32000)||!maxChars||!natural(maxItems,200)||!maxItems)throw Error('Invalid frame read bounds');
   const {req}=validateReadPageOptions({...readOptions,maxNodes,maxChars,maxItems,urlMode:'path'});
-  const captured=await runSelectedFrame(this,tabId,target,{...req,selector:selector??null},`request=>{
+  const captured=await runSelectedFrame(this,tabId,target,{...req,selector:selector??null},`(request,geometryRoot)=>{
     let root,matches;
     try{
      if(request.selector===null)root=document.body??document.documentElement;
@@ -108,9 +159,11 @@ export const frameSummaryMethods={
     const scopeChoice={selection:request.selector!==null?'explicit':root===document.body&&root?'body':'document-root',contentType:document.contentType};
     if(!root)return {state:'scope-not-found',scopeChoice,reason:request.selector===null?'no-document-root':'selector-no-match',matches:0};
     if(matches?.length>1)return {state:'scope-ambiguous',scopeChoice,reason:'selector-multiple-matches',matches:matches.length,next:'Narrow the CSS selector to one element in this same frame.'};
+    if(${viewportGeometry}&&geometryRoot!==root)return {state:'unavailable',reason:'panel-selection-changed',scopeChoice};
     const read=(${fieldRuntimeSource})(request,root);
-    return read.error?{state:'unavailable',reason:read.error,scopeChoice}:{state:'observed',read,scopeChoice};
-   }`,{verifyTop:true});
+    const geometryEligible=${viewportGeometry}&&read.coverage?.endReason!=='scope-excluded'&&!['hidden','collapse'].includes(getComputedStyle(root).visibility);
+    return read.error?{state:'unavailable',reason:read.error,scopeChoice}:{state:'observed',read,scopeChoice,...(${viewportGeometry}?{geometryEligible}:{})};
+   }`,{verifyTop:true,viewportGeometry});
   const out=captured.sample??captured;
   const paging=controlBudgetRecovery(out.read?.coverage,'browser.readFrame050')??
    gridPageNextStep(out.read,req,{method:'browser.readFrame050',maxItems:200,maxChars:32000,maxNodes:10000});
@@ -124,5 +177,5 @@ export const frameReadTarget={type:'object',additionalProperties:false,required:
 const frameBound=maximum=>({type:'integer',minimum:1,maximum});
 export const frameSummarySchemas={
  frameSummary:{type:'object',properties:{provider:{enum:['playwright','both']},maxFrames:frameBound(1000),includeReadTargets:{type:'boolean'}},allOf:[{if:{properties:{includeReadTargets:{const:true}},required:['includeReadTargets']},then:{properties:{maxFrames:frameBound(24)}}}],additionalProperties:false},
- readFrame050:{type:'object',properties:{target:frameReadTarget,selector:{type:'string',minLength:1,maxLength:1024,pattern:'\\S'},maxNodes:frameBound(10000),maxChars:frameBound(32000),maxItems:frameBound(200),gridStructure:{type:'boolean'},collectControls:{type:'boolean'},independentBudgets:{type:'boolean'},visibility:{enum:['dom','css-visible']},visualInventory:audit078Schemas.readPage.properties.visualInventory,visualTypes:audit078Schemas.readPage.properties.visualTypes,gridPage:audit078Schemas.readPage.properties.gridPage,widgetState:{type:'boolean'},textBlocks:audit078Schemas.readPage.properties.textBlocks,exclude:audit078Schemas.readPage.properties.exclude,relatedContext:audit078Schemas.readPage.properties.relatedContext,requireResolved:audit078Schemas.readPage.properties.requireResolved,compactWhitespace:audit078Schemas.readPage.properties.compactWhitespace},required:['target'],additionalProperties:false}
+ readFrame050:{type:'object',properties:{target:frameReadTarget,selector:{type:'string',minLength:1,maxLength:1024,pattern:'\\S'},viewportGeometry:{type:'boolean',description:'Measure one explicit CSS-selected panel for a screenshot in main-viewport CSS pixels.'},maxNodes:frameBound(10000),maxChars:frameBound(32000),maxItems:frameBound(200),gridStructure:{type:'boolean'},collectControls:{type:'boolean'},independentBudgets:{type:'boolean'},visibility:{enum:['dom','css-visible']},visualInventory:audit078Schemas.readPage.properties.visualInventory,visualTypes:audit078Schemas.readPage.properties.visualTypes,gridPage:audit078Schemas.readPage.properties.gridPage,widgetState:{type:'boolean'},textBlocks:audit078Schemas.readPage.properties.textBlocks,exclude:audit078Schemas.readPage.properties.exclude,relatedContext:audit078Schemas.readPage.properties.relatedContext,requireResolved:audit078Schemas.readPage.properties.requireResolved,compactWhitespace:audit078Schemas.readPage.properties.compactWhitespace},required:['target'],allOf:[{if:{properties:{viewportGeometry:{const:true}},required:['viewportGeometry']},then:{required:['selector']}}],additionalProperties:false}
 };

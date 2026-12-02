@@ -184,7 +184,9 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
   }
   if(req.url==='/routes'){
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
-   res.end('<a href="/frame-only?test=private">Child link</a><p id="frame-lines">A<br>B</p>');
+   res.end('<a href="/frame-only?test=private">Child link</a><p id="frame-lines">A<br>B</p>'+
+    '<canvas id="color-panel" width="70" height="42" style="position:absolute;left:15px;top:15px;background:#2244cc"></canvas>'+
+    '<div id="frame-options" role="listbox" aria-activedescendant="frame-active"><div id="frame-active" role="option">Inside child</div></div>');
    return;
   }
   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
@@ -636,6 +638,100 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
    }
   }finally{await list.evaluate(el=>el.remove());}
  });
+ await t.test('guarded visible paging verifies the emitted row selection and preserves a cursor on restart',async()=>{
+  await page.evaluate(()=>{
+   const section=document.createElement('section');
+   section.id='visible-rows-fixture';
+   section.innerHTML='<div id="visible-options" role="listbox" aria-activedescendant="prefix-a">'+
+    '<div role="option" id="prefix-a">Alpha</div><div role="option" style="visibility:hidden" id="prefix-b">Beta</div>'+
+    '<div role="option" id="prefix-c">Gamma</div></div><table id="visible-table"><tr><td>Alpha</td></tr>'+
+    '<tr style="visibility:hidden"><td>Beta</td></tr><tr><td>Gamma</td></tr></table>';
+   document.body.append(section);
+  });
+  const section=page.locator('#visible-rows-fixture');
+  try{
+   const args=selector=>({selector,visibility:'css-visible',gridPage:{rows:1,guardContinuation:true}});
+   const listArgs={...args('#visible-options'),requireResolved:['active-option']};
+   const gridArgs=args('#visible-table');
+   const list=await client.readPage(1,listArgs);
+   const grid=await client.readPage(1,gridArgs);
+   const continueArgs=(request,initial)=>({...request,gridPage:{rows:1,cursor:initial.gridPage.nextCursor}});
+   const later=await client.readPage(1,continueArgs(listArgs,list));
+   assert.equal(later.listboxOptions[0].id,'prefix-c');
+   assert.equal(later.coverage.required['active-option'].state,'unresolved');
+   const restart=later.coverage.nextSteps[0].optionsPatch;
+   assert.equal(restart.gridPage.guardContinuation,true);
+   assert.ok((await client.readPage(1,{...listArgs,...restart})).gridPage.nextCursor);
+   await section.evaluate(root=>{
+    for(const [a,b] of [['#prefix-a','#prefix-b'],['tr:first-child','tr:nth-child(2)']]){
+     root.querySelector(a).style.visibility='hidden';
+     root.querySelector(b).style.visibility='visible';
+    }
+   });
+   assert.equal((await client.readPage(1,listArgs)).listboxOptions[0].label,'Beta');
+   assert.equal((await client.readPage(1,gridArgs)).grid.rows[0].cells[0].text,'Beta');
+   for(const [request,initial] of [[listArgs,list],[gridArgs,grid]])
+    await assert.rejects(client.readPage(1,continueArgs(request,initial)),{code:'READ_PAGE_GRID_CONTINUATION_CHANGED'});
+  }finally{await section.evaluate(el=>el.remove());}
+ });
+ await t.test('active option evidence resolves bounded reference names and a linked option outside the preview',async()=>{
+  await page.evaluate(()=>{
+   const section=document.createElement('section');
+   section.id='option-names-fixture';
+   section.innerHTML='<span id="option-name-witness">Referenced name</span>'+
+    '<input id="option-owner" role="combobox" aria-controls="long-options" aria-activedescendant="option-17">'+
+    '<div id="long-options" role="listbox"></div>';
+   const list=section.querySelector('#long-options');
+   for(let index=1;index<=17;index++){
+    const option=document.createElement('div');
+    option.role='option';option.id='option-'+index;option.textContent='Option '+index;
+    list.append(option);
+   }
+   list.lastElementChild.setAttribute('aria-label','Fallback name');
+   list.lastElementChild.setAttribute('aria-labelledby','option-name-witness');
+   document.body.append(section);
+  });
+  const fixture=page.locator('#option-names-fixture');
+  try{
+   const args={selector:'#option-owner',requireResolved:['active-option'],maxItems:1000};
+   const first=await client.readPage(1,args);
+   assert.equal(first.widget.controls[0].options.length,16);
+   assert.equal(first.coverage.required['active-option'].state,'resolved');
+   const option=first.widget.controls[0].activeOption;
+   assert.equal(option.id,'option-17');
+   assert.equal(option.label,'Referenced name');
+   assert.equal(await page.getByRole('option',{name:option.label,exact:true}).count(),1);
+   assert.equal(await page.getByRole('option',{name:'Fallback name',exact:true}).count(),0);
+   await page.locator('#option-17').evaluate(node=>{
+    node.removeAttribute('aria-labelledby');node.setAttribute('aria-label','   ');
+   });
+   const blank=(await client.readPage(1,args)).widget.controls[0].activeOption;
+   assert.equal(blank.label,'Option 17');
+   assert.equal(await page.getByRole('option',{name:blank.label,exact:true}).count(),1);
+  }finally{await fixture.evaluate(el=>el.remove());}
+ });
+ await t.test('frame-native selectors and measured viewport geometry reach their actual consumers',async()=>{
+  const owner=page.locator('iframe[src="/routes"]');
+  const style=await owner.getAttribute('style');
+  await owner.evaluate(frame=>frame.style.cssText='position:fixed;left:310px;top:170px;width:200px;height:110px;border:0;z-index:9');
+  try{
+   await assert.rejects(client.readFrame050(1,{}),{dispatch:'not-attempted',effectUnknown:false});
+   await assert.rejects(client.readFrame050(1,{target:routeFrame,viewportGeometry:true}),{dispatch:'not-attempted',effectUnknown:false});
+   const owned=await client.readFrame050(1,{target:routeFrame,selector:'#frame-options',requireResolved:['active-option']});
+   const css=owned.read.listboxActiveReference.idLocator.nativeSelector;
+   assert.equal((await client.readFrame050(1,{target:routeFrame,selector:css})).read.text,'Inside child');
+   const measured=await client.readFrame050(1,{target:routeFrame,selector:'#color-panel',viewportGeometry:true,visualInventory:2});
+   assert.equal(measured.geometry.coordinateSpace,'main-viewport-css');
+   assert.deepEqual(measured.geometry.clip,{x:325,y:185,width:70,height:42});
+   assert.equal(measured.read.visualInventory.items[0].box.x,15);
+   const output=join(directory,'embedded-measured.png');
+   const shot=await client.captureParityVisual(1,{output,mode:'clip',clip:measured.geometry.clip,scale:'css'});
+   const sharp=require('sharp');
+   const pixels=await sharp(shot.output).extract({left:35,top:21,width:1,height:1}).removeAlpha().raw().toBuffer();
+   assert.deepEqual([...pixels],[34,68,204]);
+   assert.equal((await client.readFrame050(1,{target:routeFrame,selector:'.absent',viewportGeometry:true})).state,'scope-not-found');
+  }finally{await owner.evaluate((frame,previous)=>previous===null?frame.removeAttribute('style'):frame.setAttribute('style',previous),style);}
+ });
  const astral='#'+'𐐀'.repeat(2048),frameAstral='#'+'𐐀'.repeat(512);
  await page.locator('#one').evaluate((element,id)=>element.id=id,astral.slice(1));
  await page.frameLocator('iframe[src="/routes"]').locator('#frame-lines').evaluate((element,id)=>element.id=id,frameAstral.slice(1));
@@ -645,11 +741,14 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
  const viewer=describeCatalogue({recipe:'visible-viewer-evidence'});
  const frameRead=viewer.steps.find(step=>step.method==='browser.readFrame050');
  assert.equal((await client.readFrame050(1,{...frameRead.options,target:routeFrame,selector:frameAstral})).read.text,'A\nB');
- const routeStep=viewer.steps.find(step=>step.method==='browser.diagnoseRoutes');
- assert.equal(routeStep.binding.option,'frameTarget');
- const viewerRoutes=await client.diagnoseRoutes(1,{...routeStep.options,[routeStep.binding.option]:routeFrame,details:true});
- assert.match(JSON.stringify(viewerRoutes),/frame-only/);
- assert.doesNotMatch(JSON.stringify(viewerRoutes),/top-only/);
+ const scopedMap=describeCatalogue({recipe:'geospatial-fieldwork',recipeSurface:'mcp',provider:'playwright-extension-pages'});
+ for(const recipe of [viewer,scopedMap]){
+  const routeStep=recipe.steps.find(step=>step.method==='browser.diagnoseRoutes'&&step.binding?.option==='frameTarget');
+  assert.ok(routeStep);
+  const routes=await client.diagnoseRoutes(1,{...routeStep.options,[routeStep.binding.option]:routeFrame,details:true});
+  assert.match(JSON.stringify(routes),/frame-only/);
+  assert.doesNotMatch(JSON.stringify(routes),/top-only/);
+ }
  await t.test('both emitted viewer capture branches capture the selected pixels',async()=>{
   const childPanel=page.frameLocator('iframe[src="/routes"]').locator(frameAstral);
   await childPanel.scrollIntoViewIfNeeded();

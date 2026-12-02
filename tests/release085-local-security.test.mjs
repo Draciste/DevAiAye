@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {execFile} from 'node:child_process';
+import childProcess,{execFile} from 'node:child_process';
 import {EventEmitter} from 'node:events';
 import {lstat,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import http from 'node:http';
@@ -175,6 +175,46 @@ test('native media toolchain permits a normal single-file probe, full decode and
  assert.equal(probe.info.format.filename,file);
  assert.equal(probe.decode.state,'selected-decode-complete');
  assert.equal(probe.expectation.state,'matched-selected-fields');
+ const limitedProbe=await inspectMediaArtifact({file,...tools,decode:true,acknowledgeCost:true,maxOutputBytes:1024});
+ assert.equal(limitedProbe.sha256,probe.sha256);
+ assert.equal(limitedProbe.structure.state,'unverified-output-budget');
+ const {diagnostic}=limitedProbe.structure;
+ assert.equal(diagnostic.field,'maxOutputBytes');
+ assert.equal(diagnostic.limit,1024);
+ assert.ok(diagnostic.observed>diagnostic.limit);
+ assert.equal(diagnostic.observed,diagnostic.stdoutBytes+diagnostic.stderrBytes);
+ assert.ok(diagnostic.next.includes('maxOutputBytes'));
+ assert.deepEqual(limitedProbe.decode,{state:'not-run'});
+ assert.deepEqual(limitedProbe.expectation,{state:'unverified'});
+
+ // Use the real probe, with a controlled subprocess in the selected decode slot.
+ const spawn=childProcess.spawn;
+ let decodeInvocations=0;
+ const substitute=t.mock.method(childProcess,'spawn',(command,args,options)=>{
+  if(command===tools.ffmpeg&&args.includes('-xerror')){
+   decodeInvocations++;
+   return spawn(process.execPath,['-e',"process.stdout.write('o'.repeat(2200));process.stderr.write('e'.repeat(2200));"],options);
+  }
+  return spawn(command,args,options);
+ });
+ syncBuiltinESMExports();
+ try{
+  const limitedDecode=await inspectMediaArtifact({file,...tools,decode:true,acknowledgeCost:true,maxOutputBytes:4096});
+  assert.equal(decodeInvocations,1);
+  assert.equal(limitedDecode.sha256,probe.sha256);
+  assert.equal(limitedDecode.structure.state,'parsed');
+  assert.equal(limitedDecode.decode.state,'unverified-output-budget');
+  assert.deepEqual(limitedDecode.decode.streamIndices,[0]);
+  const {diagnostic}=limitedDecode.decode;
+  assert.equal(diagnostic.field,'maxOutputBytes');
+  assert.equal(diagnostic.limit,4096);
+  assert.equal(diagnostic.stdoutBytes,2200);
+  assert.equal(diagnostic.stderrBytes,2200);
+  assert.equal(diagnostic.observed,4400);
+ }finally{
+  substitute.mock.restore();
+  syncBuiltinESMExports();
+ }
  const derivative=await deriveMediaArtifact({file,output,ffmpeg:tools.ffmpeg,streamIndices:[0],acknowledgeTransform:true});
  assert.equal(derivative.state,'complete');
  assert.equal(derivative.source.sha256,probe.sha256);

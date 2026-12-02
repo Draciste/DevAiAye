@@ -95,7 +95,8 @@ export function createResultDelivery({maxItemBytes=16*1024*1024,maxTotalBytes=32
     for(let index=0;index<Math.min(length,200);index++){
      const step=safe(steps,index),recovery=recoveryStep(step);
      const row={...pick(step,['id','index','kind','status','operationId','delivery','dispatch','effectUnknown']),...recovery};
-     const important=!!(row.errorCode||row.readFailure||row.limitFailure||row.timedFailure||row.bodyWithheld||row.diagnosticsCleanup||row.operationVerification||row.lastReconciledAttempt||row.reconciliation||
+     const important=!!(row.errorCode||row.readFailure||row.limitFailure||row.timedFailure||row.actionFailure||row.readRecovery||row.resultCompleteness||
+      row.bodyWithheld||row.diagnosticsCleanup||row.operationVerification||row.lastReconciledAttempt||row.reconciliation||
       row.focusCleanup&&!['closed','released'].includes(row.focusCleanup.state)||row.attemptHistory||row.attemptHistoryOmitted||
       row.attemptHistoryScanTruncated||row.pauseScope)||row.effectUnknown===true||['failed','uncertain','incomplete','partial','dispatched','command-returned','not-completed'].includes(row.status);
      (important?critical:ordinary).push({index,row,important});

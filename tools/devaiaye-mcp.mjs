@@ -48,16 +48,16 @@ function sessionStatus(session){
   lastCapture:current?captureReceipts.get(current)??null:null};
 }
 async function browserCapture(client,tabId,request,signal){
- const startedAt=new Date().toISOString();
+ const {method}=request,startedAt=new Date().toISOString();
  try{
   const result=await client.developerFeature(tabId,request,{signal});
-  captureReceipts.set(client,{tabId,startedAt,finishedAt:new Date().toISOString(),
+  captureReceipts.set(client,{method,tabId,startedAt,finishedAt:new Date().toISOString(),
    state:'completed',output:result.output,bytes:result.bytes,sha256:result.sha256});
   return result;
  }catch(error){
   const outcome=mcpErrorResult(error);
-  captureReceipts.set(client,{tabId,startedAt,finishedAt:new Date().toISOString(),state:'failed',
-   code:outcome.code,effectUnknown:outcome.effectUnknown,diagnostic:outcome.diagnostic});
+  captureReceipts.set(client,{method,tabId,startedAt,finishedAt:new Date().toISOString(),state:'failed',
+   code:outcome.code,dispatch:outcome.dispatch,effectUnknown:outcome.effectUnknown,diagnostic:outcome.diagnostic});
   throw error;
  }
 }
@@ -146,7 +146,7 @@ server.setRequestHandler(CallToolRequestSchema,async({params},{signal})=>{
      if(!Number.isSafeInteger(a.tabId)||(!client.leases.has(a.tabId)&&!(a.action==='dev'&&originalHandleRecovery.has(a.request?.method))))throw Error('Use an explicitly claimed or MCP-opened tab');
      if(a.action==='closeOwned')result=await client.closeOwned(a.tabId,{verifyAbsent:a.verifyAbsent??false});
      else if(a.action==='release')result=await client.release(a.tabId,{borrowedOnly:true});
-     else if(a.request?.method==='captureParityVisual')result=await browserCapture(client,a.tabId,a.request,signal);
+     else if(['captureVisual','captureParityVisual'].includes(a.request?.method))result=await browserCapture(client,a.tabId,a.request,signal);
      else result=await client.developerFeature(a.tabId,a.request,{signal});
     }
    }

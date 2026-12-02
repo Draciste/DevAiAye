@@ -11,6 +11,7 @@ implementation notes and verification records.
 
 | Version | Published (UTC) | Main changes |
 | --- | --- | --- |
+| [0.5.14](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.14) | 2026-12-02 | Verify visible continuation and embedded captures, retain recovery in workflows, validate artifacts, and add scoped product-offer evidence. [Notes](docs/releases/RELEASE_0.5.14.md) |
 | [0.5.13](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.13) | 2026-12-01 | Verify active locators and paging, preserve navigation and action recovery, publish complete screenshots, and repair MCP recipe contracts. [Notes](docs/releases/RELEASE_0.5.13.md) |
 | [0.5.12](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.12) | 2026-12-01 | Verify active IDs and controlled grids, publish complete captures with explicit deadlines, and report omitted pixel samples. [Notes](docs/releases/RELEASE_0.5.12.md) |
 | [0.5.11](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.11) | 2026-12-01 | Keep DOM diagnostics passive, verify active-option scope and usable values, preserve frame and image handoffs, and distinguish screenshot refusals from lost results. [Notes](docs/releases/RELEASE_0.5.11.md) |

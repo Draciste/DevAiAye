@@ -8,7 +8,8 @@ import path from 'node:path';
 import {withArtifact,writeAll,captureBudget} from './browser-exports.mjs';
 import {openLocalRegularFile,readableLocalOutputPath,sameLocalFileVersion} from './read061-diagnostic.mjs';
 import {playwrightSelectorSyntaxError} from './feedback076.mjs';
-import {captureRefusal,preflightScreenshotOutput,publishScreenshot} from './screenshot-output.mjs';
+import {captureRefusal,checkCaptureCancellation,preflightScreenshotOutput,publishScreenshot,screenshotByteLimit,screenshotPNG} from './screenshot-output.mjs';
+import {schemaFailure082} from './schema-feedback082.mjs';
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const same=(a,b)=>a.document===b.document&&a.url===b.url;
 const str=x=>typeof x==='string'&&x.length>0&&withinCodePoints(x,512);
@@ -80,14 +81,11 @@ export const parityBrowserMethods={
   const validClip=clip&&['x','y','width','height'].every(k=>Number.isFinite(clip[k]))&&
    clip.x>=0&&clip.y>=0&&clip.width>0&&clip.height>0&&clip.width<=15360&&clip.height<=15360;
   if(mode==='clip'&&!validClip)throw captureRefusal('CAPTURE_INVALID_ARGUMENT','Capture requires a valid clip','preflight',{field:'clip'});
-  const cancel=phase=>{
-   if(signal?.aborted)throw captureRefusal('CAPTURE_CANCELLED','Capture was cancelled before publishing the PNG',phase,
-    {reason:'caller-cancelled',...(phase==='preflight'?{}:{browserEffects:'capture-may-have-changed-scroll-or-animation'})});
-  };
-  cancel('preflight');
+  checkCaptureCancellation(signal,'preflight');
   const destination=await preflightScreenshotOutput(output);
-  cancel('preflight');
+  checkCaptureCancellation(signal,'preflight');
   const before=await this.identity(tabId),lease=this.leases.get(tabId),startedAt=new Date().toISOString();
+  checkCaptureCancellation(signal,'preflight');
    const params={mode,selector,clip,scale,mask,animations,caret,fonts,maxPixels,maxBytes,captureTimeoutMs};
    const measure=`input=>{
     const fonts=[];
@@ -101,7 +99,10 @@ export const parityBrowserMethods={
      scroll:{width:Math.max(innerWidth,document.documentElement.scrollWidth,document.body?.scrollWidth||0),
       height:Math.max(innerHeight,document.documentElement.scrollHeight,document.body?.scrollHeight||0)}}:{})};}`;
    const body=`return (${capturePNG.toString()})(target,${scriptValue(params)},${scriptValue(before.document)},${measure},(${playwrightSelectorSyntaxError.toString()}));`;
-   const r=await this.run(await this.targetCode(tabId,body),{timeoutMs:captureTimeoutMs+8000});
+   const command=await this.targetCode(tabId,body);
+   checkCaptureCancellation(signal,'preflight');
+   const r=await this.run(command,{timeoutMs:captureTimeoutMs+8000});
+   checkCaptureCancellation(signal,'after-capture');
    if(r?.refused==='argument')throw captureRefusal('CAPTURE_INVALID_ARGUMENT','Invalid screenshot selector or font','preflight',
     {field:r.field,next:'Correct the indicated selector or font before requesting another capture.'});
    if(r?.refused==='deadline')throw captureRefusal('CAPTURE_DEADLINE','Screenshot ran out of capture time',r.phase,
@@ -109,31 +110,24 @@ export const parityBrowserMethods={
      next:'Check target stability, use a smaller scope or select a suitable captureTimeoutMs and a longer caller deadline.'});
    if(r?.refused==='pixel-budget')throw captureRefusal('CAPTURE_PIXEL_LIMIT','Screenshot dimensions exceed maxPixels','preflight',
     {width:r.width,height:r.height,limit:maxPixels,unit:'pixels',next:'Choose a smaller element, clip or CSS scale, or explicitly increase maxPixels.'});
-   if(r?.refused==='transfer-budget')throw captureRefusal('CAPTURE_BYTE_LIMIT','Screenshot exceeds maxBytes','after-capture',
-    {measuredBytes:r.measuredBytes,limit:maxBytes,unit:'bytes',next:'Choose a smaller capture or explicitly increase maxBytes.'});
+   if(r?.refused==='transfer-budget')throw screenshotByteLimit('CAPTURE_BYTE_LIMIT',r.measuredBytes,maxBytes);
    if(r?.refused==='geometry')throw captureRefusal('CAPTURE_GEOMETRY_UNAVAILABLE','Screenshot target is ambiguous, has no usable geometry, or lies outside the viewport','preflight',
     {reason:r.reason,matches:r.matches,next:'Find one visible target or choose a clip inside the current viewport.'});
    if(r?.refused==='document-changed')throw captureRefusal('CAPTURE_SOURCE_CHANGED','Document changed before screenshot','preflight',{next:'Verify the selected document before requesting a new screenshot.'});
    if(r?.refused==='viewport-changed')throw captureRefusal('CAPTURE_SOURCE_CHANGED','Viewport or scroll changed during capture','after-capture',{next:'Re-observe geometry before requesting a new screenshot.'});
-   const verifySource=async(phase,reobserve)=>{
-    cancel(phase);
-    const after=reobserve?await this.identity(tabId):null;
+   const verifySource=(phase,after)=>{
     const reason=this.leases.get(tabId)!==lease?'lease-changed':
      after&&!same(before,after)?before.document!==after.document?'document-changed':'url-changed':null;
     if(reason)throw captureRefusal('CAPTURE_SOURCE_CHANGED','Source changed during capture',phase,
      {reason,next:'Verify the selected document and claim before requesting a new screenshot.'});
-    cancel(phase);
    };
-   await verifySource('after-capture',true);
-   if(typeof r?.base64!=='string')throw Error('Screenshot result unavailable');
-   const bytes=Buffer.from(r.base64,'base64');
-   if(bytes.length>maxBytes||bytes.length<24||!bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))throw Error('Invalid or oversized PNG');
-   const width=bytes.readUInt32BE(16),height=bytes.readUInt32BE(20);
-   if(!width||!height||width*height>maxPixels)throw captureRefusal('CAPTURE_PIXEL_LIMIT','Captured PNG dimensions exceed maxPixels','after-capture',
-    {width,height,limit:maxPixels,unit:'pixels',next:'Choose a smaller capture or explicitly increase maxPixels.'});
+   const after=await this.identity(tabId);
+   checkCaptureCancellation(signal,'after-capture');
+   verifySource('after-capture',after);
+   const {bytes,width,height}=screenshotPNG(r?.base64,{maxBytes,maxPixels});
    const {document,scroll,visualGeometry,...environment}=r.environment;
    const visualInput=['viewport','clip'].includes(mode)&&visualGeometry?visualInputReceipt084({tabId,identity:before,geometry:visualGeometry,clip:clip??{x:0,y:0,...environment.viewport},pixels:{width,height},units:scale}):null;
-   const artifact=await publishScreenshot(destination,bytes,()=>verifySource('before-publication',false));
+   const artifact=await publishScreenshot(destination,bytes,{signal,checkSource:()=>verifySource('before-publication')});
    return {kind:'visual-capture',...artifact,captureTimeoutMs,resourceBudget:captureBudget(maxBytes,{measuredBytes:bytes.length}),...(visualInput?{visualInput}:{}),identity:before,environment:{...environment,mask,animations,caret,scale},coverage:{surface:mode,scope:'Rendered page content only; excludes browser chrome and OS UI',fullPage:mode==='fullPage'?'Current scrollable document; not a crawl of lazy-loaded or virtualized content and not every nested scroll container':'selected visible surface',clipUnits:clip?'viewport CSS pixels':null},clip:clip??null,startedAt,finishedAt:new Date().toISOString(),clockDomain:'UTC wall clock',dimensions:{width,height},bytes:bytes.length,sha256:hash(bytes),warnings:['Screenshot dimensions and bytes are checked after capture; browser rendering can consume more memory.','Font availability checks do not identify exact installed fonts; pixel comparisons are not semantic verification.','Screenshot may contain sensitive content.']};
  }
 };
@@ -338,11 +332,22 @@ export const parityBrowserSchemas={
 parityBrowserSchemas.stopParityActionTrace.required=['output'];
 delete parityBrowserSchemas.stopParityActionTrace.properties.handle;
 for(const s of Object.values(parityBrowserSchemas))s.additionalProperties=false;
-parityBrowserSchemas.captureParityVisual.allOf=[{if:{properties:{mode:{const:'element'}},required:['mode']},then:{required:['selector']},else:{not:{required:['selector']}}},{if:{properties:{mode:{const:'clip'}},required:['mode']},then:{required:['clip']},else:{not:{required:['clip']}}}];
+parityBrowserSchemas.captureParityVisual.allOf=[
+ {if:{properties:{mode:{const:'element'}},required:['mode']},then:{required:['selector']},else:{properties:{selector:false}}},
+ {if:{properties:{mode:{const:'clip'}},required:['mode']},then:{required:['clip']},else:{properties:{clip:false}}}
+];
 const AjvParity=requireFromRuntime('ajv');
 const browserSchemaAjv=new AjvParity({allErrors:true,strict:true,strictRequired:false});
 const browserValidators=Object.fromEntries(Object.entries(parityBrowserSchemas).map(([name,schema])=>[name,browserSchemaAjv.compile(schema)]));
-export function parityBrowserValidate(name,options){const validate=browserValidators[name];if(!validate)throw Error('Unknown browser parity method');if(!validate(options)){const e=Error('Invalid '+name+' options: '+browserSchemaAjv.errorsText(validate.errors));e.code='INVALID_REQUEST';e.validationErrors=structuredClone(validate.errors);throw e;}return true;}
+export function parityBrowserValidate(name,options){
+ const validate=browserValidators[name];
+ if(!validate)throw Error('Unknown browser parity method');
+ if(validate(options))return true;
+ if(name==='captureParityVisual')
+  throw schemaFailure082(validate.errors,{method:name,schemaId:'browser.captureParityVisual',code:'INVALID_REQUEST'});
+ const e=Error('Invalid '+name+' options: '+browserSchemaAjv.errorsText(validate.errors));
+ e.code='INVALID_REQUEST';e.validationErrors=structuredClone(validate.errors);throw e;
+}
 for(const name of Object.keys(parityBrowserSchemas)){
  const implementation=parityBrowserMethods[name];
  parityBrowserMethods[name]=function(target,options={},context){

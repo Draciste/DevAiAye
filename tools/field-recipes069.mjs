@@ -12,6 +12,7 @@ export const fieldResultHints069={
  'browser.findTargets':'Native retained references require CDP. On scoped Playwright, discover main-page candidates with controlCandidates, then use preflight on a confirmed selector.',
  'browser.readPage':'The selected root uses a Playwright locator in the main frame. Exclude selectors and the selected subtree traversal use DOM CSS; child-frame contents require a separate scoped read. Use requireResolved for the selected context values a later step consumes.',
  'browser.readFrame050':'Use as a read step in runWorkflow or call directly. Supply a current readTarget from frameSummary on the same claimed tab. Inspect the selected child representation separately from the top-level source.',
+ 'browser.readProductOffer':'Use a unique card CSS selector and explicit descendant fields. Keep variant evidence and tax, seller/supplier/branch stock and pickup claims separate. Inspect competing price candidates and the same-tab nextStep when a selected claim is unresolved.',
  'browser.extract':'Bounded DOM CSS in the main document; extraction excludes :has() and Playwright selector engines. Start with an observed narrower root and relative descendants.',
  'browser.readBatch':'Extract/reader selectors use their bounded DOM CSS contracts, which exclude :has(). Inspect item status and coverage per read.',
  'browser.preflight':'Target selection uses Playwright locators in the main frame. Recheck count, visibility and hit evidence for the current geometry before the separate action.',
@@ -233,31 +234,40 @@ const panelCapture=[
  {method:'browser.captureParityVisual',branch:'main-document-panel',when:'only-when-rendered-pixels-matter-and-the-panel-is-in-the-main-document',
   options:{mode:'element'},requiredFields:['selector'],why:'Pass a unique selector for the selected main-document panel and a fresh output path. Verify the expected state in the captured pixels.'},
  {method:'browser.captureParityVisual',branch:'embedded-panel',when:'only-when-rendered-pixels-matter-and-the-panel-is-in-a-verified-child-frame',
-  options:{mode:'clip'},requiredFields:['clip'],why:'Use the verified frame owner and the current visible panel bounds in top-level viewport CSS pixels. Pass clip with x, y, width and height and a fresh output path. Verify the expected state in the captured pixels.'}
+  options:{mode:'clip'},requiredFields:['clip'],
+  binding:{option:'clip',from:'browser.readFrame050',field:'geometry.clip',select:'geometry.state observed for the same selected frame and panel',when:'embedded-panel'},
+  why:'Pass the observed geometry.clip in main-viewport CSS pixels from the same frame and panel read, plus a fresh output path. Skip if geometry is unavailable or the source or layout changed. Verify the selected content in the resulting pixels.'}
 ];
+const embeddedPanelRead={method:'browser.readFrame050',branch:'embedded-panel',when:'with-the-selected-child-read-target',
+ options:{visualInventory:12,textBlocks:true,compactWhitespace:true,independentBudgets:true,viewportGeometry:true},requiredFields:['selector'],
+ binding:{option:'target',from:'browser.frameSummary',field:'frames[].readTarget',select:'receipt for the selected embedded panel',when:'embedded-panel'},
+ why:'Pass the selected frame receipt and a narrow CSS panel selector. The optional viewportGeometry request supplies current main-viewport coordinates for the embedded-panel capture; omit it for text-only inspection.'};
+const panelRoutes={method:'browser.diagnoseRoutes',when:'when-source-or-tile-evidence-is-needed',options:{includePerformance:true},
+ binding:{option:'frameTarget',from:'browser.frameSummary',field:'frames[].readTarget',select:'same receipt passed to browser.readFrame050 as target',when:'embedded-panel'},
+ why:'In the embedded-panel branch, pass the same frame receipt used by readFrame050. In the main-document branch, omit frameTarget. Compare passive route evidence with current panel identity and any separate capture.'};
 fieldRecipes069['geospatial-fieldwork'].steps.splice(2,0,
  {method:'browser.frameSummary',when:'when-the-map-is-embedded',options:{includeReadTargets:true,maxFrames:12},why:'Identify the child document that owns the map before inspecting its panel.'},
- {method:'browser.readFrame050',when:'with-the-selected-child-read-target',options:{visualInventory:12},why:'Pass the selected frames[].readTarget. Inspect the panel with that frame binding.'},
+ embeddedPanelRead,
  ...panelCapture);
 fieldRecipes069['visible-viewer-evidence']={purpose:'Identify the relevant archive or map panel and verify its current view',guide:'docs/FIELD100.md',tags:'archive viewer IIIF map rendered panel canvas visual evidence current image tiles state',steps:[
  {method:'browser.readPage',options:{visualInventory:12,frameOwnerHint:true,textBlocks:true,compactWhitespace:true,independentBudgets:true},why:'Read the smallest region with the current page or layer indicator and the visible viewer. Compare scoped candidate boxes and owner heading/label hints. Repeat the read in the current document if layout changes; keep the claimed source and scope.'},
  {method:'browser.frameSummary',when:'when-the-viewer-is-embedded',options:{includeReadTargets:true,maxFrames:12},why:'Identify the child document that owns the viewer.'},
- {method:'browser.readFrame050',when:'with-the-selected-child-read-target',options:{visualInventory:12,textBlocks:true,compactWhitespace:true,independentBudgets:true},why:'Pass the selected frames[].readTarget as target and the intended panel selector to inspect relevant content in that frame.'},
+ embeddedPanelRead,
  ...panelCapture,
  {method:'local.summarizeFieldImages069',when:'when-pixel-variation-is-useful',options:{pixelSample:true},why:'Use the actual captures as separate variants. Check dominantColourShare and optionally pixelRegions for near-uniform panels. Retain the frame binding and CSS capture coordinates. Verify the expected document, page number or map layer separately.'},
- {method:'browser.diagnoseRoutes',when:'when-source-or-tile-evidence-is-needed',options:{includePerformance:true},
-  binding:{option:'frameTarget',from:'browser.frameSummary',field:'frames[].readTarget',select:'same receipt passed to browser.readFrame050 as target',when:'embedded-viewer'},
-  why:'For an embedded viewer, pass the same frames[].readTarget used by readFrame050 as frameTarget. Without it this step reads the top document. Keep separately captured pixels and manifest or layer identity distinct.'}
+ panelRoutes
 ],limits:'A selected DOM area, canvas backing dimensions, resource clues and observed pixels answer different questions. Escalate to capture only when inspection needs pixels.'};
 
 fieldRecipes069['compare-product-offers']={purpose:'Compare the observed price and availability of the same product variant',guide:'docs/FIELD100.md',tags:'product offer comparison shop SKU EAN variant price VAT tax availability supplier switch branch stock pickup delivery cena sklad prodejna pobočka',steps:[
- {method:'browser.readPage',requiredFields:['selector'],options:{visibility:'css-visible',textBlocks:true,compactWhitespace:true,collectControls:false,urlMode:'path',maxNodes:1000,maxChars:4000},
-  why:'For each claimed product page, select the narrow product panel. Record the observed SKU or EAN, variant attributes, currency, price and explicit tax basis. Match the variant before comparing display prices.'},
- {method:'browser.readPage',when:'when-availability-or-pickup-is-part-of-the-comparison',requiredFields:['selector'],options:{visibility:'css-visible',textBlocks:true,compactWhitespace:true,collectControls:false,urlMode:'path',maxNodes:1000,maxChars:4000},
-  why:'Select the visible availability panel for the same variant. Record seller or supplier stock, named branch stock, pickup location and estimated date separately, preserving each source label and read time.'},
- {method:'browser.readPage',when:'when-visible-claims-compete',requiredFields:['selector'],options:{visibility:'css-visible',textBlocks:true,compactWhitespace:true,collectControls:false,urlMode:'path',maxNodes:500,maxChars:2500},
-  why:'Read each competing claim in its own narrow scope. Check which seller, variant, location and document it belongs to. Record contradictory or unverified claims and missing tax or stock information.'}
-],limits:'Read-only comparison of visible claims in the selected documents. Displayed prices, inventory and pickup dates are point-in-time site claims.'};
+ {method:'browser.readProductOffer',
+  why:'For each claimed tab choose the exact card and its SKU/EAN, active variant, price, tax, availability and pickup selectors. Choose separate current-price and former-price fields. Where flat text glues digits or repeats a price, observe the scoped native ARIA or explicit major/minor/currency parts on the same card.'},
+ {method:'browser.readPage',when:'when-the-current-card-or-access-state-is-unclear',requiredFields:['selector'],
+  options:{visibility:'css-visible',textBlocks:true,compactWhitespace:true,collectControls:false,urlMode:'path',maxNodes:500,maxChars:1500},
+  why:'Start with an observed narrower region or a bounded body read if the expected main area is empty. Check for the expected product, loading, login or challenge evidence in the same claimed tab. HTTP success and access markers leave the product goal separate.'},
+ {method:'browser.readProductOffer',when:'when-narrowing-unresolved-claims-or-after-a-separately-chosen-variant-change',
+  binding:{option:'selector',from:'browser.readProductOffer',field:'selector',select:'same current card on the same claimed tab',when:'same-card-recheck'},
+  why:'Use the targeted nextStep and check the same SKU/EAN, current selection or an explicitly public variant query key. Compare the observed label, value and individual stock scopes before attributing an effect.'}
+],limits:'Point-in-time site claims for one main-document card. Label meaning, offer identity across sites and permission decisions remain with the caller.'};
 
 export const scopedFieldRecipes069={
  'geospatial-fieldwork':{goalCoverage:{
@@ -269,10 +279,10 @@ export const scopedFieldRecipes069={
  },steps:[
   {method:'browser.readPage',options:{visualInventory:12,frameOwnerHint:true},why:'Inventory visible candidates and frame owners without collecting a full screenshot or fetching resources.'},
   {method:'browser.frameSummary',when:'when-the-map-is-embedded',options:{includeReadTargets:true,maxFrames:12},why:'Identify the child document that owns the map. A frame owner in the top DOM alone does not establish that mapping.'},
-  {method:'browser.readFrame050',when:'with-the-selected-child-read-target',options:{visualInventory:12},why:'Pass the selected frames[].readTarget. Inspect its text and visual elements with that frame binding.'},
+  embeddedPanelRead,
   {method:'browser.controlCandidates',when:'when-the-controls-are-in-the-claimed-page',why:'Choose a bounded map or toolbar region to inspect controls. Verify any later map action with independent state or pixels.'},
   ...panelCapture,
-  {method:'browser.diagnoseRoutes',options:{includePerformance:true},why:'For an embedded map pass the selected frames[].readTarget as frameTarget. Without a frameTarget the method examines the top document. Only bounded declarations and existing Resource Timing are collected.'}
+  panelRoutes
  ]},
  'delayed-content':{steps:[
   {method:'browser.open',branch:'new-navigation',options:{waitUntil:'commit'},why:'Open once using ordinary navigation. Retain its owned tab ID, even if navigation needs reconciliation.'},

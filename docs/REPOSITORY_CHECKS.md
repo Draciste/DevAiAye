@@ -2,6 +2,20 @@
 
 For live browser coverage, choose scenarios from [DevAiAye Battleground](../DEVAIAYE_BATTLEGROUND.md) that exercise the changed behavior and its neighboring paths.
 
+## 0.5.14 qualification on Windows
+
+Before versioning, 172 checkout tests passed with no skips, using disposable
+Chrome, FFmpeg and ffprobe. The suite exercised changed visibility in issued
+pages, accessible labels in a receiving locator, PNG structure and publication
+after cancellation, retained workflow diagnostics and price evidence within a
+single product card.
+
+Fresh scoped stdio MCP in system Chrome measured an offset panel, verified
+the actual pixels, preserved its frame in the route diagnosis, and inspected
+one controlled offer. It also checked a sign-in route candidate with the task
+outcome unknown and read the public PNEUDNES product panel. Closure of the
+owned Playwright pages was verified separately from native tab groups.
+
 ## 0.5.13 qualification on Windows
 
 Before versioning, 154 checkout tests passed with no skips, using disposable

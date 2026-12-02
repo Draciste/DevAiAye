@@ -1,7 +1,7 @@
 import {scriptValue} from './script-data.mjs';
 import {createHash,randomUUID} from 'node:crypto';
 import {domRuntime,styleHeaderRuntime} from './dom-dev-runtime.mjs';
-import {preflightScreenshotOutput,publishScreenshot} from './screenshot-output.mjs';
+import {captureRefusal,checkCaptureCancellation,preflightScreenshotOutput,publishScreenshot,screenshotByteLimit,screenshotPNG} from './screenshot-output.mjs';
 import {safeResourceURL} from './browser-inspection.mjs';
 const num=(n,min,max,name)=>{if(!Number.isSafeInteger(n)||n<min||n>max)throw Error('Invalid '+name);return n;};
 const viewportNumbers=v=>Object.fromEntries(['width','height','dpr','scrollX','scrollY'].map(k=>[k,Number.isFinite(v?.[k])?v[k]:null]).concat([['visualViewport',v?.visualViewport?Object.fromEntries(['offsetLeft','offsetTop','scale'].map(k=>[k,Number.isFinite(v.visualViewport[k])?v.visualViewport[k]:null])):null]]));
@@ -31,25 +31,35 @@ export const domDevMethods={
  },
  async representationInfo(tabId,{selector='body',frameId,scanLimit=5000}={}){sel(selector);num(scanLimit,1,20000,'scanLimit');const r=await evalDom(this,tabId,frameId,'representation',{selector,scanLimit});return {kind:'representation-info',frameId:r.frameId,...r.value};},
  async targetGraph(tabId,options={}){const r=await this.inspectFrames(tabId,options);return {...r,kind:'target-graph',workerCoverage:'unknown; no worker inventory or separate target attachment',actionCoverage:'unknown; successful frame identity read is not action authorization'};},
- async captureVisual(tabId,{output,clip,maxBytes=8*1024*1024}={}){
-  num(maxBytes,1,32*1024*1024,'maxBytes');if(clip!==undefined){if(!clip||!['x','y','width','height'].every(k=>Number.isFinite(clip[k]))||clip.x<0||clip.y<0||clip.width<=0||clip.height<=0||clip.width>4096||clip.height>4096)throw Error('Invalid viewport CSS-pixel clip');}
+ async captureVisual(tabId,{output,clip,maxBytes=8*1024*1024}={},{signal}={}){
+  if(!Number.isSafeInteger(maxBytes)||maxBytes<1||maxBytes>32*1024*1024)
+   throw captureRefusal('CAPTURE_INVALID_ARGUMENT','Invalid maxBytes','preflight',{field:'maxBytes'});
+  if(clip!==undefined&&(!clip||!['x','y','width','height'].every(k=>Number.isFinite(clip[k]))||clip.x<0||clip.y<0||clip.width<=0||clip.height<=0||clip.width>4096||clip.height>4096))
+   throw captureRefusal('CAPTURE_INVALID_ARGUMENT','Invalid viewport CSS-pixel clip','preflight',{field:'clip'});
+  checkCaptureCancellation(signal,'preflight');
   this.warn(['VISUAL CAPTURE: image may include sensitive page data. Coordinates are observations, not authorization for input; zoom, scrolling, navigation and frame transforms may change.']);
   const destination=await preflightScreenshotOutput(output);
+  checkCaptureCancellation(signal,'preflight');
   let stage='initial-identity',change='unverified';
   try{
    const identity=await this.identity(tabId);
+   checkCaptureCancellation(signal,'preflight');
    stage='capture-command';
-   const r=await this.run(await this.targetCode(tabId,`const viewport=()=>target.evaluate(()=>({width:innerWidth,height:innerHeight,dpr:devicePixelRatio,scrollX,scrollY,visualViewport:visualViewport?{offsetLeft:visualViewport.offsetLeft,offsetTop:visualViewport.offsetTop,scale:visualViewport.scale}:null}));const meta=await viewport();const clip=${scriptValue(clip??null)};if(meta.width>4096||meta.height>4096)throw Error('Viewport exceeds capture limit');if(clip&&(clip.x+clip.width>meta.width||clip.y+clip.height>meta.height))throw Error('Clip outside viewport');const image=await target.screenshot({type:'png',caret:'initial',...(clip?{clip}:{}),scale:'css'});if(image.length>${scriptValue(maxBytes)})return {imageTooLarge:true,observedBytes:image.length};const later=await viewport();if(JSON.stringify(meta)!==JSON.stringify(later))return {viewportChanged:true,before:meta,after:later};return {meta,data:image.toString('base64')};`));
-   if(r.imageTooLarge)throw Object.assign(Error('Capture exceeds maxBytes before image transfer'),{code:'OBSERVATION_BYTE_LIMIT'});
-   if(r.viewportChanged){
+   const command=await this.targetCode(tabId,`const viewport=()=>target.evaluate(()=>({width:innerWidth,height:innerHeight,dpr:devicePixelRatio,scrollX:scrollX,scrollY:scrollY,visualViewport:visualViewport?{offsetLeft:visualViewport.offsetLeft,offsetTop:visualViewport.offsetTop,scale:visualViewport.scale}:null}));const meta=await viewport();const clip=${scriptValue(clip??null)};if(meta.width>4096||meta.height>4096)throw Error('Viewport exceeds capture limit');if(clip&&(clip.x+clip.width>meta.width||clip.y+clip.height>meta.height))throw Error('Clip outside viewport');const image=await target.screenshot({type:'png',caret:'initial',...(clip?{clip}:{}),scale:'css'});if(image.length>${scriptValue(maxBytes)})return {imageTooLarge:true,observedBytes:image.length};const later=await viewport();if(JSON.stringify(meta)!==JSON.stringify(later))return {viewportChanged:true,before:meta,after:later};return {meta,data:image.toString('base64')};`);
+   checkCaptureCancellation(signal,'preflight');
+   const r=await this.run(command);
+   checkCaptureCancellation(signal,'after-capture');
+   if(r?.imageTooLarge)throw screenshotByteLimit('OBSERVATION_BYTE_LIMIT',r.observedBytes,maxBytes);
+   if(r?.viewportChanged){
     stage='viewport-check';change='viewport-changed';
     throw Object.assign(Error('Viewport changed during capture'),{code:'VIEWPORT_CHANGED_DURING_CAPTURE',viewport:{before:viewportNumbers(r.before),after:viewportNumbers(r.after)}});
    }
    stage='final-identity';const after=await this.identity(tabId);
    stage='source-check';change=identity.document!==after.document?'document-changed':identity.url!==after.url?'same-document-url-changed':'none-observed';
    if(change!=='none-observed')throw Object.assign(Error('Source changed during capture'),{code:'VISUAL_CAPTURE_SOURCE_CHANGED'});
-   const bytes=Buffer.from(r.data,'base64');if(!bytes.length||bytes.length>maxBytes)throw Error('Capture is empty or exceeds maxBytes');
-   stage='artifact-write';const artifact=await publishScreenshot(destination,bytes);
+   checkCaptureCancellation(signal,'after-capture');
+   const {bytes}=screenshotPNG(r?.data,{maxBytes,maxPixels:4096**2,byteLimitCode:'OBSERVATION_BYTE_LIMIT'});
+   stage='artifact-write';const artifact=await publishScreenshot(destination,bytes,{signal});
    return {...artifact,kind:'visual-capture',bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),source:{document:identity.document,tabId,frame:'main'},viewport:r.meta,clip:clip??null,coordinateUnits:'viewport CSS pixels; image scale css',frameTransform:'main frame only; child-frame content may appear without independent transform',warning:'Captured pixels cannot authorize later input.'};
   }catch(error){
    const e=error instanceof Error?error:Error('Visual capture failed',{cause:error});

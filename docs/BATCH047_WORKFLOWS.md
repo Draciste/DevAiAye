@@ -87,6 +87,11 @@ dependent steps. Both workflow output modes report bounded `stepDiagnostic`
 state and reason when available. For readiness the diagnostic also reports
 whether the workflow accepted a data gap.
 
+An accepted read can complete for dependency scheduling while
+`resultCompleteness.state` is `partial-accepted`. Its
+`unresolvedRequirements` lists the `requireResolved` fields that remain
+unresolved. Compact and full status preserve this distinction.
+
 If resuming an older checkpoint produces `BATCH_READINESS_INVALIDATION_REQUIRED`,
 use `batchInvalidate` for the named step to explicitly renew the affected
 evidence before resuming. Resume applies the readiness decision to the saved
@@ -125,6 +130,10 @@ from the action method when observed. An action with its own verified predicate
 can still leave a distinct step condition `stepPostcondition: 'not-observed'`
 or `'not-checked'`. A source change after the action keeps the bounded command
 receipt and blocks dependents. Reconcile before issuing another action.
+When the provider reports a timeout or pointer interception during `actOn`,
+the uncertain step includes `actionFailure` and a read-only check on the
+original tab. The classification describes the provider report. The action
+remains unresolved until reconciled.
 
 A readiness step can include `stepDiagnostic.observationTiming`. Set
 `requireWithinCallBudget: true` in that step's readiness arguments to require a
@@ -134,6 +143,10 @@ under this option even with `acceptPartialSteps`.
 A compact bundle failure exposes the same bounded `readFailure` in compact
 and full step status. Use its phase, cause category and same-tab recovery
 guidance before selecting a fresh read. A failed read blocks its dependents.
+If a failed read has a matching saved original navigation, the bounded
+`readFailure.navigationAttempt` identifies that attempt and its reported
+command outcome and code, when available. Use `navigationStatus072` to check
+the current tab separately.
 `limitFailure` identifies a known phase, field, unit, bound and observed size or
 amount at the boundary check. A timed read exposes `readFailure` or `limitFailure`
 on its own read record. An enclosing workflow retains the first such timed
@@ -141,6 +154,12 @@ diagnostic as `timedFailure`, indexed by the inner step, even if it cannot store
 the entire result. A source change can withhold the body while retaining this
 diagnosis and a `bodyWithheld` marker. A new read requires checking the original
 claim and the intended document before continuing.
+
+When the control inventory stops traversal, a read step may include
+`readRecovery` with `collectControls: false`, the tab and document, and the
+frame target for a child read. Verify that binding and apply the patch to the
+original read options. Compact status preserves the hint when the full result
+is stored separately as an artifact.
 
 The full form failure receipt carries a field's recognized failure reason and
 recorded handle cleanup counts when available.

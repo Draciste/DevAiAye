@@ -13,6 +13,7 @@ node bin/devaiaye.mjs catalog --recipe timed-reading
 node bin/devaiaye.mjs catalog --recipe ambiguous-elements --provider playwright-extension-pages --recipe-surface mcp
 node bin/devaiaye.mjs catalog --recipe geospatial-fieldwork --provider playwright-extension-pages --recipe-surface mcp
 node bin/devaiaye.mjs catalog --recipe visible-viewer-evidence --recipe-surface mcp
+node bin/devaiaye.mjs catalog --recipe compare-product-offers --recipe-surface mcp
 node bin/devaiaye.mjs catalog --method browser.observeAria --minimal
 node bin/devaiaye.mjs schema browser.readPage
 ```
@@ -22,6 +23,8 @@ Use `devaiaye_catalog` and `devaiaye_schema` for the same discovery over MCP. Th
 The MCP surface lists rows with registered MCP invocations. Each row keeps
 its original `via` value and exposes `invoke.mcp`. Use its `schemaId`
 when present, including `mcp.browser.attach` for the attach wrapper.
+Partial-word method suggestions after a zero-match query respect the
+selected surface and family. Related task recipes have their own coverage.
 
 Recipe `surfaceCoverage` describes registration on the selected interface.
 With a declared provider, `providerCoverage` lists known unavailable native

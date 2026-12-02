@@ -64,7 +64,7 @@ export function gridPageNextStep(result,request,{method='browser.readPage',maxIt
   if(activeRecovery&&required.reason==='active-option-not-in-returned-rows'){
    return {method,reason:'The active option is outside this last page. Restart at the beginning of the same listbox or omit gridPage for a bounded unpaged read.',
     reuseScope:true,optionsPatch:{gridPage:{rows:request.gridPage.rows,expectedDocument:page.document,
-     ...(request.gridPage.guardContinuation?{guardContinuation:true}:{})}}};
+     ...(request.gridPage.guardContinuation||request.gridPage.cursor?{guardContinuation:true}:{})}}};
   }
   return null;
  }
@@ -232,7 +232,7 @@ export function validateReadPageOptions(options={}){
  positive(maxContextNodes,'maxContextNodes',10000);positive(maxContextChars,'maxContextChars',100000);
  const locator=locatorSpec(spec,sel);
  const gridBinding=gridPage&&(gridPage.guardContinuation||gridPage.cursor)?
-  createHash('sha256').update(JSON.stringify(['fields-v2',locator,exclude,visibility,gridPage.rows])).digest('hex'):null;
+  createHash('sha256').update(JSON.stringify(['fields-v3',locator,exclude,visibility,gridPage.rows])).digest('hex'):null;
  const selectorField=spec?.within!==undefined?(spec.selector!==undefined?'target.within-or-selector':'target.within'):spec?.selector!==undefined?'target.selector':'selector';
  return {locator,selectorField,defaultScope:options.selector===undefined&&spec===undefined,
   req:{selector:sel,exclude,includeFormValues,collectControls,maxNodes,maxChars,maxItems,

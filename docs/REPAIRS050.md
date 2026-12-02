@@ -55,11 +55,20 @@ main document has no body. Refresh the inventory after a document replacement
 or frame-tree change. Results cover the selected light DOM within the read bounds.
 Set `gridStructure:true` to read a structured grid in that selected frame.
 `visibility`, `collectControls`, and `independentBudgets` have the same
-purpose as in `readPage`. The frame selection uses the first CSS selector
-match in the identified document. Without a selector it uses the document body
+purpose as in `readPage`. An explicit CSS selector must resolve to one element
+in the identified document. Without a selector it uses the document body
 or the document element, including XML documents with no body. Check
 `scopeChoice` for the selection and content type. Use `visualInventory` for a
 small list of visual elements and frame owners in that specific document.
+
+For a selected frame panel, request `viewportGeometry:true` with one explicit
+CSS `selector`. Use `geometry.clip` only when `geometry.state` is `observed`.
+It is a main-viewport CSS rectangle measured through Playwright and bounded by
+the current viewport and frame-owner boxes. `visualInventory.items[].box` is
+frame-local. Re-measure after movement or resize and check the captured content.
+An active light-DOM option can supply `idLocator.nativeSelector` for another
+`readFrame050` on the same target. The separate `idLocator.selector` is the
+Playwright selector. [Playwright bounding box coordinate space](https://playwright.dev/docs/api/class-elementhandle#element-handle-bounding-box)
 
 `scrollPage({selector,deltaX,deltaY,postcondition,rowWitness,timeoutMs})` scrolls a unique
 container, or the viewport when selector is omitted. It uses DOM `scrollBy`, not

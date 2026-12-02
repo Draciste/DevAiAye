@@ -116,5 +116,17 @@ export function assessReadiness084(sample,{response=null,now=Date.now()}={}){
   }
  }
  const headers={refresh:{state:'unavailable',source:'not-observed'},cfMitigated:{state:'unavailable',source:'not-observed'}};
- return {state,goal,markers,conflicts:contradictions?['goal-or-ready-with-other-marker']:[],refresh,hints:sample.hints,response:responseHint,navigationTiming:sample.navigationTiming??{state:'unavailable',status:null,source:'current-document-navigation-timing',meaning:'Sensor not supplied.'},headers,coverage:sample.coverage,identity:sample.after,readyState:sample.readyState,visibilityState:sample.visibilityState,limits:['Point-in-time selected document evidence only; no generic loaded or server success conclusion.','Selectors and hints are task/local evidence; verification interaction may already be completed by user or addon.','Refresh declarations do not establish execution or earliest effective schedule. No requests or actions performed.','Missing sensors: browser navigation events, child frames, network, application model, renderer and future timers.']};
+ const accessRoute=changed?null:accessRoute084(sample.after.url);
+ return {state,goal,markers,conflicts:contradictions?['goal-or-ready-with-other-marker']:[],refresh,hints:sample.hints,
+  ...(accessRoute?{accessRoute}:{}),response:responseHint,navigationTiming:sample.navigationTiming??{state:'unavailable',status:null,source:'current-document-navigation-timing',meaning:'Sensor not supplied.'},headers,coverage:sample.coverage,identity:sample.after,readyState:sample.readyState,visibilityState:sample.visibilityState,limits:['Point-in-time selected document evidence only; no generic loaded or server success conclusion.','Selectors and hints are task/local evidence; verification interaction may already be completed by user or addon.','Refresh declarations do not establish execution or earliest effective schedule. No requests or actions performed.','Missing sensors: browser navigation events, child frames, network, application model, renderer and future timers.']};
+}
+
+function accessRoute084(url){
+ if(typeof url!=='string'||url.length>8192)return null;
+ const info=URL.parse(url);
+ if(!info||!['https:','http:'].includes(info.protocol))return null;
+ const known=/^\/(?:[a-z]{2}(?:[-_][a-z]{2})?\/)?(?:(?:(?:account|auth)\/)?(?:login|log-in|signin|sign-in)(?:\.html)?\/?|risk\/challenge\/?)$/iu;
+ if(!known.test(info.pathname))return null;
+ const kind=/\/risk\/challenge\/?$/iu.test(info.pathname)?'verification':'sign-in';
+ return {state:'candidate',kind,basis:'current-document-path',meaning:'Route naming alone does not establish access requirements or successful verification.'};
 }

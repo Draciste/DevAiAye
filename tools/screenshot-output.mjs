@@ -2,10 +2,42 @@ import {constants} from 'node:fs';
 import {access,link,lstat,mkdtemp,open,realpath,rmdir,unlink} from 'node:fs/promises';
 import path from 'node:path';
 import {writeAll} from './browser-exports.mjs';
+import {inspectPNGChunks067} from './png-defense067.mjs';
 
 export function captureRefusal(code,message,phase,details){
  return Object.assign(Error(message),{code,dispatch:phase==='preflight'?'not-attempted':'completed',
   effectUnknown:false,diagnostic:{kind:'capture-result',phase,output:'not-published',...details}});
+}
+
+export function checkCaptureCancellation(signal,phase){
+ if(signal?.aborted)throw captureRefusal('CAPTURE_CANCELLED','Capture was cancelled before publishing the PNG',phase,
+  {reason:'caller-cancelled',...(phase==='preflight'?{}:{browserEffects:'capture-may-have-changed-scroll-or-animation'})});
+}
+
+export function screenshotByteLimit(code,observed,limit){
+ const measuredBytes=Number.isSafeInteger(observed)&&observed>limit?observed:undefined;
+ return captureRefusal(code,'Screenshot exceeds maxBytes','after-capture',
+  {measuredBytes,limit,unit:'bytes',next:'Choose a smaller capture or explicitly increase maxBytes.'});
+}
+
+// Validate the transport result through the final IEND without inflating pixels.
+export function screenshotPNG(base64,{maxBytes,maxPixels,byteLimitCode='CAPTURE_BYTE_LIMIT'}){
+ const invalid=reason=>captureRefusal('CAPTURE_INVALID_PNG','Screenshot provider returned an invalid or incomplete PNG','after-capture',
+  {reason,next:'Check the capture provider and request a fresh capture.'});
+ if(typeof base64!=='string')throw invalid('missing-image-data');
+ const bytes=Buffer.from(base64,'base64');
+ if(bytes.length>maxBytes)throw screenshotByteLimit(byteLimitCode,bytes.length,maxBytes);
+ try{
+  const {width,height}=inspectPNGChunks067(bytes,{maxBytes,maxPixels,checkCRC:true});
+  return {bytes,width,height};
+ }catch(error){
+  if(error.code!=='PNG_PREFLIGHT_REJECTED')throw error;
+  const {reason,width,height}=error.diagnostic;
+  if(reason==='dimensions-exceed-maxPixels'&&width>0&&height>0&&width*height>maxPixels)
+   throw captureRefusal('CAPTURE_PIXEL_LIMIT','Captured PNG dimensions exceed maxPixels','after-capture',
+    {width,height,limit:maxPixels,unit:'pixels',next:'Choose a smaller capture or CSS scale, or explicitly increase maxPixels.'});
+  throw invalid(reason);
+ }
 }
 
 const sameFile=(a,b)=>a.dev===b.dev&&a.ino===b.ino;
@@ -36,7 +68,7 @@ export async function preflightScreenshotOutput(output){
 }
 
 // Stage on the destination filesystem, then create the final name exclusively.
-export async function publishScreenshot({destination,parent,directory,identity},bytes,check){
+export async function publishScreenshot({destination,parent,directory,identity},bytes,{signal,checkSource}={}){
  const phase='before-publication';
  const checkDirectory=async()=>{
   const current=await realpath(parent).catch(()=>null);
@@ -59,9 +91,12 @@ export async function publishScreenshot({destination,parent,directory,identity},
    const file=await open(source,'wx',0o600);
    try{await writeAll(file,bytes);expected=await file.stat({bigint:true});}finally{await file.close();}
   }catch(error){await checkDirectory();throw publicationError(error);}
-  await check?.();
+  checkCaptureCancellation(signal,phase);
+  checkSource?.();
   await checkDirectory();
-  await check?.();
+  checkSource?.();
+  // Keep the final cancellation check and the exclusive link submission together.
+  checkCaptureCancellation(signal,phase);
   try{await link(source,destination);}
   catch(error){await checkDirectory();throw publicationError(error);}
   const actual=await lstat(destination,{bigint:true}).catch(()=>null);

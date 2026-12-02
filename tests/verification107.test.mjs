@@ -8,8 +8,24 @@ import {verificationSignals107} from '../tools/verification-signals107.mjs';
 import {openResponse072} from '../tools/open-response072.mjs';
 import {makeNavigationReceipt072,projectNavigationReceipt072} from '../tools/navigation-receipt072.mjs';
 import {accessObservation072,receiptAssessment,projectNavigationSourceChange072} from '../tools/navigation-assessment072.mjs';
+import {assessReadiness084} from '../tools/readiness-signals084.mjs';
 
 const require=createRequire(new URL('../runtime/package.json',import.meta.url));
+
+test('passive readiness reports an access-route candidate while keeping goal evidence separate',()=>{
+ const origin='https://fixture.test';
+ const sample=(path,after=path,matched=false)=>assessReadiness084({
+  before:{url:origin+path,document:'original'},after:{url:origin+after,document:'original'},goal:{matched},
+  markers:{},refresh:[],coverage:{truncated:false},hints:[]
+ });
+ assert.equal(sample('/login.html?next=ignored').accessRoute.kind,'sign-in');
+ assert.equal(sample('/en-GB/risk/challenge/').accessRoute.kind,'verification');
+ assert.equal(sample('/guides/login.html').accessRoute,undefined);
+ assert.equal(sample('/?return=/risk/challenge').accessRoute,undefined);
+ assert.equal(sample('/login.html','/offers').accessRoute,undefined);
+ assert.equal(sample('/login.html','/login.html',true).state,'goal-observed');
+ assert.equal(sample('/login.html').state,'observed');
+});
 
 test('verification phrases use bounded multilingual matches rather than substring search',()=>{
  const {phrase}=verificationSignals107();

@@ -86,22 +86,77 @@ and reuse the existing browser permissions and ownership records.
   and navigation receipt steps. Review the exact transfer route and its
   prerequisites separately for a documented resource. If the original
   navigation reported a download, inspect its saved receipt separately.
-- For `compare-product-offers`, read the selected panel for each claimed
-  product page. Match SKU or EAN and variant attributes before comparing
-  visible prices with their currency and tax basis. Record supplier stock,
-  branch stock and pickup claims with their location, scope and observation
-  time. If competing text remains after narrowing the scope, retain the
-  conflicting claims with their provenance.
-  Follow `frameSummary` and the selected `readTarget` into embedded documents.
-  Pass the same receipt as `diagnoseRoutes.frameTarget` for passive child
+- Use the recipe's `binding` fields to follow `frameSummary` and the selected
+  `readTarget` into embedded documents. Pass the same receipt as
+  `diagnoseRoutes.frameTarget` for passive child
   document discovery. A stale target returns `source-changed`; obtain a new
   inventory. The selected-frame path does not use a tab-wide response handle.
-  Visual inventory items can include a bounded `ownerHint` from a nearby
+  For an embedded-panel capture, request `viewportGeometry:true` with that
+  frame receipt and the panel selector. Pass an observed `geometry.clip`
+  directly to the capture. If the source or layout changed or geometry is
+  unavailable, check the selected panel again. Verify the resulting pixels.
+- Visual inventory items can include a bounded `ownerHint` from a nearby
   region, tab panel, dialog, figure, section or article inside the selection.
   Use the hint and the current page or layer indicator to narrow candidates.
   If several captures are still relevant, opt into `pixelSample:true` in
   `summarizeFieldImages069` for a reduced pixel-variation cue. Inspect the
   actual content before reporting what rendered.
+
+## Selected product offers
+
+The `compare-product-offers` recipe starts with `browser.readProductOffer`
+on the specific card or product panel in a claimed tab. Use one unique CSS
+selector in the main document and a CSS selector for each claim inside it.
+Use narrow fields that include the contextual label where it matters.
+
+```json
+{
+  "selector": "#offer",
+  "publicVariantQueryKey": "variant",
+  "fields": [
+    {"kind": "sku", "selector": ".sku"},
+    {"kind": "variant", "selector": "select.size", "source": "selected-option"},
+    {"kind": "current-price", "selector": ".current"},
+    {"kind": "current-price", "selector": ".current", "source": "native-aria"},
+    {
+      "kind": "current-price", "selector": ".current", "source": "price-parts",
+      "parts": {"major": ".whole", "minor": ".cents", "currency": ".currency"}
+    },
+    {"kind": "former-price", "selector": ".former"},
+    {"kind": "tax", "selector": ".tax"},
+    {"kind": "seller-stock", "selector": ".web-stock"},
+    {"kind": "branch-stock", "selector": ".branch-stock"},
+    {"kind": "pickup", "selector": ".pickup"}
+  ]
+}
+```
+
+Each claim retains its selector and representation with the selected card,
+tab, document and observation time. For a standard select, `selected-option`
+reads the active label and value. For a custom control, select the visibly
+active row or a narrowly scoped public label. Match SKU/EAN and active
+options before comparing sellers. Use `publicVariantQueryKey` only for a
+known public variant identifier. It emits the value of the one named key
+when it is unique. The source URL uses origin and path. Compare the selected
+label and value again after a separately chosen action.
+
+Price rows preserve raw evidence and bounded numerical candidates. A plain
+`$9649` yields 9649. The displayed major and minor parts 96 and 49 yield
+96.49 when explicitly selected with a currency. A native ARIA snapshot
+keeps its text and projects candidates from top-level entries, with nested
+details available in the snapshot. An exact repeated amount contributes
+one distinct candidate. Competing amounts stay visible with their source.
+Scope current and former price fields separately, and check discount
+language, tax basis and currency. A currency symbol and the site's URL
+leave the underlying market currency unverified.
+
+For stock and pickup, keep seller, supplier, branch and collection
+labels in their own fields. If the selected card is absent, the returned
+`nextStep` offers a small same-tab read of the current content. Check whether
+the current document shows the product goal, a loading state or a visible
+access marker. An HTTP response and a product match are separate
+observations. If a selected field is unresolved, use the same-card
+`nextStep` to recheck the narrower claims and their identity anchors.
 
 ## Widget state and tables
 

@@ -1,4 +1,4 @@
-import {createInflate} from 'node:zlib';
+import {crc32,createInflate} from 'node:zlib';
 import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {dataError066} from './data-boundary066.mjs';
@@ -12,9 +12,7 @@ export function pngFilteredBytes067(width,height,depth,channels,interlace){
  const row=(w,h)=>w&&h?h*(1+Math.ceil(w*depth*channels/8)):0;
  return interlace?passes.reduce((n,[x,y,dx,dy])=>n+row(count(width,x,dx),count(height,y,dy)),0):row(width,height);
 }
-// Streaming pre-decompression is deliberate: pngjs 7.0.0 uses an unbounded inflateSync
-// for Adam7. This is an output bound, not a bound on CPU, RSS or native code.
-export async function preflightPNG067(input,{maxPixels=16000000,maxBytes=33554432,maxChunks=65536}={}){
+export function inspectPNGChunks067(input,{maxPixels=16000000,maxBytes=33554432,maxChunks=65536,checkCRC=false}={}){
  if(!Buffer.isBuffer(input)||!Number.isSafeInteger(maxPixels)||maxPixels<1||maxPixels>64000000||!Number.isSafeInteger(maxBytes)||maxBytes<1||maxBytes>67108864||!Number.isSafeInteger(maxChunks)||maxChunks<1||maxChunks>65536)throw bad('invalid-input-or-budget');
  if(input.length>maxBytes)throw dataError066('bytes-budget',{phase:'artifact',limit:maxBytes,observed:input.length});
  if(input.length<33||!input.subarray(0,8).equals(signature))throw bad('signature-or-short-header');
@@ -25,12 +23,16 @@ export async function preflightPNG067(input,{maxPixels=16000000,maxBytes=3355443
   const length=input.readUInt32BE(pos),type=input.toString('ascii',pos+4,pos+8),end=pos+12+length;
   if(length>0x7fffffff||end>input.length)throw bad('chunk-length');
   if(!input.subarray(pos+4,pos+8).every(c=>c>=65&&c<=90||c>=97&&c<=122))throw bad('invalid-chunk-type');
+  if(checkCRC&&crc32(input.subarray(pos+4,end-4))!==input.readUInt32BE(end-4))throw bad('chunk-crc');
   if(!hasIHDR&&type!=='IHDR')throw bad('ihdr-not-first');
   if(hasIDAT&&type!=='IDAT')idatEnded=true;
   if(type==='IHDR'){
    if(hasIHDR||length!==13)throw bad('duplicate-or-invalid-ihdr');hasIHDR=true;
    width=input.readUInt32BE(pos+8);height=input.readUInt32BE(pos+12);depth=input[pos+16];colorType=input[pos+17];interlace=input[pos+20];const format=formats[colorType];
-   if(!width||!height||width>0x7fffffff||height>0x7fffffff||width*height>maxPixels){const e=bad('dimensions-exceed-maxPixels');e.diagnostic.limit=maxPixels;throw e;}
+   if(!width||!height||width>0x7fffffff||height>0x7fffffff||width*height>maxPixels){
+    const e=bad('dimensions-exceed-maxPixels');
+    Object.assign(e.diagnostic,{width,height,limit:maxPixels});throw e;
+   }
    if(!format||!format.depths.includes(depth)||input[pos+18]!==0||input[pos+19]!==0||![0,1].includes(interlace))throw bad('unsupported-ihdr');
    expected=pngFilteredBytes067(width,height,depth,format.channels,interlace);
    // A scanline costs at most 8 bytes per pixel plus its filter byte. Empty
@@ -49,6 +51,13 @@ export async function preflightPNG067(input,{maxPixels=16000000,maxBytes=3355443
   pos=end;
  }
  if(!hasIEND||pos!==input.length||!idatBytes)throw bad('missing-iend-or-trailing-data');
+ return {width,height,depth,colorType,interlace,expected,idatBytes,chunks,parts};
+}
+
+// Streaming pre-decompression is deliberate: pngjs 7.0.0 uses an unbounded inflateSync
+// for Adam7. This is an output bound, not a bound on CPU, RSS or native code.
+export async function preflightPNG067(input,options){
+ const {width,height,depth,colorType,interlace,expected,idatBytes,chunks,parts}=inspectPNGChunks067(input,options);
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);let expanded=0,limitFailure;
  try{await pipeline(Readable.from(parts),createInflate({chunkSize:65536}),async source=>{for await(const part of source){expanded+=part.length;if(expanded>expected){limitFailure=bad('filtered-size-exceeded');throw limitFailure;}}},{signal:controller.signal});}
  catch(e){const failure=limitFailure??(e?.code==='PNG_PREFLIGHT_REJECTED'?e:bad(controller.signal.aborted?'preflight-deadline':'invalid-compressed-data'));failure.diagnostic.limit=expected;throw failure;}

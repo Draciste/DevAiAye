@@ -47,6 +47,7 @@ import {browserObservation059Methods} from './browser-observation059.mjs';
 import {browserMechanics058Methods} from './browser-mechanics058.mjs';
 import {browserCapture058Methods} from './browser-capture058.mjs';
 import {pageSafety108Methods} from './page-safety108.mjs';
+import {productOfferMethods} from './browser-product-offer.mjs';
 import {browserEventHints058Methods} from './browser-event-hints058.mjs';
 import {domHazards057Methods} from './dom-hazards057.mjs';
 import {mining057Methods} from './datamining057.mjs';
@@ -1380,6 +1381,6 @@ export {ROOT,PW};
 
 installRoutes046Methods(BrowserAccess);
 
-Object.assign(BrowserAccess.prototype,audit078Methods,field079Methods,accessSurface081Methods,observation082Methods);
+Object.assign(BrowserAccess.prototype,audit078Methods,field079Methods,accessSurface081Methods,observation082Methods,productOfferMethods);
 
 Object.assign(BrowserAccess.prototype,readiness084Methods,temporal084Methods,progressive084Methods);

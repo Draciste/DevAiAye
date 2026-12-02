@@ -1,6 +1,7 @@
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {dataProperty066,stringifyData066} from './data-boundary066.mjs';
 import {projectDiagnosticsCleanup,projectFocusWatchCleanup,projectPerformanceCleanup} from './browser-diagnostics.mjs';
+import {navigationOutcomes072} from './navigation-receipt072.mjs';
 
 const context=new AsyncLocalStorage();
 const MAX_ITEMS=16,MAX_CHARS=16384,MAX_TEXT=2048;
@@ -12,19 +13,77 @@ const readRecovery=Object.freeze({
  'browser.readPage':'Correct the CSS selector and repeat the read on the same tab. For a literal ID with punctuation use an attribute selector such as [id="section-7.4"].'
 });
 const recoveryFor=method=>({method,condition:readRecovery[method]});
+const readFailureMeaning=category=>category==='execution-context-lost'
+ ?'The provider reported context loss. Navigation and the document currently shown require separate verification.'
+ :category==='source-changed'?'The original source and a later sample differ; the read result was withheld.'
+ :category==='source-unverified'?'The claim or document observations were insufficient; the read result was withheld.'
+ :'Underlying error code is reported when available, not proof of root cause; the source message is not included.';
+
+function originalNavigationReference(value,tabId){
+ const get=dataProperty066,attemptId=get(value,'attemptId'),commandOutcome=get(value,'commandOutcome');
+ if(!Number.isSafeInteger(tabId)||tabId<0||get(value,'tabId')!==tabId||
+    typeof attemptId!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(attemptId)||
+    !navigationOutcomes072.includes(commandOutcome)||commandOutcome==='completed')return;
+ const observation=get(value,'commandObservation')??value;
+ const code=get(observation,'navigationErrorCode'),reason=get(observation,'transportReason');
+ return {attemptId,tabId,commandOutcome,
+  ...(typeof code==='string'&&/^ERR_[A-Z0-9_]{1,100}$/.test(code)?{navigationErrorCode:code}:{}),
+  ...(typeof reason==='string'&&/^[a-z_]{1,128}$/.test(reason)?{transportReason:reason}:{})};
+}
 
 export function readFailureReceipt076(value){
  const get=dataProperty066;
  if(get(value,'phase')!=='read-operation')return;
  const stage=get(value,'stage'),claim=get(value,'claim'),category=get(value,'category'),document=get(value,'document'),tabId=get(value,'tabId');
- const method=get(get(value,'next'),'method'),causeCode=get(get(value,'cause'),'code');
- return {phase:'read-operation',...(readStages.includes(stage)?{stage}:{}),
+ const method=get(get(value,'next'),'method'),causeCode=get(get(value,'cause'),'code'),layer=get(value,'layer');
+ const navigationAttempt=originalNavigationReference(get(value,'navigationAttempt'),tabId);
+ return {phase:'read-operation',meaning:readFailureMeaning(category),...(readStages.includes(stage)?{stage}:{}),
   ...(['present-locally','unverified'].includes(claim)?{claim}:{}),
   ...(['execution-context-lost','source-changed','source-unverified','invalid-selector','claim-unavailable'].includes(category)?{category}:{}),
   ...(['changed','unverified'].includes(document)?{document}:{}),
+  ...(['target-preparation','target-binding','transport-result','browser-protocol','browser-context','selector','undetermined'].includes(layer)?{layer}:{}),
   ...(typeof causeCode==='string'&&/^[A-Z][A-Z0-9_]{0,127}$/.test(causeCode)?{cause:{code:causeCode}}:{}),
   ...(Number.isSafeInteger(tabId)&&tabId>=0?{tabId}:{}),
+  ...(navigationAttempt?{navigationAttempt}:{}),
   ...(typeof method==='string'&&Object.hasOwn(readRecovery,method)?{next:recoveryFor(method)}:{})};
+}
+
+export function workflowActionFailure076(value,tabId=dataProperty066(value,'tabId')){
+ const get=dataProperty066,reason=get(value,'reason');
+ if(get(value,'kind')!=='action-command'||get(value,'phase')!=='browser-command'||
+    !['pointer-interception-reported','provider-timeout'].includes(reason)||!Number.isSafeInteger(tabId)||tabId<0)return;
+ return {kind:'action-command',phase:'browser-command',reason,tabId,
+  ...(get(value,'preflightCenterHit')===false?{preflightCenterHit:false}:{}),
+  next:{method:'browser.waitForState',tabId,operation:'read-only',
+   condition:'Revalidate the original tab and the intended change. Inspect a fresh locator and any overlay before considering more input.'}};
+}
+
+export function workflowReadRecovery076(value){
+ const get=dataProperty066,next=get(value,'next'),method=get(next,'method'),tabId=get(value,'tabId'),document=get(value,'document');
+ const validDocument=v=>typeof v==='string'&&v.length>0&&v.length<=128&&v.isWellFormed();
+ if(get(value,'reason')!=='control-item-limit'||!['browser.readPage','browser.readFrame050'].includes(method)||
+    get(next,'reuseScope')!==true||get(get(next,'optionsPatch'),'collectControls')!==false||
+    !Number.isSafeInteger(tabId)||tabId<0||!validDocument(document))return;
+ let frameTarget;
+ if(method==='browser.readFrame050'){
+  const frame=get(value,'frameTarget'),ref=get(frame,'frameRef'),path=get(frame,'path'),length=get(path,'length'),frameDocument=get(frame,'document');
+  if(get(frame,'tabId')!==tabId||get(frame,'topDocument')!==document||!validDocument(frameDocument)||
+     !Number.isSafeInteger(ref)||ref<1||!Array.isArray(path)||!Number.isSafeInteger(length)||length<1||length>16)return;
+  const framePath=Array.from({length},(_,i)=>get(path,i));
+  if(framePath.some(n=>!Number.isSafeInteger(n)||n<0||n>1000))return;
+  frameTarget={tabId,frameRef:ref,path:framePath,document:frameDocument,topDocument:document};
+ }
+ return {reason:'control-item-limit',tabId,document,...(frameTarget?{frameTarget}:{}),
+  next:{method,reuseScope:true,optionsPatch:{collectControls:false},
+   reason:'Verify the same tab and document before applying this patch to the original read scope.'}};
+}
+
+export function workflowResultCompleteness076(value){
+ const get=dataProperty066,unresolved=get(value,'unresolvedRequirements'),count=get(unresolved,'length');
+ if(get(value,'state')!=='partial-accepted'||!Array.isArray(unresolved)||!Number.isSafeInteger(count)||count>3)return;
+ const requirements=Array.from({length:count},(_,i)=>get(unresolved,i));
+ if(requirements.some(name=>!['description','widget','active-option'].includes(name)))return;
+ return {state:'partial-accepted',policy:'explicit acceptPartialSteps',unresolvedRequirements:[...new Set(requirements)]};
 }
 
 const limitUnits=Object.freeze({'bytes-budget':'utf8-bytes','nodes-budget':'nodes','depth-budget':'levels'});
@@ -74,6 +133,12 @@ export function workflowObservationReceipt076(value){
  }
  if(get(value,'bodyWithheld')==='source-not-verified')out.bodyWithheld='source-not-verified';
  if(get(value,'pauseReason')==='foreground-unavailable')out.pauseReason='foreground-unavailable';
+ const actionFailure=workflowActionFailure076(get(value,'actionFailure'));
+ if(actionFailure)out.actionFailure=actionFailure;
+ const readRecovery=workflowReadRecovery076(get(value,'readRecovery'));
+ if(readRecovery)out.readRecovery=readRecovery;
+ const resultCompleteness=workflowResultCompleteness076(get(value,'resultCompleteness'));
+ if(resultCompleteness)out.resultCompleteness=resultCompleteness;
  return out;
 }
 
@@ -237,8 +302,9 @@ export function errorFeedback076(raw,sanitize=s=>s){
   out.diagnostic={kind:'origin-pacing',reason:outside?'retry-after-time-outside-safe-range':'invalid-or-unsupported-retry-after',
    next:outside?'Keep this origin paused until the library owner reviews the server limit.':'The library owner must reconcile this origin using its retained pacer; no automatic retry or public CLI/MCP reset method is implied.'};
  }
- if(['CAPTURE_PIXEL_LIMIT','CAPTURE_BYTE_LIMIT','CAPTURE_GEOMETRY_UNAVAILABLE','CAPTURE_SOURCE_CHANGED',
-     'CAPTURE_INVALID_ARGUMENT','CAPTURE_DEADLINE','CAPTURE_CANCELLED','CAPTURE_OUTPUT_UNAVAILABLE'].includes(code)&&get(d,'kind')==='capture-result'){
+ if(['CAPTURE_PIXEL_LIMIT','CAPTURE_BYTE_LIMIT','OBSERVATION_BYTE_LIMIT','CAPTURE_INVALID_PNG',
+     'CAPTURE_GEOMETRY_UNAVAILABLE','CAPTURE_SOURCE_CHANGED','CAPTURE_INVALID_ARGUMENT','CAPTURE_DEADLINE',
+     'CAPTURE_CANCELLED','CAPTURE_OUTPUT_UNAVAILABLE'].includes(code)&&get(d,'kind')==='capture-result'){
   out.diagnostic=pick(d,['kind','phase','output','reason','field','matches','width','height','measuredBytes','limit','unit','browserEffects','next']);
  }else if(code==='INVALID_TEXT_INPUT'){
   out.diagnostic=pick(d,['field','unit','limit']);
@@ -254,29 +320,28 @@ export function errorFeedback076(raw,sanitize=s=>s){
  if(code==='READ_OPERATION_FAILED'){
   const cause=get(raw,'cause'),causeCode=get(cause,'code'),causeDiagnostic=get(cause,'diagnostic');
   const validCode=typeof causeCode==='string'&&/^[A-Z][A-Z0-9_]{0,127}$/.test(causeCode)?causeCode:null;
-  out.readFailure={phase:'read-operation',cause:{code:validCode},meaning:'Underlying error code is reported when available, not proof of root cause; the source message is not included.'};
   const read=get(raw,'readDiagnostic'),stage=get(read,'stage'),claim=get(read,'claim');
+  const category=get(read,'category'),receipt=get(raw,'navigationReceipt'),tabId=get(raw,'tabId');
+  out.readFailure={phase:'read-operation',cause:{code:validCode},meaning:readFailureMeaning(category)};
   if(readStages.includes(stage))out.readFailure.stage=stage;
   if(['present-locally','unverified'].includes(claim))out.readFailure.claim=claim;
   out.readFailure.layer=stage==='target-preparation'?'target-preparation':validCode==='TRANSPORT_RESULT_UNAVAILABLE'?'transport-result':validCode==='CHROME_ERROR'?'browser-protocol':'undetermined';
   out.readFailure.document='unverified';
   out.readFailure.next=recoveryFor('browser.pageReadiness');
-  const category=get(read,'category');
-  if(category==='claim-unavailable'||get(get(raw,'navigationReceipt'),'kind')==='navigation-receipt072'){
+  const navigationAttempt=get(receipt,'kind')==='navigation-receipt072'&&get(receipt,'version')===1
+   ?originalNavigationReference(receipt,tabId):undefined;
+  if(category==='claim-unavailable'||navigationAttempt){
    if(category==='claim-unavailable'){out.readFailure.layer='target-binding';out.readFailure.category=category;}
-   const tabId=get(raw,'tabId');
    if(Number.isSafeInteger(tabId)&&tabId>=0)out.readFailure.tabId=tabId;
+   if(navigationAttempt)out.readFailure.navigationAttempt=navigationAttempt;
    out.readFailure.next=recoveryFor('browser.navigationStatus072');
   }
   if(['execution-context-lost','source-changed','source-unverified'].includes(category)){
    out.readFailure.layer='browser-context';
    out.readFailure.category=category;
    out.readFailure.document=category==='source-changed'?'changed':'unverified';
-   const tabId=get(raw,'tabId');
    if(Number.isSafeInteger(tabId)&&tabId>=0)out.readFailure.tabId=tabId;
-   out.readFailure.meaning=category==='execution-context-lost'?'The provider reported context loss. Navigation and the document currently shown require separate verification.':
-    category==='source-changed'?'The original source and a later sample differ; the bundle was withheld.':'The claim or document observations were insufficient; the bundle was withheld.';
-   out.readFailure.next=recoveryFor('browser.waitForState');
+   if(!navigationAttempt)out.readFailure.next=recoveryFor('browser.waitForState');
   }
   if(stage==='read-command'&&get(read,'category')==='invalid-selector'){
    out.readFailure.layer='selector';

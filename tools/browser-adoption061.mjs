@@ -10,6 +10,7 @@ import {compareVisual} from './parity-artifacts.mjs';
 import {readBoundedJSON} from './bounded-json.mjs';
 import {dataError066,dataProperty066,stringifyData066} from './data-boundary066.mjs';
 import {originalClaimGuard083} from './claim-guard083.mjs';
+import {targetReadError} from './browser-read-failure.mjs';
 import {sliceUTF16,splitsSurrogatePair} from './utf16-slice.mjs';
 import {attachMcpSchemaId085} from './browser-entry-contract085.mjs';
 
@@ -99,17 +100,6 @@ function compactReadError(message,tabId,stage,category,claimPresent,cause){
  });
 }
 
-function compactReadFailure(cause,tabId,stage,claimPresent){
- const observation=dataProperty066(cause,'commandObservation');
- const message=dataProperty066(cause,'message');
- if(dataProperty066(cause,'code')!=='TRANSPORT_RESULT_UNAVAILABLE'||
-    dataProperty066(observation,'commandErrorObserved')!==true||
-    dataProperty066(observation,'resultEnvelopeReceived')!==true||
-    typeof message!=='string'||
-    !/^page\.evaluate: (?:Execution context was destroyed\b|Cannot find context with specified id\b)/i.test(message.slice(0,128)))
-  return cause;
- return compactReadError('The browser provider reported loss of the execution context during a read.',tabId,stage,'execution-context-lost',claimPresent,cause);
-}
 const knownCompactSource=s=>typeof s?.document==='string'&&s.document.length>0&&typeof s?.url==='string'&&s.url.length>0;
 
 export const adoption061Methods={
@@ -132,7 +122,7 @@ export const adoption061Methods={
       guard.check();
     }catch(cause){
       try{guard.check();}catch{throw compactReadError('Compact read claim changed',tabId,stage,'source-unverified',false,cause);}
-      throw compactReadFailure(cause,tabId,stage,true);
+      throw await targetReadError(this,tabId,stage,cause,guard.lease);
     }
     if(![before,after,r?.identity].every(knownCompactSource))
       throw compactReadError('Compact read source could not be verified',tabId,stage,'source-unverified',true);
