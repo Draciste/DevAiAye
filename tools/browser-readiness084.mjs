@@ -89,7 +89,19 @@ const defaultSensors={
  async probe(c,s,ctx){
   const expression=`(${sampleReadiness084.toString()})(${scriptValue({goal:s.options.goal,markers:s.options.markers,maxNodes:s.options.maxNodes,budgetMs:s.options.budgetMs})},(${visibleTextPredicate.toString()}),(${verificationControl081.toString()}),(${prefixUTF16.toString()}),(${verificationSignals107.toString()})())`;
   if(s.scoped){
-   const code=await c.targetCode(s.tabId,`return target.evaluate(()=>${expression});`);
+   const code=await c.targetCode(s.tabId,`
+    const sample=await target.evaluate(()=>${expression});
+    const {endpoint}=(${verificationSignals107.toString()})();
+    const frames=target.frames(),main=target.mainFrame();
+    const providers=new Set();
+    for(const frame of frames.slice(0,65)){
+     if(frame===main)continue;
+     const signature=endpoint(frame.url());
+     if(signature)providers.add(signature.provider);
+    }
+    return {...sample,...(main===target.mainFrame()&&sample.after?.url===main.url()?
+     {providerFrameInventory:{providers:[...providers],truncated:frames.length>65}}:{})};
+   `);
    const sample=await ctx.command('scoped-page-probe',t=>c.run(code,t));
    inspectData066(sample,{maxBytes:131072,maxNodes:10000,phase:'output'});
    return sample;
@@ -187,6 +199,7 @@ export function createReadiness084Coordinator({now=()=>performance.now(),sleep=m
   const labelSource=candidates.find(h=>verificationLabelSources.has(h.basis?.labelSource))?.basis.labelSource;
   const basis=observedCandidate?.basis;
   const integrations=[...new Set((a.hints??[]).filter(h=>h.kind==='verification-integration-present'&&verificationProviders.has(h.basis?.provider)).map(h=>h.basis.provider))];
+  const providerFrames=a.providerFrameInventory;
   const candidateEvidence=observedCandidate?{kind:observedCandidate.kind,
    ...(verificationProviders.has(basis?.provider)?{provider:basis.provider}:{}),
    ...(typeof basis?.language==='string'&&/^[a-z]{2}$/.test(basis.language)?{language:basis.language}:{})}:null;
@@ -226,7 +239,7 @@ export function createReadiness084Coordinator({now=()=>performance.now(),sleep=m
   else if(incomplete){state='observation-unavailable';reason='incomplete-probe';}
   else if(pending||goalSpecified&&!goalMatched){state='pending';reason=nativeUnscoped?'native-loading-source-unverified':pending?'transition-or-loading-evidence':'goal-not-observed';wait=true;}
   else if(active.includes('empty')){reason='explicit-empty-marker';}
-  return {state,reason,terminal,wait,task:{state:active.includes('empty')&&!contentGoalSpecified&&!incomplete?'observed-empty':goalMatched?'matched-at-sample':goalSpecified?'not-yet-matched':'unknown',goalSpecified,urlMatched,navigationPredicate:s.options.expectedURL?(urlMatched?'matched':'not-matched'):'not-requested',contentPredicate:contentGoalSpecified?(incomplete?'incomplete':contentMatched?'matched':'not-matched'):'not-requested',emptyMarker:{observed:active.includes('empty'),requestedOperationCorrelation:'not-established'},correlation:{state:goalSpecified?'explicit-current-source-predicate':'not-evaluated',digest:goalSpecified?s.goalDigest:null,causality:'not-established'}},verification:{state:explicitVerification?'observed-marker':verificationCandidate?'verification-candidate':s.verification?'episode-retained':'not-observed',candidateObserved:!!observedCandidate,...(candidateEvidence?{candidateEvidence}:{}),...(integrations.length?{providerIntegrations:integrations}:{}),...(verificationLabelSources.has(labelSource)?{labelSource}:{}),graceRemainingMs:graceRemaining,actor:'unknown',helperPresence:'not-inspected',completion:'requested-goal-must-be-observed'},transition:{state:declaredTransition?'declared':nativePending?'native-pending':pendingHints.length?'declared-or-inferred-hint':'none-observed',pendingHints,futureTimers:'not-observed'}};
+  return {state,reason,terminal,wait,task:{state:active.includes('empty')&&!contentGoalSpecified&&!incomplete?'observed-empty':goalMatched?'matched-at-sample':goalSpecified?'not-yet-matched':'unknown',goalSpecified,urlMatched,navigationPredicate:s.options.expectedURL?(urlMatched?'matched':'not-matched'):'not-requested',contentPredicate:contentGoalSpecified?(incomplete?'incomplete':contentMatched?'matched':'not-matched'):'not-requested',emptyMarker:{observed:active.includes('empty'),requestedOperationCorrelation:'not-established'},correlation:{state:goalSpecified?'explicit-current-source-predicate':'not-evaluated',digest:goalSpecified?s.goalDigest:null,causality:'not-established'}},verification:{state:explicitVerification?'observed-marker':verificationCandidate?'verification-candidate':s.verification?'episode-retained':'not-observed',candidateObserved:!!observedCandidate,...(candidateEvidence?{candidateEvidence}:{}),...(integrations.length?{providerIntegrations:integrations}:{}),...(providerFrames?{providerFrameInventory:providerFrames}:{}),...(verificationLabelSources.has(labelSource)?{labelSource}:{}),graceRemainingMs:graceRemaining,actor:'unknown',helperPresence:'not-inspected',completion:'requested-goal-must-be-observed'},transition:{state:declaredTransition?'declared':nativePending?'native-pending':pendingHints.length?'declared-or-inferred-hint':'none-observed',pendingHints,futureTimers:'not-observed'}};
  }
  async function closeOwned(c,s,ctx){
   if(!s.watch?.handle)return {state:'not-required'};
@@ -407,6 +420,11 @@ export function createReadiness084Coordinator({now=()=>performance.now(),sleep=m
     full.accessRoute=s.assessment.accessRoute;
     if(decision.task?.state!=='matched-at-sample')full.suggestions.push({method:'pageReadiness',
      reason:'The current route resembles a sign-in or verification page. Check the original tab with a specific intended content marker; the path alone does not prove access or task success.'});
+   }
+   if(s.currentSample&&s.assessment?.interstitial){
+    full.interstitial={...s.assessment.interstitial,taskEffect:decision.task?.state==='matched-at-sample'?'candidate-coexists-with-goal':'unverified'};
+    if(decision.task?.state!=='matched-at-sample')full.suggestions.push({method:'pageReadiness',
+     reason:'A warning or market selection may explain the current document. Check the intended content on this same tab. No interaction was performed.'});
    }
    if(full.continuation&&['insufficient-cycle-budget','insufficient-probe-budget','insufficient-command-budget','insufficient-capture-budget'].includes(decision.reason)){
     const minimum=Math.ceil(s.admission?.observedCostMs??s.cost.cycleMs);

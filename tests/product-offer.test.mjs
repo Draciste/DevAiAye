@@ -79,6 +79,32 @@ test('selected card preserves split, duplicated, competing and genuinely large p
  const mixed=await read({selector:'#offer',fields:[{kind:'current-price',selector:'.mixed',source:'native-aria'}]});
  assert.equal(mixed.prices['current-price'].state,'competing-candidates');
 
+ await t.test('preserve signs and scope price to the visible text of the same card',async()=>{
+  await page.locator('#other').evaluate(card=>card.insertAdjacentHTML('beforeend',`
+   <span class="negative">− $96.49</span><span class="signed-post">- 96,49 €</span>
+   <span class="signed-inner">USD − 96.49</span><span class="accounting">($96.49)</span>
+   <span class="malformed">- $ -96.49</span>
+   <div class="mixed-opacity"><span>$96.49</span><span class="transparent" style="opacity:0">$119.99</span></div>
+   <div class="boxless" style="display:contents"><span class="visible-price">$96.49</span></div>
+   <div class="mixed-visibility" style="visibility:hidden"><span>$119.99</span><span style="visibility:visible">$96.49</span></div>
+   <div class="native-container" role="region" aria-label="Offer"><span class="native-price" role="img" aria-label="Current price $96.49"></span></div>`));
+  const offerFor=(selector,source)=>read({selector:'#other',fields:[{...current,selector,...(source?{source}:{})}]});
+  for(const [selector,amount,currency] of [
+   ['.negative','-96.49','$'],['.signed-post','-96.49','€'],['.signed-inner','-96.49','USD'],
+   ['.accounting','-96.49','$'],['.mixed-opacity','96.49','$'],['.boxless','96.49','$'],
+   ['.visible-price','96.49','$'],['.mixed-visibility','96.49','$'],
+  ]){
+   const result=await offerFor(selector);
+   assert.deepEqual(result.prices['current-price'].values,[{amount,currency}],JSON.stringify(result.fields));
+  }
+  assert.equal((await offerFor('.transparent')).fields[0].state,'not-css-visible');
+  assert.deepEqual((await offerFor('.malformed')).prices['current-price'].values,[]);
+  const nested=await offerFor('.native-container','native-aria');
+  assert.equal(nested.fields[0].candidateState,'native-aria-nested-scope');
+  assert.match(nested.nextStep.reason,/nested entries/);
+  assert.deepEqual((await offerFor('.native-price','native-aria')).prices['current-price'].values,[{amount:'96.49',currency:'$'}]);
+ });
+
  // Change the controlled selection and URL as independent fixture stimuli.
  await page.evaluate(()=>{
   history.replaceState(null,'','?variant=B&session=private-value#hidden-hash');

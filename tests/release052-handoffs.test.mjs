@@ -702,6 +702,25 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
    assert.equal(option.label,'Referenced name');
    assert.equal(await page.getByRole('option',{name:option.label,exact:true}).count(),1);
    assert.equal(await page.getByRole('option',{name:'Fallback name',exact:true}).count(),0);
+   await fixture.locator('#option-name-witness').evaluate(label=>{
+    label.innerHTML='<span style="display:none">Internal red</span>Visible blue';
+   });
+   const filtered=(await client.readPage(1,args)).widget.controls[0].activeOption;
+   assert.equal(filtered.label,'Visible blue');
+   assert.equal(filtered.labelEvidence,'exact-role-locator-matched');
+   assert.equal(await page.getByRole('option',{name:filtered.label,exact:true}).and(page.locator('#option-17')).count(),1);
+   await fixture.evaluate(el=>el.insertAdjacentHTML('beforeend','<div id="competing-option" role="option">Visible blue</div>'));
+   const competing=await client.readPage(1,args);
+   assert.equal(competing.widget.controls[0].activeOption.labelEvidence,'exact-role-locator-ambiguous');
+   assert.deepEqual(competing.coverage.required['active-option'].fields,{id:true,label:false});
+   await fixture.locator('#competing-option').evaluate(el=>el.remove());
+   await fixture.locator('#option-name-witness').evaluate(label=>{
+    label.style.display='none';
+    label.textContent='Direct hidden label';
+   });
+   const referenced=(await client.readPage(1,args)).widget.controls[0].activeOption;
+   assert.equal(referenced.label,'Direct hidden label');
+   assert.equal(await page.getByRole('option',{name:referenced.label,exact:true}).and(page.locator('#option-17')).count(),1);
    await page.locator('#option-17').evaluate(node=>{
     node.removeAttribute('aria-labelledby');node.setAttribute('aria-label','   ');
    });

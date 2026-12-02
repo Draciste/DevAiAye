@@ -11,7 +11,7 @@ async function failedOpen(client,tabId,lease){
   const receipt=projectNavigationReceipt072(raw);
   if(receipt?.tabId===tabId&&receipt.session===client.session&&receipt.attemptId===lease.creationId
     &&receipt.connectionDocument===lease.connectionDocument&&client.leases.get(tabId)===lease
-    &&['reported-error','unknown','not-dispatched'].includes(receipt.commandOutcome))return receipt;
+    &&(['reported-error','unknown','not-dispatched'].includes(receipt.commandOutcome)||receipt.targetAccess==='provider-page-lost'))return receipt;
  }catch{/* The original response remains useful if persistence is unavailable. */}
 }
 

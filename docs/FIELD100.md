@@ -142,9 +142,17 @@ label and value again after a separately chosen action.
 
 Price rows preserve raw evidence and bounded numerical candidates. A plain
 `$9649` yields 9649. The displayed major and minor parts 96 and 49 yield
-96.49 when explicitly selected with a currency. A native ARIA snapshot
+96.49 when explicitly selected with a currency. Signed and parenthesized
+amounts can produce negative candidates. Check what the selected field
+represents before treating a credit or discount as a price. The rendered
+text path checks contributing descendants, including those under
+`display:contents`. A `css-filtered-dom-text` source may differ in spacing
+or CSS text transformations from `innerText`. A source limit is reported
+instead of producing a candidate from an incomplete field.
+A native ARIA snapshot
 keeps its text and projects candidates from top-level entries, with nested
-details available in the snapshot. An exact repeated amount contributes
+details available in the snapshot. `native-aria-nested-scope` asks for the
+intended price node to be read directly under the same card. An exact repeated amount contributes
 one distinct candidate. Competing amounts stay visible with their source.
 Scope current and former price fields separately, and check discount
 language, tax basis and currency. A currency symbol and the site's URL
@@ -192,7 +200,11 @@ Unresolved entries make timed and persisted workflow reads incomplete. A single
 local listbox also supports a bounded unpaged active-option read. The result
 reports the number of eligible owners and which fields are available on the
 required row. `fields.id` requires a unique match in the `idLocator` scope.
-`fields.label` requires a complete nonempty label. Several competing owners,
+`fields.label` requires a complete nonempty label. Check `labelEvidence`.
+`dom-derived` is a bounded approximation. A required main-document active
+option with a usable ID and label also checks that the exact Playwright role
+locator resolves to that element. An ambiguous or unconfirmed locator clears
+`fields.label`. A separately usable ID can still resolve the read. Several competing owners,
 an omitted row or loss of both fields leaves the requirement unresolved. An ID
 with local uniqueness can still support a separately verified scoped lookup.
 If the row is outside the last page, follow the suggested restart or select the listbox

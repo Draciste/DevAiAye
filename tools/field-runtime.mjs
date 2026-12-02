@@ -153,14 +153,24 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
  // bounded, simple text alternatives here; the native ARIA reader can resolve
  // complex names. Never mark an ambiguous reference as a usable label.
  const flatName=value=>value.replace(/[\t\n\f\r ]+/gu,' ').trim();
- function shortNameText(element,limit){
+ function nameHidden(element){
+  const visibility=getComputedStyle(element).visibility;
+  for(let ancestor=element;ancestor;ancestor=parent(ancestor)){
+   const style=getComputedStyle(ancestor);
+   if(style.display==='none'||style.contentVisibility==='hidden'||ancestor.getAttribute('aria-hidden')==='true')return true;
+  }
+  return visibility==='hidden'||visibility==='collapse';
+ }
+ function shortNameText(element,limit,{referenced=false}={}){
+  const includeHidden=referenced&&nameHidden(element);
   const walker=document.createTreeWalker(element,NodeFilter.SHOW_ALL);
   let value='',chars=0,visited=0;
   if(element.shadowRoot||element.matches('input,select,textarea,img,svg,[contenteditable]'))return null;
+  if(!referenced&&nameHidden(element))return null;
   for(let child=walker.nextNode();child;child=walker.nextNode()){
    if(++visited>128)return null;
-   if(child.nodeType===1&&(child.shadowRoot||child.matches('input,select,textarea,img,svg,slot,br,script,style,[hidden],[aria-hidden],[aria-label],[role],[contenteditable]')))return null;
-   if(child.nodeType===3)for(const ch of child.nodeValue){
+   if(child.nodeType===1&&(includeHidden||!nameHidden(child))&&(child.shadowRoot||child.matches('input,select,textarea,img,svg,slot,br,script,style,[aria-label],[role],[contenteditable]')))return null;
+   if(child.nodeType===3&&(includeHidden||!nameHidden(child.parentElement)))for(const ch of child.nodeValue){
     if(++chars>limit)return null;
     value+=ch;
    }
@@ -181,7 +191,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
     if(excludedAncestor(ref.target))return {source:'aria-labelledby',unavailable:true};
     const rawLabel=ref.target.getAttribute('aria-label');
     if(rawLabel?.length>2048)return {source:'aria-labelledby',unavailable:true};
-    const text=flatName(rawLabel??'')||shortNameText(ref.target,2048);
+    const text=flatName(rawLabel??'')||shortNameText(ref.target,2048,{referenced:true});
     if(text===null)return {source:'aria-labelledby',unavailable:true};
     if(text)parts.push(text);
    }
@@ -197,7 +207,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
   const value=name.source==='dom-text'?shortNameText(activeTarget,limit):name.value;
   const labelAvailable=typeof value==='string'&&value.length<=limit&&value.isWellFormed();
   return {active:true,id:activeReference.id,idLocator:activeReference.idLocator,
-   label:labelAvailable?value:'',labelSource:name.source,
+   label:labelAvailable?value:'',labelSource:name.source,labelEvidence:'dom-derived',
    ...(labelAvailable?{}:{labelUnverified:true}),source:'active-reference-outside-preview'};
  }
  const blockTags=/^(?:A|ARTICLE|ASIDE|BLOCKQUOTE|BUTTON|DD|DIV|DL|DT|FIGCAPTION|FIGURE|FOOTER|H[1-6]|HEADER|LI|MAIN|NAV|OL|P|PRE|SECTION|SUMMARY|TD|TH|UL)$/;
@@ -466,7 +476,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
     const rawLabelRef=node.getAttribute('aria-labelledby');
     let label='',labelTruncated=false;
     if(name.value!==undefined)for(const ch of name.value){if(gridChars===maxChars){gridTextOmitted=true;labelTruncated=true;break;}label+=ch;gridChars++;}
-    const option={id,label,labelSource:name.source,...(name.unavailable?{labelUnverified:true}:{}),
+    const option={id,label,labelSource:name.source,labelEvidence:'dom-derived',...(name.unavailable?{labelUnverified:true}:{}),
      ...(activeMatch&&activeReference.idResolution?{idResolution:activeReference.idResolution}:{}),
      ...(activeMatch&&activeReference.idLocator?{idLocator:activeReference.idLocator}:{}),
      ...(labelTruncated?{labelTruncated:true}:{}),

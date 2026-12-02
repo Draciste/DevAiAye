@@ -110,6 +110,15 @@ Strict mode reports an in-time sample as `within-call-deadline`; a late match
 remains pending and may be read again on the same observation. Neither mode
 cancels a command already sent to the provider.
 The task reports navigation and content predicates separately. An expected URL can match while the page shows an explicitly empty state or a possible verification control. An ordinary workflow dependency requires usable data. Read the navigation predicate directly for an address-only check. A candidate observed alongside a satisfied content goal remains visible in compact output.
+Full and compact results may also show an `interstitial` observation for a
+visible country or region selection heading, or a branded client warning.
+This is bounded, passive heuristic evidence. A caller-supplied content goal
+independently tests whether the intended content is available.
+In scoped Playwright, `verification.providerFrameInventory` can report a
+recognized provider from the attached Page's frame inventory, even when the
+light DOM sampler sees no owner. The inventory reads frame addresses and
+projects only recognized provider names. It cannot establish visibility,
+interaction, or a block. It never starts a grace episode by itself.
 An empty marker is preserved as evidence; it does not establish that the requested
 query returned no records. Predicate correlation does not establish action
 causality, query freshness or server truth.

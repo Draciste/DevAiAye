@@ -2,6 +2,20 @@
 
 For live browser coverage, choose scenarios from [DevAiAye Battleground](../DEVAIAYE_BATTLEGROUND.md) that exercise the changed behavior and its neighboring paths.
 
+## 0.5.15 qualification on Windows
+
+Before versioning, 174 checkout tests passed with no skips using disposable
+Chrome, FFmpeg and ffprobe. Cases compare signs on both sides of the
+currency, transparent and boxless descendants, exact option locators,
+navigation response before provider Page loss and native cleanup scope.
+
+A fresh scoped MCP session in system Chrome reproduced controlled price,
+accessibility and market-selection results. It read the current public
+Photopea page and observed Turnstile through the Page's read-only frame
+inventory. The inventory supplied a provider name and left visibility and
+task effect unverified. The test recorded provider Page closure and detach.
+Native tab and group closure were outside that provider's observed scope.
+
 ## 0.5.14 qualification on Windows
 
 Before versioning, 172 checkout tests passed with no skips, using disposable

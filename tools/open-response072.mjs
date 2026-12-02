@@ -43,17 +43,21 @@ export async function openResponse072(target,url,options){
  let response;
  try{response=await target.goto(url,options);}
  catch(error){
-  if(!candidate||ambiguous||candidate.status<400||candidate.status>599)throw error;
-  const mainResponse={...describe(candidate.response),source:'same-page-navigation-event',...(candidate.hops?{redirectCount:candidate.hops}:{})};
-  if(!Number.isInteger(mainResponse.status)||!mainResponse.url)throw error;
+  const pageLost=target.isClosed?.()===true;
+  if(!pageLost&&(!candidate||ambiguous||candidate.status<400||candidate.status>599))throw error;
+  const observed=candidate&&!ambiguous&&(candidate.status>=400&&candidate.status<=599||candidate.status>=200&&candidate.status<=299)?describe(candidate.response):null;
+  const mainResponse=Number.isInteger(observed?.status)&&observed.url?
+   {...observed,source:'same-page-navigation-event',...(candidate.hops?{redirectCount:candidate.hops}:{})}:null;
+  if(!mainResponse&&!pageLost)throw error;
   return {navigated:false,navigationErrorCode:/\bnet::(ERR_[A-Z0-9_]{1,100})\b/.exec(String(error?.message).slice(0,512))?.[1]??null,
-   mainResponse,metadataWarnings};
+   mainResponse,metadataWarnings,...(pageLost?{targetAccess:'provider-page-lost'}:{})};
  }finally{target.off('response',observeResponse);}
  const mainResponse=response?describe(response):null;
  try{
   const navigationSnapshot=await target.evaluate(()=>({url:location.href,document:String(performance.timeOrigin)}));
   return {navigated:true,navigationSnapshot,mainResponse,metadataWarnings};
  }catch{
-  return {navigated:true,navigationSnapshot:null,snapshotUnavailable:true,mainResponse,metadataWarnings};
+  return {navigated:true,navigationSnapshot:null,snapshotUnavailable:true,mainResponse,metadataWarnings,
+   targetAccess:target.isClosed?.()===true?'provider-page-lost':'snapshot-unavailable'};
  }
 }

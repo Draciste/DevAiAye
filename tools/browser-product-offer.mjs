@@ -43,17 +43,66 @@ function sampleOffer(request,inspectSource){
     {state:matches.length?'scope-ambiguous':'scope-not-found',matches:matches.length};
   }catch(error){if(error.name==='SyntaxError')return {state:'invalid-selector'};throw error;}
  }
- const visible=node=>node.checkVisibility?.({opacityProperty:true,visibilityProperty:true})??node.getClientRects().length>0;
+ const visibilityOptions={opacityProperty:true,visibilityProperty:true};
+ function visible(node){
+  if(node.checkVisibility)return node.checkVisibility(visibilityOptions);
+  if(!node.getClientRects().length||getComputedStyle(node).visibility!=='visible')return false;
+  for(let parent=node;parent;parent=parent.parentElement)if(Number(getComputedStyle(parent).opacity)===0)return false;
+  return true;
+ }
+ const accessibleScope=node=>visible(node)||getComputedStyle(node).display==='contents';
  const bounded=text=>text.length>512?{state:'field-text-limit'}:text.trim()?{state:'observed',text:text.toWellFormed()}:{state:'empty'};
  const sourceBudget={source:'aria',limits:{nodes:250,attributes:500,codeUnits:8192,scanMs:50}};
  function visibleText(node){
-  if(!visible(node))return {state:'not-css-visible'};
+  if(!accessibleScope(node)&&getComputedStyle(node).visibility==='visible')return {state:'not-css-visible'};
   const admission=inspectSource(node,sourceBudget);
-  return admission.error?{state:'field-source-limit',reason:admission.error}:bounded(node.innerText??'');
+  if(admission.error)return {state:'field-source-limit',reason:admission.error};
+  const deadline=performance.now()+sourceBudget.limits.scanMs;
+  const range=document.createRange(),chunks=[];
+  let filtered=!visible(node),seenVisible=false,overBudget=false;
+  function collect(element){
+   if(performance.now()>=deadline){overBudget=true;return;}
+   if(/^(?:SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(element.tagName))return;
+   const style=getComputedStyle(element),boxless=style.display==='contents';
+   if(style.display==='none')return;
+   if(style.contentVisibility==='hidden'||Number(style.opacity)===0){
+    filtered=true;
+    if(!boxless&&element.getClientRects().length)chunks.push(' ');
+    return;
+   }
+   const selfVisible=visible(element),block=!boxless&&!style.display.startsWith('inline')&&style.display!=='ruby';
+   if(!selfVisible){
+    filtered=true;
+    if(!boxless&&style.visibility==='visible')return;
+   }else seenVisible=true;
+   if(block||element.tagName==='BR')chunks.push('\n');
+   for(const child of element.childNodes){
+    if(overBudget)break;
+    if(child.nodeType===1)collect(child);
+    if(child.nodeType!==3||style.visibility!=='visible')continue;
+    range.selectNodeContents(child);
+    if((selfVisible||boxless)&&Array.from(range.getClientRects()).some(rect=>rect.width>0&&rect.height>0)){
+     chunks.push(child.nodeValue);
+     seenVisible=true;
+    }else if(child.nodeValue.trim())filtered=true;
+   }
+   if(block)chunks.push('\n');
+  }
+  // A display:contents node has no box of its own. Its text still inherits
+  // non-rendering ancestors and composited opacity.
+  for(let parent=node.parentElement;parent;parent=parent.parentElement){
+   if(performance.now()>=deadline)return {state:'field-source-limit',reason:'time'};
+   const style=getComputedStyle(parent);
+   if(style.display==='none'||style.contentVisibility==='hidden'||Number(style.opacity)===0)return {state:'not-css-visible'};
+  }
+  collect(node);
+  if(overBudget)return {state:'field-source-limit',reason:'time'};
+  if(!seenVisible)return {state:'not-css-visible'};
+  return filtered?{...bounded(chunks.join('').trim()),textSource:'css-filtered-dom-text'}:bounded(node.innerText??'');
  }
  const card=select(document,request.selector);
  if(!card.node)return {...result,...card};
- if(!visible(card.node))return {...result,state:'not-css-visible'};
+ if(!accessibleScope(card.node)&&getComputedStyle(card.node).visibility==='visible')return {...result,state:'not-css-visible'};
  const key=request.publicVariantQueryKey;
  if(key!==undefined){
   const values=url.searchParams.getAll(key);
@@ -64,8 +113,8 @@ function sampleOffer(request,inspectSource){
   const descriptor={kind,selector,source};
   const field=select(card.node,selector);
   if(!field.node)return {...descriptor,...field};
-  if(!visible(field.node))return {...descriptor,state:'not-css-visible'};
   if(source==='selected-option'){
+   if(!visible(field.node))return {...descriptor,state:'not-css-visible'};
    if(field.node.tagName!=='SELECT'||field.node.selectedOptions.length!==1)return {...descriptor,state:'single-selected-option-unavailable'};
    const option=field.node.selectedOptions[0];
    if(option.value.length>256)return {...descriptor,state:'field-text-limit'};
@@ -82,6 +131,7 @@ function sampleOffer(request,inspectSource){
   // The actual accessibility representation is captured separately by
   // Playwright. The DOM scope must uniquely resolve before that read.
   if(source==='native-aria'){
+   if(!accessibleScope(field.node))return {...descriptor,state:'not-css-visible'};
    const admission=inspectSource(field.node,sourceBudget);
    return {...descriptor,...(admission.error?{state:'field-source-limit',reason:admission.error}:{state:'native-pending'})};
   }
@@ -101,22 +151,31 @@ function decimalAmount(raw){
 }
 const currencyToken='(?:[A-Z]{3}|Kč|(?:(?:CA|AU|NZ|HK|SG|US|C|A)?\\$)|\\p{Sc})';
 const amountToken='(?:\\d{1,3}(?:[,. \\u00a0\\u202f]\\d{3})+|\\d+)(?:[,.]\\d{1,2})?';
-const money=new RegExp(`(?<![\\p{L}+−-])(?<pre>${currencyToken})[ \\t\\u00a0\\u202f]*(?<leading>${amountToken})(?!\\d|[.,]\\d)|(?<![\\p{L}\\d.,+−-])(?<trailing>${amountToken})[ \\t\\u00a0\\u202f]*(?<post>${currencyToken})(?!\\p{L})`,'gu');
+const sign='[+−﹣－-]',space='[ \\t\\u00a0\\u202f]*';
+const money=new RegExp(`(?<![\\p{L}+−-])(?:(?<beforeCurrency>${sign})${space})?(?<pre>${currencyToken})${space}(?:(?<afterCurrency>${sign})${space})?(?<leading>${amountToken})(?!\\d|[.,]\\d)|(?<![\\p{L}\\d.,+−-])(?:(?<beforeAmount>${sign})${space})?(?<trailing>${amountToken})${space}(?<post>${currencyToken})(?!\\p{L})`,'gu');
 const tokenOnly=new RegExp(`^${currencyToken}$`,'u');
+const signedMajor=new RegExp(`^(?<sign>${sign})?${space}(?<number>\\d.*)$`,'u');
+const danglingSign=new RegExp(`${sign}\\s*$`,'u');
+const signAmount=(sign,amount)=>sign&&sign!=='+'?'-'+amount:amount;
 const valueKey=({currency,amount})=>JSON.stringify([currency,amount.replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'')]);
 function priceCandidates(field){
  if(field.state!=='observed')return [];
  if(field.source==='price-parts'){
   const major=field.fragments.major.text.trim(),minor=field.fragments.minor.text.trim(),currency=field.fragments.currency.text.trim();
-  const whole=decimalAmount(major);
+  const match=signedMajor.exec(major)?.groups;
+  const whole=match?decimalAmount(match.number):null;
   return whole!==null&&!whole.includes('.')&&/^\d{2}$/.test(minor)&&tokenOnly.test(currency)&&knownCurrency(currency)?
-   [{amount:whole+'.'+minor,currency,raw:[major,minor,currency]}]:[];
+   [{amount:signAmount(match.sign,whole+'.'+minor),currency,raw:[major,minor,currency]}]:[];
  }
- const evidence=field.source==='native-aria'?field.text.split('\n').filter(line=>line.startsWith('- ')).join('\n'):field.text;
+ const evidence=field.source==='native-aria'?field.text.split('\n').filter(line=>line.startsWith('- ')).map(line=>line.slice(2)).join('\n'):field.text;
  return [...evidence.matchAll(money)].flatMap(match=>{
-  const {pre,leading,trailing,post}=match.groups;
+  const {pre,leading,trailing,post,beforeCurrency,afterCurrency,beforeAmount}=match.groups;
+  const sign=beforeCurrency??afterCurrency??beforeAmount;
+  if(beforeCurrency&&afterCurrency||danglingSign.test(evidence.slice(0,match.index)))return [];
   const currency=pre??post,amount=decimalAmount(leading??trailing);
-  return amount!==null&&knownCurrency(currency)?[{amount,currency,raw:match[0]}]:[];
+  const accounting=evidence.slice(0,match.index).trimEnd().endsWith('(')&&evidence.slice(match.index+match[0].length).trimStart().startsWith(')');
+  if(accounting&&sign)return [];
+  return amount!==null&&knownCurrency(currency)?[{amount:signAmount(accounting?'-':sign,amount),currency,raw:match[0]}]:[];
  });
 }
 
@@ -154,7 +213,13 @@ export const productOfferMethods={
    return {...offer,fields:offer.fields.map((field,index)=>({...field,...snapshots.get(index)}))};
   `,{admissionGuard:claim.check,maxOutputBytes:128*1024});
   claim.check();
-  const fields=(sample.fields??[]).map(field=>priceKinds.includes(field.kind)?{...field,candidates:priceCandidates(field)}:field);
+  const fields=(sample.fields??[]).map(field=>{
+   if(!priceKinds.includes(field.kind))return field;
+   const candidates=priceCandidates(field);
+   const nested=field.source==='native-aria'&&field.state==='observed'&&!candidates.length&&
+    field.text.split('\n').some(line=>/^\s+- /u.test(line));
+   return {...field,candidates,...(nested?{candidateState:'native-aria-nested-scope'}:{})};
+  });
   const prices=Object.fromEntries(priceKinds.filter(kind=>fields.some(field=>field.kind===kind)).map(kind=>{
    const candidates=fields.filter(field=>field.kind===kind).flatMap(field=>field.candidates);
    const distinct=new Map(candidates.map(candidate=>[valueKey(candidate),candidate]));
@@ -170,7 +235,9 @@ export const productOfferMethods={
    options:{selector:'body',visibility:'css-visible',collectControls:false,urlMode:'path',maxNodes:500,maxChars:1500},
    reason:'If the card scope is unclear, inspect this bounded view of the current document before selecting another scope. Check separately for loading or a visible access marker.'}:
    {method:'browser.readProductOffer',tabId,reuseClaim:true,options:{...request,fields:narrowFields.length?narrowFields:request.fields},
-    reason:sample.state==='observed'?'Check the unresolved claim under the same card. Narrow the field selector, confirm the active variant, and compare explicit price parts or native ARIA where available.':'Check the selected card in the same claimed tab. If the intended card is still loading, re-read only that scope when it is present.'};
+    reason:fields.some(field=>field.candidateState==='native-aria-nested-scope')?
+     'The native snapshot has nested entries and no top-level price candidate. Select the intended price node within the same card and read it directly.':
+     sample.state==='observed'?'Check the unresolved claim under the same card. Narrow the field selector, confirm the active variant, and compare explicit price parts or native ARIA where available.':'Check the selected card in the same claimed tab. If the intended card is still loading, re-read only that scope when it is present.'};
   return {kind:'product-offer-evidence',tabId,selector:request.selector,...sample,
    ...(sample.state==='observed'?{state:partial?'partial':'observed',fields,prices,
     contentTrust:pageContentTrust108(fields.map(field=>field.text??Object.values(field.fragments??{}).map(part=>part.text??'').join(' ')).join('\n'))}:{}),

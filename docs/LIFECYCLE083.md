@@ -43,6 +43,13 @@ caller functions and their explicit postconditions remain the caller's contract.
 
 ## Browser jobs and historical close evidence
 
+`closeOwned` and `verifyOwnedTabClosure070` report `closureEvidence` with the
+original creation and separate readings for the provider Page, native tab,
+and tab group. A scoped Page closure leaves the native tab and group
+unverified. Detach counts newly observed provider-page and native-tab closure
+separately. When native verification is needed, use an authorized source with
+the exact native identity. Several tabs can share a URL.
+
 `startBrowserJob` validates summary, function syntax, supported options, limits,
 effect acknowledgement and any postcondition before reserving the job ID. Its
 default summary and existing numerical defaults remain supported. Deterministic

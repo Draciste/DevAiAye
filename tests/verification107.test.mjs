@@ -9,8 +9,52 @@ import {openResponse072} from '../tools/open-response072.mjs';
 import {makeNavigationReceipt072,projectNavigationReceipt072} from '../tools/navigation-receipt072.mjs';
 import {accessObservation072,receiptAssessment,projectNavigationSourceChange072} from '../tools/navigation-assessment072.mjs';
 import {assessReadiness084} from '../tools/readiness-signals084.mjs';
+import {closureEvidence070} from '../tools/owned-lifecycle070.mjs';
+import {mcpErrorResult} from '../tools/mcp-result.mjs';
 
 const require=createRequire(new URL('../runtime/package.json',import.meta.url));
+
+test('original Page loss retains its HTTP event and distinct browser cleanup scope',async()=>{
+ const url='https://fixture.test/editor',lease={creationId:'test',tabId:7,connectionDocument:'bound'};
+ const frame={},listeners=new Set();
+ const request={isNavigationRequest:()=>true,frame:()=>frame,method:()=> 'GET',url:()=>url,redirectedFrom:()=>null};
+ const response={request:()=>request,status:()=>200,headers:()=>({}),url:()=>url,fromServiceWorker:()=>false};
+ let pageLost=true,src=response;
+ const cause=Error('Provider Page unavailable');
+ const target={on:(_event,fn)=>listeners.add(fn),off:(_event,fn)=>listeners.delete(fn),mainFrame:()=>frame,isClosed:()=>pageLost,
+  goto:async()=>{if(src)for(const listener of listeners)listener(src);throw cause;}};
+ const result=await openResponse072(target,url,{});
+ assert.equal(result.targetAccess,'provider-page-lost');
+ assert.equal(result.mainResponse.status,200);
+ assert.equal(listeners.size,0);
+ const observedError=Object.assign(new Error('Navigation command returned an error'),{code:'OPEN_NAVIGATION_UNCERTAIN',effectUnknown:true,
+  commandObservation:{kind:'command-observation072',resultEnvelopeReceived:true,commandErrorObserved:true,cancellationUnknown:true}});
+ const at='2026-12-02T10:00:00.000Z';
+ observedError.navigationReceipt=makeNavigationReceipt072({session:'fixture',lease,requestedUrl:url,startedAtUTC:at,finishedAtUTC:at,result,error:observedError});
+ const output=mcpErrorResult(observedError);
+ const attempt=receiptAssessment(output.navigationReceipt,{...lease,attemptId:lease.creationId,session:'fixture'},null,null,url);
+ assert.equal(attempt.state,'attempt-only');
+ assert.equal(attempt.recordedAttemptStatus,200);
+ assert.equal(attempt.targetAccess,'provider-page-lost');
+ assert.equal(output.navigationRecovery.tabId,7);
+ assert.equal(output.navigationRecovery.options.includePage,false);
+ const malformed=structuredClone(output.navigationReceipt);
+ delete malformed.targetAccess;
+ assert.equal(receiptAssessment(malformed,{...lease,attemptId:lease.creationId,session:'fixture'},null,null,url).state,'invalid');
+ src=null;
+ assert.equal((await openResponse072(target,url,{})).mainResponse,null);
+ pageLost=false;src=response;
+ await assert.rejects(openResponse072(target,url,{}),cause);
+ const pending={...target,goto:async()=>response,evaluate:async()=>{throw cause;}};
+ assert.equal((await openResponse072(pending,url,{})).targetAccess,'snapshot-unavailable');
+ pageLost=true;
+ assert.equal((await openResponse072(pending,url,{})).targetAccess,'provider-page-lost');
+ const scoped=closureEvidence070({closed:true,verification:{state:'page-closure-observed'}},{scoped:true,tabId:7,creationId:'test'});
+ assert.equal(scoped.closureEvidence.nativeTab,'unverified');
+ assert.equal(scoped.closureEvidence.providerPage,'closure-observed');
+ assert.equal(scoped.closureEvidence.group,'unverified');
+ assert.equal(closureEvidence070({verification:{state:'absent-observed'}}).closureEvidence.nativeTab,'absent-observed');
+});
 
 test('passive readiness reports an access-route candidate while keeping goal evidence separate',()=>{
  const origin='https://fixture.test';
@@ -111,7 +155,8 @@ test('Chrome observes localized interstitials and correct frame provenance throu
   client.leases.set(1,{connectionDocument:'fixture',claimGeneration:'fixture'});
   client.pageProviderBinding092=async()=> 'fixture';
   client.targetCode=async(_tab,body)=>body;
-  client.run=async code=>JSON.parse(JSON.stringify(await runInNewContext('(async target=>{'+code+'})')(page)));
+  // The actual Playwright command runs in Node, while a bare vm context omits URL.
+  client.run=async code=>JSON.parse(JSON.stringify(await runInNewContext('(async target=>{'+code+'})',{URL})(page)));
   client.identity=()=>page.evaluate(()=>({document:String(performance.timeOrigin),url:location.href}));
   const explicit='https://regional.hcaptcha.com/captcha/v1/fixture/static/hcaptcha.html?example=not-exported#frame=challenge';
   await page.goto('https://fixture.test/original');
@@ -141,4 +186,30 @@ test('Chrome observes localized interstitials and correct frame provenance throu
   assert.equal(after.assessment.navigationTiming.state,'unavailable');
   assert.equal(after.assessment.navigationTiming.reason,'navigation-entry-url-mismatch');
   assert.equal(after.verification.candidateObserved,false);
+  const observation=()=>client.pageReadiness(1,{budgetMs:300,detail:'compact'});
+  await page.setContent('<title>Webová ochrana od společnosti Bitdefender</title><main><h1>Podezřelá stránka zablokována pro vaši ochranu</h1></main>');
+  const warning=await observation();
+  assert.equal(warning.interstitial.kind,'client-warning-candidate');
+  assert.equal(warning.interstitial.taskEffect,'unverified');
+  assert.equal(warning.task.state,'unknown');
+  await page.setContent('<main><h1>Hello!</h1><h2>Choose a country.</h2><a href="/ca">Canada</a></main>');
+  const market=await observation();
+  assert.equal(market.interstitial.kind,'market-selection-candidate');
+  await page.setContent('<main><h1>Article about Bitdefender</h1><h2 hidden>Choose a country.</h2><p>Podezřelá stránka zablokována pro vaši ochranu</p></main>');
+  assert.equal((await observation()).interstitial,undefined);
+  const providerURL='https://challenges.cloudflare.com/cdn-cgi/challenge-platform/fixture';
+  await page.route(providerURL,route=>route.fulfill({body:'Fixture provider frame',contentType:'text/html'}));
+  const frameReady=page.waitForEvent('framenavigated',frame=>frame.url()===providerURL);
+  await page.evaluate(url=>{
+   const host=document.createElement('div'),frame=document.createElement('iframe');
+   frame.src=url;
+   host.attachShadow({mode:'closed'}).append(frame);
+   document.body.append(host);
+  },providerURL);
+  await frameReady;
+  const provider=await observation();
+  assert.deepEqual(provider.verification.providerFrameInventory.providers,['cloudflare-turnstile']);
+  assert.equal(provider.verification.providerFrameInventory.visibility,'not-checked');
+  assert.equal(provider.verification.candidateObserved,false);
+  assert.equal(provider.verification.episodes.length,0);
  });

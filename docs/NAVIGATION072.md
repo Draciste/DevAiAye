@@ -3,7 +3,12 @@
 For verification response headers, localized interstitials and passive
 follow-up, see [Verification evidence](VERIFICATION107.md).
 
-If the later document read fails after a successful goto, `open` retains the returned response and reports `snapshotState: "unavailable"`. Read the current document on the same owned tab. A missing response to goto itself still leaves its outcome uncertain.
+If the later document read fails after a successful goto, `open` retains the
+response and reports `snapshotState: "unavailable"`. Read the current document
+on the same owned tab if the provider still has it. `targetAccess:
+"provider-page-lost"` identifies an observed loss of the original Playwright
+Page. Inspect the saved attempt with `navigationStatus072({includePage:false})`.
+The receipt leaves native tab state and task success unverified.
 
 When `goto` returns, the attempt is recorded as `commandOutcome: "completed"`.
 Response status, URL, service-worker flag and the `Retry-After` header are read
@@ -11,7 +16,8 @@ independently. A failed or unavailable accessor leaves the available fields inta
 and produces a bounded `metadataWarnings` entry. A response may have `status: null`
 or `urlHash: null` when the corresponding observation could not be used.
 If goto fails, a unique 4xx or 5xx Page response for that main-frame GET can
-be retained as `same-page-navigation-event`. It can follow up to 12 linked
+be retained as `same-page-navigation-event`. An observed loss of the original
+Page can also retain a uniquely correlated 2xx event. It can follow up to 12 linked
 redirects originating at the requested URL. The optional `redirectCount`
 describes that chain and the status applies to the original attempt record.
 

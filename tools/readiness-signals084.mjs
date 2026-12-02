@@ -5,6 +5,7 @@ import {prefixUTF16} from './utf16-slice.mjs';
 import {verificationSignals107} from './verification-signals107.mjs';
 
 const keys=['ready','empty','error','login','challenge','loading'];
+const verificationProviders=new Set(['cloudflare-turnstile','google-recaptcha','hcaptcha','datadome']);
 const selector=s=>typeof s==='string'&&s.length<=1024&&s.trim().length>0;
 const string=(s,max)=>typeof s==='string'&&s.length<=max;
 export function validateReadinessOptions084(input={}){
@@ -42,7 +43,17 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
  const recordHint=hint=>{if(!hints.some(item=>item.kind===hint.kind&&item.basis?.provider===hint.basis?.provider&&
   item.basis?.surface===hint.basis?.surface&&item.basis?.language===hint.basis?.language))hints.push(hint);};
  const walker=document.documentElement?document.createTreeWalker(document.documentElement,NodeFilter.SHOW_ELEMENT):null;
- let node=document.documentElement;
+ let node=document.documentElement,marketSelection=false,clientWarning=false,clientWarningBrand=false;
+ function interstitialLabel(element){
+  const text=[];
+  const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);
+  let length=0,count=0;
+  for(let child=walker.nextNode();child;child=walker.nextNode()){
+   if(++count>16||performance.now()-start>=p.budgetMs||(length+=child.length)>200)return '';
+   if(verification.visible(child.parentElement))text.push(child.nodeValue);
+  }
+  return text.join(' ').replace(/\s+/gu,' ').trim();
+ }
  while(node){
   if(visited>=p.maxNodes){reason='maxNodes';break;}if(performance.now()-start>=p.budgetMs){reason='budgetMs';break;}
   visited++;
@@ -53,6 +64,13 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
    for(const k of markerKeys)if(markers[k]&&node.matches(p.markers[k])){const m=markers[k];m.count++;if(m.count<=20){const v=visibleTextPredicate(node);if(v.visible)m.matched=true;if(v.incomplete)m.incomplete=true;}else m.incomplete=true;}
   }catch{invalidSelector=true;reason='selector-or-sample-error';break;}
   const tag=String(node.tagName||'').toLowerCase();
+  if((!marketSelection||!clientWarning||!clientWarningBrand)&&node.matches('h1,h2,[role="heading"],[role="alert"]')&&verification.visible(node)){
+   const label=interstitialLabel(node);
+   if(/^(?:choose|select)(?: your| a)? (?:country|region)(?: or region)?[.!:]?$/iu.test(label)||
+      /^vyberte (?:svou |svoji )?(?:zemi|oblast)(?: nebo oblast)?[.!:]?$/iu.test(label))marketSelection=true;
+   if(/^(?:(?:suspicious|unsafe|dangerous) (?:page|website) (?:has been )?blocked(?: for your protection)?|podezřelá stránka zablokována pro vaši ochranu)[.!:]?$/iu.test(label))clientWarning=true;
+   if(/\bbitdefender(?:u)?\b/iu.test(label))clientWarningBrand=true;
+  }
   if(tag==='meta'&&(node.getAttribute('http-equiv')||'').trim().toLowerCase()==='refresh'){if(refresh.length<16){const raw=node.getAttribute('content')||'',part=prefix(raw,512),valid=part.isWellFormed();refresh.push({content:valid?part:'',truncated:!valid||part.length<raw.length});}else refreshOmitted++;}
   if(hints.length<12&&(tag==='body'||tag==='main')&&(node.getAttribute('aria-busy')||'').trim().toLowerCase()==='true'){const v=visibleTextPredicate(node);if(v.visible)hints.push({kind:'busy-declaration',strength:'declared',source:'visible-main-or-body-aria-busy',interaction:'unresolved'});}
   if(!checkingLanguage&&(titleLanguage||providerPath))checkingLanguage=verification.statusElement(node,start+p.budgetMs);
@@ -75,8 +93,11 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
   node=walker.nextNode();
  }
  if(checkingLanguage)hints.push({kind:'checking-interstitial-candidate',strength:'heuristic',source:'title-status-provider-corroboration',basis:{checkingTitle:!!titleLanguage,providerPath,visibleStatus:true,language:checkingLanguage},interaction:'unresolved'});
+ if(document.title.length<=256&&/\bbitdefender(?:u)?\b/iu.test(document.title))clientWarningBrand=true;
+ const interstitial=clientWarning&&clientWarningBrand?{kind:'client-warning-candidate',source:'visible-warning-heading-and-brand',provider:'bitdefender'}:
+  marketSelection?{kind:'market-selection-candidate',source:'visible-country-or-region-heading'}:null;
  const truncated=!!node;if(truncated){if(goal)goal.incomplete=true;for(const m of Object.values(markers))if(m)m.incomplete=true;}
- return {before,after:identity(),readyState:document.readyState,visibilityState:document.visibilityState,navigationTiming,goal,markers,refresh,hints,coverage:{visited,reason,truncated,invalidSelector,elapsedMs:performance.now()-start,frame:'selected document only',tree:'light DOM; selected text predicate may traverse open shadow roots',refreshLimit:16,refreshOmitted,hintLimit:12,hintsMayBeOmitted:hints.length>=11||verificationLabelsTruncated>0,verificationLabelsTruncated,limits:'Frame owners and declarations only. No child-document content, network events, future timers, occlusion, render completion or server state observed.'}};
+ return {before,after:identity(),readyState:document.readyState,visibilityState:document.visibilityState,navigationTiming,goal,markers,refresh,hints,...(interstitial?{interstitial}:{}),coverage:{visited,reason,truncated,invalidSelector,elapsedMs:performance.now()-start,frame:'selected document only',tree:'light DOM; selected text predicate may traverse open shadow roots',refreshLimit:16,refreshOmitted,hintLimit:12,hintsMayBeOmitted:hints.length>=11||verificationLabelsTruncated>0,verificationLabelsTruncated,limits:'Frame owners and declarations only. No child-document content, network events, future timers, occlusion, render completion or server state observed.'}};
 }
 
 export function parseRefresh084(item,base){
@@ -117,7 +138,17 @@ export function assessReadiness084(sample,{response=null,now=Date.now()}={}){
  }
  const headers={refresh:{state:'unavailable',source:'not-observed'},cfMitigated:{state:'unavailable',source:'not-observed'}};
  const accessRoute=changed?null:accessRoute084(sample.after.url);
+ const observed=sample.interstitial;
+ const interstitial=!changed&&(observed?.kind==='client-warning-candidate'&&observed.source==='visible-warning-heading-and-brand'&&observed.provider==='bitdefender'||
+  observed?.kind==='market-selection-candidate'&&observed.source==='visible-country-or-region-heading')?
+  {kind:observed.kind,source:observed.source,...(observed.kind==='client-warning-candidate'?{provider:'bitdefender'}:{}),strength:'heuristic'}:null;
+ const frames=sample.providerFrameInventory;
+ const providers=!changed&&Array.isArray(frames?.providers)?[...new Set(frames.providers.filter(name=>verificationProviders.has(name)))]:[];
+ const providerFrameInventory=providers.length||!changed&&frames?.truncated===true?
+  {providers,truncated:frames.truncated===true,source:'playwright-page-frame-inventory',binding:'same-page-post-sample',visibility:'not-checked',taskEffect:'unverified'}:null;
  return {state,goal,markers,conflicts:contradictions?['goal-or-ready-with-other-marker']:[],refresh,hints:sample.hints,
+  ...(interstitial?{interstitial}:{}),
+  ...(providerFrameInventory?{providerFrameInventory}:{}),
   ...(accessRoute?{accessRoute}:{}),response:responseHint,navigationTiming:sample.navigationTiming??{state:'unavailable',status:null,source:'current-document-navigation-timing',meaning:'Sensor not supplied.'},headers,coverage:sample.coverage,identity:sample.after,readyState:sample.readyState,visibilityState:sample.visibilityState,limits:['Point-in-time selected document evidence only; no generic loaded or server success conclusion.','Selectors and hints are task/local evidence; verification interaction may already be completed by user or addon.','Refresh declarations do not establish execution or earliest effective schedule. No requests or actions performed.','Missing sensors: browser navigation events, child frames, network, application model, renderer and future timers.']};
 }
 

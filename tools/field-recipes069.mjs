@@ -25,7 +25,7 @@ export const fieldResultHints069={
  'browser.diagnoseRoutes':'Counts distinguish retained evidence rows from unique redacted URLs. Hidden DOM declarations and observed responses have different provenance. Use details for individual evidence rows.',
  'browser.timedObservations':'Results are .steps read records with actual captureStartMs/captureEndMs/lateMs and source epochs; requested atMs is not exact-time execution. Inspect status, batchIncomplete and remainingSteps.',
 
- 'browser.closeOwned':'Optional {verifyAbsent:true} checks the original creation before releasing its lease. Accepted close and provider-visible absence are separate. Keep creationId for verifyOwnedTabClosure070.',
+ 'browser.closeOwned':'Optional {verifyAbsent:true} checks the original creation before releasing its lease. Read closureEvidence for separate provider Page, native tab and group observations. Keep creationId for verifyOwnedTabClosure070.',
  'browser.reconcileFocusEmulation057':'Pass the unmodified original handle. Default is read-only; disable:true is a separate chosen action, with acknowledgeURLChange:true for changed URL. Cleanup is a reset, not exact restoration.',
  'browser.observeResponses':'Open result contains .handle; pass that handle to readResponses/closeResponses. Each completed record has its own .handle for body export.',
  'browser.openNetworkScope':'Open result contains .handle; pass that handle to networkSummary/networkDetails/closeNetworkScope.',
@@ -260,7 +260,7 @@ fieldRecipes069['visible-viewer-evidence']={purpose:'Identify the relevant archi
 
 fieldRecipes069['compare-product-offers']={purpose:'Compare the observed price and availability of the same product variant',guide:'docs/FIELD100.md',tags:'product offer comparison shop SKU EAN variant price VAT tax availability supplier switch branch stock pickup delivery cena sklad prodejna pobočka',steps:[
  {method:'browser.readProductOffer',
-  why:'For each claimed tab choose the exact card and its SKU/EAN, active variant, price, tax, availability and pickup selectors. Choose separate current-price and former-price fields. Where flat text glues digits or repeats a price, observe the scoped native ARIA or explicit major/minor/currency parts on the same card.'},
+  why:'For each claimed tab choose the exact card and its SKU/EAN, active variant, price, tax, availability and pickup selectors. Choose separate current-price and former-price fields. Where flat text glues digits, mixes credit and price or repeats a value, observe native ARIA or explicit major/minor/currency parts on the same card. Read the intended node directly if a native snapshot has only nested price evidence.'},
  {method:'browser.readPage',when:'when-the-current-card-or-access-state-is-unclear',requiredFields:['selector'],
   options:{visibility:'css-visible',textBlocks:true,compactWhitespace:true,collectControls:false,urlMode:'path',maxNodes:500,maxChars:1500},
   why:'Start with an observed narrower region or a bounded body read if the expected main area is empty. Check for the expected product, loading, login or challenge evidence in the same claimed tab. HTTP success and access markers leave the product goal separate.'},

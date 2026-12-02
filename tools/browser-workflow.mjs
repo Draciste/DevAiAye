@@ -299,6 +299,24 @@ export const workflowMethods={
    if(count!==1)return {error:count?'scope_ambiguous':'scope_not_found',matches:count,childFrames:target.frames().length-1,scopeChoice};
    try{
     const page=await loc.evaluate(${evaluate},${scriptValue({req,timing})},{timeout:2000});
+    const data=page.page??page, required=data.coverage?.required?.['active-option'];
+    if(required?.fields?.id===true&&required.fields.label===true){
+     const owner=data.widget?.controls?.find(control=>control.state==='observed'&&control.layoutVisible&&control.activeReference?.state==='unique');
+     const reference=data.listboxActiveReference?.state==='unique'?
+      data.listboxOptions?.find(option=>option.active===true)??data.activeOption:
+      owner?.options?.find(option=>option.active===true)??owner?.activeOption;
+     if(reference?.idLocator?.state==='unique'&&typeof reference.idLocator.nativeSelector==='string'){
+      const byId=target.locator('css='+reference.idLocator.nativeSelector);
+      const byName=target.getByRole('option',{name:reference.label,exact:true});
+      const matches=await byName.count();
+      const expected=await byId.count()===1&&await byId.and(byName).count()===1;
+      const document=await target.evaluate(()=>String(performance.timeOrigin));
+      if(document!==data.identity.document)return {error:'source_changed',scopeChoice};
+      reference.labelEvidence=matches===1&&expected?'exact-role-locator-matched':
+       matches>1?'exact-role-locator-ambiguous':'exact-role-locator-unconfirmed';
+      required.fields.label=reference.labelEvidence==='exact-role-locator-matched';
+     }
+    }
     return {...page,scopeChoice};
    }catch(error){
     if(error.name!=='TimeoutError')throw error;
@@ -536,7 +554,10 @@ return {${selection?'selection,':''}verified:true,dispatch:'completed',postcondi
      const complete=comparable&&rows.coverage?.complete&&latest.coverage?.complete;
      const same=comparable&&JSON.stringify(latest.keys)===JSON.stringify(rows.keys);
      base.rowProgress={state:observedChange?(complete?'keys-changed':'partial-samples-differ'):same&&rows.keys.length?(complete?'keys-unchanged-at-sample':'partial-samples-agree'):'unverified',
+      movement:geometry.moved?'observed':'not-observed',
       before:rows.keys,after:comparable?latest.keys:null,coverage:{complete:!!complete,before:rows.coverage??null,after:latest?.coverage??null,...(afterStopReason?{afterStopReason}:{})},
+      ...(geometry.moved&&!observedChange&&latest?.state!=='source-changed'?{nextStep:{method:'browser.readPage',reuseClaim:true,
+       reason:'The scroll offset changed. The virtual row keys have not been verified to change at this sample. Read the original container again before repeating the scroll.'}}:{}),
       scope:'CSS-visible row keys with positive viewport intersection after ancestor clipping. Occlusion, dataset completeness and causality remain unverified.'};
     }
     if(!p)return base;

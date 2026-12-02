@@ -36,7 +36,7 @@ export async function extensionPageProvider092(page,{action,binding,tabId,creati
  if(action==='cleanupBootstrap'){
   const bootstrap=state.bootstrap;
   const original=bootstrap?.page;
-  const receipt=status=>({state:status,scope:'Playwright Page',...(bootstrap?.reason?{reason:bootstrap.reason}:{})});
+  const receipt=status=>({state:status,scope:'Playwright Page',nativeTabClosure:'unverified',...(bootstrap?.reason?{reason:bootstrap.reason}:{})});
   if(!original)return {ok:true,result:receipt(bootstrap?.state??'ownership-unverified')};
   if(original.isClosed()&&bootstrap.state!=='closed')return {ok:true,result:receipt('original-page-already-closed')};
   if(bootstrap.state!=='owned-initial-blank')return {ok:true,result:receipt(bootstrap.state)};

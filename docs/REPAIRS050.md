@@ -78,6 +78,9 @@ viewport intersection after ancestor clipping. Check `rowProgress.coverage`
 when interpreting the sample. No sampled rows leaves row progress unverified,
 even if the offset changed. An explicit postcondition can verify a specific
 application goal.
+`rowProgress.movement` records offset change separately from row keys.
+When the scroll moved and key changes are unverified, use the same-container
+read suggested in `nextStep` before deciding whether to scroll again.
 A later timed-out probe can leave an earlier coherent result in `after`.
 `coverage.afterStopReason` identifies that boundary.
 Preconditions such as a missing or ambiguous container are reported before scroll.

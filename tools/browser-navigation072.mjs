@@ -53,7 +53,9 @@ export const navigation072Methods={
      source:identity?'scoped-playwright-page':sensor?'current-observation-unavailable':'saved-navigation-attempt',attempt,download,
      transport:{state:httpNavigationState072(status),status,source:status===null?'native-observation-unavailable':'scoped-page-navigation-timing'}},
     contentGate:accessObservation072({page,status,attempt}),taskPostcondition:page?.goal??{state:'not-checked'},
-    next:[...(download?[download.next]:[]),'Inspect the current scoped page on the same tab if available; the receipt describes only the original attempt.'],
+    next:[...(download?[download.next]:[]),attempt.targetAccess==='provider-page-lost'?
+     'The provider lost the original Playwright Page. The recorded response is scoped to the prior attempt. Native tab state and task success are unverified.':
+     'Inspect the current scoped page on the same tab if available; the receipt describes only the original attempt.'],
     coverage:{receiptRead,nativeUI:'not-observed',httpStatus:status===null?'not-observed':'scoped-page-navigation-timing',navigationAttempt:attempt.state,networkErrors:'not-consulted',
      pageSample:page?(page.textSampleComplete?'observed':'partial'):includePage?(sensor?'unavailable':'not-collected-on-scoped-route'):'not-requested',...(sensor?{currentObservation:{state:'unavailable',sensor}}:{}),effectsDispatched:false},
     source:{tabId,session,connectionDocument:guard.connection,document:identity?.document??null,frameId:null,loaderId:null}};

@@ -106,6 +106,9 @@ export function mcpErrorResult(raw){
  if(['saved','not-saved'].includes(setupPersistence.state))out.setupNavigationReceiptPersistence=setupPersistence;
  if(e.navigationReceipt){
   out.navigationReceipt=e.navigationReceipt;
+  if(e.navigationReceipt.targetAccess==='provider-page-lost'&&Number.isSafeInteger(e.navigationReceipt.tabId))
+   out.navigationRecovery={method:'browser.navigationStatus072',tabId:e.navigationReceipt.tabId,options:{includePage:false},
+    reason:'The provider lost the original Playwright Page. Inspect its attempt without reloading. Native tab state and task success are unverified.'};
   const download=e.code==='OPEN_NAVIGATION_UNCERTAIN'&&e.dispatch!=='not-attempted'&&e.dispatch!=='not-dispatched'
    ?downloadHandoff072(e.navigationReceipt,e.navigationReceipt):null;
   if(download){
@@ -154,6 +157,9 @@ export function mcpErrorResult(raw){
   if(typeof d.reason==='string')out.effectDiagnostic.reason=redactError(d.reason).slice(0,500);
  }
  const surface=surfaceRecovery060(e);if(surface.effectUnknown===true)out.effectUnknown=true;for(const [k,v] of Object.entries(surface))if(k!=='effectUnknown')recovery[k]=v;
+ if(e.phase==='effect-or-journal'&&e.dispatch==='attempted-effect-unknown'&&e.effectUnknown===true&&
+    Number.isSafeInteger(recovery.tabId)&&recovery.operationId&&!recovery.next)
+  recovery.next='Inspect the operation record and use a passive check of the intended result on the original claimed tab. If the original source is unavailable, preserve the uncertainty before deciding whether to repeat.';
  if(Object.keys(recovery).length)out.reconciliation=recovery;
  const targetDiagnostic=targetFailure050(e.message)||targetFailure050(e.cause?.message);if(targetDiagnostic)out.targetDiagnostic=targetDiagnostic;
  const sample=fields(get(raw,'targetDiagnostic'),['stage','reason','count','visible','enabled','inViewport','centerHit','documentFocused','width','height'],96);

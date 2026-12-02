@@ -24,7 +24,7 @@ import {openResponse072} from './open-response072.mjs';
 import {downloadHandoff072} from './navigation-assessment072.mjs';
 import {googleChrome071Methods,cleanupVitals071} from './googlechrome071.mjs';
 import {fieldDownload069Methods} from './browser-field-download069.mjs';
-import {ownedLifecycle070Methods} from './owned-lifecycle070.mjs';
+import {closureEvidence070,ownedLifecycle070Methods} from './owned-lifecycle070.mjs';
 import {request069Methods} from './browser-request069.mjs';
 import {readBoundedJSON} from './bounded-json.mjs';
 import {createRequire} from 'node:module';
@@ -704,7 +704,7 @@ export class BrowserAccess {
   const originalLease={...lease};
   const startedAtUTC=now();let navResult,navigationStarted=false;
    try{const navigationCode=await this.targetCode(lease.tabId,`return await (${openResponse072.toString()})(target,${scriptValue(url,json)},${scriptValue({timeout:timeoutMs,waitUntil},json)});`);guard.check();navigationStarted=true;navResult=await this.run(navigationCode,{timeoutMs:timeoutMs+3000,admissionGuard:guard.check});
-   if(navResult?.navigated===false&&navResult.mainResponse?.source==='same-page-navigation-event'){
+   if(navResult?.navigated===false&&(navResult.targetAccess==='provider-page-lost'||navResult.mainResponse?.source==='same-page-navigation-event')){
     const code=typeof navResult.navigationErrorCode==='string'&&/^ERR_[A-Z0-9_]{1,100}$/.test(navResult.navigationErrorCode)?navResult.navigationErrorCode:null;
     throw Object.assign(Error(code??'Navigation command returned an error'),{commandObservation:{kind:'command-observation072',resultEnvelopeReceived:true,commandErrorObserved:true,
      navigationOperation:'goto',navigationErrorCode:code,cancellationUnknown:true}});
@@ -714,7 +714,7 @@ export class BrowserAccess {
   catch(cause){
    const refused=!navigationStarted||['not-attempted','not-dispatched'].includes(cause.dispatch)&&cause.effectUnknown!==true;
    const receipt=makeNavigationReceipt072({session:guard.session,lease:originalLease,requestedUrl:url,startedAtUTC,error:cause,notDispatched:refused,
-    result:!refused&&navResult?.navigated===false&&navResult.mainResponse?.source==='same-page-navigation-event'?navResult:null});
+    result:!refused&&navResult?.navigated===false?navResult:null});
    const saved=await saveNavigationReceipt072(this,receipt);
    const download=refused?null:downloadHandoff072(receipt,receipt);
    const summary=refused?'Navigation was not dispatched; owned tab remains. ':download?
@@ -739,7 +739,10 @@ export class BrowserAccess {
       dispatch:'command-completed',creationDispatch:'command-completed',navigationDispatch:'command-completed',
       navigation:'completed',effectUnknown:false,navigationReceipt:receipt,navigationReceiptPersistence:saved,cause});
    }
-   return {...originalLease,navigation:'succeeded',...(navResult?.snapshotUnavailable===true?{nextStep:{method:'browser.readPage',tabId:originalLease.tabId,reason:'Read the current document on the same tab. The navigation command completed but a subsequent document snapshot was unavailable.'}}:{}),waitUntil,navigationReceipt:receipt,navigationReceiptPersistence:saved,taskPostcondition:'not-checked'};
+   const nextStep=receipt.targetAccess==='provider-page-lost'?{method:'browser.navigationStatus072',tabId:originalLease.tabId,options:{includePage:false},
+    reason:'The provider lost the original Playwright Page. Inspect the saved attempt before another navigation. Native tab state and task success are unverified.'}:
+    receipt.snapshotState==='unavailable'?{method:'browser.readPage',tabId:originalLease.tabId,reason:'Read the current document on the same tab. The navigation command completed but a subsequent document snapshot was unavailable.'}:null;
+   return {...originalLease,navigation:'succeeded',...(nextStep?{nextStep}:{}),waitUntil,navigationReceipt:receipt,navigationReceiptPersistence:saved,taskPostcondition:'not-checked'};
   };
   } finally { await flight.release().catch(e=>this.warn?.('Tab lifecycle single-flight cleanup failed: '+e.code)); }
   return finishNavigation();
@@ -1038,7 +1041,7 @@ export class BrowserAccess {
     const commandObservation=projectCommandObservation072(e.commandObservation);
     if(commandObservation)err.commandObservation=commandObservation;
    if(e.code)err.code=e.code;
-   err.operationId=id;err.effectUnknown=!completion&&!confirmed&&!notAttempted;err.dispatch=completion?'completed':notAttempted?'not-attempted':confirmed?'command-completed':'attempted-effect-unknown';err.operation=observed;err.phase=completion?'application-verification':confirmed?'journal-commit-or-cleanup':notAttempted?'effect-preparation':'effect-or-journal';
+   err.operationId=id;err.tabId=tabId;err.effectUnknown=!completion&&!confirmed&&!notAttempted;err.dispatch=completion?'completed':notAttempted?'not-attempted':confirmed?'command-completed':'attempted-effect-unknown';err.operation=observed;err.phase=completion?'application-verification':confirmed?'journal-commit-or-cleanup':notAttempted?'effect-preparation':'effect-or-journal';
    if(completion){err.stage='application-verification';err.applicationVerification=completion.applicationVerification;}
    if(verification){
     err.code=confirmed?'OPERATION_JOURNAL_CLEANUP_UNCONFIRMED':'OPERATION_JOURNAL_COMMIT_UNCONFIRMED';
@@ -1142,7 +1145,7 @@ export class BrowserAccess {
   }
   if(priorClose&&r?.reconciled&&r.closed===false){
    guard.check();
-   return {...r,leasePersistence:'retained'};
+   return closureEvidence070({...r,leasePersistence:'retained'},{tabId,creationId,scoped:r.verification?.scope?.startsWith('Playwright Page')===true});
   }
   const verificationState=r?.verification?.state;
   if(creationId&&(r?.closed!==true||(r.creationId!==undefined&&r.creationId!==creationId)
@@ -1159,7 +1162,8 @@ export class BrowserAccess {
   catch{throw Object.assign(Error('The original close command returned after the claim changed. Inspect the original creation before any repeat.'),{code:'OWNED_CLOSE_CLAIM_CHANGED',phase:'claim-postcheck',dispatch:'command-completed',effectUnknown:!verified,tabId,ownedCloseReceipt:{...receipt,leasePersistence:'unchanged'}});}
   if(verifyAbsent&&!verified){
    await retainClose();
-   return {...r,verification:r.verification??{state:'unknown'},leasePersistence:'retained'};
+   return closureEvidence070({...r,verification:r.verification??{state:'unknown'},leasePersistence:'retained'},{tabId,creationId,
+    scoped:r.nativeTabClosure==='unverified'||r.verification?.scope?.startsWith('Playwright Page')===true});
   }
   this.leases.delete(tabId);
   try{await this.persistLeases();}
@@ -1167,7 +1171,8 @@ export class BrowserAccess {
    if(!this.leases.has(tabId))this.leases.set(tabId,lease);
    throw Object.assign(Error('Browser close returned, but local lease persistence failed; inspect the original creation before replay',{cause}),{code:'OWNED_CLOSE_PERSIST_FAILED',phase:'lease-persistence',dispatch:'command-completed',effectUnknown:true,tabId,ownedCloseReceipt:{...receipt,leasePersistence:'failed'}});
   }
-  return r||{closed:true};
+  return closureEvidence070(r||{closed:true},{tabId,creationId,
+   scoped:r?.nativeTabClosure==='unverified'||r?.verification?.scope?.startsWith('Playwright Page')===true});
  }
  async #ownedTabsForDetach(attempt){
   const document=attempt.connectionDocument??attempt.pageBinding;
@@ -1237,7 +1242,7 @@ export class BrowserAccess {
     remaining=await this.#unresolvedCreations(attempt,targets);
    }
    catch{return incomplete('owned-claims-unverified');}
-   const ownedTabs={observedClosed:0,unresolved:0,groupStatus:'not-observed'};
+   const ownedTabs={observedClosed:0,nativeAbsentObserved:0,providerPageClosureOnly:0,unresolved:0,groupStatus:'not-observed'};
    for(const lease of targets){
     let reason='original-registration-absent';
     if(current.identity===attempt.registration){
@@ -1246,6 +1251,8 @@ export class BrowserAccess {
       const closed=await this.closeOwned(lease.tabId,{verifyAbsent:true});
       if(['absent-observed','page-closure-observed'].includes(closed?.verification?.state)){
        ownedTabs.observedClosed++;
+       if(closed.verification.state==='absent-observed')ownedTabs.nativeAbsentObserved++;
+       else ownedTabs.providerPageClosureOnly++;
        current=await lookup();
        continue;
       }
@@ -1325,7 +1332,7 @@ export class BrowserAccess {
    }
    let claimPersistence={state:'unchanged'},attachmentPersistence={state:'saved'};
    try{claimPersistence=await this.#retireClaims(attempt.connectionDocument??attempt.pageBinding,{detach:true});}catch{claimPersistence={state:'unavailable',meaning:'Original claim evidence may require local reconciliation.'};}
-   const bootstrap=cleanup.bootstrap?{state:cleanup.bootstrap.state,scope:'Playwright Page'}:null;
+   const bootstrap=cleanup.bootstrap?{state:cleanup.bootstrap.state,scope:'Playwright Page',nativeTabClosure:'unverified'}:null;
    if(bootstrapObservation)bootstrap.observation=bootstrapObservation;
    for(const key of ['reason','cleanupCode','cleanupDispatch','evidence','receiptObservedAtUTC']){
     const value=cleanup.bootstrap?.[key];
