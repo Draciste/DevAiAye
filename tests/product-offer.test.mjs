@@ -102,7 +102,10 @@ test('selected card preserves split, duplicated, competing and genuinely large p
   const nested=await offerFor('.native-container','native-aria');
   assert.equal(nested.fields[0].candidateState,'native-aria-nested-scope');
   assert.match(nested.nextStep.reason,/nested entries/);
-  assert.deepEqual((await offerFor('.native-price','native-aria')).prices['current-price'].values,[{amount:'96.49',currency:'$'}]);
+  const nativePrice=await offerFor('.native-price','native-aria');
+  assert.deepEqual(nativePrice.prices['current-price'].values,[{amount:'96.49',currency:'$'}],
+   JSON.stringify({platform:process.platform,chrome:browser.version(),state:nativePrice.state,
+    fields:nativePrice.fields,coverage:nativePrice.coverage}));
  });
 
  // Change the controlled selection and URL as independent fixture stimuli.
