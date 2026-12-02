@@ -56,7 +56,7 @@ function unknownSchema(method,browser,local){
  return Object.assign(queryError('PARITY_SCHEMA_UNKNOWN','No typed schema for the requested method. '+next),{suggestedSchemaIds});
 }
 export function describeParityContract(method){
- const browser={...mcpLifecycle,attach:{kind:'lifecycle',entry:'attach',inputSchema:attachSchema077,schemaArgument:'options',guide:'docs/CONNECTION077.md'},...Object.fromEntries(Object.entries(developerRegistry).filter(([,v])=>v.inputSchema).map(([k,v])=>[k,{kind:v.kind,inputSchema:v.inputSchema,schemaArgument:v.schemaArgument,entry:'dev',guide:v.guide}]))};
+ const browser={...mcpLifecycle,attach:{kind:'lifecycle',entry:'attach',inputSchema:attachSchema077,schemaArgument:'options',guide:'docs/CONNECTION077.md'},...Object.fromEntries(Object.entries(developerRegistry).filter(([,v])=>v.inputSchema).map(([k,v])=>[k,{kind:v.kind,inputSchema:v.inputSchema,schemaArgument:v.schemaArgument,entry:'dev',guide:v.guide,...(v.guideAnchor?{guideId:v.guideId,guideAnchor:v.guideAnchor}:{})}]))};
  const local=Object.fromEntries(Object.entries(offlineContracts082).map(([k,v])=>[k,{...v,schemaArgument:'request'}]));
  if(method!==undefined){
   if(typeof method!=='string'||!method.trim())throw queryError('INVALID_SCHEMA_QUERY','Exact nonblank method name or qualified schema ID required');

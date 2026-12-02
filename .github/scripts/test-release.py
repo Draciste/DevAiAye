@@ -49,13 +49,18 @@ class ReleaseTests(unittest.TestCase):
             root = base / "source with spaces"
             root.mkdir()
             tracked = [META, LOCK, *PACKAGES, ".gitattributes", "RELEASE-REVISION",
-                       TOOL_DIR + "/release-status.mjs", TOOL_DIR + "/build-release.py"]
+                       TOOL_DIR + "/release-status.mjs", TOOL_DIR + "/build-release.py",
+                       TOOL_DIR + "/build-guide-pack.py", "CHANGELOG.md",
+                       json.loads((ROOT / META).read_bytes())["changes"]]
             for item in tracked:
                 target = root / item
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / item, target)
             # The outer CI job may itself be running from an expanded Git archive.
             (root / "RELEASE-REVISION").write_bytes(b"$Format:%H$\n")
+            (root / "docs").mkdir(exist_ok=True)
+            (root / "docs/sample.md").write_bytes(b"# Sample\n")
+            run(sys.executable, TOOL_DIR + "/build-guide-pack.py", "--write-index", cwd=root)
             run("git", "init", "-q", cwd=root)
             run("git", "add", ".", cwd=root)
             run("git", "-c", "user.name=Release Test", "-c", "user.email=release@example.invalid",
@@ -76,6 +81,9 @@ class ReleaseTests(unittest.TestCase):
                 self.assertNotIn("private-local.txt", archive.namelist())
                 archive.extractall(output)
             manifest = (base / "bundle" / (stem + ".manifest.json")).read_bytes()
+            with zipfile.ZipFile(base / "bundle" / (stem + ".guides.zip")) as pack:
+                self.assertEqual(pack.read("docs/sample.md"), b"# Sample\n")
+                self.assertEqual(pack.read("docs/guide-index.json"), (output / "docs/guide-index.json").read_bytes())
             self.assertEqual((output / "RELEASE-BUILD.json").read_bytes(), manifest)
             identity = json.loads(run(*status, cwd=output))["source"]
             self.assertEqual(identity["kind"], "release-archive")

@@ -71,6 +71,16 @@ test('guide IDs and rendered help reach actual packaged guide bytes across CLI a
   assert.equal(result.runningPackage,'match');
  }
  const nested = await call('devaiaye_schema',{method:'browser.waitAndRead068'});
+ const guide = await call('devaiaye_artifact',{method:'readGuide',request:{id:'browser.comparePrintMedia'}});
+ assert.equal(guide.version,client.getServerVersion().version);
+ assert.equal(guide.guideId,'PRINT059');
+ assert.equal(guide.scope,'section');
+ assert.match(guide.text,/comparePrintMedia/);
+ const full = await call('devaiaye_artifact',{method:'readGuide',request:{id:'PRINT059',full:true}});
+ assert.ok(full.bytes>guide.bytes);
+ assert.equal((await call('devaiaye_schema',{method:'local.readGuide'})).inputSchema.required[0],'id');
+ const missingGuide = await client.callTool({name:'devaiaye_artifact',arguments:{method:'readGuide',request:{id:'unknown-guide'}}});
+ assert.equal(missingGuide.isError,true);
  assert.match(nested.inputSchema.properties.text.description,/See docs\/PEER068\.md\./);
  const recipe = await call('devaiaye_catalog',{id:'browser.runSourceRecipe',minimal:true});
  assert.match(recipe.item.invoke.relatedCli.meaning,/See docs\/FIELD_ENGINE\.md\./);

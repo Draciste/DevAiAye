@@ -6,7 +6,7 @@ import path from 'node:path';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
-import { loadLighthouse064 } from './lighthouse-plan064.mjs';
+import { loadLighthouse064 } from './lighthouse/plan.mjs';
 import { installedMediaDirectory, mediaBuild, mediaFileName, mediaRoot, mediaToolNames, resolveMediaTool } from './media-toolchain.mjs';
 import { createAtomicReplacer } from './atomic-replace.mjs';
 import { openNodeAsset } from './asset-transfer.mjs';

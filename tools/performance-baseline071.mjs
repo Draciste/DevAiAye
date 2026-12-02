@@ -1,6 +1,6 @@
 import {realpath} from 'node:fs/promises';
 import path from 'node:path';
-import {compareLighthouseResults064} from './lighthouse-results064.mjs';
+import {compareLighthouseResults064} from './lighthouse/results.mjs';
 // Reuse the strict existing comparator; exclusions are explicit and never inferred.
 export async function summarizePerformanceBaseline071(options) {
  if(!options||typeof options!=='object'||Array.isArray(options)||Object.keys(options).some(k=>!['files','warmupCount','minSamples','metrics','budgets','stepIndex','maxBytes','acknowledgeCost'].includes(k)))throw Error('Invalid options');

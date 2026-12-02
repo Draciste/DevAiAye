@@ -1,3 +1,4 @@
+import {readGuide} from './guide-resources.mjs';
 import {disposableScenarios084Dispatch} from './disposable-scenarios084.mjs';
 import {runEvidence084Dispatch} from './run-evidence084.mjs';
 import {peer074OfflineDispatch} from './peer074.mjs';
@@ -15,7 +16,7 @@ const Ajv=createRequire(new URL('../runtime/package.json',import.meta.url))('ajv
 const ajv082=new Ajv({strict:false,validateFormats:false}),validators082=new Map();
 import {inspectValueContext066} from './value-context066.mjs';
 import {representationAdvice065OfflineDispatch} from './representation-advice065.mjs';
-import {lighthouse064Dispatch} from './lighthouse-provider064.mjs';
+import {lighthouse064Dispatch} from './lighthouse/provider.mjs';
 import {expansion062OfflineDispatch} from './evidence-expansion062.mjs';
 import {expansionWorkflow062OfflineDispatch} from './workflow-expansion062.mjs';
 import {expansionMedia062OfflineDispatch} from './media-expansion062.mjs';
@@ -31,7 +32,7 @@ import {parityArtifactDispatch} from './parity-artifacts.mjs';
 import {addonOfflineDispatch} from './browser-addons046.mjs';
 import {batchOfflineDispatch} from './browser-batch047.mjs';
 import {inspectAssetManifestFile} from './media-collection.mjs';
-const localImplementations066={writeArtifact,inspectAssetManifestFile,...peer074OfflineDispatch,...opencli073OfflineDispatch,...googleChrome071OfflineDispatch,...fieldEvidence069Dispatch,...hostileSignals067OfflineDispatch,inspectValueContext066,...expansion062OfflineDispatch,...expansionWorkflow062OfflineDispatch,...expansionMedia062OfflineDispatch,...adoption061OfflineDispatch,...workflow061OfflineDispatch,...diagnosticProvider061Dispatch,...lighthouse064Dispatch,...representationAdvice065OfflineDispatch,...artifact059Dispatch,...assessment059Dispatch,...artifact057Dispatch,...mining057OfflineDispatch,...workflowLocal056Dispatch,...parityArtifactDispatch,...addonOfflineDispatch,...disposableScenarios084Dispatch,...runEvidence084Dispatch,...batchOfflineDispatch};
+const localImplementations066={readGuide,writeArtifact,inspectAssetManifestFile,...peer074OfflineDispatch,...opencli073OfflineDispatch,...googleChrome071OfflineDispatch,...fieldEvidence069Dispatch,...hostileSignals067OfflineDispatch,inspectValueContext066,...expansion062OfflineDispatch,...expansionWorkflow062OfflineDispatch,...expansionMedia062OfflineDispatch,...adoption061OfflineDispatch,...workflow061OfflineDispatch,...diagnosticProvider061Dispatch,...lighthouse064Dispatch,...representationAdvice065OfflineDispatch,...artifact059Dispatch,...assessment059Dispatch,...artifact057Dispatch,...mining057OfflineDispatch,...workflowLocal056Dispatch,...parityArtifactDispatch,...addonOfflineDispatch,...disposableScenarios084Dispatch,...runEvidence084Dispatch,...batchOfflineDispatch};
 
 // Preserve synchronous versus Promise return contracts while guarding both surfaces.
 export const localArtifactDispatch=Object.fromEntries(Object.entries(localImplementations066).map(([name,fn])=>[name,function(...args){

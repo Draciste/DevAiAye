@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { readGuide } from './guide-resources.mjs';
 
 const root = new URL('../', import.meta.url);
 const read = path => JSON.parse(readFileSync(new URL(path, root), 'utf8'));
@@ -28,4 +29,16 @@ test('the distributed CLI starts and reports its release without attaching', () 
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(JSON.parse(result.stdout).version, read('RELEASE.json').version);
+});
+
+test('packaged release notes and stable guide IDs resolve before runtime setup', async () => {
+  const release = read('RELEASE.json');
+  const notes = await readGuide({ id: release.version });
+  assert.equal(notes.version, release.version);
+  assert.equal(notes.guide, release.changes);
+  assert.equal(notes.guideAnchor, release.changesAnchor);
+  assert.match(notes.text, new RegExp(release.version.replaceAll('.', '\\.')));
+  const section = await readGuide({ id: 'PRINT059' });
+  assert.equal(section.scope, 'section');
+  assert.match(section.text, /comparePrintMedia/);
 });

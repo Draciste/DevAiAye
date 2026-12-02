@@ -11,6 +11,10 @@ routes. Browser methods are library methods and `devaiaye_browser` action `dev`;
 offline methods are `parity METHOD --request-file JSON` and `devaiaye_artifact`.
 Registered capability is not proof of support in a particular Chrome or VM.
 
+`verifyGuide074` checks the complete local guide file for a catalogue
+method. To read the referenced section and its canonical content hash,
+use [`readGuide`](../CATALOG.md#reading-guides).
+
 ## Exact snapshot revisions
 
 `snapshotRevision074(tabId,{source:'aria'|'dom',selector?,maxItems?,baseHash?,

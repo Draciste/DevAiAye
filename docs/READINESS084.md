@@ -29,7 +29,7 @@ const current = await browser.observeContent(tabId, {
   markers: {loading: '#loading', challenge: '#human-check'},
   callBudgetMs: 30000,
   totalBudgetMs: 60000,
-  verificationGraceMs: 4000,
+  verificationGraceMs: 6000,
   capture: true
 });
 let active = current.continuation?.handle;
@@ -77,7 +77,7 @@ initial tuning values rather than measured universal service timings.
 | `callBudgetMs` | 30000, range 1–300000. Each next command is admitted against the remaining call and total deadlines. |
 | `requireWithinCallBudget` | `false`. With `true`, readiness must be established by a coherent sample received before the call deadline. A late match remains visible but cannot release a dependent workflow step. |
 | `totalBudgetMs` | 60000, range 1–300000. The absolute deadline starts at binding and includes time between continuations. Events and spinner changes do not renew it. |
-| `verificationGraceMs` | 4000, range 0–30000. Applied once per unresolved episode in a waiting policy, subject to the call and total budgets. |
+| `verificationGraceMs` | 6000, range 0–30000. Applied once per unresolved episode in a waiting policy, subject to the call and total budgets. |
 | `pollMs` | 500, range 10–5000. A host wait between bounded samples; no page timers are patched or enumerated. |
 | `capture` | `false`; `true` uses the existing bounded `readPage` route (16000 chars, 10000 nodes, 100 items, no form values). |
 | `allowNavigation` | `true`; reobserve document and URL epochs on the same exact owned/borrowed claim. `false` ends on a changed source. A transition's initiator is unknown unless separately observed. |

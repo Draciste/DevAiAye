@@ -1,5 +1,6 @@
 export const cliHelp={usage:'node tools/devaiaye.mjs --session UNIQUE [--state-root auto|ABSOLUTE_NATIVE_PATH] COMMAND ...',commands:[
  'catalog [--query TEXT] [--family NAME] [--surface dev|parity|library|cli|mcp] [--method ID] [--provider playwright-extension-pages] [--recipe NAME [--recipe-surface mcp]] [--offset N --limit N] [--full] [--minimal] [--runtime] [--output FRESH_JSON] (offline generated function catalogue; minimal exact method detail omits redundant family/depth; runtime identity only on request)',
+ 'guide ID [--full] [--archive ABSOLUTE_ZIP] [--output FRESH_JSON] (read one indexed documentation section or the entire document)',
  'schema [METHOD_OR_QUALIFIED_ID] (lazy JSON input contract; no browser) | parity METHOD --request-file JSON [--output FRESH_JSON] (image diff, validated extraction, run manifest, local trace viewer)',
  'Optional stdio MCP: node tools/devaiaye-mcp.mjs; portable isolated backend: node tools/portable-launch.mjs --help; docs/PARITY045_WORKFLOWS.md',
  'ai coverage|outcome|freshness|representations|provenance|progress|probe|capabilities|field|capsule|recovery --request-file JSON [--output FRESH_JSON] (offline evidence analysis; docs/AI044_WORKFLOWS.md)',

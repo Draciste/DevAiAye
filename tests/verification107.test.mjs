@@ -85,7 +85,7 @@ test('verification phrases use bounded multilingual matches rather than substrin
   assert.equal(phrase('control',text),null,text);
 });
 
-test('four seconds are passive, one episode survives rerenders, and content goals take priority',async()=>{
+test('six seconds are passive, one episode survives rerenders, and content goals take priority',async()=>{
  const heading={kind:'checking-interstitial-candidate',basis:{language:'de'}};
  const integration={kind:'verification-integration-present',basis:{provider:'google-recaptcha'}};
  const id={url:'https://fixture.test/',document:'fixture'};
@@ -99,15 +99,15 @@ test('four seconds are passive, one episode survives rerenders, and content goal
   const observation=await methods.observeContent.call(c,7,{capture:false,watch:false,pollMs:1000,callBudgetMs:8000,totalBudgetMs:9000,...options});
   return {observation,time};
  }
- assert.equal(validateReadinessRequest084().verificationGraceMs,4000);
- assert.equal(readiness084Schemas.observeContent.properties.verificationGraceMs.default,4000);
+ assert.equal(validateReadinessRequest084().verificationGraceMs,6000);
+ assert.equal(readiness084Schemas.observeContent.properties.verificationGraceMs.default,6000);
  const persistent=await observe(()=>({hints:[heading]}));
- assert.equal(persistent.time,4000);
+ assert.equal(persistent.time,6000);
  assert.equal(persistent.observation.stopReason,'verification-candidate-unresolved');
- assert.equal(persistent.observation.verification.episodes[0].graceDeadlineElapsedMs,4000);
+ assert.equal(persistent.observation.verification.episodes[0].graceDeadlineElapsedMs,6000);
  assert.equal(persistent.observation.verification.candidateEvidence.language,'de');
- const flicker=await observe(time=>({hints:time===1000?[]:[heading],goal:{matched:time>=3000}}),{goal:{selector:'#ready'},policy:'until-goal'});
- assert.equal(flicker.time,3000);
+ const flicker=await observe(time=>({hints:time===1000?[]:[heading],goal:{matched:time>=5000}}),{goal:{selector:'#ready'},policy:'until-goal'});
+ assert.equal(flicker.time,5000);
  assert.equal(flicker.observation.stopReason,'goal-observed');
  assert.equal(flicker.observation.verification.episodes.length,1);
  const snapshot=await observe(()=>({hints:[heading]}),{policy:'snapshot'});
@@ -118,6 +118,12 @@ test('four seconds are passive, one episode survives rerenders, and content goal
  assert.deepEqual(ordinary.observation.verification.providerIntegrations,['google-recaptcha']);
  const overridden=await observe(()=>({hints:[heading]}),{verificationGraceMs:2000});
  assert.equal(overridden.time,2000);
+ const disabled=await observe(()=>({hints:[heading]}),{verificationGraceMs:0});
+ assert.equal(disabled.time,0);
+ const shortCall=await observe(()=>({hints:[heading]}),{callBudgetMs:2500});
+ assert.equal(shortCall.time,2500);
+ const shortTotal=await observe(()=>({hints:[heading]}),{totalBudgetMs:3500});
+ assert.equal(shortTotal.time,3500);
 });
 
 test('AWS response evidence survives transport only at the documented status and stays on the original attempt',async()=>{

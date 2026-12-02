@@ -1,14 +1,15 @@
 import {batchEnvelope} from './browser-extraction.mjs';
 import {completeCliReadiness086,endCliReadinessError084} from './cli-readiness084.mjs';
 import {cleanupReadiness084} from './browser-readiness084.mjs';
-import {describeCliCommand082,validateCli082} from './cli-validation082.mjs';
+import {describeCliCommand082,validateCli082} from './cli/validation.mjs';
 import {errorFeedback076} from './feedback076.mjs';
 import {diagnosticsSetupFailure,watchSetupFailure} from './browser-diagnostics.mjs';
 import {OUTPUT_CONVENTIONS066} from './value-context066.mjs';
 import {stringifyData066,readText066,dataError066,dataProperty066} from './data-boundary066.mjs';
 import {mcpErrorResult} from './mcp-result.mjs';
 import {surfaceRecovery060} from './surface-recovery060.mjs';
-import {cliHelp as help} from './cli-help.mjs';
+import {readGuide} from './guide-resources.mjs';
+import {cliHelp as help} from './cli/help.mjs';
 import {describeCatalogue} from './function-catalogue.mjs';
 import {readStreamPage} from './cli-stream-page.mjs';
 import {localArtifactDispatch as parityArtifactDispatch} from './local-dispatch.mjs';
@@ -59,7 +60,7 @@ for(let i=0;i<argv.length;i++){
 }
 try{validateCli082(args,flags,booleans);}catch(e){console.error(JSON.stringify({ok:false,...mcpErrorResult(e)}));process.exit(1);}
 if(flags.output!==undefined&&(flags.help||flags.version||args[0]==='version')){console.error(JSON.stringify({ok:false,error:'--output is not supported with help or version',code:'CLI_OUTPUT_UNSUPPORTED'}));process.exit(1);}
-const offline=['catalog','schema','parity','ai','methods','advise','artifact','file','manifest','ocr','compare','doctor','structure','profile','source-map','styles','benchmark','asset','numeric','host','provider'].includes(args[0])||(args[0]==='trace'&&args[1]==='explain')||(args[0]==='network'&&args[1]==='compare')||(args[0]==='recipe'&&args[1]!=='run')||(args[0]==='session'&&['inspect','unlock'].includes(args[1]));
+const offline=['catalog','guide','schema','parity','ai','methods','advise','artifact','file','manifest','ocr','compare','doctor','structure','profile','source-map','styles','benchmark','asset','numeric','host','provider'].includes(args[0])||(args[0]==='trace'&&args[1]==='explain')||(args[0]==='network'&&args[1]==='compare')||(args[0]==='recipe'&&args[1]!=='run')||(args[0]==='session'&&['inspect','unlock'].includes(args[1]));
 const num=(key)=>{const v=flags[key];if(v===undefined)return undefined;if(typeof v!=='string'||!/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/.test(v)||!Number.isFinite(Number(v)))throw dataError066('invalid-numeric-option',{field:key});return Number(v);};
 let stdoutBudget;
 async function printInfo(value,exitCode=0,raw=false){
@@ -109,7 +110,7 @@ try{
  const claim=async tab=>{if(!client.leases.has(tab))await client.claim(tab);};
  const budget={output:flags.output,maxBytes:num('max-bytes'),chunkBytes:num('chunk-bytes')};
  const workRequest=command==='work'?validateCliWorkOutput(await request(),flags.output):undefined;
- const jsonOutput=flags.output!==undefined&&(['catalog','schema','parity','ai','work','native','cdp','extract','batch','discover','reader','trace','dom-watch','dev','profile','source-map','styles','benchmark','asset','numeric','host','provider','doctor','diagnostics'].includes(command)||command==='scope'&&a==='details');
+ const jsonOutput=flags.output!==undefined&&(['catalog','guide','schema','parity','ai','work','native','cdp','extract','batch','discover','reader','trace','dom-watch','dev','profile','source-map','styles','benchmark','asset','numeric','host','provider','doctor','diagnostics'].includes(command)||command==='scope'&&a==='details');
  const directOutput=['fetch','resource','response','capture','blob','resources','loaded-resource'].includes(command)||command==='observed'&&a==='export'||command==='recipe'&&a==='run';
  if(flags.output!==undefined&&!jsonOutput&&!directOutput)throw Object.assign(Error('--output is not supported for this command'),{code:'CLI_OUTPUT_UNSUPPORTED'});
  let outputCollision;
@@ -123,6 +124,7 @@ try{
  if(flags.measure===true)client.configureMetrics({enabled:true});
  failurePhase='dispatch';
  if(command==='dev'){const req=developerRequest;if(developerRegistry[req.method]?.kind!=='global'&&!originalHandleRecovery.has(req.method))await claim(Number(a));result=await client.developerFeature(Number(a),req);}
+ else if(command==='guide')result=await readGuide({id:a,full:flags.full,archive:flags.archive});
  else if(command==='catalog')result=describeCatalogue({query:flags.query,family:flags.family,surface:flags.surface,id:flags.method,provider:flags.provider,recipe:flags.recipe,recipeSurface:flags['recipe-surface'],offset:num('offset'),limit:num('limit'),full:flags.full===true,minimal:flags.minimal===true,...(flags.runtime!==undefined?{runtime:flags.runtime}: {})});
  else if(command==='schema')result=a!==undefined||flags.full?describeParityContract(a):{...describeCatalogue(),typedContracts:'schema METHOD; schema --full lists all typed names when METHOD is omitted'};
  else if(command==='parity'){if(!Object.hasOwn(parityArtifactDispatch,a))throw Error('Unknown parity operation');result=await parityArtifactDispatch[a](await request());}

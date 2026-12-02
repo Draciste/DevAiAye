@@ -16,3 +16,7 @@ During Chrome setup and maintenance, check the selected browser's built-in DevTo
 For live regression or exploratory testing, select relevant scenarios from [DevAiAye Battleground](DEVAIAYE_BATTLEGROUND.md).
 
 For version drift or updates, [check the installation and the public release](docs/RELEASES.md). A connected MCP process can retain the previous version until it reconnects.
+
+For instructions on a specific operation, use `guide METHOD` or call
+`devaiaye_artifact` with method `readGuide` and an exact `id`. Request `full`
+when the surrounding guide matters. [Guide reads and examples](CATALOG.md#reading-guides)

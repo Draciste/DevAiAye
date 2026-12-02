@@ -20,6 +20,30 @@ node bin/devaiaye.mjs schema browser.readPage
 
 Use `devaiaye_catalog` and `devaiaye_schema` for the same discovery over MCP. The catalogue indicates which operations are callable from CLI, MCP, or the Node library. It can be queried before attaching Chrome. Use `doctor` and scoped capability checks after configuration to establish actual availability.
 
+## Reading guides
+
+Read the relevant part of a guide before attaching a browser. Use an exact
+catalogue method, a guide ID, a known document path with its indexed anchor,
+or a release version. For grouped documents, catalogue results include the
+section's `guideId` and `guideAnchor` alongside the file path.
+
+```sh
+node bin/devaiaye.mjs guide browser.comparePrintMedia
+node bin/devaiaye.mjs guide PRINT059 --full
+node bin/devaiaye.mjs guide v0.5.17
+```
+
+Over MCP call `devaiaye_artifact` with `{"method":"readGuide","request":{"id":"PRINT059"}}`.
+In Node, import `readGuide` from `tools/browser-access.mjs` with the same
+request object. The result includes text, scope, version, byte count and SHA-256.
+`full: true` returns the containing document. Supply `archive` (CLI `--archive`)
+with an absolute path to the matching portable ZIP or the compact `.guides.zip`
+asset from the same [release](docs/RELEASES.md#install-a-verified-public-release).
+A compact pack has independently compressed sections. An ordinary release ZIP
+reads the containing Markdown entry. Both support offline reads without
+extracting the archive. A mismatched index or changed content produces a
+diagnostic. Omit `archive` to use the installed guides.
+
 The MCP surface lists rows with registered MCP invocations. Each row keeps
 its original `via` value and exposes `invoke.mcp`. Use its `schemaId`
 when present, including `mcp.browser.attach` for the attach wrapper.

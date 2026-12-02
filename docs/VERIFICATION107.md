@@ -4,7 +4,7 @@ Use `browser.pageReadiness` for one read. Use `browser.observeContent`
 for a bounded wait on a claimed tab. An explicit `goal` and `expectedURL`
 identify the content you need. If the result has a continuation handle,
 `browser.continueContent` checks the same tab again. The default verification
-grace is four seconds from the first observed signal in an unresolved episode.
+grace is six seconds from the first observed signal in an unresolved episode.
 The caller can set `verificationGraceMs`; the call and total budgets still apply.
 
 ## What identifies the verification

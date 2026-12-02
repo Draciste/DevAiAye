@@ -62,4 +62,4 @@ For MCP, use the same session name with `devaiaye_browser`. For a selected
 ARIA or DOM snapshot, look up the typed developer route
 `browser.observeRetained082` in `devaiaye_catalog`. This route requests a
 bounded retained original in addition to the snapshot. Its handle belongs to
-that MCP session. See [snapshot options](OBSERVATION082.md).
+that MCP session. See [snapshot options](guides/observation-evidence.md#scoped-observation).

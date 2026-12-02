@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import re
+import runpy
 import subprocess
 import tempfile
 import zipfile
@@ -44,7 +45,7 @@ def build(destination, expected_tag=None):
     destination = destination.resolve()
     destination.mkdir(parents=True, exist_ok=True)
     stem = f"{PROJECT}-{tag}"
-    names = [stem + ".zip", stem + ".manifest.json", "SHA256SUMS"]
+    names = [stem + ".zip", stem + ".manifest.json", stem + ".guides.zip", "SHA256SUMS"]
     if any((destination / n).exists() for n in names):
         raise FileExistsError("Use an empty output directory for release assets")
     with tempfile.TemporaryDirectory(dir=destination) as tmp:
@@ -68,9 +69,11 @@ def build(destination, expected_tag=None):
             info.create_system = 3
             info.external_attr = 0o100644 << 16
             archive.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED)
+            pack = runpy.run_path(str(ROOT / "tools/build-guide-pack.py"))
+            (stage / names[2]).write_bytes(pack["compact_from_release"](archive, version))
         (stage / names[1]).write_bytes(data)
-        sums = "".join(f"{hashlib.sha256((stage / n).read_bytes()).hexdigest()}  {n}\n" for n in names[:2])
-        (stage / names[2]).write_bytes(sums.encode())
+        sums = "".join(f"{hashlib.sha256((stage / n).read_bytes()).hexdigest()}  {n}\n" for n in names[:-1])
+        (stage / names[-1]).write_bytes(sums.encode())
         for n in names:
             (stage / n).replace(destination / n)
     print(f"{stem} {commit} ({len(inventory)} source files)")

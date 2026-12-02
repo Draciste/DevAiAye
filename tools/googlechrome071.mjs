@@ -5,7 +5,7 @@ import {summarizePerformanceBaseline071} from './performance-baseline071.mjs';
 import {analyzeOffline071,offline071Methods,offlineSnapshot071Schema,offlineAnalysis071Schema} from './browser-offline071.mjs';
 import {diagnoseExtensionLifecycle071,extensionLifecycle071Schema} from './extension-api071.mjs';
 import {compute071Methods,compute071Schemas} from './browser-compute071.mjs';
-import {lighthouseCompareSchema064} from './lighthouse-results064.mjs';
+import {lighthouseCompareSchema064} from './lighthouse/results.mjs';
 import {inspectData066} from './data-boundary066.mjs';
 const object=x=>x&&typeof x==='object'&&!Array.isArray(x);
 const fields=(o,keys)=>{inspectData066(o,{maxBytes:4096,maxNodes:40,phase:'input'});if(!object(o)||Object.keys(o).some(k=>!keys.includes(k)))throw Error('Invalid vitals options');};

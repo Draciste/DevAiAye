@@ -1,3 +1,4 @@
+import {guideFields} from './guide-resources.mjs';
 import {attachMcpSchemaId085,browserMcpInvocation085} from './browser-entry-contract085.mjs';
 import {runtimeIdentity083} from './runtime-identity083.mjs';
 import {inspectData066} from './data-boundary066.mjs';
@@ -8,7 +9,7 @@ import {opencli073Schemas,opencli073OfflineSchemas,opencli073Families} from './o
 import {googleChrome071OfflineSchemas} from './googlechrome071.mjs';
 import {fieldRecipes069,fieldResultHints069,fieldResultContracts079,scopedFieldRecipes069} from './field-recipes069.mjs';
 import {fieldEvidence069Schemas} from './field-evidence069.mjs';
-import {lighthouse064Dispatch} from './lighthouse-provider064.mjs';
+import {lighthouse064Dispatch} from './lighthouse/provider.mjs';
 import {expansion062Schemas,expansion062OfflineSchemas} from './evidence-expansion062.mjs';
 import {expansionWorkflow062Schemas,expansionWorkflow062OfflineSchemas} from './workflow-expansion062.mjs';
 import {expansionMedia062Schemas,expansionMedia062OfflineSchemas} from './media-expansion062.mjs';
@@ -17,7 +18,7 @@ import {BrowserAccess} from './browser-access.mjs';
 import {developerRegistry} from './developer-features.mjs';
 import {localArtifactDispatch} from './local-dispatch.mjs';
 import {describeParityContract} from './parity-contract.mjs';
-import {cliHelp,cliCommandSyntax} from './cli-help.mjs';
+import {cliHelp,cliCommandSyntax} from './cli/help.mjs';
 import {scopedTargetDiscovery100} from './scoped-control-capability100.mjs';
 
 // Navigation metadata, not a second dispatcher or a claim of runtime support.
@@ -81,6 +82,7 @@ const aliases={
  'browser.setMappedLogpoint':'source mapped logpoint exact script binding child session',
  'browser.readLogpoint':'logpoint child session retained samples',
  'browser.closeLogpoint':'logpoint child session cleanup',
+ 'local.readGuide':'documentation handbook manual guide pack section read instructions notes historical release',
  'browser.stopCPUProfile':'CPU trace cleanup finish export finishExportId profiler stream recovery',
  'browser.scriptSources':'CDP child session script inventory',
  'browser.sourceMapInfo':'CDP child session source map',
@@ -359,7 +361,7 @@ function registry(){
    schemaArgument:'arguments',invoke:{mcp},limits,implementation:'tools/devaiaye-mcp.mjs'});
  }
  for(const name of Object.keys(localArtifactDispatch)){
-  const c=typed.get(name),workflowEvidence=['listDisposableScenarios084','runDisposableScenario084','readWorkflowRun084','exportWorkflowReplay084'].includes(name);rows.push({id:'local.'+name,name,family:workflowEvidence?'workflow':peer074Families[name]??opencli073Families[name]??(googleChrome071Families[name]?googleChrome071Families[name]:lighthouse064Local.has(name)?'diagnostics':expansion062Local.has(name)?expansion062Family(name):diagnostic061Local.has(name)?'diagnostics':name.startsWith('batch')||/^(saveSiteAdapter|loadSiteAdapter|listSiteAdapters)$/.test(name)?'workflow':/Addon/.test(name)?'addons':'local'),surface:'parity',role:'operation',guide:workflowEvidence?'docs/CUA_INSPIRED084.md':name==='writeArtifact'?'docs/MEDIA083.md':peer074OfflineSchemas[name]?'docs/PEER074.md':opencli073OfflineSchemas[name]?'docs/OPENCLI073.md':googleChrome071OfflineSchemas[name]?'docs/GOOGLECHROME071.md':fieldEvidence069Schemas[name]?'docs/FIELD069.md':name==='assessHostileSignals067'?'docs/ATTACK067.md':name==='inspectValueContext066'?'docs/HARDENING066.md':name==='assessRepresentations065'?'docs/PEER065.md':lighthouse064Local.has(name)?'docs/LIGHTHOUSE064.md':expansion062Local.has(name)?'docs/EXPANSION062.md':adoption061Local.has(name)?'docs/ADOPTION061.md':name==='inspectBrowserArtifact'?'docs/ARTIFACT059.md':name==='assessBrowserEvidence'?'docs/EVIDENCE059.md':['analyzeEncodedArtifact','assessAccessOutcome','compareImageEvidence','assessExtractionCoverage'].includes(name)?'docs/DATAMINING057.md':['checkRawSyntax','summarizeWorkflowEvents'].includes(name)?'docs/WORKFLOWS056.md':name.startsWith('batch')?'docs/BATCH047_WORKFLOWS.md':/Addon/.test(name)?'docs/SERVICE046_WORKFLOWS.md':'docs/PARITY045_WORKFLOWS.md',schemaAvailable:!!c?.inputSchema,inputSchema:c?.inputSchema??null,...(c?.inputSchema?{schemaArgument:'request'}:{}),scope:activeDiagnostic061.has(name)?'authorized-local-browser-provider':'local',...(c?.activity?{activity:c.activity}:{}),invoke:{cli:`parity ${name} --request-file JSON`,mcp:{tool:'devaiaye_artifact',method:name}},limits:activeDiagnostic061.has(name)?(name==='runLighthouseAudit'||lighthouse064Active.has(name)?'HIGH COST: connects to an explicitly authorized local browser provider and navigates/reloads the selected URL; requests and state changes can occur. Sensitive report is written to a fresh artifact.':'HIGH COST: connects to an explicitly authorized local browser provider and captures a heap snapshot; target pauses and sensitive data and memory overhead are possible.'):c?.description??'Local operation; may write artifacts or invoke explicitly selected tools. Inspect exact input contract.',implementation:'tools/local-dispatch.mjs',...(fieldResultHints069['local.'+name]?{resultHint:fieldResultHints069['local.'+name]}:{})});
+  const c=typed.get(name),workflowEvidence=['listDisposableScenarios084','runDisposableScenario084','readWorkflowRun084','exportWorkflowReplay084'].includes(name);rows.push({id:'local.'+name,name,family:workflowEvidence?'workflow':peer074Families[name]??opencli073Families[name]??(googleChrome071Families[name]?googleChrome071Families[name]:lighthouse064Local.has(name)?'diagnostics':expansion062Local.has(name)?expansion062Family(name):diagnostic061Local.has(name)?'diagnostics':name.startsWith('batch')||/^(saveSiteAdapter|loadSiteAdapter|listSiteAdapters)$/.test(name)?'workflow':/Addon/.test(name)?'addons':'local'),surface:'parity',role:'operation',guide:name==='readGuide'?'CATALOG.md':workflowEvidence?'docs/CUA_INSPIRED084.md':name==='writeArtifact'?'docs/guides/media-diagnostics.md#media-diagnostics':peer074OfflineSchemas[name]?'docs/PEER074.md':opencli073OfflineSchemas[name]?'docs/OPENCLI073.md':googleChrome071OfflineSchemas[name]?'docs/GOOGLECHROME071.md':fieldEvidence069Schemas[name]?'docs/FIELD069.md':name==='assessHostileSignals067'?'docs/ATTACK067.md':name==='inspectValueContext066'?'docs/HARDENING066.md':name==='assessRepresentations065'?'docs/PEER065.md':lighthouse064Local.has(name)?'docs/LIGHTHOUSE064.md':expansion062Local.has(name)?'docs/EXPANSION062.md':adoption061Local.has(name)?'docs/ADOPTION061.md':name==='inspectBrowserArtifact'?'docs/ARTIFACT059.md':name==='assessBrowserEvidence'?'docs/guides/observation-evidence.md#evidence':['analyzeEncodedArtifact','assessAccessOutcome','compareImageEvidence','assessExtractionCoverage'].includes(name)?'docs/DATAMINING057.md':['checkRawSyntax','summarizeWorkflowEvents'].includes(name)?'docs/WORKFLOWS056.md':name.startsWith('batch')?'docs/BATCH047_WORKFLOWS.md':/Addon/.test(name)?'docs/SERVICE046_WORKFLOWS.md':'docs/PARITY045_WORKFLOWS.md',schemaAvailable:!!c?.inputSchema,inputSchema:c?.inputSchema??null,...(c?.inputSchema?{schemaArgument:'request'}:{}),scope:activeDiagnostic061.has(name)?'authorized-local-browser-provider':'local',...(c?.activity?{activity:c.activity}:{}),invoke:{cli:`parity ${name} --request-file JSON`,mcp:{tool:'devaiaye_artifact',method:name}},limits:activeDiagnostic061.has(name)?(name==='runLighthouseAudit'||lighthouse064Active.has(name)?'HIGH COST: connects to an explicitly authorized local browser provider and navigates/reloads the selected URL; requests and state changes can occur. Sensitive report is written to a fresh artifact.':'HIGH COST: connects to an explicitly authorized local browser provider and captures a heap snapshot; target pauses and sensitive data and memory overhead are possible.'):c?.description??'Local operation; may write artifacts or invoke explicitly selected tools. Inspect exact input contract.',implementation:'tools/local-dispatch.mjs',...(fieldResultHints069['local.'+name]?{resultHint:fieldResultHints069['local.'+name]}:{})});
  }
  const manifest=rows.find(row=>row.id==='local.inspectAssetManifestFile');
  Object.assign(manifest,{
@@ -389,7 +391,7 @@ function registry(){
  for(const [name,syntax] of commands){
   const id='cli.'+name;
   const capability=requiredCapability(id);
-  rows.push({id,name,family:['catalog','schema','methods','advise','provider','version'].includes(name)?'gateway':classify(name),surface:'cli',role:'command-family',scope:'command-specific',schemaAvailable:false,guide:'CATALOG.md',...(capability?{requiredCapability:capability}:{}),invoke:{cli:[...new Set(syntax)],mcp:null},limits:'CLI command family; this description does not expose it as an MCP action. Inspect subcommand and options.',implementation:'tools/devaiaye.mjs'});
+  rows.push({id,name,family:['catalog','guide','schema','methods','advise','provider','version'].includes(name)?'gateway':classify(name),surface:'cli',role:'command-family',scope:'command-specific',schemaAvailable:false,guide:'CATALOG.md',...(capability?{requiredCapability:capability}:{}),invoke:{cli:[...new Set(syntax)],mcp:null},limits:'CLI command family; this description does not expose it as an MCP action. Inspect subcommand and options.',implementation:'tools/devaiaye.mjs'});
  }
  const cliAsset=rows.find(row=>row.id==='cli.asset');
  cliAsset.guide='docs/RICH040_WORKFLOWS.md';
@@ -401,6 +403,11 @@ function registry(){
  ];
  // Navigation aliases remain one source of descriptive metadata; validate against real entries.
  for(const f of Object.values(families))for(const k of ['small','expanded'])f[k]=f[k].map(id=>id.replace(/^parity\./,'local.'));
+ for (const row of rows) {
+  const dev=row.id.startsWith('browser.')?developerRegistry[row.name]:undefined;
+  if(dev?.guideAnchor && row.guide===dev.guide) Object.assign(row,{guideId:dev.guideId,guideAnchor:dev.guideAnchor});
+  else Object.assign(row,guideFields(row.guide));
+ }
  cached=rows.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);return cached;
 }
 export function catalogueCoverage(){const rows=registry();const local=rows.filter(x=>x.surface==='parity');const provider=local.filter(x=>x.activity?.browserContact==='local-authorized').length;const localProcess=local.filter(x=>x.activity?.browserContact==='may-launch-local').length;return {total:rows.length,developer:Object.keys(developerRegistry).length,local:local.length,offline:local.length-provider-localProcess,localProcess,provider,library:rows.filter(x=>x.invoke.library).length,cli:rows.filter(x=>x.surface==='cli').length,typed:rows.filter(x=>x.schemaAvailable).length};}
@@ -437,6 +444,7 @@ function describeCatalogueCore083(o={}){
  if(o.recipe!==undefined){
   if(typeof o.recipe!=='string'||!Object.hasOwn(fieldRecipes069,o.recipe)||['query','family','surface','id','offset','limit'].some(k=>o[k]!==undefined)||o.full===true)throw Error('Select one known recipe without other filters');
   const recipe=structuredClone(fieldRecipes069[o.recipe]);
+  if(recipe.guide)Object.assign(recipe,guideFields(recipe.guide));
   const variant=o.provider&&Object.hasOwn(scopedFieldRecipes069,o.recipe)?scopedFieldRecipes069[o.recipe]:null;
   const steps=(variant?structuredClone(variant.steps):recipe.steps).map(step=>{
    if(!step.method)return step;
@@ -462,7 +470,7 @@ function describeCatalogueCore083(o={}){
  }
  if(o.id){if(o.query||o.family||o.surface||o.offset!==undefined||o.limit!==undefined)throw Error('Select exact ID or filters, not both');let matches=all.filter(x=>x.id===o.id);if(!matches.length)matches=all.filter(x=>x.name===o.id&&x.id!==attachMcpSchemaId085);if(matches.length!==1)throw Error(matches.length?'Ambiguous method; use exact catalogue ID':'Unknown catalogue ID');const item=matches[0];return {kind:'function-detail',item:{...structuredClone(item),...providerRoute(item,o.provider)},...(o.minimal?{}:{depth:depthRoutes080(families[item.family],all)}),schema:item.schemaAvailable?'included':'not-available; method implementation/guide authoritative',availability:'not-probed',warning:methodWarning(item),familyBoundary:families[item.family].boundary};}
  const inScope=all.filter(x=>(!o.family||x.family===o.family)&&(!o.surface||matchesSurface(x,o.surface)));
- const filtered=inScope.filter(x=>!o.query||matchesQuery(o.query,`${x.id} ${x.family} ${x.guide?.split('/').at(-1)} ${families[x.family].purpose} ${aliases[x.id]??''}`));
+ const filtered=inScope.filter(x=>!o.query||matchesQuery(o.query,`${x.id} ${x.family} ${x.guide?.split('/').at(-1)} ${x.guideId??''} ${x.guideAnchor??''} ${families[x.family].purpose} ${aliases[x.id]??''}`));
  if(o.surface==='mcp'||o.query){
   const priority=new Map(mcpEntrypoints.map((id,index)=>[id,index]));
   const rank=row=>priority.get(row.id)??mcpEntrypoints.length;
@@ -475,7 +483,7 @@ function describeCatalogueCore083(o={}){
   ...(o.query&&aliases[x.id]?{invoke:structuredClone(x.invoke),boundary:methodWarning(x),familyBoundary:families[x.family].boundary}:{})});
  if(o.full)return {kind:'full-function-manifest',warning:'HIGH CONTEXT OUTPUT: entire selected registry with scope/route metadata; input schemas are still fetched one method at a time.',coverage,matched:filtered.length,items:filtered.map(({inputSchema,...x})=>structuredClone(x)),depth:Object.fromEntries(Object.entries(families).map(([id,depth])=>[id,depthRoutes080(depth,all,o.surface)])),availability:'registration only; no execution or probing'};
  if(o.query||o.family||o.surface||o.offset!==undefined||o.limit!==undefined){const offset=o.offset??0,limit=o.limit??20;return {kind:'function-page',matched:filtered.length,offset,returned:filtered.slice(offset,offset+limit).length,nextOffset:offset+limit<filtered.length?offset+limit:null,items:filtered.slice(offset,offset+limit).map(brief),detail:'catalog --method EXACT_ID',...(suggestions.length?{suggestions}:{}),...(o.query?{relatedRecipes:{matched:relatedRecipes.length,items:relatedRecipes.slice(0,5),limits:'At most five task recipes matching query words; independent of method family/surface filters.'}}:{}),...(o.family?{depth:depthRoutes080(families[o.family],all,o.surface)}:{}),limits:'Filtered page, not complete catalogue; registration is not runtime availability.'};}
- return {kind:'function-index',coverage,mcpEntrypoints:{ids:mcpEntrypoints.slice(),list:{surface:'mcp',family:'gateway'}},recipes:{ids:Object.keys(fieldRecipes069),detail:'catalog --recipe NAME; optional task routes over existing methods'},families:Object.entries(families).map(([id,f])=>({id,purpose:f.purpose,count:all.filter(x=>x.family===id).length})),next:'catalog --family NAME | --query WORDS | --method EXACT_ID; --full for complete metadata (HIGH OUTPUT)',guidance:'CATALOG.md',limits:'Discovery only. Full/complex routes remain available; compact output does not imply cheap acquisition or complete data.'};
+ return {kind:'function-index',coverage,mcpEntrypoints:{ids:mcpEntrypoints.slice(),list:{surface:'mcp',family:'gateway'}},recipes:{ids:Object.keys(fieldRecipes069),detail:'catalog --recipe NAME; optional task routes over existing methods'},families:Object.entries(families).map(([id,f])=>({id,purpose:f.purpose,count:all.filter(x=>x.family===id).length})),next:'catalog --family NAME | --query WORDS | --method EXACT_ID; --full for complete metadata (HIGH OUTPUT)',guidance:'CATALOG.md',readGuide:'guide ID [--full] | devaiaye_artifact readGuide {id, full?}',limits:'Discovery only. Full/complex routes remain available; compact output does not imply cheap acquisition or complete data.'};
 }
 export function describeCatalogue(o={}){inspectData066(o,{maxBytes:262144,phase:'input'});if(o.runtime!==undefined&&typeof o.runtime!=='boolean')throw Error('Invalid runtime flag');const {runtime,...request}=o;const result=describeCatalogueCore083(request);return runtime?{...result,runtimeIdentity:runtimeIdentity083()}:result;}
 const catalogueText={type:'string',minLength:1,maxLength:256,pattern:'\\S'};

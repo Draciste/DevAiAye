@@ -8,7 +8,7 @@ connection and claimed tab. `node tools/devaiaye.mjs dev TAB --session OWN
 `"handle":{...}` saved from the original operation, in the same session and tab.
 Use `dev --help` and `methods --detail --method ID` for the small catalogue.
 Load the detailed notes only for the selected task:
-[media](MEDIA040_NOTES.md), application models (local project material),
+[media](guides/media-diagnostics.md#media-evidence), application models (local project material),
 [diagnostics](DIAGNOSTICS040_NOTES.md).
 
 ## Playback, audio, motion and editor models

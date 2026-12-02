@@ -1,5 +1,5 @@
-import {resolveLighthouseEndpoint064} from './lighthouse-plan064.mjs';
-import {lighthouseAuditSchema064} from './lighthouse-provider064.mjs';
+import {resolveLighthouseEndpoint064} from './lighthouse/plan.mjs';
+import {lighthouseAuditSchema064} from './lighthouse/provider.mjs';
 import {createRequire} from 'node:module';
 import {captureHeap061,analyzeHeap061,analyzeTrace061,lighthouse061,diagnostic061Schemas} from './diagnostic-adoption061.mjs';
 

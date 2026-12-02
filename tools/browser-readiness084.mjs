@@ -19,7 +19,7 @@ const markerNames=['ready','empty','error','login','challenge','loading'];
 const verificationLabelSources=new Set(['aria-labelledby','aria-label','button-value-attribute','associated-label','visible-control-text']);
 const verificationKinds=new Set(['verification-control-candidate','verification-frame-candidate','checking-interstitial-candidate']);
 const verificationProviders=new Set(['cloudflare-turnstile','google-recaptcha','hcaptcha','datadome']);
-const verificationGraceMs=4000;
+const verificationGraceMs=6000;
 const nativePendingState=native=>native?.status==='loading'||!!native?.pendingUrl;
 const nativeBinding=(s,url)=>!s.native?.url?'scope-unverified':s.native.url===url?'same-url-document-unverified':
  s.transitions.some(t=>t.from===s.native.url)?'prior-source':'scope-unverified';

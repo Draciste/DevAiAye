@@ -18,16 +18,30 @@ A Git checkout reports its revision and working-tree state. The published ZIP in
 Starting with **0.5.18**, choose the named ZIP attached to the release. Substitute the intended tag everywhere in this example. Use a new directory for the download and another for extraction.
 
 ```text
-gh release download v0.5.18 --repo Draciste/DevAiAye --dir downloads --pattern "DevAiAye-v0.5.18.zip"
-gh release verify v0.5.18 --repo Draciste/DevAiAye
-gh release verify-asset v0.5.18 downloads/DevAiAye-v0.5.18.zip --repo Draciste/DevAiAye
+gh release download v0.5.19 --repo Draciste/DevAiAye --dir downloads --pattern "DevAiAye-v0.5.19.zip"
+gh release verify v0.5.19 --repo Draciste/DevAiAye
+gh release verify-asset v0.5.19 downloads/DevAiAye-v0.5.19.zip --repo Draciste/DevAiAye
 ```
 
-The same verification command accepts the attached `DevAiAye-v0.5.18.manifest.json` and `SHA256SUMS` after downloading them. GitHub's automatically generated source archives have a different verification path. For a Git installation, fetch from the trusted remote and compare the tag's resolved **commit**, including for annotated tags, before selecting it. Older releases have only the evidence actually published with them. [GitHub release verification](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/verify-release-integrity)
+The same verification command accepts the attached `DevAiAye-v0.5.19.manifest.json` and `SHA256SUMS` after downloading them. GitHub's automatically generated source archives have a different verification path. For a Git installation, fetch from the trusted remote and compare the tag's resolved **commit**, including for annotated tags, before selecting it. Older releases have only the evidence actually published with them. [GitHub release verification](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/verify-release-integrity)
 
 Extract the verified ZIP into an empty installation directory using the native archive tool. Run `npm run setup` in the extracted directory and check `node bin/devaiaye.mjs version`. For an existing managed installation, preserve its state root, bridge settings and session ownership. Point new clients at the qualified installation. Use the MCP catalogue's runtime identity to inspect the connected process. Leave a working previous installation available until the new invocation succeeds. For shared dependencies, keep the installation channel and package manager that own them.
 
+The standard portable ZIP includes readable Markdown. From 0.5.19, releases also
+provide a `.guides.zip` asset for random access to individual sections.
+Verify that asset with the same `gh release verify-asset` command before use.
+
 ## Maintainer release procedure
+
+After editing a guide, run `python tools/build-guide-pack.py --write-index`.
+Commit the index with the Markdown. `--check` verifies the canonical UTF-8
+contents and section offsets on every supported OS. Release notes for an
+existing series belong in its existing document, with a unique guide marker,
+a changelog link, and matching `RELEASE.json` changes path and anchor.
+Both published ZIPs are tested directly on all three platforms. To build a dedicated
+data-only pack with one independently compressed entry per indexed section,
+run `python tools/build-guide-pack.py --archive FRESH_PATH.zip`. The authoring
+tool uses Python's standard library. Installed guide reads use Node.js.
 
 1. Keep unpublished work identifiable by its commit and local changes. If a distinct local build already used a version, record it as a local build and allocate a fresh patch version for a different public payload. Keep the product manifest, package versions, lockfile root, changelog, CLI and MCP consistent. Third-party dependencies retain their upstream versions.
 2. Commit the intended source, create an annotated `vX.Y.Z` tag on that commit and push the branch and new tag together with `git push --atomic origin main refs/tags/vX.Y.Z`. A tag selects a candidate. The portability workflow builds one ZIP from the committed tree and tests those bytes on each operating system. A simultaneous branch push defers to the tag run.

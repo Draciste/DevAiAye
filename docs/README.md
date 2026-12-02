@@ -1,5 +1,12 @@
 # DevAiAye documentation
 
+Read a specific section with `devaiaye guide ID` or the MCP `devaiaye_artifact`
+method `readGuide`. Add `--full` or `full: true` for its entire document.
+[Guide IDs and archive access](../CATALOG.md#reading-guides)
+
+- [Capture and print](guides/capture-and-print.md) · [Observation and evidence](guides/observation-evidence.md) · [Media diagnostics](guides/media-diagnostics.md)
+- [0.4 release notes](releases/0.4.md) · [0.5 release notes](releases/0.5.md) · [Original individual files through v0.5.18](https://github.com/Draciste/DevAiAye/tree/v0.5.18/docs/releases)
+
 - [Setup and portability](PORTABILITY.md) · [Connect an existing Chrome profile](CONNECTION077.md) · [Scoped Playwright Extension](EXTENSION092.md)
 - [Function catalogue and schemas](../CATALOG.md) · [AI skill](../SKILL.md) · [Capabilities](CAPABILITIES.md)
 - [Browser access](ACCESS_WORKFLOWS.md) · [Data extraction](MINING_WORKFLOWS.md) · [Actions and evidence](FIELDWORK090.md) · [Batch workflows](BATCH047_WORKFLOWS.md)

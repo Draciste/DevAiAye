@@ -181,6 +181,7 @@ function chromeEffectTargetCode(tabId,lease,body){
 }
 
 export {redactError};
+export {readGuide} from './guide-resources.mjs';
 const browserAdmission = new AsyncLocalStorage();
 export function withBrowserAdmission(signal, work) {
  return browserAdmission.run(signal, work);

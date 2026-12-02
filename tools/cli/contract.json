@@ -2,6 +2,7 @@
   "dev": [
     "request-file"
   ],
+  "guide": ["full", "archive"],
   "catalog": [
     "provider",
     "family",

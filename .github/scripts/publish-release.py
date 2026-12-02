@@ -24,17 +24,22 @@ def publish(folder, tag, commit):
     if not match or not re.fullmatch(r"[a-f0-9]{40}", commit):
         raise ValueError("A stable tag and the tested commit are required")
     stem = "DevAiAye-" + tag
-    names = [stem + ".zip", stem + ".manifest.json", "SHA256SUMS"]
+    names = [stem + ".zip", stem + ".manifest.json", stem + ".guides.zip", "SHA256SUMS"]
     hashes = {n: hashlib.sha256((folder / n).read_bytes()).hexdigest() for n in names}
-    expected = "".join(f"{hashes[n]}  {n}\n" for n in names[:2]).encode()
+    expected = "".join(f"{hashes[n]}  {n}\n" for n in names[:-1]).encode()
     manifest = json.loads((folder / names[1]).read_bytes())
     with zipfile.ZipFile(folder / names[0]) as bundle:
         if bundle.read("RELEASE-BUILD.json") != (folder / names[1]).read_bytes():
             raise ValueError("External manifest differs from the tested archive inventory")
         rows = bundle.read("CHANGELOG.md").decode().splitlines()
-        changes = next(row.split("|")[3].split(" [Notes]")[0].strip()
-                       for row in rows if row.startswith("| [" + tag[1:] + "]("))
-    if (folder / names[2]).read_bytes() != expected or (
+        row, = [r for r in rows if r.startswith("| [" + tag[1:] + "](")]
+        meta = json.loads(bundle.read("RELEASE.json"))
+        path, anchor = meta["changes"], meta["changesAnchor"]
+        if (f"[Notes]({path}#{anchor})" not in row or
+                f'<a name="{anchor}"></a>\n<!-- guide: RELEASE_{tag[1:]} -->' not in bundle.read(path).decode()):
+            raise ValueError("Changelog and release manifest must identify the same release notes")
+        changes = row.split("|")[3].split(" [Notes]")[0].strip()
+    if (folder / names[-1]).read_bytes() != expected or (
         manifest["repository"], manifest["version"], manifest["tag"], manifest["commit"]
     ) != (REPO, tag[1:], tag, commit):
         raise ValueError("The tested asset set does not match this release")
@@ -56,11 +61,14 @@ def publish(folder, tag, commit):
             ):
                 raise ValueError("A newer stable release is already public")
         if not release:
-            notes = changes + "\n\nVerified portable source bundle, file inventory and SHA-256 checksums. " + (
-                f"[Changes and update instructions](https://github.com/{REPO}/blob/{tag}/CHANGELOG.md)."
+            notes = changes + "\n\nVerified portable source bundle, compact guide pack, file inventory and SHA-256 checksums. " + (
+                f"[Release notes](https://github.com/{REPO}/blob/{tag}/{path}#{anchor}) · "
+                f"[Update instructions](https://github.com/{REPO}/blob/{tag}/docs/RELEASES.md)."
             )
+            notes_file = folder / "release-notes.md"
+            notes_file.write_text(notes, encoding="utf-8")
             gh("release", "create", tag, "--repo", REPO, "--verify-tag", "--draft",
-               "--title", "DevAiAye " + tag[1:], "--notes", notes)
+               "--title", "DevAiAye " + tag[1:], "--notes-file", str(notes_file))
             draft = json.loads(gh("release", "view", tag, "--repo", REPO, "--json", "databaseId"))
             release = api("releases/" + str(draft["databaseId"]))
         if not release["draft"]:
@@ -120,6 +128,8 @@ def publish_tested_run(tag, run_id):
         gh("run", "download", run_id, "-R", REPO, "--name", proof["BUNDLE"], "--dir", str(folder))
         if hashlib.sha256((folder / ("DevAiAye-" + tag + ".zip")).read_bytes()).hexdigest() != proof["DIGEST"]:
             raise ValueError("Download differs from the archive used by the platform matrix")
+        if hashlib.sha256((folder / ("DevAiAye-" + tag + ".guides.zip")).read_bytes()).hexdigest() != proof["GUIDES_DIGEST"]:
+            raise ValueError("Download differs from the guide pack used by the platform matrix")
         publish(folder, tag, commit)
 
 

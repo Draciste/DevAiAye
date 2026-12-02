@@ -4,9 +4,9 @@ import {pathToFileURL} from 'node:url';
 import {writeSync} from 'node:fs';
 import {createHash,randomUUID} from 'node:crypto';
 import {platform,arch,freemem,totalmem,loadavg} from 'node:os';
-import {readBounded061} from './read061-diagnostic.mjs';
-import {lighthouseConfig064,lighthouseFlagsForMode064,validateCapturedLighthouseFlags064,resolveLighthouseEndpoint064,lhFail064} from './lighthouse-plan064.mjs';
-import {summarizeLighthouse064,legacyLighthouseSummary064} from './lighthouse-results064.mjs';
+import {readBounded061} from '../read061-diagnostic.mjs';
+import {lighthouseConfig064,lighthouseFlagsForMode064,validateCapturedLighthouseFlags064,resolveLighthouseEndpoint064,lhFail064} from './plan.mjs';
+import {summarizeLighthouse064,legacyLighthouseSummary064} from './results.mjs';
 
 const {options:o,operation,endpoint,outputFiles}=workerData;
 let browser,page,owned=false,flow,aborted=false,dispatched=false,activeTimespan=false;

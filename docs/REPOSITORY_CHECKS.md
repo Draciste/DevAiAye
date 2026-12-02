@@ -2,6 +2,17 @@
 
 For live browser coverage, choose scenarios from [DevAiAye Battleground](../DEVAIAYE_BATTLEGROUND.md) that exercise the changed behavior and its neighboring paths.
 
+## 0.5.19 guide and readiness qualification
+
+The Windows qualification includes 188 tests with disposable Google Chrome,
+FFmpeg and ffprobe enabled. Guide checks exercise every indexed document and
+section, historical aliases, wrong-version and damaged archives, real stdio MCP,
+and the packaged CLI. A Lighthouse worker loads the installed provider and
+returns the expected diagnostic for incompatible replay data. Readiness checks
+cover the six-second default, earlier completion, shorter budgets and zero grace.
+The [tag workflow](https://github.com/Draciste/DevAiAye/actions/workflows/portability.yml)
+records results for the same two release assets on Windows, Linux and macOS.
+
 ## 0.5.18 release qualification
 
 The Windows x64 checkout passed all 181 tests with disposable Chrome enabled.
