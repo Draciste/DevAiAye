@@ -127,15 +127,18 @@ test('extraction worker preserves record values, source, draft 7 diagnostics and
  });
 });
 
-test('extraction worker has a deadline and both schema-validation routes remain usable afterward',async()=>{
+test('extraction worker has a deadline and both schema-validation routes remain usable afterward',{timeout:10000},async t=>{
  const schema={type:'string',pattern:'^[a-z]+$'};
- const at=performance.now();
- await assert.rejects(validateExtractedRecords062(schema,['hello'],{timeoutMs:10}),error=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const rejected=assert.rejects(validateExtractedRecords062(schema,['hello'],{timeoutMs:100}),error=>{
   assert.equal(error.code,'EXTRACTION_VALIDATION_LIMIT');
   assert.equal(error.diagnostic.reason,'deadline');
+  assert.equal(error.diagnostic.timeoutMs,100);
   return true;
  });
- assert.ok(performance.now()-at<1000);
+ t.mock.timers.tick(100);
+ await rejected;
+ t.mock.timers.reset();
  assert.equal((await validateExtractedRecords062(schema,['hello']))[0].valid,true);
  assert.deepEqual(await validatePageToolArgs062(schema,'123'),{valid:false});
 });
@@ -146,7 +149,7 @@ async function nativeMediaTools(t){
  for(const [name,override] of Object.entries(env)){
   try{tools[name]=await resolveMediaTool(override,name);}
   catch(error){
-   if(override||error.code!=='MEDIA_TOOL_UNAVAILABLE')throw error;
+   if(override||process.env.DEVAIAYE_TEST_REQUIRE_MEDIA==='1'||error.code!=='MEDIA_TOOL_UNAVAILABLE')throw error;
    t.skip('Run npm run setup to install the native media toolchain');
    return;
   }

@@ -2,9 +2,25 @@
 
 For live browser coverage, choose scenarios from [DevAiAye Battleground](../DEVAIAYE_BATTLEGROUND.md) that exercise the changed behavior and its neighboring paths.
 
+## Running the tests
+
+After `npm run setup`, use `npm test` in the source checkout or extracted
+release ZIP. The smaller npm package includes smoke tests for its distributed
+entry points and guides. The current regression cases live in `tests/`.
+
+To reproduce the hosted qualification, install Google Chrome, set
+`DEVAIAYE_TEST_RELEASE_ZIP` and `DEVAIAYE_TEST_GUIDE_PACK` to the paths of
+the matching source and guides ZIPs, then run `npm test -- --full --serial`.
+This starts disposable Chrome, requires both media tools and exercises both
+archives. For a committed checkout, `python tools/build-release.py OUTPUT_DIR`
+builds the matching pair. The separate `python .github/scripts/test-release.py`
+exercises Git checkout and archive identity and a simulated publisher handoff.
+In an ordinary local run, the test summary lists skipped optional cases.
+Platform privileges such as file symlink creation can also affect local coverage.
+
 ## 0.5.20 Chrome and provider diagnostics
 
-Hosted portability jobs run `npm test -- --serial` with
+The 0.5.20 portability jobs ran `npm test -- --serial` with
 `DEVAIAYE_TEST_DISPOSABLE_CHROME=1`. Each OS still runs independently.
 The stable-page fixture confirms that Chrome has laid out the page before
 sampling it. Its oversized input remains in the selected subtree and checks

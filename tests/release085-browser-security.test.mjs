@@ -232,7 +232,8 @@ test('disposable Chrome requests the initial resource and leaves a different-ori
    if(q.url==='/redirect'){r.writeHead(302,{location:outside+'/destination'});r.end();}
    else if(q.url==='/form'){
     r.setHeader('content-type','text/html');
-    r.end(`<form id="form"><input id="field"></form>
+    r.end(`<form id="form"><input id="field"><input class="duplicate"><input class="duplicate"><input id="last"></form>
+     <form id="other"><input name="shared"></form><input form="form" name="shared">
      <button id="act" onclick="document.querySelector('#result').textContent='done'">Act</button><p id="result">Ready</p>`);
    }
    else r.end(q.url==='/direct'?'owned bytes':'fixture page');
@@ -284,6 +285,20 @@ test('disposable Chrome requests the initial resource and leaves a different-ori
   const form=await accessClient.fillForm(2,fill);
   assert.equal(form.status,'completed');
   assert.equal(await page.locator('#field').inputValue(),'fixture');
+  const field = (selector, value) => ({ target: { selector }, kind: 'fill', value });
+  const partial = await accessClient.fillForm(2, { scope: '#form', stages: [[
+   field('#field','first'), field('.duplicate','ambiguous'), field('#last','later'),
+  ]] });
+  assert.equal(partial.status,'partial');
+  assert.equal(partial.results[1].errorCode,'FIELD_NOT_UNIQUE');
+  assert.equal(partial.results[1].candidateHints.total,2);
+  assert.equal(partial.results[2].state,'not-attempted');
+  assert.deepEqual(await page.locator('#form input').evaluateAll(nodes=>nodes.map(node=>node.value)),['first','','','']);
+  const associated = await accessClient.fillForm(2, { scope:'#form', scopeMode:'form-associated',
+   valueVerification:'require-match', stages:[[field('[name="shared"]','owned')]] });
+  assert.equal(associated.status,'completed');
+  assert.equal(await page.locator('#other input').inputValue(),'');
+  assert.equal(await page.locator('[form="form"]').inputValue(),'owned');
   const readPreflight=accessClient.preflight.bind(accessClient);
   accessClient.preflight=async(...args)=>{
    const result=await readPreflight(...args);

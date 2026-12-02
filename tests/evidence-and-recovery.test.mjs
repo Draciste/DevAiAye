@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {runInNewContext} from 'node:vm';
 import {BrowserAccess} from '../tools/browser-access.mjs';
+import { inspectValueContext066 } from '../tools/value-context066.mjs';
 import {batchEnvelope,validateExtractOptions,validateBatchEnvelope} from '../tools/browser-extraction.mjs';
 import {priceCandidates} from '../tools/offer-money.mjs';
 import {observePostcondition075,validateWaitForState} from '../tools/browser-workflow.mjs';
@@ -140,4 +141,21 @@ test('Chrome structured results preserve table header identity, split prices, SV
   assert.equal(result.prices['current-price'].values[0].amount,amount);
  }
  assert.equal((await client.waitForState(1,{selector:'i',atLeast:1,timeoutMs:1000})).state,'ready');
+});
+test('calendar, time-zone and epoch evidence distinguishes missing context from a unique instant', () => {
+  const inspect = (raw, options = {}) => inspectValueContext066({ raw, ...options });
+  assert.equal(inspect('1900-02-29').status, 'invalid');
+  assert.equal(inspect('2000-02-29').status, 'identified');
+  assert.equal(inspect('03/04/2024').status, 'ambiguous');
+  const zone = { timeZone: 'Europe/Prague' };
+  const overlap = inspect('2024-10-27T02:30', zone);
+  assert.equal(overlap.status, 'ambiguous');
+  assert.deepEqual(overlap.candidates, ['2024-10-27T00:30:00.000Z', '2024-10-27T01:30:00.000Z']);
+  const gap = inspect('2024-03-31T02:30', zone);
+  assert.equal(gap.status, 'unknown');
+  assert.deepEqual(gap.candidates, []);
+  assert.equal(inspect(1, { kind: 'epoch' }).status, 'ambiguous');
+  for (const [epochUnit, instant] of [['seconds', '1970-01-01T00:00:01.000Z'], ['milliseconds', '1970-01-01T00:00:00.001Z']]) {
+    assert.equal(inspect(1, { kind: 'epoch', epochOrigin: 'unix', epochUnit }).instant, instant);
+  }
 });

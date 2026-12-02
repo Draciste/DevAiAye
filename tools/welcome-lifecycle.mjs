@@ -30,7 +30,11 @@ export async function welcomeLifecycleRuntime(req){
    if(!live.some(c=>c.documentId===document))return;
    const status=await chrome.runtime.sendMessage({type:'getConnectionStatus'});
    if(!Array.isArray(status?.connections)||performance.now()>=end||!own())return;
-   if(!status.connections.some(c=>c.connectedTabIds?.includes(self.id))){await chrome.tabs.remove(self.id);return;}
+   const disconnected = status.connections.every(connection => {
+    const ids = connection?.connectedTabIds;
+    return Array.isArray(ids) && ids.every(id => Number.isSafeInteger(id) && id >= 0) && !ids.includes(self.id);
+   });
+   if(disconnected){await chrome.tabs.remove(self.id);return;}
    if(performance.now()<end)setTimeout(poll,200);
   }catch{/* Unknown state is not permission to close a different tab. */}
  };

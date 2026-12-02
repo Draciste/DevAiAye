@@ -122,6 +122,7 @@ test('zero-match method suggestions stay within the requested surface and family
  assert.ok(mcp.suggestions.some(row=>row.id==='browser.readPage'));
  assert.ok(mcp.suggestions.every(row=>detail(row.id).invoke.mcp));
  const read=describeCatalogue({query,family:'read'});
+ assert.ok(read.suggestions.some(row=>row.id==='browser.readPage'));
  assert.ok(read.suggestions.every(row=>detail(row.id).family==='read'));
  assert.equal(describeCatalogue({query:'openDOMWatch fixturemissingword',surface:'mcp'}).suggestions,undefined);
 });
@@ -178,6 +179,9 @@ test('public schema guide references resolve and lifecycle routes agree',()=>{
 test('all catalogue methods, families and recipes resolve their guides from the release root',()=>{
  const manifest=describeCatalogue({full:true});
  const index=describeCatalogue();
+ assert.ok(manifest.matched>0);
+ assert.equal(manifest.items.length,manifest.matched);
+ assert.equal(new Set(manifest.items.map(item=>item.id)).size,manifest.matched);
  const rows=[
   ...manifest.items.map(item=>[item.id,item.guide]),
   ...Object.entries(manifest.depth).map(([id,family])=>[id,family.guide]),

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { browserRuntime } from '../tools/browser-runtime.mjs';
+import { welcomeLifecycleRuntime } from '../tools/welcome-lifecycle.mjs';
+import { runInNewContext } from 'node:vm';
 
 
 const event = () => { const listeners = new Set(); return {addListener: f => listeners.add(f), removeListener: f => listeners.delete(f), emit: (...a) => { for (const f of [...listeners]) f(...a); }, get size() { return listeners.size; }}; };
@@ -134,5 +136,75 @@ test('historical creation cap is explicit and cleanup never resurrects old creat
  assert.equal(tabs.size,1);await run({action:'runtime.close'});
  const extra=await run({action:'tab.create',creationId:'extra'});assert.equal(extra.error.code,'CREATION_LIMIT');assert.match(extra.error.message,/no new tab dispatched/);
  const old=await run({action:'tab.create',creationId:'c0'});assert.equal(old.result.reused,true);assert.equal(old.result.state,'closed');assert.equal(tabs.size,1);
+});
+
+test('native close reconciles the recorded ID against an unfiltered inventory without replaying removal', async () => {
+  const { run } = setup();
+  const owned = { id: 2, groupId: 7 };
+  let inventory = [owned];
+  const removals = [], queries = [];
+  Object.assign(chrome.tabs, {
+    getCurrent: async () => ({ id: 1, groupId: 7, windowId: 4 }),
+    create: async () => owned, group: async () => 7, get: async () => owned,
+    remove: async id => { removals.push(id); },
+    query: async filter => {
+      queries.push(filter);
+      if (inventory instanceof Error) throw inventory;
+      return inventory;
+    },
+  });
+  const request = { creationId: 'native-fixture', tabId: owned.id };
+  assert.equal((await run({ action: 'tab.create', ...request })).result.state, 'enrolled');
+  const close = await run({ action: 'tab.closeCreated', ...request, verifyAbsent: true });
+  assert.equal(close.result.closeRequest, 'accepted');
+  assert.equal(close.result.verification.state, 'present');
+  for (const [rows, expected] of [
+    [new Error('unavailable'), 'unknown'], [null, 'unknown'], [[{ id: 8 }, {}], 'unknown'],
+    [[{}, { id: owned.id }], 'present'], [[{ id: 8 }], 'absent-observed'], [[], 'absent-observed'],
+  ]) {
+    inventory = rows;
+    const { result } = await run({ action: 'tab.verifyCreatedClosed', ...request });
+    assert.equal(result.verification.state, expected);
+    assert.equal(result.verification.tabId, owned.id);
+    assert.equal(result.dispatch, 'none');
+  }
+  assert.deepEqual(removals, [owned.id]);
+  assert.deepEqual(queries, Array.from({ length: 7 }, () => ({})));
+});
+
+test('welcome cleanup waits for disconnection and preserves tabs with incomplete ownership evidence', async () => {
+  for (const scenario of ['disconnected', 'other-session', 'unknown-membership', 'unknown-tab-id', 'document-changed', 'owner-changed', 'expired']) {
+    const timers = [], removed = [];
+    let documentId = 'original', now = 0, connections = [{ connectedTabIds: [11] }];
+    const context = {
+      performance: { now: () => now }, setTimeout: fn => timers.push(fn),
+      chrome: {
+        tabs: { getCurrent: async () => ({ id: 11 }), remove: async id => { removed.push(id); } },
+        runtime: { getContexts: async () => [{ documentId }], sendMessage: async () => ({ connections }) },
+      },
+    };
+    const invoke = runInNewContext('(' + welcomeLifecycleRuntime.toString() + ')', context);
+    const record = { kind: 'welcome-owner', session: 'own', nonce: 'one', tabId: 11, connectionDocument: 'original' };
+    await invoke({ action: 'enroll', record });
+    await assert.rejects(invoke({ action: 'schedule', record: { ...record, nonce: 'other' } }), /owner/);
+    const receipt = await invoke({ action: 'schedule', record });
+    assert.equal(receipt.verifiedClosed, false);
+    await timers.shift()();
+    assert.deepEqual(removed, [], scenario);
+    connections = [];
+    if (scenario === 'other-session') connections = [{ connectedTabIds: [9] }];
+    if (scenario === 'unknown-membership') connections = [{ connectedTabIds: [9] }, {}];
+    if (scenario === 'unknown-tab-id') connections = [{ connectedTabIds: [null] }];
+    if (scenario === 'document-changed') documentId = 'replacement';
+    if (scenario === 'owner-changed') delete context.__devaiayeWelcomeOwnership045;
+    if (scenario === 'expired') now = receipt.maxWaitMs;
+    await timers.shift()();
+    assert.deepEqual(removed, ['disconnected','other-session'].includes(scenario) ? [11] : [], scenario);
+    if (scenario.startsWith('unknown-')) {
+      connections = [];
+      await timers.shift()();
+      assert.deepEqual(removed, [11], 'complete status after ' + scenario);
+    }
+  }
 });
 

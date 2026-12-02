@@ -70,8 +70,19 @@ export async function browserRuntime(req,tabFirst=tabScopedNativeMethods) {
         // Only this connection's historical creation can be inspected after its
         // target leaves the debugger connection. Other tab data never leaves here.
         const checkedAt=new Date().toISOString();
-        try{const tabs=await chrome.tabs.query({});if(!Array.isArray(tabs))throw Error('Inventory unavailable');const present=tabs.some(t=>t?.id===record.tabId);return {state:present?'present':'absent-observed',tabId:record.tabId,checkedAt,method:'Exact recorded tab ID compared with one provider-visible browser-session inventory; other tab metadata not returned.',meaning:'Point-in-time presence under current extension context/permissions only; inaccessible profiles/tabs, OS processes and physical windows are not independently checked.'};}
-        catch{return {state:'unknown',tabId:record.tabId,checkedAt,meaning:'Presence query unavailable; no remove or retry was issued.'};}
+        try {
+          const tabs = await chrome.tabs.query({});
+          if (!Array.isArray(tabs)) throw Error('Inventory unavailable');
+          const present = tabs.some(tab => tab?.id === record.tabId);
+          if (!present) {
+            for (const tab of tabs) {
+              if (!Number.isSafeInteger(tab?.id) || tab.id < 0) throw Error('Incomplete tab identity');
+            }
+          }
+          return {state:present?'present':'absent-observed',tabId:record.tabId,checkedAt,method:'Exact recorded tab ID compared with one provider-visible browser-session inventory; other tab metadata not returned.',meaning:'Point-in-time presence under current extension context/permissions only; inaccessible profiles/tabs, OS processes and physical windows are not independently checked.'};
+        } catch {
+          return {state:'unknown',tabId:record.tabId,checkedAt,meaning:'Tab inventory unavailable or missing tab identities; verification did not issue another remove.'};
+        }
       };
       if(req.action==='tab.creation')result=record?{...record,reused:true}:{state:'created-identity-unknown'};
       else if(req.action==='tab.verifyCreatedClosed'){

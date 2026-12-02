@@ -84,6 +84,10 @@ node bin/devaiaye.mjs schema browser.readPage
 npm test
 ```
 
+In a checkout, `npm test` runs the regression suite with the available
+fixtures. A packed npm installation runs package smoke tests. For the same
+Chrome, media and archive checks as CI, use the [full qualification command](docs/REPOSITORY_CHECKS.md#running-the-tests).
+
 Keep npm optional dependencies enabled for the standard setup. Lovell Fuller's
 [Sharp](https://github.com/lovell/sharp) uses platform-specific optional
 packages for image annotations, tile assembly and
