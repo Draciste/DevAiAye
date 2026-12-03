@@ -113,6 +113,8 @@ Use narrow fields that include the contextual label where it matters.
 {
   "selector": "#offer",
   "publicVariantQueryKey": "variant",
+  "priceLocale": "de-DE",
+  "verifyOffer": {"expected": {"sku": "SKU-123"}, "currencyCode": "EUR"},
   "fields": [
     {"kind": "sku", "selector": ".sku"},
     {"kind": "variant", "selector": "select.size", "source": "selected-option"},
@@ -143,7 +145,13 @@ label and value again after a separately chosen action.
 Price rows preserve raw evidence and bounded numerical candidates. A plain
 `$9649` yields 9649. The displayed major and minor parts 96 and 49 yield
 96.49 when explicitly selected with a currency. Signed and parenthesized
-amounts can produce negative candidates. Check what the selected field
+amounts keep their sign evidence. Parentheses are a qualifier. Set
+`accountingNegative: true` only for an established accounting convention.
+Recognized ranges are returned separately from single amounts. A visible
+fraction may be bound to the whole amount by an exact same-node structural
+witness. A visually separated but unlabelled superscript is a heuristic
+candidate and cannot qualify an offer by itself. With `price-parts`, omit the minor selector for a currency whose
+standard scale is zero. Check what the selected field
 represents before treating a credit or discount as a price. The rendered
 text path checks contributing descendants, including those under
 `display:contents`. A `css-filtered-dom-text` source may differ in spacing
@@ -154,9 +162,19 @@ keeps its text and projects candidates from top-level entries, with nested
 details available in the snapshot. `native-aria-nested-scope` asks for the
 intended price node to be read directly under the same card. An exact repeated amount contributes
 one distinct candidate. Competing amounts stay visible with their source.
+For native ARIA, a changed DOM witness invalidates the combined observation.
 Scope current and former price fields separately, and check discount
 language, tax basis and currency. A currency symbol and the site's URL
-leave the underlying market currency unverified.
+leave the underlying market currency unverified. For an explicit comparison,
+use `verifyOffer` with expected SKU or EAN and the expected variant or terms
+when material. Select a `currency-code` field if the currency symbol is
+shared by several markets. A persisted `readProductOffer` batch step only
+admits dependent work when the requested evidence matches. Missing or
+competing evidence remains visible in the step diagnostic.
+For a selected amount without a printed currency, such as `99,-`, a field
+can take an explicit ISO `currencyHint`. The output labels this as
+caller-supplied, and offer verification still requires a matching observed
+`currency-code` field.
 
 For stock and pickup, keep seller, supplier, branch and collection
 labels in their own fields. If the selected card is absent, the returned

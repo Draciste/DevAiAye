@@ -296,6 +296,8 @@ test('Battleground controls separate provider result, document, target, and effe
   ]);
   const [firstPage, {result: popup}] = await openPopup();
   assert.equal(popup.popupObservation.state, 'observed');
+  assert.equal(popup.popupObservation.pageInventory.before,1);
+  assert.equal(popup.popupObservation.pageInventory.after,2);
   assert.equal(page.context().pages().length, 2);
   const [secondPage, {result: secondPopup}] = await openPopup();
   assert.equal(secondPopup.popupObservation.state,'observed');
@@ -322,6 +324,11 @@ test('Battleground controls separate provider result, document, target, and effe
   await secondPage.close();
   assert.equal(page.context().pages().length, 1);
   assert.equal(page.context().pages()[0], page);
+  const {result:noPopup}=await client.routineAction(7,{kind:'click',target:{selector:'#alert'},
+   dialog:{action:'dismiss'},observePopupMs:50});
+  assert.equal(noPopup.popupObservation.state,'not-observed');
+  assert.equal(noPopup.popupObservation.referenceCoverage,'none-observed');
+  assert.equal(noPopup.popupObservation.pageInventory.after,1);
   await open('/clipped');
   const clipped=(await client.scrollPage(7,{selector:'#scroll',deltaY:220,timeoutMs:1800,rowWitness})).result;
   assert.equal(clipped.geometry.after.y,220);

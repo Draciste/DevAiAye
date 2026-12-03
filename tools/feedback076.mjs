@@ -123,6 +123,10 @@ export function findTimedFailure076(value){
  }
 }
 
+export function projectReadinessAccessCandidate(value){
+ return ['sign-in','verification','client-warning-candidate','market-selection-candidate'].includes(value)?{accessCandidate:value}:{};
+}
+
 export function workflowObservationReceipt076(value){
  const get=dataProperty066,diagnostic=get(value,'stepDiagnostic'),out={};
  const verification=get(value,'applicationVerification'),postcondition=get(value,'stepPostcondition');
@@ -131,7 +135,8 @@ export function workflowObservationReceipt076(value){
  const phase=get(diagnostic,'phase'),state=get(diagnostic,'state'),reason=get(diagnostic,'reason');
  const identifier=text=>typeof text==='string'&&/^[A-Za-z0-9_-]{1,96}$/.test(text);
  if(['precondition','postcondition','readiness','wait','form'].includes(phase)&&identifier(state)){
-  out.stepDiagnostic={phase,state,...(identifier(reason)?{reason}:{})};
+  out.stepDiagnostic={phase,state,...(identifier(reason)?{reason}:{}),
+   ...(phase==='readiness'?projectReadinessAccessCandidate(get(diagnostic,'accessCandidate')):{})};
   const timing=get(diagnostic,'observationTiming');
   if(['within-call-deadline','received-after-call-deadline','received-after-total-deadline'].includes(timing))out.stepDiagnostic.observationTiming=timing;
  }

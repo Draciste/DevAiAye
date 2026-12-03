@@ -43,7 +43,8 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
  const recordHint=hint=>{if(!hints.some(item=>item.kind===hint.kind&&item.basis?.provider===hint.basis?.provider&&
   item.basis?.surface===hint.basis?.surface&&item.basis?.language===hint.basis?.language))hints.push(hint);};
  const walker=document.documentElement?document.createTreeWalker(document.documentElement,NodeFilter.SHOW_ELEMENT):null;
- let node=document.documentElement,marketSelection=false,clientWarning=false,clientWarningBrand=false;
+ let node=document.documentElement,marketSelection=false,clientWarning=false,clientWarningBrand=false,loginHeading=false;
+ const passwordForms=new Set(),identityForms=new Set();
  function interstitialLabel(element){
   const text=[];
   const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);
@@ -64,12 +65,18 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
    for(const k of markerKeys)if(markers[k]&&node.matches(p.markers[k])){const m=markers[k];m.count++;if(m.count<=20){const v=visibleTextPredicate(node);if(v.visible)m.matched=true;if(v.incomplete)m.incomplete=true;}else m.incomplete=true;}
   }catch{invalidSelector=true;reason='selector-or-sample-error';break;}
   const tag=String(node.tagName||'').toLowerCase();
-  if((!marketSelection||!clientWarning||!clientWarningBrand)&&node.matches('h1,h2,[role="heading"],[role="alert"]')&&verification.visible(node)){
+  if((!marketSelection||!clientWarning||!clientWarningBrand||!loginHeading)&&node.matches('h1,h2,[role="heading"],[role="alert"]')&&verification.visible(node)){
    const label=interstitialLabel(node);
    if(/^(?:choose|select)(?: your| a)? (?:country|region)(?: or region)?[.!:]?$/iu.test(label)||
       /^vyberte (?:svou |svoji )?(?:zemi|oblast)(?: nebo oblast)?[.!:]?$/iu.test(label))marketSelection=true;
    if(/^(?:(?:suspicious|unsafe|dangerous) (?:page|website) (?:has been )?blocked(?: for your protection)?|podezřelá stránka zablokována pro vaši ochranu)[.!:]?$/iu.test(label))clientWarning=true;
    if(/\bbitdefender(?:u)?\b/iu.test(label))clientWarningBrand=true;
+   if(/^(?:sign[ -]?in|log[ -]?in|přihlášení|prihlásenie|zaloguj się|logowanie|anmelden|anmeldung|connexion|accedi)[.!:]?$/iu.test(label))loginHeading=true;
+  }
+  if(tag==='input'&&node.form&&verification.visible(node)){
+   const autocomplete=node.getAttribute('autocomplete')??'';
+   if(node.type==='password'&&!/\bnew-password\b/iu.test(autocomplete))passwordForms.add(node.form);
+   if(node.type==='email'||/\busername\b/iu.test(autocomplete)||node.type==='text'&&/^(?:login|user(?:name)?|email)$/iu.test(node.name))identityForms.add(node.form);
   }
   if(tag==='meta'&&(node.getAttribute('http-equiv')||'').trim().toLowerCase()==='refresh'){if(refresh.length<16){const raw=node.getAttribute('content')||'',part=prefix(raw,512),valid=part.isWellFormed();refresh.push({content:valid?part:'',truncated:!valid||part.length<raw.length});}else refreshOmitted++;}
   if(hints.length<12&&(tag==='body'||tag==='main')&&(node.getAttribute('aria-busy')||'').trim().toLowerCase()==='true'){const v=visibleTextPredicate(node);if(v.visible)hints.push({kind:'busy-declaration',strength:'declared',source:'visible-main-or-body-aria-busy',interaction:'unresolved'});}
@@ -98,8 +105,9 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
  if(document.title.length<=256&&/\bbitdefender(?:u)?\b/iu.test(document.title))clientWarningBrand=true;
  const interstitial=clientWarning&&clientWarningBrand?{kind:'client-warning-candidate',source:'visible-warning-heading-and-brand',provider:'bitdefender'}:
   marketSelection?{kind:'market-selection-candidate',source:'visible-country-or-region-heading'}:null;
+ const visibleSignIn=loginHeading&&[...passwordForms].some(form=>identityForms.has(form));
  const truncated=!!node;if(truncated){if(goal)goal.incomplete=true;for(const m of Object.values(markers))if(m)m.incomplete=true;}
- return {before,after:identity(),readyState:document.readyState,visibilityState:document.visibilityState,navigationTiming,goal,markers,refresh,hints,...(checkingLanguage?{checkingLanguage}:{}),...(interstitial?{interstitial}:{}),coverage:{visited,reason,truncated,invalidSelector,elapsedMs:performance.now()-start,frame:'selected document only',tree:'light DOM; selected text predicate may traverse open shadow roots',refreshLimit:16,refreshOmitted,hintLimit:12,hintsMayBeOmitted:hints.length>=11||verificationLabelsTruncated>0,verificationLabelsTruncated,limits:'Frame owners and declarations only. No child-document content, network events, future timers, occlusion, render completion or server state observed.'}};
+ return {before,after:identity(),readyState:document.readyState,visibilityState:document.visibilityState,navigationTiming,goal,markers,refresh,hints,...(visibleSignIn?{visibleSignIn:true}:{}),...(checkingLanguage?{checkingLanguage}:{}),...(interstitial?{interstitial}:{}),coverage:{visited,reason,truncated,invalidSelector,elapsedMs:performance.now()-start,frame:'selected document only',tree:'light DOM; selected text predicate may traverse open shadow roots',refreshLimit:16,refreshOmitted,hintLimit:12,hintsMayBeOmitted:hints.length>=11||verificationLabelsTruncated>0,verificationLabelsTruncated,limits:'Frame owners and declarations only. No child-document content, network events, future timers, occlusion, render completion or server state observed.'}};
 }
 
 export function parseRefresh084(item,base){
@@ -139,7 +147,8 @@ export function assessReadiness084(sample,{response=null,now=Date.now()}={}){
   }
  }
  const headers={refresh:{state:'unavailable',source:'not-observed'},cfMitigated:{state:'unavailable',source:'not-observed'}};
- const accessRoute=changed?null:accessRoute084(sample.after.url);
+ const accessRoute=changed?null:accessRoute084(sample.after.url)??(sample.visibleSignIn===true?
+  {state:'candidate',kind:'sign-in',basis:'visible-sign-in-heading-and-form',meaning:'A sign-in surface was observed. It may coexist with the requested content.'}:null);
  const observed=sample.interstitial;
  const interstitial=!changed&&(observed?.kind==='client-warning-candidate'&&observed.source==='visible-warning-heading-and-brand'&&observed.provider==='bitdefender'||
   observed?.kind==='market-selection-candidate'&&observed.source==='visible-country-or-region-heading')?

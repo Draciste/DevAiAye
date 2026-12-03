@@ -385,12 +385,12 @@ export const workflowMethods={
   if(timing)return {value:output,sources:acquired.sources,rendererCapture:acquired.rendererCapture};
   return output;
  },
- async waitForState(tabId,options){
+ async waitForState(tabId,options,{expectedSource}={}){
   const req=validateWaitForState(options);
   return read(this,tabId,`const p=${scriptValue(req)};
 ${actionClockCode}
 const started=now(),end=started+p.timeoutMs;
-let last,original;
+let last,original=${scriptValue(expectedSource?{url:expectedSource.url,document:expectedSource.document}:null)};
 const coverage={selectorEngine:'playwright-locator',frame:'main',openShadowRoots:'included by Playwright CSS selectors',closedShadowRoots:'not covered',childFrames:'not covered',markerLimitPerSelector:1000,markerSample:'successive reads; not one atomic DOM snapshot'};
 const identity=()=>target.evaluate(()=>({url:location.href,document:String(performance.timeOrigin)}));
 const late=(stage,sample)=>({kind:'state',state:'timeout',reason:'observation-after-deadline',

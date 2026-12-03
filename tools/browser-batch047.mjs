@@ -20,10 +20,11 @@ import {formCleanupReceipt058,formFailureReason058} from './browser-routine.mjs'
 import {errorFeedback076,findTimedFailure076,workflowActionFailure076,workflowCleanupHistory076,workflowReadRecovery076,workflowReconciliationReceipt076} from './feedback076.mjs';
 import {projectDiagnosticsCleanup,projectFocusWatchCleanup,unverifiedFocusRelease} from './browser-diagnostics.mjs';
 import {redactError} from './error-redaction.mjs';
+import {validateProductOffer} from './browser-product-offer.mjs';
 
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const idOK=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(x);
-const methods=Object.freeze({readCompactBundle:'read',runSiteAdapter:'read',inspectCSSMedia:'read',formSummary:'read',semanticControls:'read',readBatch:'read',extract:'read',reader:'read',readPage:'read',readFrame050:'read',pageHealth:'read',loginSurface:'read',sessionAuth:'read',diagnoseRoutes:'read',addonInventory:'read',waitForState:'wait',pageReadiness:'read',observeContent:'read',delayedRead:'read',timedObservations:'read',runTimedCommands:'read',waitDelay:'wait',actOn:'action',routineAction:'action',fillForm:'action',addonOperation:'action',waitRetryAfter:'wait',waitDownloadProgress:'wait',waitJobProgress:'wait'});
+const methods=Object.freeze({readCompactBundle:'read',runSiteAdapter:'read',inspectCSSMedia:'read',formSummary:'read',semanticControls:'read',readBatch:'read',extract:'read',reader:'read',readPage:'read',readFrame050:'read',readProductOffer:'read',pageHealth:'read',loginSurface:'read',sessionAuth:'read',diagnoseRoutes:'read',addonInventory:'read',waitForState:'wait',pageReadiness:'read',observeContent:'read',delayedRead:'read',timedObservations:'read',runTimedCommands:'read',waitDelay:'wait',actOn:'action',routineAction:'action',fillForm:'action',addonOperation:'action',waitRetryAfter:'wait',waitDownloadProgress:'wait',waitJobProgress:'wait'});
 const temporalMethods=new Set(['delayedRead','timedObservations','runTimedCommands']);
 const readinessMethods=new Set(['observeContent','pageReadiness']);
 const guardedActionMethods=new Set(['actOn','routineAction','fillForm']);
@@ -49,7 +50,7 @@ function readinessGate(result,args){
  if(['observed-marker','verification-candidate','episode-retained'].includes(result?.verification?.state))return false;
  if(result?.state==='usable')return !goalSpecified||matched;
  if(result?.state!=='usable-provisional')return false;
- if(!goalSpecified)return true;
+ if(!goalSpecified)return !result.accessRoute&&!result.interstitial;
  return matched&&result.stopReason==='insufficient-capture-budget'&&result.source?.identityState==='current-coherent-sample'&&result.content?.state==='not-attempted';
 }
 function readinessSampleIdentity(result){
@@ -61,7 +62,8 @@ function readinessDiagnostic(result,partialAccepted){
  const state=readinessStates.has(result?.state)?result.state:'observation-unavailable';
  const reason=typeof result?.stopReason==='string'&&/^[A-Za-z0-9_-]{1,96}$/.test(result.stopReason)?result.stopReason:'readiness-evidence-unavailable';
  const observationTiming=result?.task?.observationTiming;
- return {phase:'readiness',state,reason,partialAccepted,...(observationTiming?{observationTiming}:{})};
+ const accessCandidate=result?.accessRoute?.kind??result?.interstitial?.kind;
+ return {phase:'readiness',state,reason,partialAccepted,...(accessCandidate?{accessCandidate}:{}),...(observationTiming?{observationTiming}:{})};
 }
 const object=x=>x&&typeof x==='object'&&!Array.isArray(x);
 function fields(o,keys){if(!object(o)||Object.keys(o).some(k=>!keys.includes(k)))throw Error('Invalid batch options');}
@@ -70,12 +72,13 @@ function options(o){fields(o,['runId','plan','persist','resume','full','queueTim
 const boundSource=(i,tab,o)=>hash([stableSource(i,tab,o.sourcePolicy??'document'),{focus:o.focusSteps??[],auth:o.auth??null,partial:o.acceptPartialSteps??[]}]);
 const fail=(code,message)=>Object.assign(Error(message),{code});
 const stableSource=(i,tab,policy)=>hash({tab,origin:new URL(i.url).origin,...(policy==='same-origin'?{}:{url:i.url,document:i.document})});
-function waitSourceMatches(observation,after,tabId,options,expectedSource){
+function waitSourceMatches(observation,after,tabId,options,expectedSource,pinned){
  try{
   if(typeof after?.url!=='string'||typeof after.document!=='string'||!after.document||boundSource(after,tabId,options)!==expectedSource)return false;
   if(observation?.state!=='ready')return true;
   const observed=observation.observed;
-  return typeof observed?.url==='string'&&typeof observed.document==='string'&&!!observed.document&&boundSource(observed,tabId,options)===expectedSource;
+  return typeof observed?.url==='string'&&typeof observed.document==='string'&&!!observed.document&&boundSource(observed,tabId,options)===expectedSource&&
+   (!pinned||[after,observed].every(source=>source.url===pinned.url&&source.document===pinned.document));
  }catch{return false;}
 }
 function readSourceGaps(outcome,before,after,{sameOrigin=false,temporalEpochs=false,readinessTransition=false}={}){
@@ -102,7 +105,7 @@ function controlBudgetReceipt(step,outcome,tabId,document){
 }
 function workflowInput(o){return options(JSON.parse(stringifyData066(o,{maxBytes:2*1024*1024,phase:'input'})));}
 function condition(c){fields(c,['selector','text','attribute','value','count','atLeast','expectedURL','ready','empty','error','login','challenge','loading','timeoutMs','pollMs']);if(!Object.keys(c).some(k=>!['timeoutMs','pollMs'].includes(k)))throw Error('Empty batch condition');validateWaitForState(c);return c;}
-function planCheck(p,c){const r=compileBatchPlan(p);for(const s of r.plan.steps){if(methods[s.method]!==s.kind||(!['waitDelay','waitRetryAfter','waitDownloadProgress','waitJobProgress'].includes(s.method)&&typeof c[s.method]!=='function'))throw Error('Unsupported batch method or effect classification: '+s.method);if(s.method==='readBatch')validateBatchEnvelope(s.args??{});if(s.method==='extract')validateExtractOptions(s.args??{});if(s.precondition)condition(s.precondition);if(s.postcondition)condition(s.postcondition);if(s.args?.id!==undefined)throw Error('Batch owns operation IDs');if(s.args?.focusTarget===true)throw Error('Batch does not implicitly take foreground');}return r;}
+function planCheck(p,c){const r=compileBatchPlan(p);for(const s of r.plan.steps){if(methods[s.method]!==s.kind||(!['waitDelay','waitRetryAfter','waitDownloadProgress','waitJobProgress'].includes(s.method)&&typeof c[s.method]!=='function'))throw Error('Unsupported batch method or effect classification: '+s.method);if(s.method==='readBatch')validateBatchEnvelope(s.args??{});if(s.method==='extract')validateExtractOptions(s.args??{});if(s.method==='readProductOffer')validateProductOffer(s.args??{});if(s.precondition)condition(s.precondition);if(s.postcondition)condition(s.postcondition);if(s.args?.id!==undefined)throw Error('Batch owns operation IDs');if(s.args?.focusTarget===true)throw Error('Batch does not implicitly take foreground');}return r;}
 
 // Deliberately serializes batch controllers in this local user's shared state.
 // Normal non-batch tools do not participate; this is cooperative coordination.
@@ -216,6 +219,16 @@ export const batch047Methods={
     const inherited=(step.dependsOn??[]).flatMap(id=>readinessSteps.has(id)?[id]:readinessByStep.get(id)??[]);
     readinessByStep.set(step.id,[...new Set(inherited)]);
    }
+   const pinnedReadiness=(step,identity)=>{
+    if(!sameOrigin||readinessMethods.has(step.method)&&step.args?.allowNavigation===true)return null;
+    const sources=readinessByStep.get(step.id)??[];
+    for(const id of sources){
+     const sample=readinessSources.get(id);
+     if(!sample||sample.url!==identity?.url||sample.document!==identity?.document)
+      throw fail('BATCH_READINESS_INVALIDATION_REQUIRED',`Readiness step ${id} needs explicit batchInvalidate before use on this document or URL`);
+    }
+    return sources.length?identity:null;
+   };
    let validatedActionReturned=false;
    const adapter={methods:{...methods},async validateResume(state,readResult){
     for(const [i,record] of state.steps.entries()){
@@ -223,7 +236,8 @@ export const batch047Methods={
      if(record.method==='waitForState'){
       const observation=await readResult(record);
       const after=await client.identity(tabId);checkClaim();
-      if(observation?.state!=='ready'||!waitSourceMatches(observation,after,tabId,o,pre.source))
+      const expected=pinnedReadiness(pre.plan.steps[i],after);
+      if(observation?.state!=='ready'||!waitSourceMatches(observation,after,tabId,o,pre.source,expected))
        throw fail('BATCH_WAIT_INVALIDATION_REQUIRED','Saved wait evidence needs explicit batchInvalidate before resume');
      }
      if(!readinessMethods.has(record.method))continue;
@@ -245,19 +259,22 @@ export const batch047Methods={
     if(cache.getCapability(key(step),step.method).status==='unavailable')return {ready:false,pause:true,reason:'cached-capability-unavailable'};
      if((o.focusSteps||[]).includes(step.id)){const f=await client.focusInfo(tabId);if(!f?.targetActive||!f.windowFocused||f.activeTabId!==tabId||f.discarded||f.frozen)return {ready:false,pause:true,reason:'foreground-unavailable'};}
     checkClaim();return signal.aborted?{ready:false,pause:true,reason:'cancelled'}:{ready:true};
-   },check:async(c,{signal})=>{
+   },check:async(c,{signal,step,phase})=>{
     checkClaim();if(signal.aborted)return {ready:false,pause:true,reason:'cancelled'};
     const actual=await client.identity(tabId);checkClaim();
     if(signal.aborted)return {ready:false,pause:true,reason:'cancelled'};
     if(boundSource(actual,tabId,o)!==pre.source)return {ready:false,pause:true,reason:'source-changed'};
-    const observation=await client.waitForState(tabId,{...condition(c),timeoutMs:c.timeoutMs??1000});
+    let expected;
+    if(phase==='precondition')try{expected=pinnedReadiness(step,actual);}
+    catch{return {ready:false,pause:true,reason:'readiness-source-changed',sourceCheck:'source-changed'};}
+    const observation=await client.waitForState(tabId,{...condition(c),timeoutMs:c.timeoutMs??1000},{expectedSource:expected});
     let same;
     try{
      checkClaim();
      if(signal.aborted)return {ready:false,pause:true,reason:'cancelled',observation,sourceCheck:'unverified'};
      const after=await client.identity(tabId);
      checkClaim();
-     same=waitSourceMatches(observation,after,tabId,o,pre.source);
+     same=waitSourceMatches(observation,after,tabId,o,pre.source,expected);
     }catch(e){
      return {ready:false,reason:e?.code==='CLAIM_CHANGED'?'claim-changed':'source-unverified',observation,sourceCheck:'unverified'};
     }
@@ -278,25 +295,20 @@ export const batch047Methods={
      if(focusRequired)focusHandle=await client.acquireFocusLease(tabId,{ttlMs:Math.min(3600000,Math.max(1000,step.timeoutMs??60000))});
      if(focusHandle)await client.checkFocusLease(focusHandle);
      if(checkValidatedPlan&&step.kind!=='wait')await checkValidatedPlan({afterAction:validatedActionReturned});
-     const refreshReadiness=readinessMethods.has(step.method)&&args.allowNavigation===true;
-     const readinessPrerequisites=sameOrigin&&!refreshReadiness?(readinessByStep.get(step.id)??[]):[];
-     if(readinessPrerequisites.length){
-      const current=await client.identity(tabId);
-      for(const id of readinessPrerequisites){
-       const sample=readinessSources.get(id);
-       if(!sample||sample.url!==current?.url||sample.document!==current?.document)
-        throw fail('BATCH_READINESS_INVALIDATION_REQUIRED',`Readiness step ${id} needs explicit batchInvalidate before use on this document or URL`);
-      }
-      if(step.kind==='action')actionIdentity=current;
-      if(step.kind==='read')readIdentity=current;
+     const usesReadiness=sameOrigin&&(readinessByStep.get(step.id)?.length??0)>0&&!(readinessMethods.has(step.method)&&args.allowNavigation===true);
+     const expected=usesReadiness?pinnedReadiness(step,await client.identity(tabId)):null;
+     if(expected){
+      if(step.kind==='action')actionIdentity=expected;
+      if(step.kind==='read')readIdentity=expected;
      }
      checkClaim();if(ctx.signal.aborted)throw fail('BATCH_CANCELLED','Cancelled during action admission');
-     const actionSourcePolicy=checkValidatedPlan||readinessPrerequisites.length?'document':o.sourcePolicy??'document';
+     const actionSourcePolicy=checkValidatedPlan||expected?'document':o.sourcePolicy??'document';
      const executor=step.kind==='action'&&step.method!=='addonOperation'?batchEffectProxy(client,actionIdentity,actionSourcePolicy,focusHandle,{signal:ctx.signal,checkClaim}):client;lastDispatch=performance.now();methodStart=lastDispatch;sent=true;
      if(step.method==='waitDelay'){fields(args,['delayMs']);integer(args.delayMs,0,3600000);await delay(args.delayMs,undefined,{signal:ctx.signal});outcome={state:'ready',waitedMs:performance.now()-methodStart,requestedDelayMs:args.delayMs,meaning:'Explicit host delay; no page-readiness conclusion'};}
      else if(step.method==='waitRetryAfter'){fields(args,['value','maxDelayMs']);const retry=parseRetryAfter(args.value,{maxDelayMs:args.maxDelayMs??60000});if(retry.state==='above-budget'||retry.capped)throw fail('BATCH_BACKOFF_EXCEEDS_BUDGET','Retry-After exceeds permitted wait; do not retry early');if(retry.state!=='valid')throw fail('BATCH_INVALID_RETRY_AFTER','Invalid Retry-After');await waitRetryInterval(retry.delayMs,{signal:ctx.signal});outcome={state:'ready',backoff:retry};}
      else if(['waitDownloadProgress','waitJobProgress'].includes(step.method))outcome=await waitBatchProgress(client,tabId,step.method,args,ctx);
      else if(step.method==='readBatch')outcome=await client.readBatch(tabId,args.items,args.options??{});
+     else if(step.method==='waitForState')outcome=await executor.waitForState(tabId,args,{expectedSource:expected});
      else if(temporalMethods.has(step.method)){
       const requiredOrigin=o.sourcePolicy==='same-origin'?new URL(readIdentity.url).origin:undefined;
       outcome=await executor[step.method](tabId,args,{signal:ctx.signal,requiredOrigin});
@@ -323,10 +335,11 @@ export const batch047Methods={
      if(focusHandle)await client.checkFocusLease(focusHandle);
       if(step.method==='waitForState'&&outcome.state==='ready'){
        const after=await client.identity(tabId);checkClaim();
-       if(!waitSourceMatches(outcome,after,tabId,o,pre.source))
+       if(!waitSourceMatches(outcome,after,tabId,o,pre.source,expected))
         throw Object.assign(fail('BATCH_WAIT_SOURCE_CHANGED','Wait evidence is outside the workflow source'),{waitState:'source-changed',effectUnknown:false});
       }
       if(step.kind==='wait'&&outcome.state!=='ready')throw Object.assign(fail('BATCH_WAIT_NOT_READY','Requested application state not ready'),{waitState:outcome.state,...(outcome.observationTiming?{failureReceipt:outcome}:{}),...(step.method==='waitForState'&&waitReasons.has(outcome.reason)?{waitReason:outcome.reason}:{})});
+     if(expected&&step.kind==='wait')pinnedReadiness(step,await client.identity(tabId));
      checkClaim();if(ctx.signal.aborted)throw fail('BATCH_CANCELLED','Cancelled after method dispatch; reconcile effects');
      if(checkValidatedPlan&&step.kind==='action')validatedActionReturned=true;
       const qualifiedRead=()=>{cache.recordLatency(k,performance.now()-methodStart);cache.putCapability(k,step.method,'available');breaker.success(route,admission.probe);ctx.progress();};
@@ -356,6 +369,8 @@ export const batch047Methods={
         diagnostic=readinessDiagnostic(outcome,false);
         if(!readinessGate(outcome,args))gaps.push({path:'result',reason:'readiness-not-usable',blocking:true});
        }
+       if(step.method==='readProductOffer'&&outcome.verification?.comparable!==true)
+        gaps.push({path:'result.verification',reason:'product-offer-evidence-unverified',blocking:true});
       }catch{gaps=[{path:'result',reason:'result-unsafe-or-over-budget',blocking:true}];}
       const accepted=(o.acceptPartialSteps||[]).includes(step.id)&&!gaps.some(g=>g.blocking)&&(!temporal||outcome?.reason==='underlying-result-incomplete');
       const sourceUnverified=gaps.some(g=>g.blocking&&/source|origin|claim|unsafe/.test(g.reason));

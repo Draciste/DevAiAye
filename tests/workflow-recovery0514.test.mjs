@@ -236,3 +236,63 @@ test('same-origin dependencies retain readiness through waits and allow an expli
   }
  }
 });
+
+test('dependent wait admission checks the observed document even for a same-origin replacement',async t=>{
+ const {client}=await fixture(t);
+ const replacement={url:identity.url,document:'replacement'};
+ for(const [runId,observed,status] of [['wait-replacement',replacement,'failed'],['wait-original',identity,'completed']]){
+  let checks=0,dependentReads=0;
+  client.pageReadiness=async()=>({kind:'content-observation084',state:'usable',task:{state:'matched-at-sample'},
+   source:{identityState:'current-coherent-sample',identity}});
+  client.waitForState=async(_tab,_options,{expectedSource})=>{
+   checks++;
+   assert.deepEqual(expectedSource,identity);
+   return {state:'ready',observed};
+  };
+  client.readPage=async()=>{dependentReads++;return baseRead;};
+  const result=await client.runWorkflow(tabId,{
+   runId,persist:true,full:true,sourcePolicy:'same-origin',plan:{preset:'read',steps:[
+    {id:'pin',kind:'read',method:'pageReadiness',args:{}},
+    {id:'wait',kind:'wait',method:'waitForState',args:{selector:'#ready'},dependsOn:['pin']},
+    {id:'read',kind:'read',method:'readPage',args:{selector:'#ready'},dependsOn:['wait']},
+   ]}
+  });
+  assert.equal(checks,1);
+  assert.equal(result.steps[1].status,status);
+  if(status==='failed')assert.equal(result.steps[1].errorCode,'BATCH_WAIT_SOURCE_CHANGED');
+  assert.equal(dependentReads,status==='completed'?1:0);
+ }
+});
+
+test('offer batches and generic readiness keep unverified evidence from admitting a dependency',async t=>{
+ const {client}=await fixture(t);
+ const args={selector:'#offer',fields:[{kind:'current-price',selector:'.price'}]};
+ let reads=0;
+ client.readPage=async()=>{reads++;return baseRead;};
+ client.pageReadiness=async()=>({kind:'content-observation084',state:'usable-provisional',
+  stopReason:'access-surface-candidate',task:{state:'unknown'},accessRoute:{kind:'sign-in'},
+  source:{identityState:'current-coherent-sample',identity}});
+ const gate=await workflow(client,'login-candidate','pageReadiness',{}, {acceptPartialSteps:['operation']});
+ assert.equal(reads,0);
+ assert.equal(gate.steps[0].stepDiagnostic.accessCandidate,'sign-in');
+ assert.equal(gate.steps[1].status,'skipped-dependency');
+ for(const comparable of [false,true]){
+  client.readProductOffer=async()=>({kind:'product-offer-evidence',state:comparable?'observed':'partial',
+   verification:{comparable},fields:[]});
+  const result=await workflow(client,`offer-${comparable}`,'readProductOffer',args,{acceptPartialSteps:['operation']});
+  assert.deepEqual(result.steps.map(step=>step.status),comparable?['completed','completed']:['partial','skipped-dependency']);
+ }
+ assert.equal(reads,1);
+});
+
+test('an oversized retained-result response reports the original as retained until release',()=>{
+ const delivery=createResultDelivery();
+ try{
+  const original=JSON.parse(delivery.retain({payload:'x'.repeat(2000)}).content[0].text);
+  const response=delivery.deliver({handle:original.handle,payload:'x'.repeat(2000)},{maxInlineBytes:30},{retainedRequest:true});
+  const info=JSON.parse(response.content[0].text);
+  assert.equal(info.deliveryComplete,false);
+  assert.equal(info.retained,true);
+  assert.equal(delivery.read({handle:original.handle,offset:0}).state,'result-part');
+ }finally{delivery.clear();}
+});

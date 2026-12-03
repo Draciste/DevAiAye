@@ -228,7 +228,7 @@ const aliases={
  'browser.captureBrowserWindow':'screenshot window browser chrome UI okno lista zalozky snimek',
  'browser.actOn':'click consent cookie banner caller selected choice explicit postcondition captcha human verification observation klik kliknout stisknout tlacitko ovladat souhlas',
  'browser.readPage':'read cist precist stranka text scope role accessible name label aria-labelledby semantic locator visual inventory canvas widget combobox aria-controls table grid pagination',
- 'browser.readProductOffer':'product card SKU EAN sale price decimal split native ARIA variant stock supplier branch availability pickup tax cena sklad pobočka',
+ 'browser.readProductOffer':'product card SKU EAN sale price decimal split native ARIA variant stock supplier branch availability pickup tax cena ceny cen porovnat srovnat porównaj Preis Preise Preisvergleich prezzo prezzi prix sklad pobočka',
  'browser.pointerGesture':'coordinate coordinates point souradnice bod pointer mouse gesture canvas draw kreslit tah drag path screenshot-bound visual input',
  'local.readWorkflowRun084':'checkpoint durable status progress recover revision poll wait batch run',
  'local.exportWorkflowReplay084':'export independent evidence replay timeline checkpoint bundle batch',

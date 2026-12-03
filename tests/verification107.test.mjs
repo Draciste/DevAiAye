@@ -201,6 +201,13 @@ test('Chrome observes localized interstitials and correct frame provenance throu
   await page.setContent('<main><h1>Hello!</h1><h2>Choose a country.</h2><a href="/ca">Canada</a></main>');
   const market=await observation();
   assert.equal(market.interstitial.kind,'market-selection-candidate');
+  await page.setContent('<main><h1>Zaloguj się</h1><form><input type="email"><input type="password"></form></main>');
+  const signIn=await observation();
+  assert.equal(signIn.accessRoute.kind,'sign-in');
+  assert.equal(signIn.accessRoute.basis,'visible-sign-in-heading-and-form');
+  assert.equal(signIn.task.state,'unknown');
+  await page.setContent('<main><h1>Zaloguj się</h1><form><input type="email"></form><form><input type="password"></form></main>');
+  assert.equal((await observation()).accessRoute,undefined);
   await page.setContent('<main><h1>Article about Bitdefender</h1><h2 hidden>Choose a country.</h2><p>Podezřelá stránka zablokována pro vaši ochranu</p></main>');
   assert.equal((await observation()).interstitial,undefined);
   await page.setContent('<title>Just a moment</title><main><blockquote><h2>Ověřujeme, že jste člověk. Může to několik sekund trvat.</h2></blockquote></main>');

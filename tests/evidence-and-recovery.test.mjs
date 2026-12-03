@@ -46,9 +46,9 @@ test('localized prices agree with the formatter and retain uncertainty without l
   }
  }
  assert.ok(ambiguous>0);
- for(const [text,amount] of [["CHF 1'234.56",'1234.56'],['12,970 円','12970'],['$141\n.\n99','141.99'],['($14.00)','-14.00']])
+ for(const [text,amount] of [["CHF 1'234.56",'1234.56'],['12,970 円','12970'],['($14.00)','14.00']])
   assert.equal(priceCandidates(field(text)).candidates[0].amount,amount,text);
- for(const text of ['$141 99','$1.2.34','CHF 1’23’45','KWD 1.234','$1e3','$1_234','$1–3','1_234 CHF','1–3 CHF'])
+ for(const text of ['$141 99','$141\n.\n99','$1.2.34','CHF 1’23’45','KWD 1.234','$1e3','$1_234','$1–3','1_234 CHF','1–3 CHF'])
   assert.equal(priceCandidates(field(text)).candidates.length,0,text);
  assert.equal(priceCandidates({state:'observed',source:'price-parts',fragments:{major:{text:"1a234"},minor:{text:'56'},currency:{text:'CHF'}}}).candidates.length,0);
  assert.equal(priceCandidates({...field('$141 99'),declaredLabel:'$141.99'}).candidates[0].basis,'same-node-aria-label');

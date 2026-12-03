@@ -238,6 +238,8 @@ export const routineMethods={
    :'[]';
   const code=`async target=>{
    const dialogs=[],pending=[],popups=[];let popupCount=0;
+   const pageCount=()=>target.context?.().pages?.().length??null;
+   const pagesBefore=${popupMs}?pageCount():null;
    const onPopup=page=>{popupCount=Math.min(1000,popupCount+1);if(popups.length<8)popups.push(page);};
    const onDialog=d=>{
     const entry={type:d.type(),disposition:${scriptValue(dialog?.action??'')},state:'resolving'};
@@ -253,9 +255,12 @@ export const routineMethods={
     if(dialogs.some(d=>d.state==='failed'))throw Error('Dialog resolution failed');
     if(${popupMs})await target.waitForTimeout(${popupMs});
     const references=${popupRegistration};
+    const pagesAfter=${popupMs}?pageCount():null;
     return {verified:true,dispatch:'command-completed',applicationPostcondition:'not-checked',dialogs,
      ...(${popupMs}?{popupObservation:{state:popupCount?'observed':'not-observed',count:popupCount,references,
-      referenceCoverage:references.length===popupCount?'all-observed':references.length?'partial':'unavailable',
+      referenceCoverage:!popupCount?'none-observed':references.length===popupCount?'all-observed':references.length?'partial':'unavailable',
+      pageInventory:{before:pagesBefore,after:pagesAfter,scope:'Playwright context only; count changes do not identify a popup or any native Chrome tab.'},
+      ...(!references.length?{next:'Inspect the same tab and a separately authorized browser inventory before deciding whether to repeat the action.'}:{}),
       scope:'Playwright Page popup events during this action and its bounded follow-up. No tab was claimed or closed.'}}:{}),
      navigation:${scriptValue(['back','forward','reload'].includes(o.kind))}?'document may have changed':'not-assumed'};
    }finally{

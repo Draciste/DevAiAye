@@ -492,7 +492,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
      if(textBlocks&&/\S/.test(raw.slice(0,remaining(true)))){
       const owner=blockOwner(p);
       if(pendingBreaks){separator=clip('\n'.repeat(pendingBreaks),true);textParts.push(separator);pendingBreaks=0;}
-      else if(previousBlock&&owner!==previousBlock&&!/\s$/.test(textParts.at(-1)??'')&&!/^\s/.test(raw)&&remaining(true)>1)textParts.push(clip('\n',true));
+      else if(previousBlock&&owner!==previousBlock&&!/\s$/.test(textParts.at(-1)??'')&&!/^\s/.test(raw))textParts.push(clip('\n',true));
       previousBlock=owner;
      }
      const v=clip(raw,true);

@@ -238,14 +238,19 @@ export function createReadiness084Coordinator({now=()=>performance.now(),sleep=m
   const pendingHints=(a.hints??[]).filter(h=>h.kind==='busy-declaration'||h.kind==='checking-interstitial-candidate'&&verificationCandidate).map(h=>h.kind);
   const pending=verification||active.includes('loading')||declaredTransition||nativePending||pendingHints.length>0;
   const status=a.navigationTiming?.state==='observed'?a.navigationTiming.status:null;
-  const refusal=status===401?'http-unauthorized':status===403?'http-forbidden':status===429?'http-rate-limited':status>=500?'http-server-error':null;
+  const refusal=status===401?'http-unauthorized':status===403?'http-forbidden':status===429?'http-rate-limited':status>=500?'http-server-error':status>=400?'http-client-error':null;
+  const accessCandidate=a.accessRoute??a.interstitial;
+  const accessInQuestion=!!accessCandidate&&!(contentGoalSpecified&&goalMatched);
+  const rendererUnavailable=!!(s.native?.discarded||s.native?.frozen);
+  const emptyConfirmed=active.includes('empty')&&!contentGoalSpecified&&urlMatched&&!incomplete&&!pending&&!conflicts.length&&!refusal&&!accessInQuestion&&!rendererUnavailable;
   let state='usable-provisional',reason='snapshot',terminal=false,wait=false;
   if(s.native?.discarded||s.native?.frozen){state='pending';reason=s.native.discarded?'native-discarded':'native-frozen';}
   else if(conflicts.length){state='pending';reason='marker-conflict';wait=true;}
   else if(active.includes('error')){state='failed-observed';reason='explicit-error-marker';terminal=true;}
   else if(verification){state=graceRemaining>0?'pending':explicitVerification?'needs-interaction':'usable-provisional';reason=graceRemaining>0?'verification-grace':explicitVerification?'verification-grace-ended':'verification-candidate-unresolved';wait=graceRemaining>0;}
   else if(active.includes('login')){state='needs-interaction';reason='explicit-login-marker';}
-  else if(refusal&&!goalMatched&&!pending){state='failed-observed';reason=refusal;terminal=true;}
+  else if(refusal&&!pending){state='failed-observed';reason=refusal;terminal=true;}
+  else if(accessInQuestion&&!pending&&!incomplete){reason='access-surface-candidate';}
   else if(active.includes('empty')&&!contentGoalSpecified&&!incomplete&&!pending){
    reason=urlMatched?'explicit-empty-marker':'empty-marker-other-route';
    if(!urlMatched&&s.options.policy==='until-goal'){state='pending';wait=true;}
@@ -254,7 +259,8 @@ export function createReadiness084Coordinator({now=()=>performance.now(),sleep=m
   else if(incomplete){state='observation-unavailable';reason='incomplete-probe';}
   else if(pending||goalSpecified&&!goalMatched){state='pending';reason=nativeUnscoped?'native-loading-source-unverified':pending?'transition-or-loading-evidence':'goal-not-observed';wait=true;}
   else if(active.includes('empty')){reason='explicit-empty-marker';}
-  return {state,reason,terminal,wait,task:{state:active.includes('empty')&&!contentGoalSpecified&&!incomplete?'observed-empty':goalMatched?'matched-at-sample':goalSpecified?'not-yet-matched':'unknown',goalSpecified,urlMatched,navigationPredicate:s.options.expectedURL?(urlMatched?'matched':'not-matched'):'not-requested',contentPredicate:contentGoalSpecified?(incomplete?'incomplete':contentMatched?'matched':'not-matched'):'not-requested',emptyMarker:{observed:active.includes('empty'),requestedOperationCorrelation:'not-established'},correlation:{state:goalSpecified?'explicit-current-source-predicate':'not-evaluated',digest:goalSpecified?s.goalDigest:null,causality:'not-established'}},verification:{state:explicitVerification?'observed-marker':verificationCandidate?'verification-candidate':s.verification?'episode-retained':'not-observed',candidateObserved:!!observedCandidate,...(providerFrames?.providers.length?{frameSignal:'provider-frame-observed',frameBlocking:'unverified'}:{}),...(candidateEvidence?{candidateEvidence}:{}),...(integrations.length?{providerIntegrations:integrations}:{}),...(providerFrames?{providerFrameInventory:providerFrames}:{}),...(verificationLabelSources.has(labelSource)?{labelSource}:{}),graceRemainingMs:graceRemaining,actor:'unknown',helperPresence:'not-inspected',completion:'requested-goal-must-be-observed'},transition:{state:declaredTransition?'declared':nativePending?'native-pending':pendingHints.length?'declared-or-inferred-hint':'none-observed',pendingHints,futureTimers:'not-observed'}};
+  const taskState=emptyConfirmed?'observed-empty':state==='usable'&&goalMatched?'matched-at-sample':goalSpecified?'not-yet-matched':'unknown';
+  return {state,reason,terminal,wait,task:{state:taskState,goalSpecified,urlMatched,navigationPredicate:s.options.expectedURL?(urlMatched?'matched':'not-matched'):'not-requested',contentPredicate:contentGoalSpecified?(incomplete?'incomplete':contentMatched?'matched':'not-matched'):'not-requested',emptyMarker:{observed:active.includes('empty'),requestedOperationCorrelation:'not-established'},correlation:{state:goalSpecified?'explicit-current-source-predicate':'not-evaluated',digest:goalSpecified?s.goalDigest:null,causality:'not-established'}},verification:{state:explicitVerification?'observed-marker':verificationCandidate?'verification-candidate':s.verification?'episode-retained':'not-observed',candidateObserved:!!observedCandidate,...(providerFrames?.providers.length?{frameSignal:'provider-frame-observed',frameBlocking:'unverified'}:{}),...(candidateEvidence?{candidateEvidence}:{}),...(integrations.length?{providerIntegrations:integrations}:{}),...(providerFrames?{providerFrameInventory:providerFrames}:{}),...(verificationLabelSources.has(labelSource)?{labelSource}:{}),graceRemainingMs:graceRemaining,actor:'unknown',helperPresence:'not-inspected',completion:'requested-goal-must-be-observed'},transition:{state:declaredTransition?'declared':nativePending?'native-pending':pendingHints.length?'declared-or-inferred-hint':'none-observed',pendingHints,futureTimers:'not-observed'}};
  }
  async function closeOwned(c,s,ctx){
   if(!s.watch?.handle)return {state:'not-required'};
@@ -434,7 +440,7 @@ export function createReadiness084Coordinator({now=()=>performance.now(),sleep=m
    if(s.currentSample&&s.assessment?.accessRoute){
     full.accessRoute=s.assessment.accessRoute;
     if(decision.task?.state!=='matched-at-sample')full.suggestions.push({method:'pageReadiness',
-     reason:'The current route resembles a sign-in or verification page. Check the original tab with a specific intended content marker; the path alone does not prove access or task success.'});
+     reason:'A route name or visible form suggests a sign-in or verification surface. Check the intended content with a specific marker in the original tab.'});
    }
    if(s.currentSample&&s.assessment?.interstitial){
     full.interstitial={...s.assessment.interstitial,taskEffect:decision.task?.state==='matched-at-sample'?'candidate-coexists-with-goal':'unverified'};

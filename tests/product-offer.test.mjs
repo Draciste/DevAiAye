@@ -4,8 +4,32 @@ import {createRequire} from 'node:module';
 import {runInNewContext} from 'node:vm';
 import {BrowserAccess} from '../tools/browser-access.mjs';
 import {describeCatalogue} from '../tools/function-catalogue.mjs';
+import {priceCandidates} from '../tools/offer-money.mjs';
 
 const require=createRequire(new URL('../runtime/package.json',import.meta.url));
+
+test('locale formats preserve evidence, ambiguous amounts and range boundaries',()=>{
+ for(const [text,locale,amount,currency] of [
+  ['1 234,50 Kč','cs-CZ','1234.50','Kč'],['1 234,50 zł','pl-PL','1234.50','zł'],
+  ["CHF 1’234.50",'de-CH','1234.50','CHF'],['R$ 1.234,50','pt-BR','1234.50','R$'],
+  ['₹12,34,567.50','en-IN','1234567.50','₹'],['１２３．５０ ＥＵＲ','en','123.50','EUR'],
+  ['119€95','fr-FR','119.95','€'],['(49,95 €)','de-DE','49.95','€']
+ ]){
+  const {candidates,unresolved}=priceCandidates({state:'observed',text},locale);
+  assert.equal(unresolved,false,text);
+  assert.deepEqual(candidates.map(x=>[x.amount,x.currency,x.raw]),[[amount,currency,text]]);
+ }
+ for(const text of ['CHF 12\n345','CZK 12 34','USD 12,34,567.50','€1.239']){
+  const {candidates}=priceCandidates({state:'observed',text},text.includes('1.239')?'en-IE':'cs-CZ');
+  assert.ok(candidates.every(x=>!['12345','1234','1234567.50','1239'].includes(x.amount)),text);
+ }
+ const range=priceCandidates({state:'observed',text:'12,99–19,95 €'},'fr-FR');
+ assert.deepEqual(range.candidates,[]);
+ assert.deepEqual(range.ranges?.map(x=>[x.from,x.to,x.currencyCode]),[['12.99','19.95','EUR']]);
+ assert.equal(priceCandidates({state:'observed',text:'od 249 Kč'},'cs-CZ').candidates[0].qualifier,'from');
+ for(const query of ['porovnat ceny','porównaj ceny','Preisvergleich','prezzo','prix'])
+  assert.ok(describeCatalogue({query}).relatedRecipes.items.some(recipe=>recipe.id==='compare-product-offers'),query);
+});
 
 test('selected card preserves split, duplicated, competing and genuinely large prices',async t=>{
  const browser=await require('playwright').chromium.launch({channel:'chrome',headless:true});
@@ -51,10 +75,10 @@ test('selected card preserves split, duplicated, competing and genuinely large p
  let requests=0;
  page.on('request',()=>requests++);
  const first=await read(options);
- assert.equal(first.state,'partial');
+ assert.equal(first.state,'observed');
  assert.equal(first.selector,'#offer');
  assert.equal(first.fields.find(field=>field.kind==='sku').text,'SKU-A');
- assert.deepEqual(first.prices['current-price'],{state:'competing-candidates',values:[{amount:'9649',currency:'$'},{amount:'96.49',currency:'$'}]},
+ assert.deepEqual(first.prices['current-price'],{state:'candidate-observed',values:[{amount:'96.49',currency:'$'}]},
   JSON.stringify(first.fields.filter(field=>field.kind==='current-price')));
  assert.deepEqual(first.prices['former-price'].values,[{amount:'119.99',currency:'$'}]);
  assert.equal(first.fields.find(field=>field.source==='price-parts').candidates[0].amount,'96.49');
@@ -67,8 +91,7 @@ test('selected card preserves split, duplicated, competing and genuinely large p
  assert.doesNotMatch(JSON.stringify(first),/999 units|private-value|hidden-hash/);
  assert.equal(first.publicVariant.value,'A');
  assert.equal(first.fields[1].selectedValue,'A');
- assert.equal(first.nextStep.options.selector,options.selector);
- assert.ok(!first.nextStep.options.fields.some(field=>field.kind==='seller-stock'));
+ assert.equal(first.nextStep,undefined);
 
  const large=await read({selector:'#other',fields:[current]});
  assert.equal(large.state,'observed',JSON.stringify(large));
@@ -91,13 +114,15 @@ test('selected card preserves split, duplicated, competing and genuinely large p
   const offerFor=(selector,source)=>read({selector:'#other',fields:[{...current,selector,...(source?{source}:{})}]});
   for(const [selector,amount,currency] of [
    ['.negative','-96.49','$'],['.signed-post','-96.49','€'],['.signed-inner','-96.49','USD'],
-   ['.accounting','-96.49','$'],['.mixed-opacity','96.49','$'],['.boxless','96.49','$'],
+   ['.accounting','96.49','$'],['.mixed-opacity','96.49','$'],['.boxless','96.49','$'],
    ['.visible-price','96.49','$'],['.mixed-visibility','96.49','$'],
   ]){
    const result=await offerFor(selector);
    assert.deepEqual(result.prices['current-price'].values,[{amount,currency}],JSON.stringify(result.fields));
   }
   assert.equal((await offerFor('.transparent')).fields[0].state,'not-css-visible');
+  const negative=await read({selector:'#other',accountingNegative:true,fields:[{...current,selector:'.accounting'}]});
+  assert.equal(negative.fields[0].candidates[0].amount,'-96.49');
   assert.deepEqual((await offerFor('.malformed')).prices['current-price'].values,[]);
   const nested=await offerFor('.native-container','native-aria');
   assert.equal(nested.fields[0].candidateState,'native-aria-nested-scope');
@@ -124,6 +149,52 @@ test('selected card preserves split, duplicated, competing and genuinely large p
  assert.equal(second.fields[0].text,'SKU-B');
  assert.deepEqual(second.prices['current-price'].values,[{amount:'97.49',currency:'$'}]);
  assert.equal((await read({selector:'#offer',fields:[current]})).publicVariant,undefined);
+ await page.locator('#offer').evaluate(card=>card.insertAdjacentHTML('beforeend',`
+  <span class="code">USD</span>
+  <span class="bare">99,-</span><span class="czk">CZK</span>
+  <span class="conditional">With coupon $96.49</span>
+  <span class="yen"><span>1234</span><i>円</i></span>
+  <span class="footnote">$96<sup>49</sup></span>
+ `));
+ const qualified={selector:'#offer',fields:[options.fields[0],current,{kind:'currency-code',selector:'.code'}],
+  verifyOffer:{expected:{sku:'SKU-B'},currencyCode:'USD'}};
+ assert.equal((await read(qualified)).verification.state,'matched-requested-evidence');
+ assert.equal((await read({...qualified,verifyOffer:{expected:{sku:'SKU-A'},currencyCode:'USD'}})).verification.comparable,false);
+ const conditional=await read({...qualified,fields:[options.fields[0],{...current,selector:'.conditional'},qualified.fields[2]]});
+ assert.ok(conditional.verification.blockers.includes('qualified-price-conditional'));
+ const yen=await read({selector:'#offer',fields:[{...current,selector:'.yen',source:'price-parts',parts:{major:'span',currency:'i'}}]});
+ assert.deepEqual(yen.prices['current-price'].values,[{amount:'1234',currency:'円'}]);
+ const footnote=await read({selector:'#offer',fields:[{...current,selector:'.footnote'}]});
+ assert.equal(footnote.prices['current-price'].state,'unresolved');
+ const bare={selector:'#offer',verifyOffer:{expected:{sku:'SKU-B'},currencyCode:'CZK'},
+  fields:[options.fields[0],{...current,selector:'.bare',currencyHint:'CZK'}]};
+ const bareRead=await read(bare);
+ assert.equal(bareRead.fields[1].candidates[0].basis,'caller-declared-currency');
+ assert.equal(bareRead.fields[1].candidates[0].amount,'99');
+ assert.ok(bareRead.verification.blockers.includes('currency-hint-not-corroborated'));
+ assert.equal((await read({...bare,fields:[...bare.fields,{kind:'currency-code',selector:'.czk'}]})).verification.comparable,true);
+
+ const originalLocator=page.locator.bind(page);
+ let sampledNative=false;
+ const changingTarget={evaluate:page.evaluate.bind(page),locator(selector){
+  const card=originalLocator(selector);return {locator(field){
+   const node=card.locator(field);
+   return {evaluate:node.evaluate.bind(node),async ariaSnapshot(...args){
+    const snapshot=await node.ariaSnapshot(...args);
+    if(!sampledNative){
+     sampledNative=true;
+     await page.locator('.former').evaluate(el=>el.textContent='Was $199.99');
+    }
+    return snapshot;
+   }};
+  }};
+ }};
+ const unchangedRunner=client.run;
+ client.run=async code=>JSON.parse(JSON.stringify(await runInNewContext('(async target=>{'+code+'})')(changingTarget)));
+ const mixedEpoch=await read({selector:'#offer',fields:[{...current,source:'native-aria'},{kind:'former-price',selector:'.former'}]});
+ client.run=unchangedRunner;
+ assert.equal(mixedEpoch.state,'source-changed');
+ assert.equal(mixedEpoch.fields,undefined);
 
  const ambiguous=await read({selector:'article',fields:[current]});
  assert.equal(ambiguous.state,'scope-ambiguous');

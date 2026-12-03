@@ -137,7 +137,8 @@ export function createResultDelivery({maxItemBytes=16*1024*1024,maxTotalBytes=32
     }
     const first=selected?.state==='result-part'?sliceUTF16(selected.text,0,splitsSurrogatePair(selected.text,1)?2:1):null;
     const minimum=first===null?undefined:inlineBytes({...selected,text:first,nextOffset:selected.offset+first.length<selected.totalChars?selected.offset+first.length:null});
-    return {isError:true,content:[{type:'text',text:JSON.stringify({state:'delivery-unavailable',reason:'retained-result-inline-budget',retained:false,
+    const originalRetained=typeof selected?.handle==='string'&&entries.has(selected.handle);
+    return {isError:true,content:[{type:'text',text:JSON.stringify({state:'delivery-unavailable',reason:'retained-result-inline-budget',deliveryComplete:false,retained:originalRetained,
      sourceState:selected?.state,handle:selected?.handle,offset:selected?.offset,maxInlineBytes:inlineLimit,minimumInlineBytes:minimum,
      ...(selected?.state==='result-exported'?{artifact:selected.artifact}:{}),
      next:selected?.state==='released'||selected?.state==='result-exported'?'The requested operation completed. Use this receipt.':'Increase maxInlineBytes or request a narrower selection from the original handle.'})}]};
