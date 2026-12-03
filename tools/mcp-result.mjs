@@ -164,6 +164,6 @@ export function mcpErrorResult(raw){
  const targetDiagnostic=targetFailure050(e.message)||targetFailure050(e.cause?.message);if(targetDiagnostic)out.targetDiagnostic=targetDiagnostic;
  const sample=fields(get(raw,'targetDiagnostic'),['stage','reason','count','visible','enabled','inViewport','centerHit','documentFocused','width','height'],96);
  if(['SEMANTIC_ACTION_UNCONFIRMED','SEMANTIC_REFERENCE_STALE'].includes(e.code)&&sample.stage==='semantic-action'
-   ||e.code==='ACTION_TARGET_CHANGED'&&sample.stage==='target-before-action')out.targetDiagnostic=sample;
+   ||['ACTION_TARGET_CHANGED','SCROLL_PRECONDITION_FAILED'].includes(e.code)&&sample.stage==='target-before-action')out.targetDiagnostic=sample;
  Object.assign(out,errorFeedback076(raw,redactError));return out;
 }

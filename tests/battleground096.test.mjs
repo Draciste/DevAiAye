@@ -267,7 +267,8 @@ test('Battleground controls separate provider result, document, target, and effe
   await assert.rejects(client.claimScopedPopup(7,{ref:firstRef}),{code:'POPUP_NOT_CURRENT'});
   await assert.rejects(client.claimScopedPopup(handoffB.lease.tabId,{ref:secondRef}),{code:'POPUP_NOT_CURRENT'});
   await secondPage.close();
-  assert.deepEqual(page.context().pages(), [page]);
+  assert.equal(page.context().pages().length, 1);
+  assert.equal(page.context().pages()[0], page);
   await open('/clipped');
   const clipped=(await client.scrollPage(7,{selector:'#scroll',deltaY:220,timeoutMs:1800,rowWitness})).result;
   assert.equal(clipped.geometry.after.y,220);
@@ -339,9 +340,13 @@ test('Battleground controls separate provider result, document, target, and effe
         disconnect() {}
       };
     });
-    await assert.rejects(client.scrollPage(7, {selector:'#scroll', deltaY:250, timeoutMs:1800, rowWitness}),
-      error => error.code === 'SCROLL_PRECONDITION_FAILED' && error.dispatch === 'not-attempted' &&
-        error.targetDiagnostic?.reason === 'source-changed');
+    await assert.rejects(client.scrollPage(7, {selector:'#scroll', deltaY:250, timeoutMs:1800, rowWitness}), error => {
+      assert.equal(error.code, 'SCROLL_PRECONDITION_FAILED');
+      assert.equal(error.dispatch, 'not-attempted');
+      assert.equal(error.targetDiagnostic?.reason, 'source-changed');
+      assert.deepEqual(mcpErrorResult(error).targetDiagnostic, { stage:'target-before-action', reason:'source-changed' });
+      return true;
+    });
     assert.equal(await page.evaluate(() => window.testScrollCalls), 0);
   });
 });
