@@ -124,20 +124,6 @@ test('Battleground controls separate provider result, document, target, and effe
   assert.match(observed.items.join('\n'),/Ready on this page/);
   const markup=await client.observe(7,{source:'dom',selector:'#goal'});
   assert.match(markup.items[0],/Ready on this page/);
-  await page.locator('#goal').evaluate(el=>{
-    const largeText = document.createElement('span');
-    largeText.hidden = true;
-    largeText.textContent = 'a'.repeat(1050000);
-    el.append(largeText);
-  });
-  for(const source of ['dom','aria']){
-   await assert.rejects(client.observe(7,{source,selector:'#goal'}),error=>{
-    assert.equal(error.code,'OBSERVATION_SOURCE_LIMIT',source);
-    assert.equal(error.diagnostic.reason,'code-units',source);
-    return true;
-   });
-  }
-  receipt=await open('/ready');
   await t.test('a navigation goal reports an expired sampling budget and supports a same-document reread', async () => {
     await page.evaluate(() => {
       const nativeQuery = document.querySelectorAll, nativeNow = performance.now.bind(performance);
@@ -166,8 +152,18 @@ test('Battleground controls separate provider result, document, target, and effe
       await page.evaluate(() => { delete performance.now; delete document.querySelectorAll; delete window.testLateGoalQueries; });
     }
   });
+  receipt = await open('/ready');
   assert.deepEqual((await readNavigationGoal({ receipt, goalSelector: '#goal' })).taskPostcondition, {state:'observed',count:1});
-  assert.equal((await client.pageReadiness(7, { goal: { selector: '#goal' } })).state, 'usable');
+  // Give these semantic checks the supported DOM sampling budget. The
+  // coordinator's low-budget outcomes have separate deterministic controls.
+  const readyGoal = { goal: { selector: '#goal' }, budgetMs: 500 };
+  const assertUsable = result => {
+    const evidence = {reason: result.stopReason, failure: result.failure,
+      probe: result.assessment?.coverage, task: result.task, budget: result.budget};
+    assert.equal(result.state, 'usable', JSON.stringify(evidence));
+    assert.equal(result.task.state, 'matched-at-sample');
+  };
+  assertUsable(await client.pageReadiness(7, readyGoal));
   const targeted = await client.waitAndRead068(7, { selector: '#goal', text: 'Ready on this page' });
   assert.equal(targeted.state, 'matched');
   assert.equal(targeted.commandClock, 'nondecreasing-wall-clock');
@@ -177,7 +173,7 @@ test('Battleground controls separate provider result, document, target, and effe
   await page.evaluate(() => { document.querySelector('#goal').remove(); setTimeout(() => {
     const goal = document.createElement('p'); goal.id = 'goal'; goal.textContent = 'Delayed goal'; document.body.append(goal);
   }, 180); });
-  assert.equal((await client.observeContent(7, { goal: { selector: '#goal' }, policy: 'until-goal', pollMs: 30 })).state, 'usable');
+  assertUsable(await client.observeContent(7, { ...readyGoal, policy: 'until-goal', pollMs: 30 }));
   await open('/geometry');
   const zero=await readNavigationGoal({goalSelector:'#zero'});
   assert.deepEqual(zero.taskPostcondition,{state:'not-observed',count:1});
@@ -394,6 +390,46 @@ test('Battleground controls separate provider result, document, target, and effe
     });
     assert.equal(await page.evaluate(() => window.testScrollCalls), 0);
   });
+  await t.test('both observation sources enforce their code-unit limit', async () => {
+    await open('/ready');
+    await page.locator('#goal').evaluate(el => {
+      const largeText = document.createElement('span');
+      largeText.hidden = true;
+      largeText.textContent = 'a'.repeat(1050000);
+      el.append(largeText);
+    });
+    for (const source of ['dom', 'aria']) {
+      await assert.rejects(client.observe(7, {source, selector:'#goal'}), error => {
+        assert.equal(error.code, 'OBSERVATION_SOURCE_LIMIT', source);
+        assert.equal(error.diagnostic.reason, 'code-units', source);
+        return true;
+      });
+    }
+  });
+});
+
+test('readiness suggests increasing only the exhausted DOM probe limit', async () => {
+  const identity = {url:'https://example.test/', document:'fixture'};
+  const client = {session:'fixture', leases:new Map([[7,{connectionDocument:'fixture'}]]), pageProviderBinding092:async () => 'fixture'};
+  for (const [reason, options, expected] of [
+    ['budgetMs', {}, {budgetMs:100}], ['maxNodes', {}, {maxNodes:6000}],
+    ['budgetMs', {budgetMs:500}, null], ['maxNodes', {maxNodes:20000}, null],
+    ['selector-or-sample-error', {}, null],
+  ]) {
+    const coordinator = createReadiness084Coordinator({sensors:{
+      async probe() {
+        return {before:identity, after:identity, readyState:'complete', goal:{matched:true},
+          markers:{}, refresh:[], hints:[], coverage:{truncated:true, reason}};
+      },
+    }}).methods;
+    const result = await coordinator.pageReadiness.call(client, 7, {goal:{selector:'p'}, ...options});
+    assert.equal(result.state, 'observation-unavailable');
+    assert.equal(result.stopReason, 'incomplete-probe');
+    assert.equal(result.assessment.coverage.reason, reason);
+    const retry = result.suggestions.find(s => s.method === 'pageReadiness');
+    assert.deepEqual(retry?.options ?? null, expected, JSON.stringify({reason,options}));
+    assert.ok(result.suggestions.some(s => s.method === 'extractSubtree'));
+  }
 });
 
 test('an expensive optional capture cannot block an affordable readiness probe on the same handle',async()=>{

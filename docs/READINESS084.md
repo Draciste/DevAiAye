@@ -88,6 +88,11 @@ Pass `policy:'snapshot'` and `watch:false` to `pageReadiness` or omit them.
 `pageReadiness` accepts `pollMs` for compatibility. Use `observeContent` for
 waiting, polling or native events.
 
+For an incomplete probe, inspect `assessment.coverage.reason`. When the probe
+exhausts its time or node allowance, a suggestion can raise that specific limit
+within its supported range. Keep the original goal on a new observation. At
+the limit, inspect the relevant subtree directly.
+
 `continueContent` inherits `callBudgetMs`, `requireWithinCallBudget`, `pollMs`, `capture`, `detail` and
 `retention` from the original observation. Each continuation can override those
 options for that call. `detail:'compact'` retains a full original under the
