@@ -127,8 +127,10 @@ An unresolved dispatched action becomes `uncertain`: dependent steps and later a
 
 Acceptance requires at least one usable item from a multi-item read. Under
 same-origin continuity, traversal through intermediate dependencies preserves
-the readiness binding until the next qualifying readiness observation on that
-branch. An unavailable artifact blocks steps that need it. Independent work
+the readiness binding through waits, reads and actions. To qualify a fresh
+sample after a deliberate same-origin transition, use a readiness step with
+explicit `allowNavigation: true` and depend on that step for later actions.
+An unavailable artifact blocks steps that need it. Independent work
 can proceed when it fits the remaining or inline budget.
 
 The compact result preserves `dispatch: 'completed'` and the verification

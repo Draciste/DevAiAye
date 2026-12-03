@@ -278,7 +278,8 @@ export const batch047Methods={
      if(focusRequired)focusHandle=await client.acquireFocusLease(tabId,{ttlMs:Math.min(3600000,Math.max(1000,step.timeoutMs??60000))});
      if(focusHandle)await client.checkFocusLease(focusHandle);
      if(checkValidatedPlan&&step.kind!=='wait')await checkValidatedPlan({afterAction:validatedActionReturned});
-     const readinessPrerequisites=sameOrigin&&step.kind!=='wait'?(readinessByStep.get(step.id)??[]):[];
+     const refreshReadiness=readinessMethods.has(step.method)&&args.allowNavigation===true;
+     const readinessPrerequisites=sameOrigin&&!refreshReadiness?(readinessByStep.get(step.id)??[]):[];
      if(readinessPrerequisites.length){
       const current=await client.identity(tabId);
       for(const id of readinessPrerequisites){

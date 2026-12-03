@@ -20,6 +20,7 @@ and [test improvements](docs/releases/0.5.md#v0-5-22) ship in 0.5.23.
 
 | Version | Published (UTC) | Main changes |
 | --- | --- | --- |
+| [0.5.28](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.28) | 2026-12-03 | Preserve the readiness guard on dependent waits. Allow a new explicitly qualified sample after a deliberate same-origin transition. [Notes](docs/releases/0.5.md#v0-5-28) |
 | [0.5.27](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.27) | 2026-12-03 | Preserve usable read and readiness evidence across workflow steps. Report record, viewport, artifact and image coverage through compact and offline handoffs, improve scoped browser recovery and verify update health with a real MCP call. [Notes](docs/releases/0.5.md#v0-5-27) |
 | [0.5.26](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.26) | 2026-12-03 | Preserve readable rows and explicit CLI read failures, expose scoped read and locator diagnostics, and close an exact unclaimed popup. Repair damaged update caches and verify dependency observations and MCP tool schemas. [Notes](docs/releases/0.5.md#v0-5-26) |
 | [0.5.25](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.25) | 2026-12-03 | Read long multilingual text using real serialized byte costs and adjustable per-field limits. Verify the MCP tool set and expose effective update policy, partial dependency failures and retry timing. [Notes](docs/releases/0.5.md#v0-5-25) |

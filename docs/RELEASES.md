@@ -20,12 +20,12 @@ A Git checkout reports its revision and working-tree state. The published ZIP in
 Starting with **0.5.18**, choose the named ZIP attached to the release. Substitute the intended tag everywhere in this example. Use a new directory for the download and another for extraction.
 
 ```text
-gh release download v0.5.27 --repo Draciste/DevAiAye --dir downloads --pattern "DevAiAye-v0.5.27.zip"
-gh release verify v0.5.27 --repo Draciste/DevAiAye
-gh release verify-asset v0.5.27 downloads/DevAiAye-v0.5.27.zip --repo Draciste/DevAiAye
+gh release download v0.5.28 --repo Draciste/DevAiAye --dir downloads --pattern "DevAiAye-v0.5.28.zip"
+gh release verify v0.5.28 --repo Draciste/DevAiAye
+gh release verify-asset v0.5.28 downloads/DevAiAye-v0.5.28.zip --repo Draciste/DevAiAye
 ```
 
-The same verification command accepts the attached `DevAiAye-v0.5.27.manifest.json` and `SHA256SUMS` after downloading them. GitHub's automatically generated source archives have a different verification path. For a Git installation, fetch from the trusted remote and compare the tag's resolved **commit**, including for annotated tags, before selecting it. Older releases have only the evidence actually published with them. [GitHub release verification](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/verify-release-integrity)
+The same verification command accepts the attached `DevAiAye-v0.5.28.manifest.json` and `SHA256SUMS` after downloading them. GitHub's automatically generated source archives have a different verification path. For a Git installation, fetch from the trusted remote and compare the tag's resolved **commit**, including for annotated tags, before selecting it. Older releases have only the evidence actually published with them. [GitHub release verification](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/verify-release-integrity)
 
 Extract the verified ZIP into an empty installation directory using the native archive tool. Run `npm run setup` in the extracted directory and check `node bin/devaiaye.mjs version`. For an existing managed installation, preserve its state root, bridge settings and session ownership. Point new clients at the qualified installation. Use the MCP catalogue's runtime identity to inspect the connected process. Leave a working previous installation available until the new invocation succeeds. For shared dependencies, keep the installation channel and package manager that own them.
 

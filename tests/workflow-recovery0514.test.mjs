@@ -201,3 +201,38 @@ test('explicit partial acceptance does not turn a wholly failed read into a depe
  assert.equal(result.steps[1].status,'skipped-dependency');
  assert.notEqual(result.steps[0].resultCompleteness?.state,'partial-accepted');
 });
+
+test('same-origin dependencies retain readiness through waits and allow an explicit fresh sample',async t=>{
+ const {client}=await fixture(t);
+ const newDocument={url:'https://example.test/other-offer',document:'next-document'};
+ const pin={id:'pin',kind:'read',method:'pageReadiness',args:{}};
+ const wait=(id,dependsOn)=>({id,kind:'wait',method:'waitDelay',args:{delayMs:1},dependsOn});
+ const action=(id,dependsOn=[])=>({id,kind:'action',method:'actOn',args:{},dependsOn});
+ const run=(runId,steps)=>client.runWorkflow(tabId,{
+  runId,persist:true,full:true,sourcePolicy:'same-origin',plan:{preset:'guarded',steps},
+ });
+ for(const route of ['direct-wait','transitive-wait','fresh-sample']){
+  let source=identity,effects=0;
+  client.identity=async()=>source;
+  client.pageReadiness=async()=>({kind:'content-observation084',state:'usable',task:{state:'matched-at-sample'},
+   source:{identityState:'current-coherent-sample',identity:source}});
+  client.actOn=async()=>{
+   effects++;
+   source=newDocument;
+   return {result:{dispatch:'completed',postcondition:'observed',observedTransition:true}};
+  };
+  const flow=route==='direct-wait'?[pin,action('move'),wait('target',['pin'])]
+   :route==='transitive-wait'?[pin,wait('bridge',['pin']),action('move'),action('target',['bridge'])]
+   :[pin,wait('bridge',['pin']),action('move'),{...pin,id:'fresh',args:{allowNavigation:true},dependsOn:['bridge','move']},
+     action('target',['fresh'])];
+  const result=await run(route,flow);
+  const target=result.full.steps.at(-1);
+  if(route==='fresh-sample'){
+   assert.equal(target.status,'effect-confirmed');
+   assert.equal(effects,2);
+  }else{
+   assert.equal(target.errorCode,'BATCH_READINESS_INVALIDATION_REQUIRED');
+   assert.equal(effects,1);
+  }
+ }
+});
