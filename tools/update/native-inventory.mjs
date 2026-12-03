@@ -176,7 +176,7 @@ export async function chromeVersion(output, available) {
       '/channels/' +
       channel +
       '/versions?pageSize=1';
-    const observation = available ? await available(row.upstream, data => data.versions?.[0]?.version)
+    const observation = available ? await available(row.upstream, data => data.versions?.[0]?.version, value => /^\d+\.\d+\.\d+\.\d+$/.test(value ?? ''))
       : {latest: (await remoteJson(row.upstream)).versions?.[0]?.version};
     if (observation.diagnostic) return Object.assign(row, observation);
     const latest = observation.latest;

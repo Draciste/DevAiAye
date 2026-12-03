@@ -269,7 +269,9 @@ export const routineMethods={
    if(error?.effectUnknown===true){
     error.tabId=tabId;
     error.actionFollowup='same-tab-read';
+    const targetWait=typeof error.message==='string' && /(?:locator\.[a-z]+: Timeout \d+ms exceeded|waiting for (?:locator|getBy[A-Z]))/i.test(error.message.slice(0,512));
     error.diagnostic??={...(diagnostic??{kind:'routine-input',phase:'pre-action',state:'not-requested'}),
+     ...(targetWait?{providerStage:'locator-wait-reported',nextMethod:'browser.findTargets'}:{}),
      next:'Observe the original tab and any popup before repeating. Recorded visibility, focus and hit state do not establish the cause of the failure.'};
    }
    throw error;
@@ -296,6 +298,25 @@ export const routineMethods={
    throw error;
   }
   return {kind:'routine-popup-handoff',association,lease,ownership:'borrowed'};
+ },
+ async closeScopedPopup(tabId,{ref,acknowledgeClose}={}){
+  if(acknowledgeClose!==true||typeof ref!=='string'||!/^[a-f0-9-]{36}:[0-7]$/.test(ref))
+   throw fail('POPUP_CLOSE_INVALID','Supply the observed popup ref and acknowledgeClose:true');
+  const guard=originalClaimGuard083(this,tabId);
+  await this.verifyOriginalWatchClaim(guard);
+  const binding=await this.pageProviderBinding092?.();
+  if(binding!==guard.connection||!binding||typeof guard.generation!=='string')
+   throw fail('PROVIDER_CAPABILITY_UNAVAILABLE','Scoped popup close requires the original Playwright connection and opener claim');
+  const request={tabId,popupRef:ref,claimGeneration:guard.generation};
+  const association=await this.pageProviderCall092('popup.resolve',binding,request,{admissionGuard:guard.check});
+  const admit=()=>{
+   guard.check();
+   if(association.openerTabId!==tabId||association.connectionDocument!==binding||
+      !Number.isSafeInteger(association.tabId)||this.leases.has(association.tabId))
+    throw fail('POPUP_ALREADY_CLAIMED','Popup closure requires an unclaimed, precisely identified Page');
+  };
+  admit();
+  return this.pageProviderCall092('popup.close',binding,request,{admissionGuard:admit});
  },
  async fillForm(tabId,options={}){
   allowed(options,['id','scope','stages','timeoutMs','scopeMode','valueVerification']);
@@ -566,6 +587,7 @@ const duration=obj({ttlMs:positive(3600000)});
 export const routineSchemas=Object.freeze({
  routineAction:action,
  claimScopedPopup:obj({ref:{type:'string',pattern:'^[a-f0-9-]{36}:[0-7]$'}},['ref'],false),
+ closeScopedPopup:obj({ref:{type:'string',pattern:'^[a-f0-9-]{36}:[0-7]$'},acknowledgeClose:{const:true}},['ref','acknowledgeClose'],false),
  fillForm:obj({scopeMode:{enum:['subtree','form-associated'],description:'Native form-associated listed controls only, excluding input type=image; target nth applies after owner filtering.'},valueVerification:{enum:['observe','require-match'],description:'Observe immediate field readback or stop if it cannot be matched. Neither mode verifies persistence.'},id:{type:'string',pattern:'^[A-Za-z0-9_-]{1,90}$'},scope:str(),stages:{type:'array',minItems:1,maxItems:10,items:{type:'array',minItems:1,maxItems:50,items:field}},timeoutMs:positive(30000)},['scope','stages'],false),
  armDialog:duration,dialogStatus:handle,resolveDialog:obj({seq:positive(Number.MAX_SAFE_INTEGER),action:{enum:['accept','dismiss']},promptText:{type:'string',maxLength:10000}},['seq','action']),closeDialogWatch:handle,
  findTargets:obj({selector:{anyOf:[str(512),{type:'null'}]},scope:str(512),frameId:str(),field:{type:'string',pattern:'^(text|value|attr:[A-Za-z_:][A-Za-z0-9_.:-]{0,127})$'},match:{type:['string','null']},role:{anyOf:[str(64),{type:'null'}]},name:{anyOf:[str(2048),{type:'null'}]},depth:{type:'integer',minimum:0,maximum:100},boxes:{type:'boolean'},maxItems:{...positive(100),default:25},scanLimit:positive(10000),maxMs:positive(5000),maxValueChars:positive(10000),ttlMs:{type:'integer',minimum:1000,maximum:3600000}},[],false),

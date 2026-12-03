@@ -312,7 +312,7 @@ function providerRoute(row,provider){
     : 'This provider exposes the assigned Playwright Pages without a separate CDP session. Use an authorized CDP-capable connection for the native result.'
  }};
  if(row.name==='findTargets')return {providerFit:{provider,state:'native-route-unavailable',...scopedTargetDiscovery100()}};
- if(['pageReadiness','observeContent','continueContent','closeContentObservation','navigationStatus072','frameSummary','readFrame050','diagnoseRoutes','waitAndRead068','scrollPage','routineAction','claimScopedPopup','readPage','release',
+ if(['pageReadiness','observeContent','continueContent','closeContentObservation','navigationStatus072','frameSummary','readFrame050','diagnoseRoutes','waitAndRead068','scrollPage','routineAction','claimScopedPopup','closeScopedPopup','readPage','release',
   'inspectDOMHazards','inspectPageSafety','preflight','observeAria','observeRetained082','readProductOffer'].includes(row.name))return {providerFit:{provider,state:'scoped-page-route',meaning:'Uses the selected Playwright Page. Native events, independent CDP identity and server-side effects require separate evidence.'}};
  const navigation={action:'open',waitUntil:'commit',requires:['session','url'],
   preserves:['owned tab creation','navigation commit as the wait milestone'],omits:['progressive readiness observations','native navigation watch','continuation receipts']};

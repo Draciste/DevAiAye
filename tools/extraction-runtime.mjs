@@ -11,17 +11,20 @@ export function extractionRuntime(request) {
  const encoder=new TextEncoder();
  const bytes=x=>encoder.encode(JSON.stringify(x)).length;
  const clip=(s,n)=>{s=String(s??'');if(s.length<=n)return s;let end=Math.max(0,n);if(end&&/[\uD800-\uDBFF]/.test(s[end-1])&&/[\uDC00-\uDFFF]/.test(s[end]||''))end--;return s.slice(0,end);};
+ const clipBytes=(value,budget)=>{
+  let lo=0,hi=value.length;
+  while(lo<hi){
+   const mid=Math.ceil((lo+hi)/2);
+   if(bytes(clip(value,mid))-2<=budget)lo=mid;else hi=mid-1;
+  }
+  return clip(value,lo);
+ };
  const bounded=(s,limit)=>{
   const available=request.maxChars-state.chars,raw=String(s??'');
   let value=clip(raw,Math.min(limit,available)),cost=bytes(value)-2;
   const budget=Math.max(0,request.maxBytes-768-stringBytes);
   if(cost>budget){
-   let lo=0,hi=value.length;
-   while(lo<hi){
-    const mid=Math.ceil((lo+hi)/2);
-    if(bytes(clip(value,mid))-2<=budget)lo=mid;else hi=mid-1;
-   }
-   value=clip(value,lo);cost=bytes(value)-2;state.reason??='maxBytes';
+   value=clipBytes(value,budget);cost=bytes(value)-2;state.reason??='maxBytes';
   }
   stringBytes+=cost;state.chars+=value.length;
   if(value.length<raw.length){
@@ -132,6 +135,7 @@ export function extractionRuntime(request) {
   const item=request.items[index], status=itemStatuses[index];
   if(state.reason){status.reason=state.reason;continue;}
   itemReason=null;
+  const beforeChars=state.chars,beforeStringBytes=stringBytes;
   let result;try{result=item.type==='extract'?extract(item.recipe):item.type==='visible-state'?visibleState(item.selector):item.type==='reader'?reader(item.options):discover();}catch(e){result={error:'collection_error',message:clip(e?.message||String(e),200)};}
   const entry={type:item.type,result};
   status.status=result.error?'error':state.reason||itemReason?'partial':'completed';
@@ -144,15 +148,37 @@ export function extractionRuntime(request) {
    result.text='';state.reason='maxBytes';status.status='partial';status.reason=state.reason;
    Object.assign(result.coverage,{truncated:true,endReason:state.reason,exhausted:false});
    const remaining=Math.max(0,request.maxBytes-bytes(candidate)-64);
-   let lo=0,hi=original.length;
+   result.text=clipBytes(original,remaining);
+   state.chars-=original.length-result.text.length;
+   if(!result.text && original.length)status.minimumTextBytes=bytes(candidate)+bytes(String.fromCodePoint(original.codePointAt(0)))-2;
+  }
+  const records=result.rows??result.candidates;
+  if(Array.isArray(records)&&records.length&&(state.reason==='maxBytes'||bytes(candidate)>request.maxBytes)){
+   status.status='partial';status.reason='maxBytes';
+   Object.assign(result.coverage,{truncated:true,endReason:'maxBytes',exhausted:false});
+   // Bound the selection using the final reply shape, including other batch results.
+   const original=records.slice();
+   let lo=0,hi=records.length;
    while(lo<hi){
     const mid=Math.ceil((lo+hi)/2);
-    if(bytes(clip(original,mid))-2<=remaining)lo=mid;else hi=mid-1;
+    records.length=0;records.push(...original.slice(0,mid));
+    result.coverage.returned=mid;
+    if(bytes(candidate)+64<=request.maxBytes)lo=mid;else hi=mid-1;
    }
-   result.text=clip(original,lo);
-   state.chars-=original.length-result.text.length;
+   records.length=0;records.push(...original.slice(0,lo));
+   result.coverage.returned=lo;
+   const strings=result.rows
+    ? records.flatMap(row=>Object.entries(row).filter(([key,value])=>key!=='_key'&&typeof value==='string').map(([,value])=>value))
+    : records.map(row=>row.value).filter(value=>typeof value==='string');
+   state.chars=beforeChars+strings.reduce((total,value)=>total+value.length,0);
+   stringBytes=beforeStringBytes+strings.reduce((total,value)=>total+bytes(value)-2,0);
+   if(lo<original.length)state.reason=null;
   }
-  if(bytes(candidate)>request.maxBytes){delete status.resultIndex;status.status='omitted';status.reason='maxBytes';state.reason='maxBytes';continue;}
+  if(bytes(candidate)>request.maxBytes){
+   delete status.resultIndex;delete status.minimumTextBytes;
+   status.status='omitted';status.reason='maxBytes';
+   state.chars=beforeChars;stringBytes=beforeStringBytes;state.reason='maxBytes';continue;
+  }
   results.push(entry);
  }
  const localPartial=itemStatuses.find(item=>item.status==='partial')?.reason;

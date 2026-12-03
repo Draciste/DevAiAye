@@ -62,12 +62,26 @@ export async function extensionPageProvider092(page,{action,binding,tabId,creati
   bootstrap:state.bootstrap?.state??'ownership-unverified',creationCapacity:{used:state.creations.size,limit:128,remaining:128-state.creations.size}
  }};
  const target=pages().find(p=>state.ids.get(p)===tabId);
- if(action==='popup.resolve'){
+ if(action==='popup.resolve'||action==='popup.close'){
   const observed=state.popups?.get(popupRef);
   if(!observed||observed.expiresAt<=Date.now()||!target||observed.opener!==target
      ||observed.generation!==claimGeneration||!pages().includes(observed.page))
    return fail('POPUP_NOT_CURRENT','Popup reference expired, was released, or is outside the original Playwright Page scope');
-  return {ok:true,result:{tabId:idFor(observed.page),openerTabId:tabId,connectionDocument:binding}};
+  const child=observed.page;
+  const popupTabId=idFor(child);
+  if(action==='popup.close'){
+   if([...state.creations.values()].some(entry=>entry.page===child))
+    return fail('POPUP_ALREADY_MANAGED','Use the ordinary owned-tab lifecycle for this Page');
+   if(observed.closing)return fail('POPUP_CLOSE_PENDING','The original Page close is already pending');
+   observed.closing=true;
+   try{await child.close({runBeforeUnload:false});}
+   catch{if(!child.isClosed())return fail('POPUP_CLOSE_UNCONFIRMED','Popup closure remains unverified',true);}
+   if(!child.isClosed())return fail('POPUP_CLOSE_UNCONFIRMED','Popup closure remains unverified',true);
+   state.popups.delete(popupRef);
+   return {ok:true,result:{closed:true,tabId:popupTabId,openerTabId:tabId,
+    providerPageClosure:'observed',nativeTabClosure:'unverified'}};
+  }
+  return {ok:true,result:{tabId:popupTabId,openerTabId:tabId,connectionDocument:binding}};
  }
  if(action==='tabs'){
   const result=await Promise.all(pages().map(async p=>{
@@ -196,6 +210,8 @@ export function extensionPageTarget092(binding,tabId,body,documentSeed){
 
 export function unavailablePageCapability092(method){
  return Object.assign(Error(method+' is unavailable with the current scoped Playwright connection. Inspect capabilities and use an authorized alternate route if needed.'),{
-  code:'PROVIDER_CAPABILITY_UNAVAILABLE',dispatch:'not-attempted',effectUnknown:false
+  code:'PROVIDER_CAPABILITY_UNAVAILABLE',dispatch:'not-attempted',effectUnknown:false,
+  diagnostic:{kind:'provider-capability',provider:'playwright-extension-pages',method,
+   alternatives:/DOM|Accessibility/i.test(method)?['browser.findTargets','browser.readPage','browser.pageReadiness']:['browser.capabilities']}
  });
 }

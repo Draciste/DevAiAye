@@ -73,6 +73,13 @@ export const inspectionMethods={
    if(parts.includes('accessibility'))await part('accessibility',async()=>{const r=await this.cdp(tabId,'Accessibility.getPartialAXTree',{...ref,fetchRelatives:false});return r.nodes.map(n=>({ignored:n.ignored,role:n.role?.value,name:clip(n.name?.value),description:clip(n.description?.value)}));});
    if(includeHTML)await part('html',async()=>{const {outerHTML}=await this.cdp(tabId,'DOM.getOuterHTML',{...ref,includeShadowDOM:true});return {text:outerHTML.slice(0,maxHTMLChars),truncated:outerHTML.length>maxHTMLChars,chars:outerHTML.length};});
    const after=await this.identity(tabId);if(after.document!==identity.document||after.url!==identity.url)throw new Error('Document changed during node inspection');return result;
+  }catch(error){
+   if(error?.code==='PROVIDER_CAPABILITY_UNAVAILABLE'&&error.dispatch==='not-attempted'){
+    error.diagnostic={kind:'inspection-provider',reason:'cdp-unavailable',
+     alternatives:query?['browser.findTargets','browser.readPage','browser.pageReadiness']:['browser.captureVisual','browser.findTargets'],
+     note:'Use a DOM selector with readPage, or an explicit role and name with a locator-based method.'};
+   }
+   throw error;
   }finally{if(searchId)await this.cdp(tabId,'DOM.discardSearchResults',{searchId}).catch(()=>{});}
  },
  async evaluateIsolated(tabId,{expression,frameId,maxChars=16000,timeoutMs=3000,admissionGuard}={}){

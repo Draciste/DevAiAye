@@ -66,6 +66,12 @@ Other claims stay available. The reference
 identifies an observed Page, including when multiple popups share a URL. A
 partial or unavailable reference set leaves the remaining popups unclaimed.
 
+For an unwanted, still-unclaimed task popup, use closeScopedPopup on the
+original opener with its exact popup ref and acknowledgeClose: true.
+The reference expires and must still match the original connection and opener
+claim. Check provider Page closure separately from native tab and saved-group
+state. The operation has no URL-based fallback.
+
 `routineAction` accepts `diagnoseInput:true` for a selected target. It records
 document visibility, focus and available center-hit evidence before the action.
 The sample may be unavailable and does not determine stability or the cause of

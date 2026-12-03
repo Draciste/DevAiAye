@@ -147,3 +147,25 @@ test('reader measures actual JSON bytes for multilingual and escape-heavy text',
  assert.ok(Buffer.byteLength(JSON.stringify(partial))<=32768);
  assert.ok(partial.results[0].result.text.isWellFormed());
 });
+
+test('a late large table row cannot discard the already captured short row', async t => {
+ const {extractionRuntime}=await import('../tools/extraction-runtime.mjs');
+ const root={nodeType:1,tagName:'TABLE',matches:s=>s==='html'};
+ function row(text) {
+  const node={nodeType:1,tagName:'TR',matches:s=>s==='tr',parentNode:root};
+  node.firstChild={nodeType:3,nodeValue:text,parentNode:node};
+  return node;
+ }
+ const short=row('First row'),long=row(('český " \\ 🐉 ').repeat(9000));
+ root.firstChild=short;short.nextSibling=long;
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{documentElement:root,
+  querySelector:()=>({nodeType:3,nodeValue:'Second item'})}});
+ t.after(()=>delete globalThis.document);
+ const result=extractionRuntime({maxBytes:32768,maxMs:2500,maxVisited:100,maxChars:150000,maxFieldChars:150000,
+  items:[{type:'extract',recipe:{rowSelector:'tr',maxRows:50,fields:{text:{kind:'text'}}}},{type:'reader',options:{}}]});
+ assert.equal(result.results[0].result.rows[0].text,'First row');
+ assert.equal(result.itemStatuses[0].status,'partial');
+ assert.equal(result.results[1].result.text,'Second item');
+ assert.equal(result.coverage.encodedBytes,Buffer.byteLength(JSON.stringify(result)));
+ assert.ok(result.coverage.encodedBytes<=32768);
+});

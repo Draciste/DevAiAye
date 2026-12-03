@@ -23,7 +23,7 @@ test('passive failure preserves the original matching navigation without claimin
   startedAtUTC:new Date().toISOString(),error:{commandObservation:{kind:'command-observation072',commandErrorObserved:true,navigationOperation:'goto',navigationErrorCode:'ERR_EMPTY_RESPONSE'}}});
  await writeFile(join(directory,'navigation-1.json'),JSON.stringify(receipt));
  for(const read of [()=>client.readPage(1),()=>client.frameSummary(1),()=>client.observeAria(1,{selector:'body'}),
-   ()=>client.diagnoseRoutes(1),()=>client.discoverRoutes(1)]){
+   ()=>client.diagnoseRoutes(1),()=>client.discoverRoutes(1),()=>client.inspectAccessSurface081(1)]){
   await assert.rejects(read(),error=>{
    const result=mcpErrorResult(error);
    assert.equal(result.code,'READ_OPERATION_FAILED');

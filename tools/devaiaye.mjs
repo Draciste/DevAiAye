@@ -371,10 +371,12 @@ try{
   result=summary;
  }
  failurePhase='result-delivery';
- const stdout=stringifyData066({ok:true,result,executionMetrics:arrayExecutionMetrics,valueConventions:OUTPUT_CONVENTIONS066},{maxBytes:stdoutBudget,maxNodes:1000000,phase:'output',...revisionDepth});
+ const singleReaderFailed=command==='reader'&&completedResult?.itemStatuses?.[0]?.status==='error';
+ const stdout=stringifyData066({ok:!singleReaderFailed,result,executionMetrics:arrayExecutionMetrics,valueConventions:OUTPUT_CONVENTIONS066},{maxBytes:stdoutBudget,maxNodes:1000000,phase:'output',...revisionDepth});
  const write=()=>writeCliStdout086(stdout,process.stdout,stdoutBudget);
  if(deliverWatch)await deliverWatch(write,persist);
  else await write();
+ if(singleReaderFailed)process.exitCode=1;
  if(command==='detach'&&completedResult?.complete===false)process.exitCode=2;
 }catch(e){
  if(args[0]==='recipe'){
