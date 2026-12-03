@@ -20,6 +20,7 @@ and [test improvements](docs/releases/0.5.md#v0-5-22) ship in 0.5.23.
 
 | Version | Published (UTC) | Main changes |
 | --- | --- | --- |
+| [0.5.25](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.25) | 2026-12-03 | Read long multilingual text using real serialized byte costs and adjustable per-field limits. Verify the MCP tool set and expose effective update policy, partial dependency failures and retry timing. [Notes](docs/releases/0.5.md#v0-5-25) |
 | [0.5.24](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.24) | 2026-12-03 | Notify about new releases and dependency versions by default. After a managed update, verify the CLI and MCP server through the selected launcher. Report partial failures and verify rollback. [Notes](docs/releases/0.5.md#v0-5-24) |
 | [0.5.23](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.23) | 2026-12-03 | Verify tab cleanup, recover a missed scroll observation without repeating the action, and qualify the complete test suite across platforms. [Notes](docs/releases/0.5.md#v0-5-23) |
 | [0.5.20](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.20) | 2026-12-02 | Distinguish an ARIA read timeout from a changed selector and run real Chrome checks on every portability runner. [Notes](docs/releases/0.5.md#v0-5-20) |

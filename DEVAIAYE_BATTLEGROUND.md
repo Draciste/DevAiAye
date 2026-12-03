@@ -221,6 +221,12 @@ interpreting surrounding prices or claiming fulfillment.
 | [Newegg US search](https://www.newegg.com/p/pl?d=logitech+mx+master+3s) | Recognize the access boundary before attempting to distinguish new, refurbished and marketplace offers. | Navigation reported HTTP 403. Passive readiness returned a verification candidate. No offer was verified. |
 | [GOG game](https://www.gog.com/en/game/cyberpunk_2077) | Resolve base game, Ultimate Edition and the DLC individually. Verify the price for each edition before comparing. | A successful `main` read returned zero characters, while `body` and the native heading confirmed the game. The bounded body contained edition and DLC text without a verified price. |
 
+## Long documents
+
+| Target | Task and observable result | Source | Dated observation |
+| --- | --- | --- | --- |
+| [Co se peče · GitHub issue 202](https://github.com/FrantisekJanos/cosepece/issues/202) | Read the issue body including its tables and expandable appendices. Compare a compact read with an expanded read. Check the opening signature `/Draciste`, a late table row and the final paragraph in appendix C (begins “Přímo ověřené formáty”). If the author edits the issue, refresh the checkpoints from the current issue body. Record the stopping reason and whether the end was reached. | Draciste and AnArcheolog, field test | 2026-12-03, 0.5.24, Windows system Chrome, `playwright-extension-pages`. The 1,500-character control stopped at `maxChars`. Requesting 95,000 via `reader` returned 4,096 (`maxFieldChars`). With both character limits raised, `batch` reached the last main heading but stopped inside a table at 43,562 characters (`maxBytes`). |
+
 ## Controlled fixtures and future scenarios
 
 Use local fixtures for comparisons such as a normal 200 response versus a 200

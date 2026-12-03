@@ -191,6 +191,7 @@
   ],
   "extract": [
     "max-bytes",
+    "max-field-chars",
     "max-chars",
     "max-ms",
     "max-rows",
@@ -199,6 +200,7 @@
   ],
   "batch": [
     "max-bytes",
+    "max-field-chars",
     "max-chars",
     "max-ms",
     "max-rows",
@@ -207,6 +209,7 @@
   ],
   "discover": [
     "max-bytes",
+    "max-field-chars",
     "max-chars",
     "max-ms",
     "max-rows",
@@ -214,6 +217,7 @@
   ],
   "reader": [
     "max-bytes",
+    "max-field-chars",
     "max-chars",
     "max-ms",
     "max-rows",

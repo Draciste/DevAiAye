@@ -237,7 +237,7 @@ try{
  }else if(command==='blob'){
   await claim(Number(a));result=await client.exportBlob(Number(a),{...budget,expression:await readText066(flags['code-file'],{maxBytes:16777216})});
  }else if(['extract','batch','discover','reader'].includes(command)){
-  await claim(Number(a));const opts={maxRows:num('max-rows'),maxChars:num('max-chars'),maxBytes:num('max-bytes'),maxVisited:num('max-visited'),maxMs:num('max-ms')};
+  await claim(Number(a));const opts={maxFieldChars:num('max-field-chars'),maxRows:num('max-rows'),maxChars:num('max-chars'),maxBytes:num('max-bytes'),maxVisited:num('max-visited'),maxMs:num('max-ms')};
   if(command==='extract')result=await client.extract(Number(a),{...await load(flags.recipe),...Object.fromEntries(Object.entries(opts).filter(([,v])=>v!==undefined))});
   else if(command==='batch'){const r=batchEnvelope(await request());result=await client.readBatch(Number(a),r.items,{...r.options,...Object.fromEntries(Object.entries(opts).filter(([,v])=>v!==undefined))});}
   else if(command==='reader')result=await client.reader(Number(a),{...opts,scope:flags.selector});

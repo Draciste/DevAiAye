@@ -25,7 +25,7 @@ export const cliHelp={usage:'node tools/devaiaye.mjs --session UNIQUE [--state-r
  'recipe status|lock-status --registry PATH --id ID | recipe unlock --registry PATH --id ID --request-file JSON (explicit local dead-owner recovery; docs/FIELD_ENGINE.md)',
  'recipe run TABID --registry PATH --id ID [--output NEW_MANIFEST_PATH] (required for manifest recipes; other strategies return JSON on stdout)',
  'artifact write --request-file JSON | artifact query --path PATH --request-file JSON [--max-bytes N --full] | artifact diff --before PATH --after PATH --key KEY [--include-moves --full] (offline)',
- 'extract TABID --recipe JSON | batch TABID --request-file JSON | discover TABID | reader TABID [--selector CSS] [--output PATH] [--max-chars N --max-rows N] (bounded reader; observe --mode full provides the explicit full chosen representation)',
+ 'extract TABID --recipe JSON | batch TABID --request-file JSON | discover TABID | reader TABID [--selector CSS] [--output PATH] [--max-chars N --max-field-chars N --max-bytes N --max-rows N] (bounded reader; observe --mode full provides the explicit full chosen representation)',
  'observed open TABID --handle PATH [--url URL --method GET] | observed read --handle PATH [--after N --max-items N --ack-file JSON] | observed close --handle PATH | observed export --handle PATH --response-id ID --output PATH --ack-cost',
  'realtime open TABID --handle PATH | realtime read --handle PATH [--after N --max-items N --mode compact|full] | realtime close --handle PATH',
  'traverse TABID --recipe JSON --checkpoint PATH --budgets JSON [--resume --continuity REMAP_JSON]',

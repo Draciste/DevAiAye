@@ -6,18 +6,27 @@ export function extractionRuntime(request) {
  const state={visited:0, chars:0, reason:null};
  let itemReason=null,fieldTruncated=false;
  const markLocal=reason=>{itemReason??=reason;};
- // Each collected UTF-16 unit can cost up to six JSON bytes (e.g. \\u0000).
- // Reserve an envelope before collecting strings; final encoded size is checked too.
- const charLimit=Math.min(request.maxChars,Math.max(1,Math.floor((request.maxBytes-768)/6)));
- const charEnd=charLimit<request.maxChars?'maxBytes':'maxChars';
- const bytes=x=>new TextEncoder().encode(JSON.stringify(x)).length;
+ // Track serialized string content separately from the final envelope and row checks.
+ let stringBytes=0;
+ const encoder=new TextEncoder();
+ const bytes=x=>encoder.encode(JSON.stringify(x)).length;
  const clip=(s,n)=>{s=String(s??'');if(s.length<=n)return s;let end=Math.max(0,n);if(end&&/[\uD800-\uDBFF]/.test(s[end-1])&&/[\uDC00-\uDFFF]/.test(s[end]||''))end--;return s.slice(0,end);};
  const bounded=(s,limit)=>{
-  const available=charLimit-state.chars,remain=Math.min(limit,available),raw=String(s??''),value=clip(raw,remain);
-  state.chars+=value.length;
+  const available=request.maxChars-state.chars,raw=String(s??'');
+  let value=clip(raw,Math.min(limit,available)),cost=bytes(value)-2;
+  const budget=Math.max(0,request.maxBytes-768-stringBytes);
+  if(cost>budget){
+   let lo=0,hi=value.length;
+   while(lo<hi){
+    const mid=Math.ceil((lo+hi)/2);
+    if(bytes(clip(value,mid))-2<=budget)lo=mid;else hi=mid-1;
+   }
+   value=clip(value,lo);cost=bytes(value)-2;state.reason??='maxBytes';
+  }
+  stringBytes+=cost;state.chars+=value.length;
   if(value.length<raw.length){
    fieldTruncated=true;
-   if(limit<available)markLocal('maxFieldChars');else state.reason??=charEnd;
+   if(limit<available)markLocal('maxFieldChars');else state.reason??='maxChars';
   }
   return value;
  };
@@ -129,6 +138,20 @@ export function extractionRuntime(request) {
   if(status.status==='partial')status.reason=state.reason||itemReason;else delete status.reason;
   status.resultIndex=results.length;
   const candidate={identity,identityAfter:identity,results:[...results,entry],itemStatuses,coverage:{visited:state.visited,chars:state.chars,truncated:true,endReason:'document_changed',atomic:false,returned:results.length+1,requested:request.items.length,encodedBytes:262144}};
+  // The reader can keep a useful prefix when coverage and sibling results use the remaining budget.
+  if(item.type==='reader'&&typeof result.text==='string'&&bytes(candidate)+64>request.maxBytes){
+   const original=result.text;
+   result.text='';state.reason='maxBytes';status.status='partial';status.reason=state.reason;
+   Object.assign(result.coverage,{truncated:true,endReason:state.reason,exhausted:false});
+   const remaining=Math.max(0,request.maxBytes-bytes(candidate)-64);
+   let lo=0,hi=original.length;
+   while(lo<hi){
+    const mid=Math.ceil((lo+hi)/2);
+    if(bytes(clip(original,mid))-2<=remaining)lo=mid;else hi=mid-1;
+   }
+   result.text=clip(original,lo);
+   state.chars-=original.length-result.text.length;
+  }
   if(bytes(candidate)>request.maxBytes){delete status.resultIndex;status.status='omitted';status.reason='maxBytes';state.reason='maxBytes';continue;}
   results.push(entry);
  }

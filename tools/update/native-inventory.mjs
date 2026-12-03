@@ -114,7 +114,7 @@ const standardChrome = () => {
   if (process.platform === 'darwin') return ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'];
   return ['/opt/google/chrome/google-chrome', '/usr/bin/google-chrome-stable'];
 };
-export async function chromeVersion(output) {
+export async function chromeVersion(output, available) {
   const selected = process.env.DEVAIAYE_UPDATE_CHROME;
   const row = {
     name: 'Google Chrome and built-in DevTools',
@@ -176,10 +176,13 @@ export async function chromeVersion(output) {
       '/channels/' +
       channel +
       '/versions?pageSize=1';
-    const latest = (await remoteJson(row.upstream)).versions?.[0]?.version;
+    const observation = available ? await available(row.upstream, data => data.versions?.[0]?.version)
+      : {latest: (await remoteJson(row.upstream)).versions?.[0]?.version};
+    if (observation.diagnostic) return Object.assign(row, observation);
+    const latest = observation.latest;
     if (!/^\d+\.\d+\.\d+\.\d+$/.test(latest))
       throw Error('Chrome version history did not return this channel');
-    row.latest = latest;
+    Object.assign(row, observation);
     row.newer = versionOrder(latest, row.installed) > 0;
     row.availability = 'Upstream channel version; a staged rollout may reach this installation later.';
   } catch (e) {

@@ -129,3 +129,21 @@ test('owned Chrome reads keep bounded values distinct from exact source and inte
  assert.equal(observations[0].urlPreview,observations[1].urlPreview);
  assert.notEqual(observations[0].redactedURLKey,observations[1].redactedURLKey);
 });
+
+test('reader measures actual JSON bytes for multilingual and escape-heavy text', async t => {
+ const {extractionRuntime}=await import('../tools/extraction-runtime.mjs');
+ let source;
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{querySelector:()=>({nodeType:3,nodeValue:source})}});
+ t.after(()=>delete globalThis.document);
+ const read=maxBytes=>extractionRuntime({maxBytes,maxMs:1000,maxVisited:100,maxChars:95000,maxFieldChars:95000,items:[{type:'reader',options:{}}]});
+ source='Příliš 🐉 '.repeat(9000);
+ const full=read(262144);
+ assert.equal(full.results[0].result.text,source);
+ assert.equal(full.coverage.endReason,'end');
+ source=('\u0000"\\🐉').repeat(18000);
+ const partial=read(32768);
+ assert.equal(partial.coverage.endReason,'maxBytes');
+ assert.ok(partial.results[0]?.result.text.length>1000);
+ assert.ok(Buffer.byteLength(JSON.stringify(partial))<=32768);
+ assert.ok(partial.results[0].result.text.isWellFormed());
+});

@@ -1,5 +1,8 @@
 export const product = {
   name: 'DevAiAye',
+  baselineTools: ["devaiaye_catalog", "devaiaye_schema", "devaiaye_browser", "devaiaye_artifact", "devaiaye_result"],
+  updateTool: "devaiaye_update_status",
+  updateToolsSince: "0.5.24",
   mcpName: 'devaiaye',
   repo: 'Draciste/DevAiAye',
   id: 1475853896,

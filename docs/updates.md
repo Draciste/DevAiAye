@@ -64,3 +64,9 @@ Chrome DevTools follows its Chrome installation. The checker reads the standard 
 FFmpeg and ffprobe use the same local paths as the application. For release-managed builds, the checker compares the pinned build with its upstream source for that OS, architecture and build flavor. An externally selected executable identifies its own installation channel. Media files are installed as part of a qualified product release.
 
 To check while the agent is closed, `update schedule` prints a daily current-user Task Scheduler action on Windows, a LaunchAgent on macOS, or systemd user unit templates on Linux. Register them only if desired. All invoke `update tick` and honor the selected policy.
+
+The offline status shows the configured mode, the effective mode and why passive
+checks are enabled or suppressed in this process. A partial dependency observation
+identifies the affected rows and schedules another check after one hour. Healthy
+sources keep their normal cache lifetime. Rate-limited sources respect their retry
+window. Verification checks the required MCP tool names and rejects duplicates.
