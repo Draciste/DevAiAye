@@ -1,6 +1,6 @@
 {
   "name": "devaiaye-local",
-  "version": "0.5.22",
+  "version": "0.5.23",
   "private": true,
   "type": "module",
   "description": "AI-assisted browser research, automation, and diagnostics",

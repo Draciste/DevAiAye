@@ -7,19 +7,20 @@ on 28 November 2026. The first entry in GitHub Releases was
 The local version history is reconstructed from dated release manifests,
 implementation notes and verification records.
 
-## Local builds
+## Local builds and qualification tags
 
 [0.5.17](docs/releases/0.5.md#v0-5-17) updates the Windows runtime dependencies on 2 December 2026.
 
 The [0.5.21 qualification tag](https://github.com/Draciste/DevAiAye/tree/v0.5.21)
-passed the platform matrix on a retry. Its [tab cleanup changes](docs/releases/0.5.md#v0-5-21)
-ship in 0.5.22 together with improvements to the tests that verify them.
+passed the platform matrix on a retry. The [0.5.22 qualification tag](https://github.com/Draciste/DevAiAye/tree/v0.5.22)
+exposed a missing scroll observation on macOS. Their [tab cleanup](docs/releases/0.5.md#v0-5-21)
+and [test improvements](docs/releases/0.5.md#v0-5-22) ship in 0.5.23.
 
 ## Tagged releases
 
 | Version | Published (UTC) | Main changes |
 | --- | --- | --- |
-| [0.5.22](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.22) | 2026-12-03 | Verify tab membership and ownership before cleanup, require full release tests and close unfinished HTTP fixture responses during teardown. [Notes](docs/releases/0.5.md#v0-5-22) |
+| [0.5.23](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.23) | 2026-12-03 | Verify tab cleanup, recover a missed scroll observation without repeating the action, and qualify the complete test suite across platforms. [Notes](docs/releases/0.5.md#v0-5-23) |
 | [0.5.20](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.20) | 2026-12-02 | Distinguish an ARIA read timeout from a changed selector and run real Chrome checks on every portability runner. [Notes](docs/releases/0.5.md#v0-5-20) |
 | [0.5.19](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.19) | 2026-12-02 | Read documentation by method or guide ID through CLI, MCP and Node. Release archives support selective offline reads, and the default passive verification grace is six seconds. [Notes](docs/releases/0.5.md#v0-5-19) |
 | [0.5.18](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.18) | 2026-12-02 | Verifiable release archive, source and file inventory checks, and the dependency updates from local build 0.5.17. [Notes](docs/releases/0.5.md#v0-5-18) |

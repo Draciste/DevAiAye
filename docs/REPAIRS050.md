@@ -83,6 +83,11 @@ When the scroll moved and key changes are unverified, use the same-container
 read suggested in `nextStep` before deciding whether to scroll again.
 A later timed-out probe can leave an earlier coherent result in `after`.
 `coverage.afterStopReason` identifies that boundary.
+A missing first intersection callback can trigger one more observation within
+the original deadline. Before movement, a retry reserves time for the action.
+`coverage.beforeIntersectionRetries` or `coverage.afterIntersectionRetries`
+records it. The scroll is issued once. An observed empty list is `[]`.
+An unavailable observation without row evidence is `null`.
 Preconditions such as a missing or ambiguous container are reported before scroll.
 Unknown effects
 are journaled and must be reconciled before replay. No implicit force input.

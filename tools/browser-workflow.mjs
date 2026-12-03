@@ -129,8 +129,8 @@ async function scrollRowSample(root,witness,waitMs){
   const timer=setTimeout(()=>settle(null),waitMs);
   for(const candidate of candidates)observer.observe(candidate);
  }):new Map();
- if(!intersections)return {...identity,state:'unavailable',keys:[],coverage:{reason:'intersection-timeout'}};
  if(!root.isConnected||identity.url!==location.href||identity.document!==String(performance.timeOrigin))return {...identity,state:'source-changed',keys:[]};
+ if(!intersections)return {...identity,state:'unavailable',keys:[],coverage:{reason:'intersection-timeout'}};
  const keys=[];
  let unstable=false;
  for(const node of candidates){
@@ -148,14 +148,23 @@ async function scrollWithinPage(element,{witness,deltaX,deltaY,viewport,waitMs,r
  const root=viewport?document.scrollingElement:element,rect=viewport?null:element.getBoundingClientRect();
  if(!root||!root.isConnected||rect&&!(rect.width>0&&rect.height>0))return {refused:'no-layout-box'};
  const deadline=performance.now()+remainingMs;
- const rows=witness?await sampleRows(root,witness,waitMs):null;
+ let rows=witness?await sampleRows(root,witness,waitMs):null;
+ let beforeIntersectionRetries=0;
+ // Reserve time for the requested movement and its observation.
+ if(rows?.coverage?.reason==='intersection-timeout'&&deadline-performance.now()>=2*waitMs){
+  const first=rows;
+  beforeIntersectionRetries=1;
+  rows=await sampleRows(root,witness,waitMs);
+  if(rows.url!==first.url||rows.document!==first.document)return {refused:'source-changed'};
+ }
  if(rows?.state==='invalid-selector')return {refused:rows.state};
- if(!root.isConnected||rows?.state==='source-changed')return {refused:'container-gone'};
+ if(!root.isConnected)return {refused:'container-gone'};
+ if(rows?.state==='source-changed')return {refused:'source-changed'};
  if(witness&&performance.now()>=deadline)return {refused:'deadline-before-scroll'};
  const before={x:root.scrollLeft,y:root.scrollTop};
  const geometry={coordinateSystem:'main-frame viewport CSS pixels',viewport:{width:innerWidth,height:innerHeight},container:rect?{x:rect.x,y:rect.y,width:rect.width,height:rect.height}:null,before};
  (viewport?window:element).scrollBy({left:deltaX,top:deltaY,behavior:'instant'});
- return {geometry:{...geometry,after:{x:root.scrollLeft,y:root.scrollTop}},rows};
+ return {geometry:{...geometry,after:{x:root.scrollLeft,y:root.scrollTop}},rows,beforeIntersectionRetries};
 }
 // Runs inside the provider callback on its clock. A sample at the deadline is late.
 async function pollPostcondition(matches,now,deadline,pause){
@@ -552,12 +561,17 @@ return {${selection?'selection,':''}verified:true,dispatch:'completed',postcondi
     const base={verified:true,dispatch:'completed',applicationPostcondition:'not-checked',method:'DOM scrollBy',geometry};
     const check=p?await (${pollPostcondition.toString()})(()=> (${observePostcondition075.toString()})(target,p,${visibleTextPredicate.toString()}),now,deadline,pause):null;
     if(witness){
-     let latest=null,observedChange=false,afterStopReason=null;
+     let latest=null,observedChange=false,afterStopReason=null,afterIntersectionRetries=0;
      if(rows.state==='observed'&&now()<deadline)try{do{
       const request={witness,waitMs:waitMs()};
       const sample=element?await element.evaluate((root,{witness,waitMs})=>(${scrollRowSample.toString()})(root,witness,waitMs),request):await target.evaluate(({witness,waitMs})=>(${scrollRowSample.toString()})(document.scrollingElement,witness,waitMs),request);
       if(sample.document!==rows.document||sample.url!==rows.url||sample.state==='source-changed'){latest=sample;break;}
-      if(sample.coverage?.reason==='intersection-timeout'&&latest){afterStopReason='later-intersection-timeout';break;}
+      if(sample.coverage?.reason==='intersection-timeout'){
+       if(latest?.state==='observed'){afterStopReason='later-intersection-timeout';break;}
+       latest=sample;
+       if(!afterIntersectionRetries&&now()<deadline){afterIntersectionRetries=1;continue;}
+       break;
+      }
       if(now()>=deadline&&sample.state==='observed'){afterStopReason='probe-outside-budget';break;}
       latest=sample;
       if(latest.state!=='observed')break;
@@ -570,7 +584,10 @@ return {${selection?'selection,':''}verified:true,dispatch:'completed',postcondi
      const same=comparable&&JSON.stringify(latest.keys)===JSON.stringify(rows.keys);
      base.rowProgress={state:observedChange?(complete?'keys-changed':'partial-samples-differ'):same&&rows.keys.length?(complete?'keys-unchanged-at-sample':'partial-samples-agree'):'unverified',
       movement:geometry.moved?'observed':'not-observed',
-      before:rows.keys,after:comparable?latest.keys:null,coverage:{complete:!!complete,before:rows.coverage??null,after:latest?.coverage??null,...(afterStopReason?{afterStopReason}:{})},
+      before:rows.state==='observed'||rows.keys.length?rows.keys:null,after:comparable?latest.keys:null,
+      coverage:{complete:!!complete,before:rows.coverage??null,after:latest?.coverage??null,
+       ...(moved.beforeIntersectionRetries?{beforeIntersectionRetries:moved.beforeIntersectionRetries}:{}),
+       ...(afterIntersectionRetries?{afterIntersectionRetries}:{}),...(afterStopReason?{afterStopReason}:{})},
       ...(geometry.moved&&!observedChange&&latest?.state!=='source-changed'?{nextStep:{method:'browser.readPage',reuseClaim:true,
        reason:'The scroll offset changed. The virtual row keys have not been verified to change at this sample. Read the original container again before repeating the scroll.'}}:{}),
       scope:'CSS-visible row keys with positive viewport intersection after ancestor clipping. Occlusion, dataset completeness and causality remain unverified.'};
@@ -580,7 +597,7 @@ return {${selection?'selection,':''}verified:true,dispatch:'completed',postcondi
     return {...base,verified:false,postconditionReceipt:receipt,baselineSatisfied:null,reason:check.reason};
    }finally{if(element)await element.dispose().catch(()=>{});}}`;
   try{return await this.effect(tabId,{...(id===undefined?{}:{id}),summary:'Scroll selected container or viewport',code,...(!post&&!rowWitness?{}:{timeoutMs:Math.max(30000,timeoutMs+5000)})},undefined,undefined,{checkActionResult:result=>{
-   if(result?.preScrollReceipt===receipt&&['container-not-found','container-ambiguous','no-layout-box','invalid-selector','deadline-before-scroll','container-gone'].includes(result.reason))throw Object.assign(Error('Scroll was not dispatched: '+result.reason+'. Use findScrollContainers078 to inspect the current scope.'),{code:'SCROLL_PRECONDITION_FAILED',dispatch:'not-attempted',effectUnknown:false,targetDiagnostic:{stage:'target-before-action',count:result.count}});
+   if(result?.preScrollReceipt===receipt&&['container-not-found','container-ambiguous','no-layout-box','invalid-selector','deadline-before-scroll','container-gone','source-changed'].includes(result.reason))throw Object.assign(Error('Scroll was not dispatched: '+result.reason+'. Use findScrollContainers078 to inspect the current scope.'),{code:'SCROLL_PRECONDITION_FAILED',dispatch:'not-attempted',effectUnknown:false,targetDiagnostic:{stage:'target-before-action',reason:result.reason,count:result.count}});
    checkPostconditionResult(result,receipt,'state');
   }});}
   catch(e){if(e?.stage==='application-verification')e.tabId=tabId;else if(e?.effectUnknown===true){e.tabId=tabId;e.actionFollowup='same-tab-read';}throw e;}

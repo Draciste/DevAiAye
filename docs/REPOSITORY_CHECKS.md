@@ -20,6 +20,16 @@ exercises Git checkout and archive identity and a simulated publisher handoff.
 In an ordinary local run, the test summary lists skipped optional cases.
 Platform privileges such as file symlink creation can also affect local coverage.
 
+## 0.5.23 scroll observation
+
+A macOS candidate run observed a changed scroll offset and received no
+comparable list of clipped rows after movement. Tests now close both popups
+before the clipping fixture, and include the actual geometry and row evidence
+in failure messages. Separate cases on a disposable Chrome suppress a first
+intersection callback, suppress both attempts, or change the URL while the
+callback is pending. They check the result, the retry count and the number of
+scroll calls, including a change before dispatch.
+
 ## 0.5.22 fixture lifetime and diagnostics
 
 The 0.5.21 Linux run with Node 22 completed on retry. Its first attempt timed

@@ -249,25 +249,31 @@ test('Battleground controls separate provider result, document, target, and effe
   assert.deepEqual(unchanged.rowProgress.after, ['same']);
   const dialog = (await client.routineAction(7, { kind: 'click', target: { selector: '#alert' }, dialog: { action: 'dismiss' } })).result;
   assert.equal(dialog.dialogs[0].state, 'resolved');
-  const popup = (await client.routineAction(7, { kind: 'click', target: { selector: '#popup' }, observePopupMs: 1500 })).result;
+  const openPopup = () => Promise.all([
+    page.waitForEvent('popup', { timeout: 5000 }),
+    client.routineAction(7, { kind: 'click', target: { selector: '#popup' }, observePopupMs: 1500 }),
+  ]);
+  const [firstPage, {result: popup}] = await openPopup();
   assert.equal(popup.popupObservation.state, 'observed');
   assert.equal(page.context().pages().length, 2);
-  const secondPopup=(await client.routineAction(7,{kind:'click',target:{selector:'#popup'},observePopupMs:1500})).result;
+  const [secondPage, {result: secondPopup}] = await openPopup();
   assert.equal(secondPopup.popupObservation.state,'observed');
   const firstRef=popup.popupObservation.references[0].ref,secondRef=secondPopup.popupObservation.references[0].ref;
   const handoffA=await client.claimScopedPopup(7,{ref:firstRef});
   const handoffB=await client.claimScopedPopup(7,{ref:secondRef});
   assert.notEqual(handoffA.lease.tabId,handoffB.lease.tabId);
   assert.equal(handoffA.lease.owned,false);
-  await page.context().pages()[1].close();
+  await firstPage.close();
   await assert.rejects(client.claimScopedPopup(7,{ref:firstRef}),{code:'POPUP_NOT_CURRENT'});
   await assert.rejects(client.claimScopedPopup(handoffB.lease.tabId,{ref:secondRef}),{code:'POPUP_NOT_CURRENT'});
+  await secondPage.close();
+  assert.deepEqual(page.context().pages(), [page]);
   await open('/clipped');
   const clipped=(await client.scrollPage(7,{selector:'#scroll',deltaY:220,timeoutMs:1800,rowWitness})).result;
   assert.equal(clipped.geometry.after.y,220);
-  assert.deepEqual(clipped.rowProgress.before,[]);
-  assert.deepEqual(clipped.rowProgress.after,[]);
-  assert.equal(clipped.rowProgress.state,'unverified');
+  assert.deepEqual(clipped.rowProgress.before,[],evidence(clipped));
+  assert.deepEqual(clipped.rowProgress.after,[],evidence(clipped));
+  assert.equal(clipped.rowProgress.state,'unverified',evidence(clipped));
   await open('/ui');
   await page.evaluate(()=>{
    let samples=0;
@@ -286,6 +292,58 @@ test('Battleground controls separate provider result, document, target, and effe
   const capped=(await client.scrollPage(7,{selector:'#many',deltaY:2,timeoutMs:600,rowWitness})).result;
   assert.equal(capped.rowProgress.coverage.before.reason,'row-key-cap');
   assert.equal(capped.rowProgress.coverage.complete,false);
+
+  for (const [phase, missed] of [['baseline', [1]], ['after scroll', [2]], ['unavailable baseline', [1,2]],
+                                 ['unavailable after scroll', [2,3]]]) {
+    await t.test('row evidence with a missing observer callback at ' + phase, async () => {
+      await open('/ui');
+      await page.evaluate(missed => {
+        const Observer = IntersectionObserver, scrollBy = Element.prototype.scrollBy;
+        let observations = 0;
+        window.testScrollCalls = 0;
+        Element.prototype.scrollBy = function (...args) {
+          window.testScrollCalls++;
+          return scrollBy.apply(this, args);
+        };
+        window.IntersectionObserver = class extends Observer {
+          constructor(callback, options) {
+            const omit = missed.includes(++observations);
+            super(omit ? () => {} : callback, options);
+          }
+        };
+      }, missed);
+      const {result} = await client.scrollPage(7, { selector: '#scroll', deltaY: 250, timeoutMs: 2400, rowWitness });
+      assert.equal(await page.evaluate(() => window.testScrollCalls), 1);
+      const rows = result.rowProgress;
+      if (phase.startsWith('unavailable')) {
+        assert.equal(rows.state, 'unverified', evidence(result));
+        assert.equal(rows.after, null, evidence(result));
+        assert.deepEqual(rows.before, phase === 'unavailable baseline' ? null : ['first'], evidence(result));
+        const gap = phase === 'unavailable baseline' ? rows.coverage.before : rows.coverage.after;
+        assert.equal(gap.reason, 'intersection-timeout', evidence(result));
+      } else {
+        assert.equal(rows.state, 'keys-changed', evidence(result));
+        assert.deepEqual(rows.before, ['first']);
+        assert.deepEqual(rows.after, ['second']);
+      }
+      assert.equal(rows.coverage[phase.includes('baseline') ? 'beforeIntersectionRetries' : 'afterIntersectionRetries'], 1);
+    });
+  }
+  await t.test('a navigation during an unanswered baseline prevents scroll dispatch', async () => {
+    await open('/ui');
+    await page.evaluate(() => {
+      window.testScrollCalls = 0;
+      Element.prototype.scrollBy = () => { window.testScrollCalls++; };
+      window.IntersectionObserver = class {
+        observe() { history.replaceState(null, '', '/changed-during-baseline'); }
+        disconnect() {}
+      };
+    });
+    await assert.rejects(client.scrollPage(7, {selector:'#scroll', deltaY:250, timeoutMs:1800, rowWitness}),
+      error => error.code === 'SCROLL_PRECONDITION_FAILED' && error.dispatch === 'not-attempted' &&
+        error.targetDiagnostic?.reason === 'source-changed');
+    assert.equal(await page.evaluate(() => window.testScrollCalls), 0);
+  });
 });
 
 test('an expensive optional capture cannot block an affordable readiness probe on the same handle',async()=>{
