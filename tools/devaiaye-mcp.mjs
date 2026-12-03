@@ -19,6 +19,7 @@ import {sharedShutdown077} from './connection077.mjs';
 import {observationUsage082} from './observation082.mjs';
 import {localArtifactDispatch as parityArtifactDispatch} from './local-dispatch.mjs';
 import {closeAllTraceViewers} from './local-trace-viewer.mjs';
+import {cachedStatus,monitor,startup} from './update/notice.mjs';
 const req=createRequire(new URL('../runtime/package.json',import.meta.url));
 const {Server}=await import(pathToFileURL(req.resolve('@modelcontextprotocol/sdk/server/index.js')).href);
 const {StdioServerTransport}=await import(pathToFileURL(req.resolve('@modelcontextprotocol/sdk/server/stdio.js')).href);
@@ -63,11 +64,15 @@ async function browserCapture(client,tabId,request,signal){
 }
 const delivery=createResultDelivery();
 const conventions=createConventions078();
-const server=new Server({name:'devaiaye',version:DEVAIAYE_VERSION},{capabilities:{tools:{}}});
+const updateNotice=await startup({protocol:true});
+const server=new Server({name:'devaiaye',version:DEVAIAYE_VERSION},{capabilities:{tools:{},logging:{}},...(updateNotice?{instructions:updateNotice}:{})});
+let stopUpdateMonitor=()=>{};
+server.oninitialized=async()=>{stopUpdateMonitor=await monitor(note=>server.sendLoggingMessage({level:'notice',logger:'updates',data:note}),updateNotice).catch(()=>()=>{});};
 const tools=[{name:'devaiaye_catalog',description:'Small task-family index by default; bounded search/list, exact route and schema detail on demand. full=true is HIGH OUTPUT. No browser access.',inputSchema:catalogueInputSchema},{name:'devaiaye_schema',description:'Small index or one exact JSON input contract by unique bare name or qualified schema ID, including catalogue invoke.mcp.schemaId; full=true lists typed contracts when method is omitted. No browser action.',inputSchema:structuredClone(parityQuerySchema)},
  {name:'devaiaye_browser',description:'Existing Chrome session: attach, open or close an owned page, release a borrowed claim, run a dev method or detach. sessionStatus reads local in-flight state even when all regular tool slots are in use. Inspect the exact MCP action with devaiaye_schema. Requires current authorization. No implicit attach/profile/cloud transfer.',inputSchema:browserMcpInputSchema085()},
  {name:'devaiaye_artifact',description:'Read installed documentation with readGuide, or use local artifacts and explicitly selected browser diagnostics. Consult method schema: Lighthouse and heap capture contact an authorized provider and can affect it; offline analysis does not.',inputSchema:{type:'object',required:['method','request'],properties:{method:{enum:Object.keys(parityArtifactDispatch)},request:{type:'object'}},additionalProperties:false}}];
 tools.push({name:'devaiaye_result',description:'Retained output: show process retention usage (mode:stats), read original JSON chunks, inspect shape, select path/fields/filter with bounded paging, export complete JSON to explicit fresh local output, or release. No operation replay/browser call. Process-local 10-minute TTL. Queries parse the retained JSON locally; full original remains available.',inputSchema:resultToolSchema});
+tools.push({name:'devaiaye_update_status',description:'Read the cached product and dependency update status. No network or browser access.',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true,openWorldHint:false}});
 // Selection concerns delivery of this result only; methods still own acquisition limits.
 for(const tool of tools){tool.inputSchema.properties.delivery=resultDeliveryPolicySchema;tool.inputSchema.properties.conventions=conventionsSchema078;}
 const Ajv=req('ajv'),ajv=new Ajv({strict:false});const validators=new Map(tools.map(t=>[t.name,ajv.compile(t.inputSchema)]));
@@ -117,6 +122,7 @@ server.setRequestHandler(CallToolRequestSchema,async({params},{signal})=>{
     serializationBytes:response.serializationBytes+observations.serializationBytes,meaning:'Unexpired retained JSON bytes across this server only. Process memory and other servers are separate.'};
   }
   else if(params.name==='devaiaye_result')result=await delivery.request(a);
+  else if(params.name==='devaiaye_update_status')result=await cachedStatus(undefined,undefined,DEVAIAYE_VERSION);
   else if(params.name==='devaiaye_catalog')result=describeCatalogue(a);
   else if(params.name==='devaiaye_schema')result=a.method!==undefined||a.full?describeParityContract(a.method):{...describeCatalogue(),typedContracts:'Use devaiaye_schema with method for one typed contract; untyped methods are discoverable through devaiaye_catalog.'};
   else if(params.name==='devaiaye_artifact')result=await parityArtifactDispatch[a.method](a.request);
@@ -166,6 +172,7 @@ server.setRequestHandler(CallToolRequestSchema,async({params},{signal})=>{
  }));
 });
 const finishCleanup=sharedShutdown077(async()=>{
+ stopUpdateMonitor();
  await Promise.allSettled(activeRequests);
  await closeAllTraceViewers().catch(()=>{
   process.stderr.write(JSON.stringify({event:'mcp-trace-viewer-cleanup-unverified'})+'\n');

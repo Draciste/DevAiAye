@@ -70,6 +70,8 @@ DevAiAye gives AI agents an on-demand workspace for navigating, testing, and inv
 - **Node.js** for programmatic integration through the [BrowserAccess module](tools/browser-access.mjs).
 - **AI skill** for capability discovery, session management, and interpreting results. See [SKILL.md](SKILL.md).
 
+Product and dependency updates default to notifications. Run `node bin/devaiaye.mjs update check` for current versions. After a managed update, `node launch.mjs update verify --expect X.Y.Z` checks the CLI and MCP through the installed launcher. The [update guide](docs/updates.md) covers update policies, rollback and checking which version your AI host loaded.
+
 ## Quick start
 
 Use Node.js **22.19.0 or later** and npm. Browser-independent catalogue, schema, and local diagnostic commands work without Chrome.

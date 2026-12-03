@@ -2,6 +2,8 @@
 
 Stable installations follow [published GitHub Releases](https://github.com/Draciste/DevAiAye/releases/latest). Development checkouts follow their chosen remote, branch or pin. Documentation and CI commits can advance a branch between releases. The product version identifies the release series. The commit identifies its source, and the release inventory identifies the distributed file contents.
 
+For routine checks and managed installation without GitHub CLI, see [update modes and recovery](updates.md).
+
 ## Inspect an installation
 
 Run these commands from the installation you actually use. The first is offline. The second explicitly reads public GitHub release and tag metadata. Both are read-only and use the project's supported Node runtime.
@@ -18,12 +20,12 @@ A Git checkout reports its revision and working-tree state. The published ZIP in
 Starting with **0.5.18**, choose the named ZIP attached to the release. Substitute the intended tag everywhere in this example. Use a new directory for the download and another for extraction.
 
 ```text
-gh release download v0.5.23 --repo Draciste/DevAiAye --dir downloads --pattern "DevAiAye-v0.5.23.zip"
-gh release verify v0.5.23 --repo Draciste/DevAiAye
-gh release verify-asset v0.5.23 downloads/DevAiAye-v0.5.23.zip --repo Draciste/DevAiAye
+gh release download v0.5.24 --repo Draciste/DevAiAye --dir downloads --pattern "DevAiAye-v0.5.24.zip"
+gh release verify v0.5.24 --repo Draciste/DevAiAye
+gh release verify-asset v0.5.24 downloads/DevAiAye-v0.5.24.zip --repo Draciste/DevAiAye
 ```
 
-The same verification command accepts the attached `DevAiAye-v0.5.23.manifest.json` and `SHA256SUMS` after downloading them. GitHub's automatically generated source archives have a different verification path. For a Git installation, fetch from the trusted remote and compare the tag's resolved **commit**, including for annotated tags, before selecting it. Older releases have only the evidence actually published with them. [GitHub release verification](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/verify-release-integrity)
+The same verification command accepts the attached `DevAiAye-v0.5.24.manifest.json` and `SHA256SUMS` after downloading them. GitHub's automatically generated source archives have a different verification path. For a Git installation, fetch from the trusted remote and compare the tag's resolved **commit**, including for annotated tags, before selecting it. Older releases have only the evidence actually published with them. [GitHub release verification](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/verify-release-integrity)
 
 Extract the verified ZIP into an empty installation directory using the native archive tool. Run `npm run setup` in the extracted directory and check `node bin/devaiaye.mjs version`. For an existing managed installation, preserve its state root, bridge settings and session ownership. Point new clients at the qualified installation. Use the MCP catalogue's runtime identity to inspect the connected process. Leave a working previous installation available until the new invocation succeeds. For shared dependencies, keep the installation channel and package manager that own them.
 

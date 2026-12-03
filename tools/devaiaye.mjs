@@ -46,6 +46,11 @@ import {analyzeEvidence} from './ai-analysis.mjs';
 import {exportDiagnosticsPage,readDiagnosticsToStdout,acknowledgeDiagnosticsStdout,closeDiagnosticsHandle,withDiagnosticsHandle,recoverCollidingDiagnosticsOutput} from './diagnostics-export072.mjs';
 import {acknowledgeWatch,closeWatchHandle,openWatchHandle,readWatchPage} from './watch-checkpoint.mjs';
 
+if(process.argv[2]==='update'){
+ await (await import('./update/cli.mjs')).cli(process.argv.slice(3));
+ process.exit(process.exitCode??0);
+}
+if(!['version','--version'].includes(process.argv[2]))await (await import('./update/notice.mjs')).startup();
 const argv=process.argv.slice(2),args=[],flags=Object.create(null);
 const booleans=new Set(['minimal','progressive','verify-absent','help','refresh','ack-cost','ack-impact','ack-warnings','ack-resource-load','html','manage-domain','full','resume','detail','include-moves','background','measure','diagnostic-reason','diagnostic-detail','ack-diagnostic-details','runtime','interactive-consent','version','retain-original']);
 for(let i=0;i<argv.length;i++){

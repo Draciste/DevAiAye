@@ -394,6 +394,10 @@ function registry(){
   rows.push({id,name,family:['catalog','guide','schema','methods','advise','provider','version'].includes(name)?'gateway':classify(name),surface:'cli',role:'command-family',scope:'command-specific',schemaAvailable:false,guide:'CATALOG.md',...(capability?{requiredCapability:capability}:{}),invoke:{cli:[...new Set(syntax)],mcp:null},limits:'CLI command family; this description does not expose it as an MCP action. Inspect subcommand and options.',implementation:'tools/devaiaye.mjs'});
  }
  const cliAsset=rows.find(row=>row.id==='cli.asset');
+ const maintenance=rows.find(row=>row.id==='cli.update');
+ Object.assign(maintenance,{family:'workflow',guide:'docs/updates.md',scope:'installation-specific',implementation:'tools/update/cli.mjs'});
+ rows.push({id:'mcp.updateStatus',name:'updateStatus',family:'workflow',surface:'mcp',role:'operation',scope:'local cache',schemaAvailable:false,guide:'docs/updates.md',
+  invoke:{cli:['update status'],mcp:{tool:'devaiaye_update_status',arguments:{}}},limits:'Cached upstream observations, installation receipt and reporting process identity. CLI update verify checks fresh local clients. CLI update check refreshes upstream versions.',implementation:'tools/update/notice.mjs'});
  cliAsset.guide='docs/RICH040_WORKFLOWS.md';
  cliAsset.workflow=[
   {command:'asset manifest',meaning:'Read a local declaration first. Select observed variantIds, or static DASH representationKeys with the manifestSha256.'},
