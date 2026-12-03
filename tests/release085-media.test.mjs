@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {closeHttpFixture} from './fixtures/close-http-server.mjs';
 import {execFile} from 'node:child_process';
 import {mkdtemp,lstat,readFile,rm,writeFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
@@ -64,8 +65,7 @@ async function fixture(t,routes){
  });
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  t.after(async()=>{
-  server.closeAllConnections();
-  await new Promise(resolve=>server.close(resolve));
+  await closeHttpFixture(server);
   await rm(dir,{recursive:true,force:true});
  });
  const origin=`http://127.0.0.1:${server.address().port}`;

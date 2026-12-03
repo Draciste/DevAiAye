@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {closeHttpFixture} from './fixtures/close-http-server.mjs';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {once} from 'node:events';
@@ -267,11 +268,18 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
  });
  server.listen(0,'127.0.0.1');
  await once(server,'listening');
- t.after(()=>new Promise(resolve=>server.close(resolve)));
+ t.after(()=>closeHttpFixture(server));
  const origin='http://127.0.0.1:'+server.address().port;
  const browser=await chromium.launch({channel:'chrome',headless:true});
- t.after(()=>browser.close());
+ const interruptBrowser=()=>{void browser.close().catch(()=>{});};
+ t.signal.addEventListener('abort',interruptBrowser,{once:true});
+ t.after(async()=>{
+  t.signal.removeEventListener('abort',interruptBrowser);
+  await browser.close();
+ });
  const page=await browser.newPage();
+ page.setDefaultTimeout(10000);
+ page.setDefaultNavigationTimeout(15000);
  if(process.platform==='darwin'){
   const home=process.env.HOME;
   process.env.HOME=directory;
@@ -839,128 +847,141 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
    await access(fixture.output);
   }
  });
- await page.locator('#one, p.duplicate').first().evaluate(element=>element.id='one');
- await page.frameLocator('iframe[src="/routes"]').locator(frameAstral).evaluate(element=>element.id='frame-lines');
  const denied=join(directory,'denied.png');
- for(const [field,options] of [['selector',{selector:'['}],['mask/0',{mask:['[']}],['fonts/0',{fonts:['not-a-font-shorthand']}]]) {
-  await assert.rejects(client.captureParityVisual(1,{output:denied,mode:'element',selector:'#lines',...options}),error=>{
-   const mcp=mcpErrorResult(error);
-   assert.equal(mcp.code,'CAPTURE_INVALID_ARGUMENT');
-   assert.equal(mcp.effectUnknown,false);
-   assert.equal(mcp.diagnostic.field,field);
-   return true;
-  });
-  await assert.rejects(access(denied),{code:'ENOENT'});
- }
- for(const [knob,code,phase] of [['maxPixels','CAPTURE_PIXEL_LIMIT','preflight'],['maxBytes','CAPTURE_BYTE_LIMIT','after-capture']]){
-  await assert.rejects(client.captureParityVisual(1,{output:denied,mode:'element',selector:'#lines',[knob]:1}),error=>{
-   assert.equal(error.code,code);
-   assert.equal(error.effectUnknown,false);
-   assert.equal(mcpErrorResult(error).diagnostic.phase,phase);
-   return true;
-  });
-  await assert.rejects(access(denied),{code:'ENOENT'});
- }
  const image=join(directory,'chosen.png');
- const shot=await client.captureParityVisual(1,{output:image,mode:'element',selector:'#lines'});
- assert.ok(shot.bytes>100);
- assert.equal((await readFile(image)).length,shot.bytes);
- const pendingImage=join(directory,'pending.png');
  const originalRun=client.run;
- let reportRunning,resume;
- const running=new Promise(resolve=>{reportRunning=resolve;});
- const gate=new Promise(resolve=>{resume=resolve;});
- client.run=async(...args)=>{reportRunning();await gate;return originalRun(...args);};
- const pending=client.captureParityVisual(1,{output:pendingImage,mode:'element',selector:'#lines'});
- const rejected=assert.rejects(pending,{code:'CAPTURE_OUTPUT_UNAVAILABLE'});
- try{
-  await running;
-  await assert.rejects(access(pendingImage),{code:'ENOENT'});
-  await writeFile(pendingImage,'other owner',{flag:'wx'});
- }finally{resume();client.run=originalRun;}
- await rejected;
- assert.equal(await readFile(pendingImage,'utf8'),'other owner');
- const oldCaptureUrl=page.url();
- client.run=async(...args)=>{
-  const result=await originalRun(...args);
-  await page.evaluate(()=>history.replaceState(null,'','/?changed-before-capture-publication'));
-  return result;
- };
- try{
-  await assert.rejects(client.captureParityVisual(1,{output:denied,mode:'element',selector:'#lines'}),error=>
-   mcpErrorResult(error).diagnostic?.reason==='url-changed'&&error.code==='CAPTURE_SOURCE_CHANGED');
-  await assert.rejects(access(denied),{code:'ENOENT'});
- }finally{
-  client.run=originalRun;
-  await page.evaluate(url=>history.replaceState(null,'',url),oldCaptureUrl);
- }
- const cancelled=new AbortController();
- client.run=async(...args)=>{
-  const result=await originalRun(...args);
-  cancelled.abort();
-  return result;
- };
- try{
-  await assert.rejects(client.captureParityVisual(1,{output:denied,mode:'element',selector:'#lines'},{signal:cancelled.signal}),{
-   code:'CAPTURE_CANCELLED'
+ await t.test('capture validation identifies inputs and enforces limits before publishing',async()=>{
+  await page.locator('#one, p.duplicate').first().evaluate(element=>element.id='one');
+  await page.frameLocator('iframe[src="/routes"]').locator(frameAstral).evaluate(element=>element.id='frame-lines');
+  for(const [field,options] of [['selector',{selector:'['}],['mask/0',{mask:['[']}],['fonts/0',{fonts:['not-a-font-shorthand']}]]) {
+   await assert.rejects(client.captureParityVisual(1,{output:denied,mode:'element',selector:'#lines',...options}),error=>{
+    const mcp=mcpErrorResult(error);
+    assert.equal(mcp.code,'CAPTURE_INVALID_ARGUMENT');
+    assert.equal(mcp.effectUnknown,false);
+    assert.equal(mcp.diagnostic.field,field);
+    return true;
+   });
+   await assert.rejects(access(denied),{code:'ENOENT'});
+  }
+  for(const [knob,code,phase] of [['maxPixels','CAPTURE_PIXEL_LIMIT','preflight'],['maxBytes','CAPTURE_BYTE_LIMIT','after-capture']]){
+   await assert.rejects(client.captureParityVisual(1,{output:denied,mode:'element',selector:'#lines',[knob]:1}),error=>{
+    assert.equal(error.code,code);
+    assert.equal(error.effectUnknown,false);
+    assert.equal(mcpErrorResult(error).diagnostic.phase,phase);
+    return true;
+   });
+   await assert.rejects(access(denied),{code:'ENOENT'});
+  }
+ });
+ await t.test('capture commits a complete image and preserves competing output',async()=>{
+  const shot=await client.captureParityVisual(1,{output:image,mode:'element',selector:'#lines'});
+  assert.ok(shot.bytes>100);
+  assert.equal((await readFile(image)).length,shot.bytes);
+  const pendingImage=join(directory,'pending.png');
+  let reportRunning,resume,timer;
+  const running=new Promise((resolve,reject)=>{
+   reportRunning=resolve;
+   timer=setTimeout(()=>reject(new Error('Capture did not enter the controlled output step within 10 seconds')),10000);
   });
-  await assert.rejects(access(denied),{code:'ENOENT'});
- }finally{client.run=originalRun;}
- const animations=await page.addStyleTag({content:'@keyframes testMovement { to { transform: translateX(100px); } } #lines {animation: testMovement 5s linear infinite}'});
- try{
-  await assert.rejects(client.captureParityVisual(1,{output:denied,mode:'element',selector:'#lines',captureTimeoutMs:160}),{code:'CAPTURE_DEADLINE'});
-  await assert.rejects(access(denied),{code:'ENOENT'});
- }finally{await animations.evaluate(element=>element.remove());}
- const uniform=join(directory,'uniform.png');
- await require('sharp')({create:{width:24,height:12,channels:3,background:'#4060ff'}}).png().toFile(uniform);
- const variants=[
-  {namespace:'fixture',type:'viewer',id:1,variant:'rendered',path:image,source:'selected control'},
-  {namespace:'fixture',type:'viewer',id:2,variant:'uniform',path:uniform,source:'uniform control'},
- ];
- const evidence=await summarizeFieldImages069({pixelSample:true,pixelRegions:true,variants});
- assert.deepEqual(evidence.variants.map(row=>row.local.pixelSample.state),['varied-sample','uniform-sample']);
- assert.equal((await summarizeFieldImages069({variants})).variants[0].local.pixelSample,undefined);
- assert.ok(evidence.budget.chargedPixels>0);
- assert.equal(evidence.variants[1].local.pixelSample.dominantColourShare,1);
- assert.equal(evidence.variants[1].local.pixelSample.regions.length,4);
- const inventory=await client.readPage(1,{selector:'main',visualInventory:5});
- assert.equal(inventory.visualInventory.items.find(item=>item.id==='canvas').ownerHint.id,'exclude-test');
- assert.equal(inventory.visualInventory.items.find(item=>item.id==='canvas').ownerHint.heading,'Fixture viewer');
- const framed=await execute('selected-child-frame','readFrame050',{target:routeFrame,selector:'#frame-lines',textBlocks:true});
- assert.deepEqual(framed.full.steps.map(step=>step.status),['completed','completed']);
- assert.equal(framed.full.steps[0].result.read.text,'A\nB');
- const run=client.run;
- client.run=async(...args)=>{
-  const value=await run(...args);
-  await page.evaluate(()=>history.replaceState(null,'','/?synthetic=changed#here'));
-  return value;
- };
- const changed=await client.timedObservations(1,{schedule:[{atMs:0,options:projectedOptions},{atMs:1,options:projectedOptions}]});
- assert.equal(changed.reason,'TEMPORAL_SOURCE_CHANGED');
- assert.equal(changed.steps[0].status,'completed');
- assert.notEqual(changed.steps[1].status,'completed');
- client.run=run;
- await page.locator('iframe[src="/routes"]').evaluate(el=>el.remove());
- assert.equal((await client.diagnoseRoutes(1,{frameTarget:routeFrame})).state,'source-changed');
- await page.goto(origin+'/renewed');
- await assert.rejects(client.readPage(1,{selector:'#choices',gridPage:{rows:2,offset:2,expectedDocument:first.gridPage.document}}),{code:'READ_PAGE_GRID_DOCUMENT_CHANGED'});
- await page.goto(origin+'/frameset');
- const nextFrame={method:'browser.frameSummary',options:{includeReadTargets:true}};
- await assert.rejects(client.readPage(1),error=>{
-  assert.equal(error.diagnostic.scope,'frameset');
-  assert.deepEqual(error.diagnostic.nextStep,nextFrame);
-  const {diagnostic}=mcpErrorResult(error);
-  assert.equal(diagnostic.childFrames,1);
-  assert.deepEqual(diagnostic.nextStep,nextFrame);
-  return true;
+  const gate=new Promise(resolve=>{resume=resolve;});
+  client.run=async(...args)=>{reportRunning();await gate;return originalRun(...args);};
+  const pending=client.captureParityVisual(1,{output:pendingImage,mode:'element',selector:'#lines'});
+  try{
+   await Promise.race([running,pending.then(()=>{throw Error('Capture completed before the fixture entered its controlled step');})]);
+   await assert.rejects(access(pendingImage),{code:'ENOENT'});
+   await writeFile(pendingImage,'other owner',{flag:'wx'});
+  }finally{clearTimeout(timer);resume();client.run=originalRun;}
+  await assert.rejects(pending,{code:'CAPTURE_OUTPUT_UNAVAILABLE'});
+  assert.equal(await readFile(pendingImage,'utf8'),'other owner');
  });
- await assert.rejects(client.readPage(1,{selector:'#absent'}),error=>{
-  const {diagnostic}=mcpErrorResult(error);
-  assert.equal(diagnostic.scope,'explicit');
-  assert.equal(diagnostic.childFrames,1);
-  assert.equal(diagnostic.nextStep,undefined);
-  return true;
+ await t.test('capture reports source changes, cancellation and renderer deadlines',async()=>{
+  const oldCaptureUrl=page.url();
+  client.run=async(...args)=>{
+   const result=await originalRun(...args);
+   await page.evaluate(()=>history.replaceState(null,'','/?changed-before-capture-publication'));
+   return result;
+  };
+  try{
+   await assert.rejects(client.captureParityVisual(1,{output:denied,mode:'element',selector:'#lines'}),error=>
+    mcpErrorResult(error).diagnostic?.reason==='url-changed'&&error.code==='CAPTURE_SOURCE_CHANGED');
+   await assert.rejects(access(denied),{code:'ENOENT'});
+  }finally{
+   client.run=originalRun;
+   await page.evaluate(url=>history.replaceState(null,'',url),oldCaptureUrl);
+  }
+  const cancelled=new AbortController();
+  client.run=async(...args)=>{
+   const result=await originalRun(...args);
+   cancelled.abort();
+   return result;
+  };
+  try{
+   await assert.rejects(client.captureParityVisual(1,{output:denied,mode:'element',selector:'#lines'},{signal:cancelled.signal}),{
+    code:'CAPTURE_CANCELLED'
+   });
+   await assert.rejects(access(denied),{code:'ENOENT'});
+  }finally{client.run=originalRun;}
+  const animations=await page.addStyleTag({content:'@keyframes testMovement { to { transform: translateX(100px); } } #lines {animation: testMovement 5s linear infinite}'});
+  try{
+   await assert.rejects(client.captureParityVisual(1,{output:denied,mode:'element',selector:'#lines',captureTimeoutMs:160}),{code:'CAPTURE_DEADLINE'});
+   await assert.rejects(access(denied),{code:'ENOENT'});
+  }finally{await animations.evaluate(element=>element.remove());}
  });
- const result=await client.frameSummary(1,{includeReadTargets:true});
- assert.equal((await client.readFrame050(1,{target:result.frames.find(row=>row.readTarget).readTarget,selector:'#frame-lines',textBlocks:true})).read.text,'A\nB');
+ await t.test('pixel samples and framed evidence identify their sources',async()=>{
+  const uniform=join(directory,'uniform.png');
+  await require('sharp')({create:{width:24,height:12,channels:3,background:'#4060ff'}}).png().toFile(uniform);
+  const variants=[
+   {namespace:'fixture',type:'viewer',id:1,variant:'rendered',path:image,source:'selected control'},
+   {namespace:'fixture',type:'viewer',id:2,variant:'uniform',path:uniform,source:'uniform control'},
+  ];
+  const evidence=await summarizeFieldImages069({pixelSample:true,pixelRegions:true,variants});
+  assert.deepEqual(evidence.variants.map(row=>row.local.pixelSample.state),['varied-sample','uniform-sample']);
+  assert.equal((await summarizeFieldImages069({variants})).variants[0].local.pixelSample,undefined);
+  assert.ok(evidence.budget.chargedPixels>0);
+  assert.equal(evidence.variants[1].local.pixelSample.dominantColourShare,1);
+  assert.equal(evidence.variants[1].local.pixelSample.regions.length,4);
+  const inventory=await client.readPage(1,{selector:'main',visualInventory:5});
+  assert.equal(inventory.visualInventory.items.find(item=>item.id==='canvas').ownerHint.id,'exclude-test');
+  assert.equal(inventory.visualInventory.items.find(item=>item.id==='canvas').ownerHint.heading,'Fixture viewer');
+  const framed=await execute('selected-child-frame','readFrame050',{target:routeFrame,selector:'#frame-lines',textBlocks:true});
+  assert.deepEqual(framed.full.steps.map(step=>step.status),['completed','completed']);
+  assert.equal(framed.full.steps[0].result.read.text,'A\nB');
+ });
+ await t.test('readers report navigation and frameset handoffs',async()=>{
+  const run=client.run;
+  client.run=async(...args)=>{
+   const value=await run(...args);
+   await page.evaluate(()=>history.replaceState(null,'','/?synthetic=changed#here'));
+   return value;
+  };
+  try{
+   const changed=await client.timedObservations(1,{schedule:[{atMs:0,options:projectedOptions},{atMs:1,options:projectedOptions}]});
+   assert.equal(changed.reason,'TEMPORAL_SOURCE_CHANGED');
+   assert.equal(changed.steps[0].status,'completed');
+   assert.notEqual(changed.steps[1].status,'completed');
+  }finally{client.run=run;}
+  await page.locator('iframe[src="/routes"]').evaluate(el=>el.remove());
+  assert.equal((await client.diagnoseRoutes(1,{frameTarget:routeFrame})).state,'source-changed');
+  await page.goto(origin+'/renewed');
+  await assert.rejects(client.readPage(1,{selector:'#choices',gridPage:{rows:2,offset:2,expectedDocument:first.gridPage.document}}),{code:'READ_PAGE_GRID_DOCUMENT_CHANGED'});
+  await page.goto(origin+'/frameset');
+  const nextFrame={method:'browser.frameSummary',options:{includeReadTargets:true}};
+  await assert.rejects(client.readPage(1),error=>{
+   assert.equal(error.diagnostic.scope,'frameset');
+   assert.deepEqual(error.diagnostic.nextStep,nextFrame);
+   const {diagnostic}=mcpErrorResult(error);
+   assert.equal(diagnostic.childFrames,1);
+   assert.deepEqual(diagnostic.nextStep,nextFrame);
+   return true;
+  });
+  await assert.rejects(client.readPage(1,{selector:'#absent'}),error=>{
+   const {diagnostic}=mcpErrorResult(error);
+   assert.equal(diagnostic.scope,'explicit');
+   assert.equal(diagnostic.childFrames,1);
+   assert.equal(diagnostic.nextStep,undefined);
+   return true;
+  });
+  const result=await client.frameSummary(1,{includeReadTargets:true});
+  assert.equal((await client.readFrame050(1,{target:result.frames.find(row=>row.readTarget).readTarget,selector:'#frame-lines',textBlocks:true})).read.text,'A\nB');
+ });
 });

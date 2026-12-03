@@ -13,10 +13,22 @@ To reproduce the hosted qualification, install Google Chrome, set
 the matching source and guides ZIPs, then run `npm test -- --full --serial`.
 This starts disposable Chrome, requires both media tools and exercises both
 archives. For a committed checkout, `python tools/build-release.py OUTPUT_DIR`
-builds the matching pair. The separate `python .github/scripts/test-release.py`
+builds the matching pair. Full mode compares the names of all test suites,
+including nested suites, to the source ZIP before executing them. The
+separate `python .github/scripts/test-release.py`
 exercises Git checkout and archive identity and a simulated publisher handoff.
 In an ordinary local run, the test summary lists skipped optional cases.
 Platform privileges such as file symlink creation can also affect local coverage.
+
+## 0.5.22 fixture lifetime and diagnostics
+
+The 0.5.21 Linux run with Node 22 completed on retry. Its first attempt timed
+out after the viewer capture checks. The recorded output did not identify the
+stalled operation. The following capture and navigation phases now have their
+own test names. A bounded handshake reports when a capture fails before the
+test can introduce a competing file. The HTTP shutdown test keeps a response
+open until the server closes it and detects a teardown that relies on the
+client disconnecting.
 
 ## 0.5.21 test coverage
 

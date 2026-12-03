@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {closeHttpFixture} from './fixtures/close-http-server.mjs';
 import { EventEmitter, once } from 'node:events';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
@@ -58,7 +59,7 @@ test('Battleground controls separate provider result, document, target, and effe
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
-  t.after(() => { server.closeAllConnections(); server.close(); });
+  t.after(() => closeHttpFixture(server));
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await require('playwright-core').chromium.launch({ channel: 'chrome', headless: true });
   t.after(() => browser.close());

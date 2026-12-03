@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {closeHttpFixture} from './fixtures/close-http-server.mjs';
 import childProcess,{execFile} from 'node:child_process';
 import {EventEmitter} from 'node:events';
 import {lstat,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
@@ -74,7 +75,7 @@ test('Node asset scope permits selected IPv4 loopback fixtures and blocks mixed 
  let hits=0;
  const server=http.createServer((request,response)=>{hits++;response.end('local fixture');});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
- t.after(()=>{server.closeAllConnections();server.close();});
+ t.after(()=>closeHttpFixture(server));
  const origin='http://127.0.0.1:'+server.address().port;
  const response=await openNodeAsset(origin+'/sample');
  let body='';
@@ -95,7 +96,7 @@ test('Node asset scope permits a selected IPv6 loopback literal without DNS',asy
   t.skip('Host has no IPv6 loopback support');
   return;
  }
- t.after(()=>{server.closeAllConnections();server.close();});
+ t.after(()=>closeHttpFixture(server));
  const response=await openNodeAsset('http://[::1]:'+server.address().port+'/sample');
  let body='';
  for await(const bytes of response.body)body+=bytes.toString('utf8');

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {closeHttpFixture} from './fixtures/close-http-server.mjs';
 import {createRequire} from 'node:module';
 import {createHash} from 'node:crypto';
 import {createServer} from 'node:http';
@@ -399,7 +400,7 @@ test('disposable Chrome verifies audit Unicode, exact compact coverage and offli
  const html='<title>'+'x'.repeat(511)+'🐎</title><main id="exact">abc<!--comment--><span></span><script>/* excluded */</script></main><div id="partial">abc<b>d</b></div><div id="unicode">🐎</div><aside>outside-fixture</aside>';
  const server=createServer((req,res)=>{res.setHeader('Content-Type','text/html; charset=utf-8');res.end(req.url==='/audit'?'<title>'+'x'.repeat(511)+'🐎</title><body>Ž🐎</body>':html);});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
- t.after(()=>server.close());
+ t.after(()=>closeHttpFixture(server));
  const url='http://127.0.0.1:'+server.address().port;
  const {chromium}=require('playwright-core');
  const browser=await chromium.launch({channel:'chrome',headless:true});

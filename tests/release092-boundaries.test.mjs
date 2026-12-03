@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {closeHttpFixture} from './fixtures/close-http-server.mjs';
 import {once} from 'node:events';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {createServer} from 'node:http';
@@ -81,7 +82,7 @@ test('owned Chrome reads keep bounded values distinct from exact source and inte
  {skip:process.env.DEVAIAYE_TEST_DISPOSABLE_CHROME!=='1'},async t=>{
  const server=createServer((_req,res)=>{res.setHeader('Content-Type','text/html; charset=utf-8');res.end('<main>Owned fixture</main>');});
  server.listen(0,'127.0.0.1');await once(server,'listening');
- t.after(()=>{server.closeAllConnections();server.close();});
+ t.after(()=>closeHttpFixture(server));
  const base='http://127.0.0.1:'+server.address().port;
  const {chromium}=require('playwright-core');
  const browser=await chromium.launch({channel:'chrome',headless:true});t.after(()=>browser.close());

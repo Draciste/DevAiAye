@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {closeHttpFixture} from './fixtures/close-http-server.mjs';
 import {createServer} from 'node:http';
 import {access,mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -202,7 +203,7 @@ test('reconciliation resolves a stable provider identity and preserves older or 
 async function listen(t,handler){
  const server=createServer(handler);
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
- t.after(async()=>{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));});
+ t.after(()=>closeHttpFixture(server));
  return 'http://127.0.0.1:'+server.address().port;
 }
 

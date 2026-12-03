@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 test('test runner distinguishes package smoke, incomplete source and required full coverage', async t => {
   const dir = await mkdtemp(path.join(tmpdir(), 'devaiaye test layout '));
@@ -14,6 +16,8 @@ test('test runner distinguishes package smoke, incomplete source and required fu
   await copyFile(new URL('../tools/run-tests.mjs', import.meta.url), entry);
   await writeFile(path.join(tools, 'package-smoke.test.mjs'), "import test from 'node:test'; test('packaged fixture', () => {});");
   const env = { ...process.env };
+  const runtime = new URL('../runtime/', import.meta.url);
+  env.NODE_PATH = [fileURLToPath(new URL('node_modules/', runtime)), env.NODE_PATH].filter(Boolean).join(path.delimiter);
   // The fixture starts a top-level test runner in a separate process.
   delete env.NODE_TEST_CONTEXT;
   for (const key of Object.keys(env)) if (key.startsWith('DEVAIAYE_TEST_')) delete env[key];
@@ -50,7 +54,23 @@ test('test runner distinguishes package smoke, incomplete source and required fu
     assert.equal(process.env.DEVAIAYE_TEST_DISPOSABLE_CHROME, '1');
     assert.equal(process.env.DEVAIAYE_TEST_REQUIRE_MEDIA, '1');
     assert.ok(isAbsolute(process.env.DEVAIAYE_TEST_GUIDE_PACK));`);
+  const { ZipWriter, Uint8ArrayWriter, TextReader } = createRequire(new URL('package.json', runtime))('@zip.js/zip.js');
+  const archive = new ZipWriter(new Uint8ArrayWriter(), { useWebWorkers: false });
+  const nested = 'tests/nested/second.test.mjs';
+  await archive.add('tests/fixture.test.mjs', new TextReader(''));
+  await archive.add(nested, new TextReader(''));
+  await writeFile(path.join(dir, env.DEVAIAYE_TEST_RELEASE_ZIP), await archive.close());
+  const omitted = invoke('--full');
+  assert.notEqual(omitted.status, 0);
+  assert.match(omitted.output, /Missing locally: \["tests\/nested\/second\.test\.mjs"\]/);
+  await mkdir(path.join(dir, 'tests/nested'));
+  await writeFile(path.join(dir, nested), "import test from 'node:test'; test('nested checkout case', () => {});");
   const complete = invoke('--full', '--serial');
   assert.equal(complete.status, 0, complete.output);
+  assert.match(complete.output, /nested checkout case/);
+  await writeFile(path.join(dir, 'tests/extra.test.mjs'), '');
+  const wrongZip = invoke('--full');
+  assert.notEqual(wrongZip.status, 0);
+  assert.match(wrongZip.output, /Only local: \["tests\/extra\.test\.mjs"\]/);
   assert.notEqual(invoke('--ful').status, 0);
 });
