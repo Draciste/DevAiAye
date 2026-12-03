@@ -125,6 +125,12 @@ Saving the original can increase disk use and retain sensitive page content.
 
 An unresolved dispatched action becomes `uncertain`: dependent steps and later actions are blocked, while independent reads can continue after the in-flight call settles. A partial read blocks its dependents and is retried only on explicit resume. `acceptPartialSteps` is an explicit per-read policy, bound to source identity; it changes the run's acceptance conditions. Paused foreground steps can coexist with independent background reads. `focusSteps` requests foreground checks, not a focus steal; an optional `auth` guard and source checks are evaluated at action boundaries. None makes remote effects atomic.
 
+Acceptance requires at least one usable item from a multi-item read. Under
+same-origin continuity, traversal through intermediate dependencies preserves
+the readiness binding until the next qualifying readiness observation on that
+branch. An unavailable artifact blocks steps that need it. Independent work
+can proceed when it fits the remaining or inline budget.
+
 The compact result preserves `dispatch: 'completed'` and the verification
 from the action method when observed. An action with its own verified predicate
 can still leave a distinct step condition `stepPostcondition: 'not-observed'`

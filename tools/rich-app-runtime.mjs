@@ -68,7 +68,7 @@ export async function traverseVirtualRuntime(q){
  const c=cs[0],initial=c.scrollTop;
  let ownScroll=initial,restoration='not-needed',stop='window-limit',windows=0,stable=true,prior=null,contentChanges=0;
  const rows=[],seen=new Map(),windowLog=[],deadline=performance.now()+q.timeoutMs;
- const markerMode=q.endMarkerMode??'visible';
+ const markerMode=q.endMarkerMode??'visible',rowMode=q.rowMode??'dom';
  let endMarker=null;
  const shown=element=>{
   if(typeof element.checkVisibility==='function'){
@@ -108,7 +108,9 @@ export async function traverseVirtualRuntime(q){
    for(const element of elements){
     if(performance.now()>=deadline){stop='timeout';break;}
     scanned++;
-    if(shown(element)){
+    const isShown=shown(element);
+    if(rowMode==='visible'&&!isShown)continue;
+    if(isShown){
      visible++;
      const rect=element.getBoundingClientRect();
      if(rect.width>0&&rect.height>0&&rect.left<left+c.clientWidth&&rect.right>left&&rect.top<top+c.clientHeight&&rect.bottom>top)inViewport++;
@@ -164,7 +166,7 @@ export async function traverseVirtualRuntime(q){
   }
  }finally{try{if(initial===ownScroll)restoration='not-needed';else if(stable&&c.isConnected&&doc()===q.expectedDocument&&version()===JSON.stringify(q.expectedVersion)&&c.scrollTop===ownScroll){c.scrollTop=initial;restoration=c.scrollTop===initial?'restored':'restore-unverified';}else restoration='skipped-source-or-position-changed';}catch{restoration='unavailable';}}
  const complete=(stop==='end-marker'||stop==='expected-count')&&stable&&initial===0&&(q.expectedCount===undefined||rows.length>=q.expectedCount);
- return {verified:true,rows,windowLog,windows,stop,complete,endMarker,contentChanges,textFidelity:q.includeText?{truncatedRows:rows.filter(r=>r.textTruncated).length,complete:rows.every(r=>!r.textTruncated),scope:'observed rows only; revisions of truncated text are compared using the returned prefix and original length'}:null,restoration,coverage:'Observed DOM IDs only. Visible counts use CSS box visibility; inViewport is geometric intersection with the scroll container. End marker/count is caller-provided evidence, not independent server completeness; missed rows remain possible.',sourceVersion:q.expectedVersion};
+ return {verified:true,rows,windowLog,windows,stop,complete,endMarker,rowMode,contentChanges,textFidelity:q.includeText?{truncatedRows:rows.filter(r=>r.textTruncated).length,complete:rows.every(r=>!r.textTruncated),scope:'observed rows only; revisions of truncated text are compared using the returned prefix and original length'}:null,restoration,coverage:'Observed DOM IDs only. Visible counts use CSS box visibility; inViewport is geometric intersection with the scroll container. End marker/count is caller-provided evidence, not independent server completeness; missed rows remain possible.',sourceVersion:q.expectedVersion};
 }
 // Explicit, short-lived event listener registry in the selected main-world document.
 export function richObserverRuntime(q){

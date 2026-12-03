@@ -371,7 +371,8 @@ try{
   result=summary;
  }
  failurePhase='result-delivery';
- const singleReaderFailed=command==='reader'&&completedResult?.itemStatuses?.[0]?.status==='error';
+ const singleReaderFailed=(command==='reader'||command==='work'&&workRequest.kind==='reader')&&
+  !['completed','partial'].includes(completedResult?.itemStatuses?.[0]?.status);
  const stdout=stringifyData066({ok:!singleReaderFailed,result,executionMetrics:arrayExecutionMetrics,valueConventions:OUTPUT_CONVENTIONS066},{maxBytes:stdoutBudget,maxNodes:1000000,phase:'output',...revisionDepth});
  const write=()=>writeCliStdout086(stdout,process.stdout,stdoutBudget);
  if(deliverWatch)await deliverWatch(write,persist);

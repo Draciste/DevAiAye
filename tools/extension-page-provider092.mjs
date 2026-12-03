@@ -76,6 +76,7 @@ export async function extensionPageProvider092(page,{action,binding,tabId,creati
    observed.closing=true;
    try{await child.close({runBeforeUnload:false});}
    catch{if(!child.isClosed())return fail('POPUP_CLOSE_UNCONFIRMED','Popup closure remains unverified',true);}
+   finally{observed.closing=false;}
    if(!child.isClosed())return fail('POPUP_CLOSE_UNCONFIRMED','Popup closure remains unverified',true);
    state.popups.delete(popupRef);
    return {ok:true,result:{closed:true,tabId:popupTabId,openerTabId:tabId,
@@ -212,6 +213,6 @@ export function unavailablePageCapability092(method){
  return Object.assign(Error(method+' is unavailable with the current scoped Playwright connection. Inspect capabilities and use an authorized alternate route if needed.'),{
   code:'PROVIDER_CAPABILITY_UNAVAILABLE',dispatch:'not-attempted',effectUnknown:false,
   diagnostic:{kind:'provider-capability',provider:'playwright-extension-pages',method,
-   alternatives:/DOM|Accessibility/i.test(method)?['browser.findTargets','browser.readPage','browser.pageReadiness']:['browser.capabilities']}
+   alternatives:/DOM|Accessibility/i.test(method)?['browser.controlCandidates','browser.preflight','browser.readPage','browser.pageReadiness']:['browser.capabilities']}
  });
 }

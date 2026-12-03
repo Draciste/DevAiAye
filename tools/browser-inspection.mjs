@@ -58,8 +58,9 @@ export const inspectionMethods={
   if(parts.includes('html'))includeHTML=true;
   if((typeof query==='string')===!!point)throw new Error('Choose exactly one DOM search query or viewport point');positive(maxHTMLChars,'maxHTMLChars',1000000);
   if(!Array.isArray(styleNames)||styleNames.some(x=>typeof x!=='string'))throw new Error('Invalid styleNames');
-  const identity=await this.identity(tabId);await this.cdp(tabId,'DOM.getDocument',{depth:0,pierce:true});let nodeId,backendNodeId,frameId,searchId;
+  const identity=await this.identity(tabId);let nodeId,backendNodeId,frameId,searchId;
   try{
+   await this.cdp(tabId,'DOM.getDocument',{depth:0,pierce:true});
    if(point){if(!Number.isSafeInteger(point.x)||!Number.isSafeInteger(point.y)||point.x<0||point.y<0)throw new Error('Viewport CSS pixel coordinates required');const hit=await this.cdp(tabId,'DOM.getNodeForLocation',{x:point.x,y:point.y,includeUserAgentShadowDOM:false,ignorePointerEventsNone:false});({nodeId,backendNodeId,frameId}=hit);}
    else{if(!query.trim()||query.length>4096)throw new Error('Invalid DOM query');const found=await this.cdp(tabId,'DOM.performSearch',{query,includeUserAgentShadowDOM:false});searchId=found.searchId;if(found.resultCount!==1)throw new Error('DOM query must identify exactly one node; matches='+found.resultCount);({nodeIds:[nodeId]}=await this.cdp(tabId,'DOM.getSearchResults',{searchId,fromIndex:0,toIndex:1}));}
    const ref=nodeId?{nodeId}:backendNodeId?{backendNodeId}:null;if(!ref)throw new Error('DOM node unavailable');
@@ -76,7 +77,7 @@ export const inspectionMethods={
   }catch(error){
    if(error?.code==='PROVIDER_CAPABILITY_UNAVAILABLE'&&error.dispatch==='not-attempted'){
     error.diagnostic={kind:'inspection-provider',reason:'cdp-unavailable',
-     alternatives:query?['browser.findTargets','browser.readPage','browser.pageReadiness']:['browser.captureVisual','browser.findTargets'],
+     alternatives:query?['browser.controlCandidates','browser.preflight','browser.readPage']:['browser.captureVisual','browser.controlCandidates'],
      note:'Use a DOM selector with readPage, or an explicit role and name with a locator-based method.'};
    }
    throw error;

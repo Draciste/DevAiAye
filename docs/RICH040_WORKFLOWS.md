@@ -71,6 +71,12 @@ matching marker by default. Use endMarkerMode:"dom" when the application inserts
 one deliberate technical marker whose DOM presence is the intended end signal.
 The result records the marker mode, matches and active count.
 
+`rowMode: "visible"` excludes CSS-hidden template rows from the observed
+ID count. The default `dom` includes matching DOM rows. Compact export
+returns `rowMode` and `textFidelity` separately from traversal completion.
+An artifact publication error can follow a recorded traversal. Check its
+operation receipt before starting another traversal.
+
 Each window reports DOM matches, scanned rows, CSS-visible rows, intersection
 with the scroll container, and observed stable IDs. The traversal collects DOM
 rows, including hidden and offscreen rows. A newly empty window gets one settle

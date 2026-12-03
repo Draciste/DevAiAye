@@ -140,6 +140,12 @@ UTC `YYYY-MM-DDTHH:mm:ssZ` or `YYYY-MM-DDTHH:mm:ss.sssZ`. Original record semant
 do not claim original source bytes: the storage manifest explicitly says it is a
 record serialization. Derived/OCR/text/decoded forms stay labelled.
 
+Queries and keyed diffs report the stored-value comparison basis and each
+artifact's transformations. Equality after spreadsheet escaping establishes
+stored equality only. Use JSON, NDJSON or exact CSV for comparisons of source
+cell values. An extraction row's `_truncatedFields` lists the fields for which
+the reader returned a prefix or incomplete value.
+
 Provide expected identity/query/schema/fidelity and freshness when reusing data
 where these matter. The saved artifact is not authority or proof that AI read it.
 Keep data within authorized cases/retention. Reuse an already validated in-memory

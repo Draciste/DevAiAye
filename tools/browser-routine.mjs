@@ -270,9 +270,10 @@ export const routineMethods={
     error.tabId=tabId;
     error.actionFollowup='same-tab-read';
     const targetWait=typeof error.message==='string' && /(?:locator\.[a-z]+: Timeout \d+ms exceeded|waiting for (?:locator|getBy[A-Z]))/i.test(error.message.slice(0,512));
-    error.diagnostic??={...(diagnostic??{kind:'routine-input',phase:'pre-action',state:'not-requested'}),
-     ...(targetWait?{providerStage:'locator-wait-reported',nextMethod:'browser.findTargets'}:{}),
-     next:'Observe the original tab and any popup before repeating. Recorded visibility, focus and hit state do not establish the cause of the failure.'};
+    error.diagnostic={...(diagnostic??{kind:'routine-input',phase:'pre-action',state:'not-requested'}),
+     ...error.diagnostic,
+     ...(targetWait?{providerStage:'locator-wait-reported',nextMethod:'browser.controlCandidates'}:{}),
+     next:error.diagnostic?.next??'Observe the original tab and any popup before repeating. Recorded visibility, focus and hit state do not establish the cause of the failure.'};
    }
    throw error;
   }

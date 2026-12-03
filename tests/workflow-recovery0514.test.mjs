@@ -188,3 +188,16 @@ test('control budget and required-option diagnostics coexist in compact output',
  const reopened=await batchOfflineDispatch.batchStatus({directory:dirname(sample.checkpoint)});
  assert.deepEqual(reopened.steps[0].readRecovery,sample.steps[0].readRecovery);
 });
+
+test('explicit partial acceptance does not turn a wholly failed read into a dependency',async t=>{
+ const {client}=await fixture(t);
+ client.readBatch=async()=>({identity:identity.document,results:[{type:'reader',result:{error:'scope_not_found'}}],
+  itemStatuses:[{index:0,status:'error',resultIndex:0}],coverage:{truncated:false}});
+ let reads=0;
+ client.readPage=async()=>{reads++;return baseRead;};
+ const result=await workflow(client,'no-usable-read','readBatch',{items:[{type:'reader',options:{scope:'#missing'}}]},
+  {acceptPartialSteps:['operation']});
+ assert.equal(reads,0);
+ assert.equal(result.steps[1].status,'skipped-dependency');
+ assert.notEqual(result.steps[0].resultCompleteness?.state,'partial-accepted');
+});

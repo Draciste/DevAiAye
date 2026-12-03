@@ -14,7 +14,7 @@ import {browserAudit064Methods} from '../tools/browser-audit064.mjs';
 import {frameSummaryMethods} from '../tools/browser-frame-summary050.mjs';
 import {offline071Methods} from '../tools/browser-offline071.mjs';
 import {subtreeMethods} from '../tools/browser-subtrees.mjs';
-import {readArtifact,writeArtifact} from '../tools/local-artifacts.mjs';
+import {readArtifact,writeArtifact,queryArtifact,diffArtifacts} from '../tools/local-artifacts.mjs';
 import {lookupSourceMap} from '../tools/profile-analysis.mjs';
 import {discoverDataCandidates} from '../tools/source-adapters.mjs';
 import {inlineMappedLocations061} from '../tools/source-map061-identity.mjs';
@@ -66,7 +66,16 @@ test('CSV distinguishes spreadsheet-oriented and exact data at the writer and re
  assert.deepEqual(exact.records,input.records);
  const derived=await writeArtifact({...input,path:path.join(dir,'derived.csv'),metadata:{...metadata,kind:'derived'}});
  assert.equal(derived.manifest.csvInterpretation.mode,'spreadsheet-oriented');
- assert.equal((await readArtifact({path:derived.path,maxBytes:4096})).records[0].amount,"'-42");
+ const stored=await readArtifact({path:derived.path,maxBytes:4096});
+ assert.equal(stored.records[0].amount,"'-42");
+ const comparison=diffArtifacts(exact,stored,{key:'amount'});
+ assert.equal(comparison.comparisonBasis,'stored-values');
+ assert.equal(comparison.interpretation.after.csvInterpretation.mode,'spreadsheet-oriented');
+ assert.ok(comparison.interpretation.after.transformations.length);
+ const queried=queryArtifact(stored,{where:{amount:'-42'}});
+ assert.equal(queried.total,0);
+ assert.equal(queried.matchBasis,'stored-values');
+ assert.equal(queried.interpretation.csvInterpretation.mode,'spreadsheet-oriented');
 });
 
 test('browser media reports pre-dispatch trust requirements before evaluation',async()=>{

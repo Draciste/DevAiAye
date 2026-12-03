@@ -68,9 +68,15 @@ export async function readArtifact({path,maxBytes,expected,now,maxAgeMs}) {
  if(maxAgeMs!==undefined){if(!Number.isFinite(maxAgeMs)||maxAgeMs<0||!validTimestamp(now)) throw new TypeError('freshness requires now and maxAgeMs');const age=Date.parse(now)-Date.parse(manifest.metadata.capturedAt);if(age<0||age>maxAgeMs) throw new Error('artifact stale or future dated');}
  const data=await readLocalRegularFile(path,maxBytes);if(data.length!==manifest.bytes||hash(data)!==manifest.sha256) throw new Error('artifact integrity mismatch'); const text=new TextDecoder('utf-8',{fatal:true}).decode(data);let records;if(manifest.format==='json') records=parseJSON066(text,{maxBytes,phase:'artifact'});else if(manifest.format==='ndjson') records=text?text.trimEnd().split('\n').map(line=>parseJSON066(line,{maxBytes,phase:'artifact'})):[];else records=csvDecode(text,manifest.fields);checkRecords(records);if(records.length!==manifest.recordCount) throw new Error('record count mismatch');return {manifest,records};
 }
+function artifactInterpretation(artifact){
+ const manifest=artifact.manifest;
+ if(!manifest)return undefined;
+ return {format:manifest.format,representation:manifest.storageRepresentation??'stored-records',
+  transformations:manifest.metadata?.transformations??[],...(manifest.format==='csv'?{csvInterpretation:manifest.csvInterpretation??{mode:'unreported'}}:{})};
+}
 export function queryArtifact(artifact,{where={},fields,offset=0,limit=100}={}) {
  if(!object(artifact)||!Array.isArray(artifact.records)||!object(where)||!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<0||limit>10000|| (fields!==undefined&&(!Array.isArray(fields)||!fields.every(x=>typeof x==='string')||new Set(fields).size!==fields.length))) throw new TypeError('invalid query');
- const matches=artifact.records.filter(r=>Object.entries(where).every(([k,v])=>Object.hasOwn(r,k)&&stable(r[k])===stable(v)));const selected=matches.slice(offset,offset+limit).map(r=>fields?Object.fromEntries(fields.filter(k=>Object.hasOwn(r,k)).map(k=>[k,r[k]])):structuredClone(r));return {records:selected,total:matches.length,offset,limit,hasMore:offset+selected.length<matches.length};
+ const matches=artifact.records.filter(r=>Object.entries(where).every(([k,v])=>Object.hasOwn(r,k)&&stable(r[k])===stable(v)));const selected=matches.slice(offset,offset+limit).map(r=>fields?Object.fromEntries(fields.filter(k=>Object.hasOwn(r,k)).map(k=>[k,r[k]])):structuredClone(r));return {records:selected,total:matches.length,offset,limit,hasMore:offset+selected.length<matches.length,...(artifact.manifest?{interpretation:artifactInterpretation(artifact),matchBasis:'stored-values'}:{})};
 }
 export function diffArtifacts(before,after,{key,includeMoves=false}={}) {
  if(typeof includeMoves!=='boolean') throw new TypeError('invalid includeMoves');
@@ -79,6 +85,6 @@ export function diffArtifacts(before,after,{key,includeMoves=false}={}) {
  const index=rows=>{checkRecords(rows);const map=new Map();rows.forEach((r,i)=>{const v=r[key];if(!['string','number'].includes(typeof v)|| (typeof v==='number'&&!Number.isFinite(v))) throw new Error('missing or invalid key');const k=stable(v);if(map.has(k)) throw new Error('duplicate key');map.set(k,{row:r,index:i});});return map;};
  const a=index(before.records),b=index(after.records), added=[],removed=[],changed=[],moved=[];let moveCount=0;
  for(const [k,v] of a){const n=b.get(k);if(!n) removed.push({key:v.row[key],index:v.index,row:v.row});else {if(stable(v.row)!==stable(n.row)) changed.push({key:v.row[key],before:v.row,after:n.row});if(v.index!==n.index) {moveCount++;if(includeMoves) moved.push({key:v.row[key],from:v.index,to:n.index});}}}
- for(const [k,v] of b) if(!a.has(k)) added.push({key:v.row[key],index:v.index,row:v.row});return {added,removed,changed,moveCount,orderChanged:moveCount>0,...(includeMoves?{moved}:{})};
+ for(const [k,v] of b) if(!a.has(k)) added.push({key:v.row[key],index:v.index,row:v.row});return {added,removed,changed,moveCount,orderChanged:moveCount>0,comparisonBasis:'stored-values',interpretation:{before:artifactInterpretation(before),after:artifactInterpretation(after)},...(includeMoves?{moved}:{})};
 }
 

@@ -238,9 +238,9 @@ async function fixtureHome(t) {
   });
   return home;
 }
-function fixtureStage(failure) {
+function fixtureStage(failure, failingVersion='0.3.2') {
   return async (v, d) => {
-    const broken = v === '0.3.2' ? failure : null;
+    const broken = v === failingVersion ? failure : null;
     const files = {
         [product.meta]: JSON.stringify({ name: product.name, version: v, sessionOriginsVersion: 1 }),
         [product.updater + '/cli.mjs']: '// Candidate has a maintenance manager.\n',
@@ -264,7 +264,8 @@ function fixtureStage(failure) {
           '  const names = ' + JSON.stringify([...product.baselineTools, product.updateTool]) + ';',
           '  if (fail === "substitute") names[0] = "local_test";',
           '  if (fail === "duplicate") names[0] = names[1];',
-          '  if (method === "tools/list") reply(id, {tools: ready && fail !== "tools" ? names.map(name => ({name, inputSchema: fail === "schema" ? [] : {type:"object"}})) : []});',
+          '  if (method === "tools/list") reply(id, {tools: ready && fail !== "tools" ? names.map(name => ({name, inputSchema: fail === "schema" ? [] : fail === "nested-schema" ? {type:"object",properties:{label:{type:"string",minLength:-1}}} : {type:"object"}})) : []});',
+          '  if (method === "tools/call") reply(id, {isError: fail === "call", structuredContent: {product:' + JSON.stringify(product.name) + ',installed:version,clientObservation:{version}}});',
           '}'
         ].join('\n'),
         [product.updater + '/contract.json']: JSON.stringify({ ...contract, state: v === '0.3.4' ? 999 : 1 })
@@ -323,12 +324,14 @@ test('new launcher clients distinguish broken CLI, stale MCP and missing adverti
     ['tools', 'mcp', 'MCP_TOOLS_UNAVAILABLE'],
     ['substitute', 'mcp', 'MCP_TOOLS_UNAVAILABLE'],
     ['duplicate', 'mcp', 'MCP_TOOLS_UNAVAILABLE'],
-      ['schema', 'mcp', 'MCP_TOOLS_UNAVAILABLE']
+    ['schema', 'mcp', 'MCP_TOOLS_UNAVAILABLE'],
+    ['nested-schema', 'mcp', 'MCP_TOOLS_UNAVAILABLE'],
+    ['call', 'mcp', 'MCP_STATUS_CALL_FAILED']
   ]) {
     const home = await fixtureHome(t),
-      stage = fixtureStage(failure);
+      stage = fixtureStage(failure,product.updateToolsSince);
     await seed(home, stage);
-    await assert.rejects(activate(home, '0.3.2', { stage, smoke: goodSmoke }), (e) => {
+    await assert.rejects(activate(home, product.updateToolsSince, { stage, smoke: goodSmoke }), (e) => {
       assert.equal(e.code, 'ACTIVE_ENTRY_FAILED');
       assert.equal(e.health[component].code, code);
       assert.equal(e.health[component === 'cli' ? 'mcp' : 'cli'].state, 'verified');
@@ -339,7 +342,7 @@ test('new launcher clients distinguish broken CLI, stale MCP and missing adverti
     const journal = await json(journalAt(home));
     assert.equal(journal.state, 'failed');
     assert.equal(journal.failure.recovery.health.mcp.toolCount, product.baselineTools.length + 1);
-    const check = await execute(['verify', '--to', home, '--expect', '0.3.2']);
+    const check = await execute(['verify', '--to', home, '--expect', product.updateToolsSince]);
     assert.equal(check.ok, false);
     assert.equal(check.selected, '0.3.1');
     assert.equal(check.cli.observed.version, '0.3.1');

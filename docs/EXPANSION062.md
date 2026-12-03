@@ -34,7 +34,7 @@ links the current scoped verification.
   readLens062 is task/source-bound, expiring and resettable; full is still a
   bounded reader view. clearRecordSnapshots062 releases retained local snapshots.
   suggestReadPlan062 uses whole-result proxy costs without claiming billed-token
-  savings. See WORKFLOW062.md.
+  savings. See [workflow guidance](RICH040_WORKFLOWS.md).
 - **Spatial and image tasks (E08/E09).** spatialTask reuses selected DOM/model
   adapters and a guarded exposed MapLibre-style fitBounds call. normalizeSpatialTask
   distinguishes axes, supported CRS, CSS/device coordinates and different times.
@@ -42,8 +42,13 @@ links the current scoped verification.
   Zoomify and limited IIIF Image3 ROI tiles. Pixel dimensions, clipped overlap,
   missing tiles, bytes and hashes are checked; no upscale, hidden retries, invented
   projection or geographical correctness claim. Native sharp 0.35.5 / libvips
-  8.18.7 decode PNG/JPEG on the qualified Windows host. See MEDIA062.md for exact
-  supported subsets, sizes and memory costs.
+  8.18.7 decode PNG/JPEG on the qualified Windows host. See [media diagnostics](guides/media-diagnostics.md) for exact
+  supported subsets, sizes and memory costs. Acquisition can reuse verified tiles
+  from an earlier receipt with the same plan using a new directory. Opt in with
+  `reuseDirectory`. Use `continueOnMissing` to continue to independent tiles
+  after an observed HTTP 404 or 410 without partial output. Other failures stop
+  new requests. A wholly missing ROI produces a coverage receipt without a PNG.
+  Retain `coverage` with partial PNGs in an evidence bundle.
 - **Portable evidence (E10).** exportEvidenceBundle copies selected artifacts,
   relative citations and declared relationships; verifyEvidenceBundle separates
   manifest byte integrity, relationship gaps and bounded HTML reference hints.

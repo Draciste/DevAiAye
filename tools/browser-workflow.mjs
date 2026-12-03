@@ -575,7 +575,9 @@ return {${selection?'selection,':''}verified:true,dispatch:'completed',postcondi
       if(now()>=deadline&&sample.state==='observed'){afterStopReason='probe-outside-budget';break;}
       latest=sample;
       if(latest.state!=='observed')break;
-      if(JSON.stringify(latest.keys)!==JSON.stringify(rows.keys)){observedChange=true;break;}
+      if(latest.keys.some(key=>!rows.keys.includes(key))){observedChange=true;break;}
+      if(rows.keys.length&&!latest.keys.length)afterStopReason='empty-post-scroll-sample';
+      else if(afterStopReason==='empty-post-scroll-sample')afterStopReason=null;
       if(!geometry.moved)break;
       const remaining=deadline-now();if(remaining<=0)break;await pause(Math.min(100,remaining));
      }while(now()<deadline);}catch{}
@@ -584,6 +586,7 @@ return {${selection?'selection,':''}verified:true,dispatch:'completed',postcondi
      const same=comparable&&JSON.stringify(latest.keys)===JSON.stringify(rows.keys);
      base.rowProgress={state:observedChange?(complete?'keys-changed':'partial-samples-differ'):same&&rows.keys.length?(complete?'keys-unchanged-at-sample':'partial-samples-agree'):'unverified',
       movement:geometry.moved?'observed':'not-observed',
+      newKeys:comparable?latest.keys.filter(key=>!rows.keys.includes(key)):null,
       before:rows.state==='observed'||rows.keys.length?rows.keys:null,after:comparable?latest.keys:null,
       coverage:{complete:!!complete,before:rows.coverage??null,after:latest?.coverage??null,
        ...(moved.beforeIntersectionRetries?{beforeIntersectionRetries:moved.beforeIntersectionRetries}:{}),

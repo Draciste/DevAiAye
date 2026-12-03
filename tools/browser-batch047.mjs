@@ -211,6 +211,11 @@ export const batch047Methods={
    const client=this;
    const sameOrigin=o.sourcePolicy==='same-origin',readinessSources=new Map();
    const readinessSteps=new Set(pre.plan.steps.filter(step=>readinessMethods.has(step.method)).map(step=>step.id));
+   const readinessByStep=new Map();
+   for(const step of pre.plan.steps){
+    const inherited=(step.dependsOn??[]).flatMap(id=>readinessSteps.has(id)?[id]:readinessByStep.get(id)??[]);
+    readinessByStep.set(step.id,[...new Set(inherited)]);
+   }
    let validatedActionReturned=false;
    const adapter={methods:{...methods},async validateResume(state,readResult){
     for(const [i,record] of state.steps.entries()){
@@ -273,7 +278,7 @@ export const batch047Methods={
      if(focusRequired)focusHandle=await client.acquireFocusLease(tabId,{ttlMs:Math.min(3600000,Math.max(1000,step.timeoutMs??60000))});
      if(focusHandle)await client.checkFocusLease(focusHandle);
      if(checkValidatedPlan&&step.kind!=='wait')await checkValidatedPlan({afterAction:validatedActionReturned});
-     const readinessPrerequisites=sameOrigin?(step.dependsOn??[]).filter(id=>readinessSteps.has(id)):[];
+     const readinessPrerequisites=sameOrigin&&step.kind!=='wait'?(readinessByStep.get(step.id)??[]):[];
      if(readinessPrerequisites.length){
       const current=await client.identity(tabId);
       for(const id of readinessPrerequisites){
@@ -338,6 +343,13 @@ export const batch047Methods={
        const temporalEpochs=sameOrigin&&temporal&&outcome?.sourcePolicy==='same-tab';
        const readinessTransition=sameOrigin&&readiness&&args.allowNavigation!==false&&outcome?.source?.identityState==='current-coherent-sample';
        gaps=[...resultIncompleteness086(outcome),...readSourceGaps(outcome,readIdentity,after,{sameOrigin,temporalEpochs,readinessTransition})];
+       const items=outcome?.itemStatuses;
+       if(Array.isArray(items)&&items.length&&!items.some(item=>{
+        if(item?.status==='completed')return true;
+        if(item?.status!=='partial')return false;
+        const data=outcome.results?.[item.resultIndex]?.result;
+        return !!(data?.text?.length||data?.rows?.length||data?.candidates?.length||typeof data?.active==='boolean');
+       }))gaps.push({path:'result.itemStatuses',reason:'no-usable-item',blocking:true});
         if(temporal&&outcome?.reason==='TEMPORAL_ORIGIN_CHANGED')gaps.push({path:'result',reason:'temporal-origin-changed',blocking:true});
        if(readiness){
         diagnostic=readinessDiagnostic(outcome,false);

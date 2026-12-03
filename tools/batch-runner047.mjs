@@ -107,7 +107,6 @@ async function save(d, state) {
         s.result={artifact:name,bytes,sha256:createHash('sha256').update(raw).digest('hex')}; s.resultStorage='artifact'; state.artifactBytes+=bytes;
       } else {
         s.result={truncated:true,bytes,reason:bytes>4*1024*1024?'artifact-size-limit':'total-artifact-budget'};s.delivery='unavailable';s.resultStorage='unavailable';
-        if(bytes<=4*1024*1024)state.artifactBudgetExhausted=true;
         if(s.kind!=='action' && s.status==='completed') {s.status='partial';s.error='result unavailable';}
         if(state.status==='completed')state.status='partial';
       }
@@ -230,7 +229,7 @@ async function retainStepResult(record,value,state,plan,directory){
   if(raw===null){record.result={unserializable:true};record.delivery='unavailable';}
   else if((!directory&&bytes<=16384)||fitsInline(raw))record.result=JSON.parse(raw);
   else if(bytes>4*1024*1024){record.result={truncated:true,bytes,reason:'artifact-size-limit'};record.delivery='unavailable';}
-  else if(state.artifactBytes+bytes>(plan.maxArtifactBytes??16*1024*1024)){record.result={truncated:true,bytes,reason:'total-artifact-budget'};record.delivery='unavailable';state.artifactBudgetExhausted=true;}
+  else if(state.artifactBytes+bytes>(plan.maxArtifactBytes??16*1024*1024)){record.result={truncated:true,bytes,reason:'total-artifact-budget'};record.delivery='unavailable';}
   else if(directory){
     const name=`result-${record.id}-${record.attempt}-${randomUUID()}.json`;
     try{await writeFile(path.join(directory,name),raw,{flag:'wx',mode:0o600});record.result={artifact:name,bytes,sha256:createHash('sha256').update(raw).digest('hex')};record.resultStorage='artifact';state.artifactBytes+=bytes;}
@@ -465,7 +464,6 @@ export async function runBatch(input, {adapter,directory,resume=false,signal} = 
       if(signal?.aborted) setStop('cancel');
       const now=performance.now(); if(plan.timeoutMs && now-start>=plan.timeoutMs) setStop('budget');
       if(plan.idleTimeoutMs && now-lastProgress>=plan.idleTimeoutMs) setStop('budget');
-      if(state.artifactBudgetExhausted) setStop('budget');
       if(stop) { record.status=stop==='cancel'?'cancelled':stop==='budget'?'stopped-by-budget':'not-started'; continue; }
       if((step.dependsOn||[]).some(id=>!satisfiesDependency(byId.get(id),step.requiresEvidence?.[id]))) { record.status='skipped-dependency'; await save(directory,state); continue; }
       if(step.kind==='action'&&actionsPaused){
