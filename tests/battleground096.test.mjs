@@ -101,6 +101,23 @@ test('Battleground controls separate provider result, document, target, and effe
     } });
   };
 
+  // These fixture cases test CSS goal semantics on a stable document. A
+  // budget receipt permits another read of the same page, never a reload.
+  const readNavigationGoal = async options => {
+    const identity = () => page.evaluate(() => [location.href, performance.timeOrigin]);
+    const original = await identity();
+    const samples = [];
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const result = await client.navigationStatus072(7, options);
+      assert.deepEqual(await identity(), original, 'Navigation goal fixture changed during its read');
+      const goal = result.taskPostcondition;
+      if (goal.state !== 'incomplete' || goal.reason !== 'goal-query-budget') return result;
+      samples.push(goal);
+      t.diagnostic('Navigation goal reached its sampling budget: ' + JSON.stringify(goal));
+    }
+    assert.fail('Navigation goal still incomplete on the original document: ' + JSON.stringify(samples));
+  };
+
   let receipt = await open('/ready');
   const observed=await client.observe(7,{source:'aria',selector:'text=Ready on this page'});
   assert.equal(observed.coverage.sourceComplete,true);
@@ -121,44 +138,72 @@ test('Battleground controls separate provider result, document, target, and effe
    });
   }
   receipt=await open('/ready');
-  assert.equal((await client.navigationStatus072(7, { receipt, goalSelector: '#goal' })).taskPostcondition.state, 'observed');
+  await t.test('a navigation goal reports an expired sampling budget and supports a same-document reread', async () => {
+    await page.evaluate(() => {
+      const nativeQuery = document.querySelectorAll, nativeNow = performance.now.bind(performance);
+      let offset = 0;
+      window.testLateGoalQueries = 2;
+      Object.defineProperty(performance, 'now', {configurable:true, value: () => nativeNow() + offset});
+      document.querySelectorAll = function (selector) {
+        const result = nativeQuery.call(this, selector);
+        if (selector === '#goal' && window.testLateGoalQueries > 0) {
+          window.testLateGoalQueries--;
+          offset += 1000;
+        }
+        return result;
+      };
+    });
+    try {
+      const options = {receipt, goalSelector:'#goal'};
+      const first = await client.navigationStatus072(7, options);
+      assert.deepEqual(first.taskPostcondition, {state:'incomplete',count:1,reason:'goal-query-budget',countComplete:true});
+      assert.deepEqual((await readNavigationGoal(options)).taskPostcondition, {state:'observed',count:1});
+      assert.equal(await page.evaluate(() => window.testLateGoalQueries), 0);
+      await page.evaluate(() => { window.testLateGoalQueries = 3; });
+      await assert.rejects(readNavigationGoal(options), /still incomplete on the original document/);
+      assert.equal(await page.evaluate(() => window.testLateGoalQueries), 0);
+    } finally {
+      await page.evaluate(() => { delete performance.now; delete document.querySelectorAll; delete window.testLateGoalQueries; });
+    }
+  });
+  assert.deepEqual((await readNavigationGoal({ receipt, goalSelector: '#goal' })).taskPostcondition, {state:'observed',count:1});
   assert.equal((await client.pageReadiness(7, { goal: { selector: '#goal' } })).state, 'usable');
   const targeted = await client.waitAndRead068(7, { selector: '#goal', text: 'Ready on this page' });
   assert.equal(targeted.state, 'matched');
   assert.equal(targeted.commandClock, 'nondecreasing-wall-clock');
   for(const goalSelector of ['html',':scope']){
-    assert.deepEqual((await client.navigationStatus072(7,{receipt,goalSelector})).taskPostcondition,{state:'observed',count:1});
+    assert.deepEqual((await readNavigationGoal({receipt,goalSelector})).taskPostcondition,{state:'observed',count:1});
   }
   await page.evaluate(() => { document.querySelector('#goal').remove(); setTimeout(() => {
     const goal = document.createElement('p'); goal.id = 'goal'; goal.textContent = 'Delayed goal'; document.body.append(goal);
   }, 180); });
   assert.equal((await client.observeContent(7, { goal: { selector: '#goal' }, policy: 'until-goal', pollMs: 30 })).state, 'usable');
   await open('/geometry');
-  const zero=await client.navigationStatus072(7,{goalSelector:'#zero'});
+  const zero=await readNavigationGoal({goalSelector:'#zero'});
   assert.deepEqual(zero.taskPostcondition,{state:'not-observed',count:1});
   assert.equal((await client.preflight(7,{selector:'#zero'})).candidates[0].visible,false);
-  assert.equal((await client.navigationStatus072(7,{goalSelector:'#shown'})).taskPostcondition.state,'observed');
-  const main=await client.navigationStatus072(7,{goalSelector:'#shadow-goal'});
+  assert.deepEqual((await readNavigationGoal({goalSelector:'#shown'})).taskPostcondition,{state:'observed',count:1});
+  const main=await readNavigationGoal({goalSelector:'#shadow-goal'});
   assert.equal(main.taskPostcondition.count,0);
   assert.equal(main.coverage.goal.scope,'main-document-light-dom');
-  const shadow=await client.navigationStatus072(7,{goalSelector:'#shadow-goal',goalShadowPath:['#host']});
+  const shadow=await readNavigationGoal({goalSelector:'#shadow-goal',goalShadowPath:['#host']});
   assert.equal(shadow.taskPostcondition.state,'observed');
   assert.equal(shadow.coverage.goal.scope,'selected-open-shadow-root');
-  assert.equal((await client.navigationStatus072(7,{goalSelector:'#shadow-goal',goalShadowPath:['#absent']})).taskPostcondition.state,'context-unavailable');
+  assert.equal((await readNavigationGoal({goalSelector:'#shadow-goal',goalShadowPath:['#absent']})).taskPostcondition.state,'context-unavailable');
 
   receipt = await open('/warning');
-  const warning = await client.navigationStatus072(7, { receipt, goalSelector: '#goal' });
+  const warning = await readNavigationGoal({ receipt, goalSelector: '#goal' });
   assert.equal(warning.navigationOutcome.transport.status, 200);
   assert.equal(warning.contentGate.state, 'client-warning-candidate');
   assert.equal(warning.taskPostcondition.state, 'not-observed');
   receipt=await open('/warning-with-goal');
-  assert.equal((await client.navigationStatus072(7,{receipt,goalSelector:'#goal'})).contentGate.goalConflict,'target-observed-alongside-a-page-warning-candidate');
+  assert.equal((await readNavigationGoal({receipt,goalSelector:'#goal'})).contentGate.goalConflict,'target-observed-alongside-a-page-warning-candidate');
   receipt=await open('/late-goal');
-  const late=await client.navigationStatus072(7,{receipt,goalSelector:'#goal'});
+  const late=await readNavigationGoal({receipt,goalSelector:'#goal'});
   assert.deepEqual(late.taskPostcondition,{state:'observed',count:1});
   assert.equal(late.coverage.pageSample,'partial');
   receipt=await open('/late-second');
-  assert.deepEqual((await client.navigationStatus072(7,{receipt,goalSelector:'.same'})).taskPostcondition,{state:'ambiguous',count:2});
+  assert.deepEqual((await readNavigationGoal({receipt,goalSelector:'.same'})).taskPostcondition,{state:'ambiguous',count:2});
   for (const [route, header, state] of [['/challenge', 'challenge', 'http-forbidden'], ['/denied', 'absent', 'http-forbidden'], ['/rate', 'absent', 'http-rate-limited']]) {
     receipt = await open(route);
     const observation = await client.navigationStatus072(7, { receipt, includePage: true });

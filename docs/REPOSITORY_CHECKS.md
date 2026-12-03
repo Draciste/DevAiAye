@@ -30,6 +30,10 @@ intersection callback, suppress both attempts, or change the URL while the
 callback is pending. They check the result, the retry count and the number of
 scroll calls, including a change before dispatch.
 
+The navigation goal fixture checks the explicit sampling-budget receipt with a
+controlled clock advance. Stable CSS cases can reread the same document after
+that specific receipt and still require the expected target and count.
+
 ## 0.5.22 fixture lifetime and diagnostics
 
 The 0.5.21 Linux run with Node 22 completed on retry. Its first attempt timed
