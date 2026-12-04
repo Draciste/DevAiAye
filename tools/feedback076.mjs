@@ -126,6 +126,20 @@ export function findTimedFailure076(value){
 export function projectReadinessAccessCandidate(value){
  return ['sign-in','verification','client-warning-candidate','market-selection-candidate'].includes(value)?{accessCandidate:value}:{};
 }
+export function projectReadinessStatusText(value){
+ const language=dataProperty066(value,'language');
+ if(dataProperty066(value,'strength')!=='uncorroborated'||typeof language!=='string'||!/^[a-z]{2,3}$/u.test(language))return {};
+ return {verificationStatusText:{strength:'uncorroborated',language,followUp:'sample the same tab again if the requested content is missing'}};
+}
+export function projectOfferBlockers(value){
+ if(!Array.isArray(value))return {};
+ const blockers=[];
+ for(let i=0;i<Math.min(value.length,16);i++){
+  const code=dataProperty066(value,i);
+  if(typeof code==='string'&&/^[a-z][a-z0-9-]{0,95}$/u.test(code))blockers.push(code);
+ }
+ return {blockers};
+}
 
 export function workflowObservationReceipt076(value){
  const get=dataProperty066,diagnostic=get(value,'stepDiagnostic'),out={};
@@ -134,9 +148,11 @@ export function workflowObservationReceipt076(value){
  if(['observed','not-checked','not-observed'].includes(postcondition))out.stepPostcondition=postcondition;
  const phase=get(diagnostic,'phase'),state=get(diagnostic,'state'),reason=get(diagnostic,'reason');
  const identifier=text=>typeof text==='string'&&/^[A-Za-z0-9_-]{1,96}$/.test(text);
- if(['precondition','postcondition','readiness','wait','form'].includes(phase)&&identifier(state)){
+ if(['precondition','postcondition','readiness','wait','form','offer'].includes(phase)&&identifier(state)){
   out.stepDiagnostic={phase,state,...(identifier(reason)?{reason}:{}),
-   ...(phase==='readiness'?projectReadinessAccessCandidate(get(diagnostic,'accessCandidate')):{})};
+   ...(phase==='readiness'?{...projectReadinessAccessCandidate(get(diagnostic,'accessCandidate')),
+    ...projectReadinessStatusText(get(diagnostic,'verificationStatusText'))}:{}),
+   ...(phase==='offer'?projectOfferBlockers(get(diagnostic,'blockers')):{})};
   const timing=get(diagnostic,'observationTiming');
   if(['within-call-deadline','received-after-call-deadline','received-after-total-deadline'].includes(timing))out.stepDiagnostic.observationTiming=timing;
  }

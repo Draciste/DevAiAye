@@ -48,6 +48,11 @@ tool uses Python's standard library. Installed guide reads use Node.js.
 1. Keep unpublished work identifiable by its commit and local changes. If a distinct local build already used a version, record it as a local build and allocate a fresh patch version for a different public payload. Keep the product manifest, package versions, lockfile root, changelog, CLI and MCP consistent. Third-party dependencies retain their upstream versions.
 2. Commit the intended source, create an annotated `vX.Y.Z` tag on that commit and push the branch and new tag together with `git push --atomic origin main refs/tags/vX.Y.Z`. A tag selects a candidate. The portability workflow builds one ZIP from the committed tree and tests those bytes on each operating system. A simultaneous branch push defers to the tag run.
 3. Identify the **Portability** run for this tag. From a trusted checkout, use `python .github/scripts/publish-release.py vX.Y.Z RUN_ID` with an authenticated maintainer GitHub CLI. It can wait for the run, retrieves the tested archive by its workflow receipt, checks the tag and repository immutability, fills a draft, compares GitHub's asset digests, publishes it and verifies each asset. The workflow token only needs read access to repository contents. An interrupted attempt can be resumed with the same tag and run. Existing conflicting assets stop publication.
+
+   Publication requires completed platform jobs and their archive and test steps
+   for Windows, macOS, Linux and the minimum Node release on Linux. A partial
+   rerun can reuse earlier successful jobs within the tested bundle's lifetime.
+   A skipped or failed replacement job requires a new successful result.
 4. Confirm the latest release, download its named ZIP from GitHub and qualify the local installation from those verified bytes. Record the active CLI and the identity of a newly connected MCP. An already running client may still hold the previous version. Use a new patch release for corrections to a published payload.
 
 If GitHub reports that it could not assign a macOS runner and the job has no

@@ -27,6 +27,15 @@ test('locale formats preserve evidence, ambiguous amounts and range boundaries',
  assert.deepEqual(range.candidates,[]);
  assert.deepEqual(range.ranges?.map(x=>[x.from,x.to,x.currencyCode]),[['12.99','19.95','EUR']]);
  assert.equal(priceCandidates({state:'observed',text:'od 249 Kč'},'cs-CZ').candidates[0].qualifier,'from');
+ const parts=text=>priceCandidates({state:'observed',source:'price-parts',fragments:{
+  major:{text:'8'},minor:{text:'90'},currency:{text:'€'}},roleEvidence:{rendered:{text}}},'de-DE');
+ assert.equal(parts('From € 8,90').candidates[0].qualifier,'from');
+ assert.equal(parts('From EUR −8,90').candidates[0].qualifier,'from');
+ assert.equal(parts('−€ 8,90').candidates[0].amount,'-8.90');
+ assert.equal(parts('€ −8,90').candidates[0].amount,'-8.90');
+ assert.equal(parts('€ 8,90').candidates[0].amount,'8.90');
+ assert.equal(parts('USD 8,90').unresolved,true);
+ assert.equal(parts('−€ +8,90').unresolved,true);
  for(const query of ['porovnat ceny','porównaj ceny','Preisvergleich','prezzo','prix'])
   assert.ok(describeCatalogue({query}).relatedRecipes.items.some(recipe=>recipe.id==='compare-product-offers'),query);
 });

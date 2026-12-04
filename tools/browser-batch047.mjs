@@ -63,7 +63,9 @@ function readinessDiagnostic(result,partialAccepted){
  const reason=typeof result?.stopReason==='string'&&/^[A-Za-z0-9_-]{1,96}$/.test(result.stopReason)?result.stopReason:'readiness-evidence-unavailable';
  const observationTiming=result?.task?.observationTiming;
  const accessCandidate=result?.accessRoute?.kind??result?.interstitial?.kind;
- return {phase:'readiness',state,reason,partialAccepted,...(accessCandidate?{accessCandidate}:{}),...(observationTiming?{observationTiming}:{})};
+ const statusText=result?.verification?.statusText;
+ return {phase:'readiness',state,reason,partialAccepted,...(accessCandidate?{accessCandidate}:{}),
+  ...(observationTiming?{observationTiming}:{}),...(statusText?.strength==='uncorroborated'?{verificationStatusText:statusText}:{})};
 }
 const object=x=>x&&typeof x==='object'&&!Array.isArray(x);
 function fields(o,keys){if(!object(o)||Object.keys(o).some(k=>!keys.includes(k)))throw Error('Invalid batch options');}
@@ -231,8 +233,24 @@ export const batch047Methods={
    };
    let validatedActionReturned=false;
    const adapter={methods:{...methods},async validateResume(state,readResult){
+    const pendingDependencies=new Set();
+    for(let i=state.steps.length-1;i>=0;i--){
+     const record=state.steps[i];
+     if(['not-started','paused','stopped-by-budget'].includes(record.status)||pendingDependencies.has(record.id)){
+      for(const id of record.dependsOn)pendingDependencies.add(id);
+     }
+    }
     for(const [i,record] of state.steps.entries()){
      if(record.status!=='completed')continue;
+     const args=pre.plan.steps[i].args??{};
+     if(record.method==='readProductOffer'&&args.verifyOffer?.resumePolicy==='revalidate'&&pendingDependencies.has(record.id)){
+      const saved=await readResult(record),current=await client.readProductOffer(tabId,args);
+      checkClaim();
+      const summary=offer=>[offer?.prices?.['current-price']?.values,offer?.verification?.currencyCode,offer?.publicVariant];
+      if(saved?.verification?.comparable!==true||current.verification?.comparable!==true||
+          JSON.stringify(summary(saved))!==JSON.stringify(summary(current)))
+       throw fail('BATCH_OFFER_INVALIDATION_REQUIRED',`Offer step ${record.id} needs explicit batchInvalidate before use. Current and saved evidence do not agree.`);
+     }
      if(record.method==='waitForState'){
       const observation=await readResult(record);
       const after=await client.identity(tabId);checkClaim();
@@ -241,7 +259,6 @@ export const batch047Methods={
        throw fail('BATCH_WAIT_INVALIDATION_REQUIRED','Saved wait evidence needs explicit batchInvalidate before resume');
      }
      if(!readinessMethods.has(record.method))continue;
-     const args=pre.plan.steps[i].args??{};
      const result=await readResult(record);
      const evidence=result?.kind==='content-observation084'?result:result?.result;
      if(evidence?.kind!=='content-observation084'||typeof evidence.task?.state!=='string'||
@@ -369,8 +386,12 @@ export const batch047Methods={
         diagnostic=readinessDiagnostic(outcome,false);
         if(!readinessGate(outcome,args))gaps.push({path:'result',reason:'readiness-not-usable',blocking:true});
        }
-       if(step.method==='readProductOffer'&&outcome.verification?.comparable!==true)
-        gaps.push({path:'result.verification',reason:'product-offer-evidence-unverified',blocking:true});
+       if(step.method==='readProductOffer'){
+        const comparable=outcome.verification?.comparable===true;
+        diagnostic={phase:'offer',state:comparable?'qualified':'needs-evidence',
+         blockers:outcome.verification?.blockers};
+        if(!comparable)gaps.push({path:'result.verification',reason:'product-offer-evidence-unverified',blocking:true});
+       }
       }catch{gaps=[{path:'result',reason:'result-unsafe-or-over-budget',blocking:true}];}
       const accepted=(o.acceptPartialSteps||[]).includes(step.id)&&!gaps.some(g=>g.blocking)&&(!temporal||outcome?.reason==='underlying-result-incomplete');
       const sourceUnverified=gaps.some(g=>g.blocking&&/source|origin|claim|unsafe/.test(g.reason));
@@ -379,7 +400,8 @@ export const batch047Methods={
        const checkpointDetail=temporal&&Array.isArray(outcome?.steps)?outcome.steps.find(step=>step.reason==='TEMPORAL_ORIGIN_CHANGED')?.sourceCheck:null;
        const timedFailure=temporal&&!gaps.some(g=>g.reason==='result-unsafe-or-over-budget')?findTimedFailure076(outcome):undefined;
        const state=outcome?.kind==='site-adapter061'&&outcome?.state==='drift'?'drift':undefined;
-       if(diagnostic&&!gaps.some(g=>g.blocking&&g.reason===diagnostic.reason))
+       if(diagnostic?.phase==='offer')diagnostic={phase:'offer',state:'needs-evidence',reason:'source-not-verified'};
+       if(diagnostic?.phase==='readiness'&&!gaps.some(g=>g.blocking&&g.reason===diagnostic.reason))
         diagnostic={phase:'readiness',state:'observation-unavailable',reason:'source-not-verified',partialAccepted:false};
        return {batchIncomplete:true,incompleteness:gaps,bodyWithheld:'source-not-verified',...(diagnostic?{stepDiagnostic:diagnostic}:{}),
         ...(checkpointDetail?{sourceCheck:checkpointDetail}:{}),...(timedFailure?{timedFailure}:{}),...(state?{result:{kind:'site-adapter061',state}}:{})};

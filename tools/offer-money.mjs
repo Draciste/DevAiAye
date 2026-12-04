@@ -16,8 +16,9 @@ const combination = new RegExp(
   '|(?<![\\p{L}+−-])(?:(?<outer>'+sign+')'+space+')?(?<pre>'+token+')'+space+'(?:(?<inner>'+sign+')'+space+')?(?<leading>'+digits+')'+
   '|(?:(?<![\\p{L}\\p{Nd}.,\\x27’+−-])|(?<=\\b(?:od|ab)))(?:(?<minus>'+sign+')'+space+')?(?<trailing>'+digits+')'+space+'(?<post>'+token+')(?!\\p{L})', 'gu');
 const exactCurrency = new RegExp('^'+token+'$', 'u');
+const trailingCurrency = new RegExp(`(?<!\\p{L})(${token})$`,'u');
 const dangling = new RegExp(sign+space+'$', 'u');
-const rangesPattern=new RegExp(`(?<![\\p{L}\\p{Nd}.,])(?:(?<left>${token})${space})?(?<min>${digits})${space}[‐‑‒–—−~～-]${space}(?:(?<right>${token})${space})?(?<max>${digits})(?:${space}(?<suffix>${token})(?!\\p{L}))?`, 'gu');
+const rangesPattern=new RegExp(`(?<![\\p{L}\\p{Nd}.,])(?:(?<left>${token})${space})?(?<minSign>${sign})?${space}(?<min>${digits})(?:€(?<loMinor>\\p{Nd}{2})|${space}(?<leftSuffix>\\p{Sc}|[A-Z]{3}))?${space}[‐‑‒–—−~～-]${space}(?:(?<right>${token})${space})?(?<maxSign>${sign})?${space}(?<max>${digits})(?:€(?<hiMinor>\\p{Nd}{2})|${space}(?<suffix>${token})(?!\\p{L}))?`, 'gu');
 const fractionDigits = new Map();
 const formats=new Map();
 
@@ -78,19 +79,45 @@ function amount(raw,currency,locale) {
 }
 const negative=(sign,value)=>sign&&sign!=='+'?'-'+value:value;
 const recognized=c=>exactCurrency.test(c)&&(!/^[A-Z]{3}$/u.test(c)||iso.has(c));
+const boundPrefix=/(?:^|[^\p{L}])(?:from|starting at|od|ab|desde|vanaf|à partir de|a partire da)\s*$/iu;
 
 const width=raw=>raw.replace(/[！-～￥]/gu,ch=>ch==='￥'?'¥':String.fromCodePoint(ch.codePointAt(0)-0xfee0));
+function foldedPriceLine(text){
+  if(!/[\r\n\t]/u.test(text))return text;
+  const folded=text.replace(/[\r\n\t]/gu,' ');
+  const decimal='[+-−]? *\\p{Nd}+[ .,\'’\\u066b\\u066c\\p{Nd}]*';
+  const prefix=new RegExp(`^ *(${token}) +${decimal}(?:[.,] *[–−-])? *$`,'u');
+  const suffix=new RegExp(`^ *${decimal} *(${token}) *$`,'u');
+  const hasDecimalBoundary=/\p{Nd}(?:[.,٫][\r\n\t]+|[\r\n\t]+[.,٫])\p{Nd}/u.test(text);
+  const afterCurrency=new RegExp(`^ *(?:${token})[\\r\\n\\t]+\\p{Nd}`,'u');
+  const beforeCurrency=new RegExp(`\\p{Nd}[\\r\\n\\t]+(?:${token}) *$`,'u');
+  if(!hasDecimalBoundary&&!afterCurrency.test(text)&&!beforeCurrency.test(text))return text;
+  const match=prefix.exec(folded)??suffix.exec(folded);
+  // Keep the repair inside one amount, with no second loose digit group.
+  return match&&recognized(match[1])&&!/\p{Nd} +\p{Nd}/u.test(folded)?folded:text;
+}
 
 function priceRanges(input,original,locale){
   return Array.from(input.matchAll(rangesPattern)).flatMap(match=>{
-    const {left,right,suffix,min,max}=match.groups;
-    const currencies=[left,right,suffix].filter(c=>c&&recognized(c));
+    const {left,right,suffix,min,max,minSign,maxSign,loMinor,hiMinor,leftSuffix}=match.groups;
+    const currencies=[left,right,suffix,leftSuffix,loMinor||hiMinor?'€':null].filter(c=>c&&recognized(c));
     if(!currencies.length)return [];
+    if(/^\s*[%％]/u.test(input.slice(match.index+match[0].length)))return [];
     const currency=currencies[0],code=currencyCode(currency)??currency;
-    const low=amount(min,currency,locale),high=amount(max,currency,locale);
+    // Ordering is checked without converting exact decimal strings to binary floats.
+    const low=loMinor?whole(ascii(min),locale):amount(min,currency,locale);
+    const high=hiMinor?whole(ascii(max),locale):amount(max,currency,locale);
+    const from=low===null?null:negative(minSign,loMinor?low+'.'+ascii(loMinor):low);
+    const to=high===null?null:negative(maxSign,hiMinor?high+'.'+ascii(hiMinor):high);
+    const parts=value=>value.replace(/^-/u,'').split('.');
+    const [[a='',ad=''],[b='',bd='']]=[parts(from??''),parts(to??'')];
+    const order=(a.length-b.length)||(a<b?-1:a>b?1:0)||
+      (ad.padEnd(bd.length,'0')<bd.padEnd(ad.length,'0')?-1:ad.padEnd(bd.length,'0')>bd.padEnd(ad.length,'0')?1:0);
+    const ordered=from!==null&&to!==null&&(from.startsWith('-')?
+      !to.startsWith('-')||order>=0:!to.startsWith('-')&&order<=0);
     const raw=original.slice(match.index,match.index+match[0].length);
-    const range=low!==null&&high!==null&&currencies.every(c=>(currencyCode(c)??c)===code)?
-      {from:low,to:high,currency,currencyCode:currencyCode(currency),raw}:null;
+    const range=ordered&&!/^\p{Nd}/u.test(input.slice(match.index+match[0].length))&&
+      currencies.every(c=>(currencyCode(c)??c)===code)?{from,to,currency,currencyCode:currencyCode(currency),raw}:null;
     return [{start:match.index,end:match.index+match[0].length,range}];
   });
 }
@@ -109,14 +136,16 @@ function fromMinor(field,observed,minors,locale){
     before===width(field.majorFragment).replace(/\p{Zs}/gu,'');
   if(!lexicalMatch)return null;
   const amount=`${wholePrice.amount}.${minor}`;
+  if(field.minorRole==='reference')return {unconfirmed:true};
   let basis='selected-minor-fragment';
-  if(field.minorRole==='unlabelled-superscript'&&!/\p{Nd}€$/u.test(width(field.majorFragment).trim())){
-    const label=field.declaredLabel&&priceCandidates({state:'observed',text:field.declaredLabel,language:field.language},locale);
-    if(!label||label.unresolved||label.candidates.length!==1||label.candidates[0].amount!==amount||
-       label.candidates[0].currency!==wholePrice.currency){
-      if(!/^.*[\p{Zs}]\p{Nd}{1,4}$/u.test(observed.trim()))return {unconfirmed:true};
-      basis='unlabelled-superscript-heuristic';
-    }
+  const label=field.declaredLabel&&priceCandidates({state:'observed',text:field.declaredLabel,language:field.language},locale);
+  const normalizedCurrency=value=>currencyCode(value)??value;
+  const agrees=label&&!label.unresolved&&label.candidates.length===1&&label.candidates[0].amount===amount&&
+    normalizedCurrency(label.candidates[0].currency)===normalizedCurrency(wholePrice.currency);
+  if(label?.candidates.length&&!agrees)return {unconfirmed:true};
+  if(field.minorRole==='unlabelled-superscript'&&!agrees){
+    if(!/^.*[\p{Zs}]\p{Nd}{1,4}$/u.test(observed.trim())&&!/\p{Nd}€$/u.test(width(field.majorFragment).trim()))return {unconfirmed:true};
+    basis='unlabelled-superscript-heuristic';
   }
   return {...wholePrice,amount,raw:field.text,basis};
 }
@@ -130,8 +159,30 @@ export function priceCandidates(field,locale) {
     const normalizedCurrency=width(currency);
     const m=/^([+−﹣－-])?\s*(.+)$/u.exec(ascii(width(major))), part=ascii(width(minor));
     const base=m&&whole(m[2].replace(/[.,٫]$/u,''),locale),places=precision(normalizedCurrency);
-    if (base!=null && recognized(normalizedCurrency) && /^\d*$/u.test(part) && part.length===places)
-      candidates.push({amount:negative(m[1],places?base+'.'+part:base),currency:normalizedCurrency,raw:[major,minor,currency]});
+    if (base!=null && recognized(normalizedCurrency) && /^\d*$/u.test(part) && part.length===places){
+      const context=width(field.roleEvidence?.rendered.text??'');
+      const contextRanges=priceRanges(context,context,locale);
+      if(contextRanges.length)return {candidates,unresolved:true,ranges:contextRanges.flatMap(({range})=>range?[range]:[])};
+      const first=context.search(/\p{Nd}/u);
+      const prefix=first<0?'':context.slice(0,first).trimEnd();
+      const finalSign=prefix.match(/([+−﹣－-])$/u)?.[1];
+      const unsigned=finalSign?prefix.slice(0,-1).trimEnd():prefix;
+      const currencyPrefix=trailingCurrency.exec(unsigned);
+      const declared=currencyPrefix&&recognized(currencyPrefix[1])?currencyPrefix[1]:null;
+      const canonical=value=>currencyCode(value)??value;
+      if(declared&&canonical(declared)!==canonical(normalizedCurrency))return {candidates,unresolved:true};
+      const leading=declared?unsigned.slice(0,currencyPrefix.index).trimEnd():unsigned;
+      const leadingSign=declared?leading.match(/([+−﹣－-])$/u)?.[1]:null;
+      if(finalSign&&leadingSign||m[1]&&(finalSign??leadingSign)&&negative(m[1],'0')!==negative(finalSign??leadingSign,'0'))
+        return {candidates,unresolved:true};
+      const separate=finalSign??leadingSign;
+      const parenthesized=/\([^()]*\p{Nd}[^()]*\)/u.test(context);
+      const accounting=parenthesized&&field.accountingNegative===true;
+      if(accounting&&(separate||m[1]))return {candidates,unresolved:true};
+      const qualifier=boundPrefix.test(leadingSign?leading.slice(0,-1).trimEnd():leading)?'from':parenthesized&&!accounting?'parenthesized':null;
+      candidates.push({amount:negative(m[1]??separate??(accounting?'-':null),places?base+'.'+part:base),
+        currency:normalizedCurrency,raw:[major,minor,currency],...(qualifier?{qualifier}:{})});
+    }
     return {candidates,unresolved:!candidates.length};
   }
   const top=field.source==='native-aria'?field.text.split('\n').filter(l=>l.startsWith('- ')).map(l=>l.slice(2)):null;
@@ -139,7 +190,7 @@ export function priceCandidates(field,locale) {
   const ariaMinor=top?.length===2?/^superscript:\s*["']?(\p{Nd}+)["']?$/u.exec(top[1])?.[1]:null;
   const fragment=(!top||ariaMinor)?fromMinor(field,top?top[0].replace(/^text:\s*/, ''):original,ariaMinor?ascii(ariaMinor):null,locale):null;
   if(fragment)return fragment.unconfirmed?{candidates,unresolved:true}:{candidates:[fragment],unresolved:false};
-  const text=width(original);
+  const text=foldedPriceLine(width(original));
   const rangeSpans=priceRanges(text,original,locale);
   let unresolved=rangeSpans.length>0;
   for (const match of text.matchAll(combination)) {
@@ -154,8 +205,10 @@ export function priceCandidates(field,locale) {
     const observedSign=outer??inner??minus;
     // Unknown separators, range and exponent spellings would otherwise yield
     // just the numeric prefix or suffix, even though the full value was read.
-    const partial=pre ? /^(?:[_‐‑‒–—−~～-]\s*\p{Nd}|[eE][+−-]?\p{Nd}|[a-z]\p{Nd}|\p{Nd}|\s*[.,٫]\s*\p{Nd})/u.test(after)
-                      : /(?:\p{Nd}\s*[_‐‑‒–—−~～-]|\p{Nd}[eE][+−-]?)$/u.test(before);
+    const nextCurrency=after.match(new RegExp(`^${space}(${token})(?!\\p{L})`,'u'))?.[1];
+    const partial=pre ? /^(?:[_‐‑‒–—−~～-]\s*\p{Nd}|[eE][+−-]?\p{Nd}|[a-z]\p{Nd}|\p{Nd}|\s*[.,٫]\s*\p{Nd})/u.test(after)||
+                         (nextCurrency&&recognized(nextCurrency)&&(currencyCode(nextCurrency)??nextCurrency)!==(currencyCode(pre)??pre))
+                      : /(?:\p{Nd}\s*[_‐‑‒–—−~～-]|\p{Nd}[eE][+−-]?)$/u.test(before)||post==='€'&&/^\p{Nd}/u.test(after);
     if(partial){unresolved=true;continue;}
     const tokenText=leading??trailing??imajor;
     const major=imajor?whole(ascii(imajor),locale):null;
@@ -178,7 +231,7 @@ export function priceCandidates(field,locale) {
       unresolved=true;
       continue;
     }
-    const lowerBound=/(?:^|[^\p{L}])(?:from|starting at|od|ab|à partir de|a partire da)\s*$/iu.test(before);
+    const lowerBound=boundPrefix.test(before);
     const raw=parenthesized?original.slice(opening.length-1,original.length-closing.length+1):original.slice(match.index,match.index+match[0].length);
     candidates.push({amount:negative(accounting?'-':observedSign,number),currency,raw,
       ...(basis?{basis}:{}),...(lowerBound?{qualifier:'from'}:{}),...(parenthesized&&!accounting?{qualifier:lowerBound?'from':'parenthesized'}:{})});

@@ -8,6 +8,7 @@ import {batchOfflineDispatch} from '../tools/browser-batch047.mjs';
 import {makeNavigationReceipt072} from '../tools/navigation-receipt072.mjs';
 import {mcpErrorResult} from '../tools/mcp-result.mjs';
 import {createResultDelivery} from '../tools/result-delivery049.mjs';
+import {readWorkflowRun084} from '../tools/run-evidence084.mjs';
 
 const tabId=1;
 const identity={url:'https://example.test/offer',document:'top-document'};
@@ -278,9 +279,13 @@ test('offer batches and generic readiness keep unverified evidence from admittin
  assert.equal(gate.steps[1].status,'skipped-dependency');
  for(const comparable of [false,true]){
   client.readProductOffer=async()=>({kind:'product-offer-evidence',state:comparable?'observed':'partial',
-   verification:{comparable},fields:[]});
-  const result=await workflow(client,`offer-${comparable}`,'readProductOffer',args,{acceptPartialSteps:['operation']});
+   verification:{comparable,blockers:comparable?[]:['seller-conflict']},fields:[]});
+  const result=await workflow(client,`offer-${comparable}`,'readProductOffer',args,{acceptPartialSteps:['operation'],persist:true});
   assert.deepEqual(result.steps.map(step=>step.status),comparable?['completed','completed']:['partial','skipped-dependency']);
+  const expected={phase:'offer',state:comparable?'qualified':'needs-evidence',blockers:comparable?[]:['seller-conflict']};
+  assert.deepEqual(result.steps[0].stepDiagnostic,expected);
+  const reopened=await readWorkflowRun084({directory:dirname(result.checkpoint)});
+  assert.deepEqual(reopened.steps[0].stepDiagnostic,expected);
  }
  assert.equal(reads,1);
 });

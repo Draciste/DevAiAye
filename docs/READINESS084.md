@@ -71,7 +71,7 @@ initial tuning values rather than measured universal service timings.
 | Option | Default and contract |
 | --- | --- |
 | `policy` | `adaptive`; `snapshot` returns a crossed-document sample as pending immediately. A fresh sample requires another call. `until-goal` waits for the same explicit conditions within the budget. A missing goal remains unknown. |
-| `goal` | Optional selected main-document `{selector,text?,attribute?:{name,value},value?}`. A unique visible selected predicate is evidence at the sample time. |
+| `goal` | Optional selected main-document `{selector,text?,textMode?,attribute?:{name,value},value?}`. The default `rendered` text match collapses ordinary whitespace outside preformatted text. Use `exact` for raw characters in the visible text nodes. The goal checks layout and opacity. |
 | `markers` | Optional CSS selectors `ready`, `empty`, `error`, `login`, `challenge`, `loading`; simultaneous active markers remain conflicts, with the original evidence preserved. |
 | `expectedURL` | Optional exact current URL condition, combined with the selected goal and ready marker. It does not authorize a navigation. |
 | `callBudgetMs` | 30000, range 1–300000. Each next command is admitted against the remaining call and total deadlines. |
@@ -85,6 +85,9 @@ initial tuning values rather than measured universal service timings.
 | `maxNodes`, `budgetMs` | 3000 nodes and 50 page-monotonic milliseconds for the synchronous DOM probe; range 1–20000 and 1–500. Incomplete coverage cannot establish goal success. |
 
 Pass `policy:'snapshot'` and `watch:false` to `pageReadiness` or omit them.
+An uncorroborated verification status sentence is reported separately from a
+confirmed local marker. If the requested content is missing, a second passive
+sample of the same claim can establish whether it has since appeared.
 `pageReadiness` accepts `pollMs` for compatibility. Use `observeContent` for
 waiting, polling or native events.
 

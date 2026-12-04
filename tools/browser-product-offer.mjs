@@ -17,11 +17,14 @@ const priceParts=typedObject({major:selectorText,minor:selectorText,currency:sel
 const evidenceKinds=['sku','ean','variant','seller','tax','unit','quantity','condition','price-condition','currency-code','branch','branch-stock','delivery-charge'];
 export const productOfferSchema=typedObject({
  selector:selectorText,
+ offerOwnerSelector:{...selectorText,description:'Optional selector for the element that owns the price and its evidence. Each selected field must resolve to the same owner inside the selected card.'},
  priceLocale:{type:'string',minLength:2,maxLength:64,description:'Known locale of the displayed price; otherwise the selected field language may resolve ambiguous separators.'},
  accountingNegative:{type:'boolean',description:'Interpret parentheses as negative only for an explicitly established accounting convention.'},
  verifyOffer:typedObject({
   expected:typedObject(Object.fromEntries(evidenceKinds.map(kind=>[kind,{type:'string',minLength:1,maxLength:256}]))),
   currencyCode:{type:'string',pattern:'^[A-Z]{3}$'},
+  expectedPublicVariant:{type:'string',minLength:1,maxLength:256,description:'Expected value of the explicitly selected public variant query key. It may differ from the displayed variant value.'},
+  resumePolicy:{enum:['historical','revalidate'],description:'Revalidate a completed price read before pending workflow dependents resume. Changed or unresolved evidence requires invalidating the earlier read.'},
   acceptQualifiedPrice:{type:'boolean',description:'Allow explicitly labelled price conditions when the expected price-condition or unit is corroborated.'}
  }),
  fields:{type:'array',minItems:1,maxItems:12,items:{...typedObject({
@@ -80,6 +83,27 @@ function sampleOffer(request,inspectSource){
  const accessibleScope=node=>visible(node)||getComputedStyle(node).display==='contents';
  const bounded=text=>text.length>512?{state:'field-text-limit'}:text.trim()?{state:'observed',text:text.toWellFormed()}:{state:'empty'};
  const sourceBudget={source:'aria',limits:{nodes:250,attributes:500,codeUnits:8192,scanMs:50}};
+ function declaredRoleLabel(node){
+  const raw=node.getAttribute('aria-labelledby')??'';
+  if(raw.length>512)return {state:'aria-source-limit'};
+  const refs=[...new Set(raw.trim().split(/\s+/u).filter(Boolean))];
+  if(refs.length>8)return {state:'aria-source-limit'};
+  const texts=[];
+  for(const id of refs){
+   const labelNode=document.getElementById(id);
+   if(!labelNode)continue;
+   texts.push(labelNode);
+  }
+  const explicit=node.getAttribute('aria-label')??'';
+  const labels=node.labels;
+  if((labels?.length??0)>8)return {state:'aria-source-limit'};
+  const associated=[...new Set([...texts,...(labels??[])])];
+  if(associated.some(el=>inspectSource(el,sourceBudget).error))return {state:'aria-source-limit'};
+  const values=associated.map(el=>el.contains(node)?
+   [...el.childNodes].filter(child=>!child.contains(node)).map(child=>child.textContent??'').join(' '):
+   el.textContent??'');
+  return bounded([explicit,...values].filter(Boolean).join(' '));
+ }
  function visibleText(node,omit){
   if(!accessibleScope(node)&&getComputedStyle(node).visibility==='visible')return {state:'not-css-visible'};
   const admission=inspectSource(node,sourceBudget);
@@ -139,13 +163,24 @@ function sampleOffer(request,inspectSource){
   return {
    ...(label&&label.length<=256?{declaredLabel:label.toWellFormed()}:{}),
    ...(value?.state==='observed'&&/^\p{Nd}{1,4}$/u.test(value.text)?
-    {minorFragment:value.text,minorRole:minor.node.matches(explicit)?'fraction':'unlabelled-superscript',...(major?.state==='observed'?{majorFragment:major.text}:{})}:{}),
+    {minorFragment:value.text,minorRole:minor.node.closest('a, [role="doc-noteref"], [role="link"]')||
+     minor.node.querySelector('a, [role="doc-noteref"], [role="link"]')?'reference':minor.node.matches(explicit)?'fraction':'unlabelled-superscript',...(major?.state==='observed'?{majorFragment:major.text}:{})}:{}),
    ...(node.matches(`${selectors},[class*="price__after" i]`)?{priceFragment:true}:{})
   };
  }
  const card=select(document,request.selector);
  if(!card.node)return {...result,...card};
  if(!accessibleScope(card.node)&&getComputedStyle(card.node).visibility==='visible')return {...result,state:'not-css-visible'};
+ const owners=new Map([[card.node,0]]);
+ const ownerSelector=request.offerOwnerSelector??'article, section, li, [itemtype$="/Offer"], [itemtype$="/Product"], [data-offer-id], [data-product-id]';
+ function ownerFor(node){
+  try{
+   const owner=node.closest(ownerSelector);
+   if(!owner||!card.node.contains(owner))return request.offerOwnerSelector?null:0;
+   if(!owners.has(owner))owners.set(owner,owners.size);
+   return owners.get(owner);
+  }catch{return null;}
+ }
  const key=request.publicVariantQueryKey;
  if(key!==undefined){
   const values=url.searchParams.getAll(key);
@@ -156,10 +191,18 @@ function sampleOffer(request,inspectSource){
   const descriptor={kind,selector,source};
   const field=select(card.node,selector);
   if(!field.node)return {...descriptor,...field};
+  descriptor.owner=ownerFor(field.node);
   if(kind==='current-price'||kind==='former-price'){
    const lang=field.node.closest('[lang]')?.getAttribute('lang');
    if(lang&&lang.length<=64)descriptor.language=lang;
    descriptor.fieldHint=[field.node.getAttribute('class'),field.node.getAttribute('data-testid')].filter(Boolean).join(' ').slice(0,200).toWellFormed();
+   const generated=['::before','::after'].map(pseudo=>getComputedStyle(field.node,pseudo).content)
+    .map(content=>/^["']([^"'\\]{1,128})["']$/u.exec(content)?.[1]).filter(Boolean);
+   descriptor.roleEvidence={rendered:visibleText(field.node),declaredLabel:declaredRoleLabel(field.node),...(generated.length?{generated}:{})};
+   if(field.node.closest('del,s,strike'))descriptor.structuralPriceRole='former';
+   const style=getComputedStyle(field.node);
+   if(style.clip!=='auto'&&style.clip!=='')descriptor.visualClip='css-clip';
+   if(style.clipPath!=='none'&&style.clipPath!=='')descriptor.visualClip='css-clip-path';
    Object.assign(descriptor,priceWitness(field.node));
   }
   if(source==='selected-option'){
@@ -189,32 +232,53 @@ function sampleOffer(request,inspectSource){
    for(const id of refs){
     const node=document.getElementById(id);
     if(node&&inspectSource(node,sourceBudget).error)return {...descriptor,state:'aria-source-limit'};
-    referenced.push(node?.textContent??null);
+    referenced.push(node?.outerHTML??null);
    }
-   return {...descriptor,state:'native-pending',nativeWitness:{text:field.node.textContent,visible:visibleText(field.node),referenced}};
+   return {...descriptor,state:'native-pending',nativeWitness:{markup:field.node.outerHTML,referenced}};
   }
-  return {...descriptor,...visibleText(field.node)};
+  return {...descriptor,...(descriptor.roleEvidence?.rendered??visibleText(field.node))};
  });
  return result;
 }
 
 const valueKey=({currency,amount,qualifier})=>JSON.stringify([currencyCode(currency)??currency,amount.replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,''),qualifier==='from'?'from':null]);
+const sharedCurrencies={'$':['USD','CAD','AUD','NZD','SGD','HKD','MXN','ARS','CLP','COP','UYU','TWD','BND','FJD','JMD','NAD','BSD','BBD','BMD','BZD','SBD','TTD','XCD'],
+ '¥':['JPY','CNY'],kr:['SEK','NOK','DKK','ISK'],'Fr.':['CHF']};
+const compatibleCurrency=(symbol,code)=>Object.hasOwn(sharedCurrencies,symbol)&&sharedCurrencies[symbol].includes(code);
+const couponTerm=/coupon|kupon|s\s+kódem|s\s+kódom|mit\s+code/iu;
 const label=(s='')=>s.normalize('NFKC').replace(/\s+/gu,' ').trim();
+const deliveryTerm=/(?<![\p{L}\p{N}])(?:shipping|delivery|versand(?:kosten|gebühr(?:en)?)?|lieferkosten|doprava|dostawa|koszty\s+dostawy|livraison|frais\s+de\s+port)(?![\p{L}\p{N}])/iu;
+const includedDelivery=/(?<![\p{L}\p{N}])(?:(?:inkl(?:usive)?[.\s]+|einschließlich\s+)(?:versand(?:kosten)?|lieferkosten)|(?:including|incl[.]?)\s+(?:shipping|delivery)|(?:shipping|delivery)\s+included|včetně\s+dopravy|doprava\s+v\s+ceně|dostawa\s+w\s+cenie|livraison\s+incluse)(?![\p{L}\p{N}])/giu;
+const excludedDelivery=/(?<![\p{L}\p{N}])(?:(?:zzgl[.]?|zuzüglich|excl(?:uding)?[.]?|plus)\s+(?:shipping|delivery|versand(?:kosten)?|lieferkosten)|bez\s+dopravy|hors\s+livraison)(?![\p{L}\p{N}])/giu;
+function withoutDeliveryClause(value){
+ const included=value.replace(includedDelivery,' ');
+ const excluded=value.replace(excludedDelivery,' ');
+ return included!==value&&excluded!==value?value:included!==value?included:excluded;
+}
 function priceRoles(field){
- const words=`${field.fieldHint??''} ${field.text??''}`;
- return [
-  ['financing',/payment-option|installment|monatlich|spl[aá]tk|\brata\b|\d\s*[×x]\s*[$€£]|(?:\/|per\s+)month/iu],
-  ['shipping',/\b(?:shipping|delivery|versand|doprava|dostawa)\b/iu],
+ const hint=label(field.fieldHint);
+ const text=label(field.text??field.roleEvidence?.rendered.text);
+ const additional=[label(field.roleEvidence?.rendered.text),label(field.roleEvidence?.declaredLabel.text),...(field.roleEvidence?.generated??[]).map(label)]
+  .filter(value=>value&&value!==text);
+ return [...new Set([...(field.structuralPriceRole?[field.structuralPriceRole]:[]),...[
+  ['financing',/payment-option|installment|monatlich|měsíčně|mesačne|spl[aá]tk|\b(?:rata|rat)\b|\d\s*[×x]\s*[$€£]|(?:\/|per\s+)(?:month|mo\b)/iu],
+  ['shipping',deliveryTerm],
   ['deposit',/\b(?:pfand|deposit|záloha)\b/iu],
   ['fee',/éco-part|surcharge|poplatek/iu],
-  ['net',/bez\s+dph|ex(?:cl)?\.?\s*vat|ohne\s+mwst|\bnetto\b/iu],
+  ['net',/bez\s+dph|ex(?:cl)?\.?\s*vat|ohne\s+mwst|\bnetto\b|\d\s*\p{Sc}\s*HT\b/iu],
   ['unit',/\/\s*(?:kg|l|ml|ks)\b|\b(?:pro|za|per)\s+(?:kg|liter|litr|kg)\b/iu],
-  ['conditional',/coupon|kupon|s\s+kódem|s\s+kódom|member price|mit\s+code/iu],
-  ['former',/presavingsprice|vergleichspreis|\buvp\b|\b(?:was|původně|pôvodne)\s+(?:[$€£]|\d)/iu],
+  ['conditional',/coupon|kupon|s\s+kódem|s\s+kódom|member price|mit\s+code|ab\s+\d+\s+packungen/iu],
+  ['former',/presavingsprice|vergleichspreis|\buvp\b|najniższa\s+cena\s+z\s+ostatnich|\b(?:was|původně|pôvodne)\s+(?:[$€£]|\d)/iu],
   ['discount',/(?:^|\s)(?:save|ušetříte|oszczędzasz)\s+(?:[$€£]|\d)|\d\s*(?:€|£|\$)\s+off\b/iu],
- ].flatMap(([role,re])=>re.test(words)?[role]:[]);
+  ['lower-bound',/^(?:price\s+)?(?:from|starting at|od|ab|desde|vanaf|à partir de|a partire da)$/iu],
+ ].flatMap(([role,re])=>{
+  const shipping=role==='shipping';
+  const primary=shipping?withoutDeliveryClause(text):text;
+  return re.test(primary===text?`${hint} ${text}`:primary)||
+   additional.some(value=>re.test(shipping?withoutDeliveryClause(value):value))?[role]:[];
+ })])];
 }
-function verifyOffer(request,fields,price){
+function verifyOffer(request,fields,price,publicVariant){
  const expected=request.expected??{};
  const checks=Object.entries(expected).map(([kind,value])=>{
   const observed=fields.filter(f=>f.kind===kind&&f.state==='observed').map(f=>label(f.selectedValue??f.text));
@@ -222,15 +286,32 @@ function verifyOffer(request,fields,price){
  });
  const blockers=checks.filter(check=>check.state!=='matched').map(check=>`${check.kind}-${check.state}`);
  if(!checks.some(x=>['sku','ean'].includes(x.kind)&&x.state==='matched'))blockers.push('offer-identity-unverified');
+ if(request.expectedPublicVariant!==undefined){
+  const state=publicVariant?.state!=='observed'?'missing':publicVariant.value===request.expectedPublicVariant?'matched':'conflict';
+  checks.push({kind:'public-variant',state});
+  if(state!=='matched')blockers.push(`public-variant-${state}`);
+ }
  const amounts=fields.filter(f=>f.kind==='current-price'&&f.state==='observed'&&f.candidates?.length);
  if(price?.state!=='candidate-observed')blockers.push('current-price-unresolved');
+ if(fields.some(f=>f.kind==='current-price'&&(f.state!=='observed'||!f.candidates?.length)))blockers.push('current-price-field-unresolved');
+ const owners=new Set(amounts.map(field=>field.owner));
+ if(owners.size!==1||owners.has(null)||fields.some(f=>f.state==='observed'&&
+  (Object.hasOwn(expected,f.kind)||f.kind==='currency-code')&&!owners.has(f.owner)))blockers.push('offer-owner-unverified');
  const roles=new Set(amounts.flatMap(f=>f.priceRoles??[]));
  if(amounts.some(f=>f.priceFragment))blockers.push('price-fragment');
- if(amounts.some(f=>f.candidates.some(c=>c.basis==='unlabelled-superscript-heuristic')))blockers.push('price-fragment-role-unverified');
+ if(amounts.some(f=>f.visualClip))blockers.push('price-visual-clip-unverified');
+ if(amounts.some(f=>f.representationConflict))blockers.push('price-representations-disagree');
+ if(amounts.some(f=>!['observed','empty'].includes(f.roleEvidence?.declaredLabel.state)))blockers.push('price-label-unverified');
+ if(amounts.some(f=>f.candidates.some(c=>c.qualifier==='parenthesized')))blockers.push('price-sign-unverified');
+ if(amounts.some(f=>(f.source==='price-parts'&&(f.roleEvidence?.rendered.state!=='observed'||
+  !['observed','empty'].includes(f.roleEvidence?.declaredLabel.state)))||
+  f.candidates.some(c=>c.basis==='unlabelled-superscript-heuristic')))blockers.push('price-fragment-role-unverified');
  if(amounts.some(f=>f.candidates.some(c=>c.qualifier==='from')))blockers.push('lower-bound');
  for(const role of roles){
   const contextField=role==='unit'?'unit':role==='net'?'tax':'price-condition';
-  if(!['unit','net','conditional'].includes(role)||request.acceptQualifiedPrice!==true||!checks.some(x=>x.kind===contextField&&x.state==='matched'))
+  const coupon=role==='conditional'&&amounts.some(field=>couponTerm.test(field.text??field.roleEvidence?.rendered.text??''));
+  if(!['unit','net','conditional'].includes(role)||request.acceptQualifiedPrice!==true||!checks.some(x=>x.kind===contextField&&x.state==='matched')||
+   coupon&&!couponTerm.test(expected['price-condition']??''))
    blockers.push(`qualified-price-${role}`);
  }
  const inferred=new Set(amounts.flatMap(f=>f.candidates.filter(c=>c.basis!=='caller-declared-currency').map(c=>currencyCode(c.currency)).filter(Boolean)));
@@ -243,9 +324,7 @@ function verifyOffer(request,fields,price){
  if(codes.size===1){
   const [code]=codes;
   const ambiguous=amounts.flatMap(f=>f.candidates).filter(c=>!currencyCode(c.currency));
-  const compatible={'$':['USD','CAD','AUD','NZD','SGD','HKD','MXN','ARS','CLP','COP','UYU','TWD','BND','FJD','JMD','NAD','BSD','BBD','BMD','BZD','SBD','TTD','XCD'],
-   '¥':['JPY','CNY'],kr:['SEK','NOK','DKK','ISK'],'Fr.':['CHF']};
-  if(ambiguous.some(c=>!Object.hasOwn(compatible,c.currency)||!compatible[c.currency].includes(code)))blockers.push('currency-symbol-conflict');
+  if(ambiguous.some(c=>!compatibleCurrency(c.currency,code)))blockers.push('currency-symbol-conflict');
  }
  return {state:blockers.length?'needs-evidence':'matched-requested-evidence',comparable:blockers.length===0,
   checks,blockers,currencyCode:codes.size===1?[...codes][0]:null,
@@ -288,36 +367,55 @@ export const productOfferMethods={
   const fields=(sample.fields??[]).map((field,index)=>{
    if(!priceKinds.includes(field.kind))return field;
    const {candidates,unresolved,ranges}=priceCandidates({...field,currencyHint:request.fields[index].currencyHint,accountingNegative:request.accountingNegative},request.priceLocale);
+   const visual=field.roleEvidence?.rendered;
+   const crossCheck=field.source==='native-aria'&&candidates.length===1&&visual?.state==='observed'?
+    priceCandidates({...field,source:'rendered-text',text:visual.text,accountingNegative:request.accountingNegative},request.priceLocale):null;
+   const representationConflict=crossCheck&&!crossCheck.unresolved&&crossCheck.candidates.length===1&&
+    valueKey(crossCheck.candidates[0])!==valueKey(candidates[0]);
    const roles=priceRoles(field);
    const nested=field.source==='native-aria'&&field.state==='observed'&&!candidates.length&&
     field.text.split('\n').some(line=>/^\s+- /u.test(line));
-   return {...field,candidates,...(roles.length?{priceRoles:roles}:{}),...(ranges?.length?{ranges}:{}),
+   const displayed=field.roleEvidence?.rendered.text??'';
+   const included=displayed.replace(includedDelivery,' ')!==displayed;
+   const excluded=displayed.replace(excludedDelivery,' ')!==displayed;
+   const shipping=included&&excluded?'conflict':included?'included':excluded?'additional':null;
+   return {...field,candidates,...(representationConflict?{representationConflict:true}:{}),
+    ...(roles.length?{priceRoles:roles}:{}),...(shipping?{shipping}:{}),...(ranges?.length?{ranges}:{}),
     ...(unresolved?{candidateState:'numeric-format-unresolved'}:{}),...(nested?{candidateState:'native-aria-nested-scope'}:{})};
   });
   const prices=Object.fromEntries(priceKinds.filter(kind=>fields.some(field=>field.kind===kind)).map(kind=>{
-   const candidates=fields.filter(field=>field.kind===kind).flatMap(field=>field.candidates);
-   const distinct=new Map(candidates.map(candidate=>[valueKey(candidate),candidate]));
+   const amounts=fields.filter(field=>field.kind===kind);
+   const declared=new Set(fields.filter(f=>f.kind==='currency-code'&&f.state==='observed'&&amounts.every(amount=>amount.owner===f.owner))
+    .map(f=>currencyCode(label(f.text))).filter(Boolean));
+   const code=declared.size===1?[...declared][0]:null;
+   const candidates=amounts.flatMap(field=>field.candidates);
+   const distinct=new Map(candidates.map(candidate=>{
+    const currency=code&&compatibleCurrency(candidate.currency,code)?code:candidate.currency;
+    return [valueKey({...candidate,currency}),{...candidate,currency}];
+   }));
    const uncertain=fields.some(field=>field.kind===kind&&field.candidateState==='numeric-format-unresolved');
    const ranges=fields.filter(field=>field.kind===kind).flatMap(field=>field.ranges??[]);
    return [kind,{state:distinct.size===1&&!uncertain&&!ranges.length?'candidate-observed':distinct.size>1?'competing-candidates':ranges.length&&!distinct.size?'range-observed':'unresolved',
     values:[...distinct.values()].map(({amount,currency})=>({amount,currency})),...(ranges.length?{ranges}:{})}];
   }));
-  const verification=request.verifyOffer?verifyOffer(request.verifyOffer,fields,prices['current-price']):null;
+  const verification=request.verifyOffer?verifyOffer(request.verifyOffer,fields,prices['current-price'],sample.publicVariant):null;
   const partial=sample.state!=='observed'||fields.some(field=>field.state!=='observed'||field.candidates?.length===0)||
    Object.values(prices).some(price=>price.state!=='candidate-observed')||
    sample.publicVariant!==undefined&&sample.publicVariant.state!=='observed'||verification?.comparable===false;
-  const narrowFields=request.fields.filter(({kind},index)=>['sku','ean','variant'].includes(kind)||
-   fields[index]?.state!=='observed'||prices[kind]?.state&&prices[kind].state!=='candidate-observed');
   const nextStep=sample.state==='scope-not-found'?{method:'browser.readPage',tabId,reuseClaim:true,
    options:{selector:'body',visibility:'css-visible',collectControls:false,urlMode:'path',maxNodes:500,maxChars:1500},
    reason:'If the card scope is unclear, inspect this bounded view of the current document before selecting another scope. Check separately for loading or a visible access marker.'}:
-   {method:'browser.readProductOffer',tabId,reuseClaim:true,options:{...request,fields:narrowFields.length?narrowFields:request.fields},
+   {method:'browser.readProductOffer',tabId,reuseClaim:true,options:request,
     reason:fields.some(field=>field.candidateState==='native-aria-nested-scope')?
      'The native snapshot has nested entries and no top-level price candidate. Select the intended price node within the same card and read it directly.':
      sample.state==='observed'?'Check the same card and variant. If the displayed locale is known, supply priceLocale. For split amounts, compare explicit major/minor/currency parts or read the price node through native ARIA.':'Check the selected card in the same claimed tab. If the intended card is still loading, re-read only that scope when it is present.'};
   const result={kind:'product-offer-evidence',tabId,selector:request.selector,...sample,
    ...(sample.state==='observed'?{state:partial?'partial':'observed',fields,prices,
-    contentTrust:pageContentTrust108(fields.map(field=>field.text??Object.values(field.fragments??{}).map(part=>part.text??'').join(' ')).join('\n'))}:{}),
+    contentTrust:pageContentTrust108(fields.map(field=>{
+     const fragments=Object.values(field.fragments??{}).map(part=>part.text??'').join(' ');
+     return [...new Set([field.text,field.roleEvidence?.rendered.text,field.roleEvidence?.declaredLabel.text,fragments])]
+      .filter(Boolean).join('\n');
+    }).join('\n'))}:{}),
    ...(verification?{verification}:{}),
    ...(partial?{nextStep}:{}),
    coverage:{scope:'One uniquely selected main-document light-DOM card',requestsMade:0,

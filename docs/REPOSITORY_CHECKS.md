@@ -13,12 +13,36 @@ To reproduce the hosted qualification, install Google Chrome, set
 the matching source and guides ZIPs, then run `npm test -- --full --serial`.
 This starts disposable Chrome, requires both media tools and exercises both
 archives. For a committed checkout, `python tools/build-release.py OUTPUT_DIR`
-builds the matching pair. Full mode compares the names of all test suites,
-including nested suites, to the source ZIP before executing them. The
+builds the matching pair. Full mode checks the paths and bytes of all test
+files, including nested suites and the package smoke test, against the source
+ZIP before execution. It starts the Node test child without inherited
+`NODE_OPTIONS` or `NODE_TEST_CONTEXT` and requires an executed passing test
+in each required file. It also checks the named offer workflow and enabled
+native lifecycle tests. An unrelated passing test in the same file cannot
+qualify those controls. Ordinary local runs still support Node test filters.
+Full mode prints when the optional native extension fixture is disabled.
+Use `node tools/release-status.mjs --verify-files` in
+the extracted ZIP to qualify the rest of the distributed application. The
 separate `python .github/scripts/test-release.py`
 exercises Git checkout and archive identity and a simulated publisher handoff.
 In an ordinary local run, the test summary lists skipped optional cases.
 Platform privileges such as file symlink creation can also affect local coverage.
+
+For changes to native tab ownership, also run the isolated extension test
+with `DEVAIAYE_TEST_NATIVE_EXTENSION=1`. Its standard executable is
+Playwright's installed Chromium. Set `DEVAIAYE_TEST_NATIVE_CHROMIUM` to an
+absolute path if the lab supplies a compatible Chromium executable. From a
+prepared checkout run `node --test tests/native-extension-lifecycle.test.mjs`.
+The fixture runs the production cleanup function in a real extension page
+with native tab and document identities and a local stand-in for connection
+status. Check enrollment, reconnect or handoff with Microsoft Playwright's
+actual extension separately when that transport is affected.
+
+The product-offer workflow test varies the role of one unchanged amount and
+the evidence that binds it to the requested offer. It compares rendered, native
+ARIA and split-price inputs, including conflicting labels and separate delivery
+fields, and observes whether the dependent read actually executes. The same
+checks apply with partial results enabled.
 
 ## 0.5.23 scroll observation
 
@@ -431,7 +455,9 @@ closure. A managed installation selects its own release independently.
 
 The **Portability** workflow runs automatically for version tags and can
 also be started manually for a branch or tag. Verify the run's commit before
-relying on the result. The release checks compare the tag, the project and
+relying on the result. The summary identifies branch runs that defer to the
+matching tag. Release qualification uses the completed matrix for that tag
+and its `Release archive verified` job. The checks compare the tag, the project and
 runtime package metadata, and the CLI and MCP versions. The matrix runs the checkout suite on
 GitHub-hosted Windows, Linux and macOS. A separate Linux job uses the minimum
 Node version and checks the packaged CLI. Standard setup supplies the media

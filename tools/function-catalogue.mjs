@@ -90,7 +90,7 @@ const aliases={
  'browser.discover':'browser.tabs tabs list session',
  'browser.developerFeature':'browser.dev dispatch developer method',
  'browser.openProgressive':'delayed navigation slow server precommit redirect human verification pending intermediate same tab no replay',
- 'browser.pageReadiness':'delayed content readiness pending loading challenge busy refresh interstitial provisional diagnostics',
+ 'browser.pageReadiness':'delayed content readiness pending loading challenge busy refresh interstitial provisional diagnostics human verification čekání na člověka ověření člověka',
  'browser.observeContent':'delayed content wait goal human verification grace same tab continuation no reload',
  'browser.continueContent':'continue pending live current tab after redirect without reload repeated action',
  'browser.delayedRead':'wait delay milliseconds seconds read later single command',
@@ -119,6 +119,7 @@ const aliases={
  'browser.closeVitals071':'web vitals observer cleanup dispose own session',
  'browser.offlineSnapshot071':'workbox offline service worker cache background sync registration waiting worker',
  'browser.probeCompute071':'GPU WebGPU CPU Wasm actual dispatch readback warmup bounded compute probe power preference adapter',
+ 'browser.qualifyEnvironment':'WebGL WebGL2 GPU canvas renderer media browser capability qualification',
  'browser.probeComputeAdapters071':'GPU multiple multi adapters power preference low-power high-performance sequential compute selection',
  'local.summarizePerformanceBaseline071':'lhci lighthouse repeated performance baseline warmup outlier MAD budget eligibility',
  'local.analyzeOffline071':'offline background sync queue replay observations anomalies',
@@ -132,8 +133,8 @@ const aliases={
  'browser.prepareDownload':'download prepare observer native file GUID',
  'browser.downloadStatus':'download status progress GUID waiting artifact',
  'browser.waitDownload':'download wait completion interruption timeout',
- 'browser.openNetworkTrace':'raw full network diagnostics headers payload all Network events diagnostic data',
- 'browser.readNetworkTrace':'raw full network diagnostics headers payload unfiltered original',
+ 'browser.openNetworkTrace':'raw full network diagnostics headers payload all Network events diagnostic data HAR alternative CDP',
+ 'browser.readNetworkTrace':'raw full network diagnostics headers payload unfiltered original HAR alternative CDP',
  'browser.prepareFieldDownload069':'download export new tab blank popup prepare GUID observer',
  'browser.activateFieldDownload069':'download export click once operation journal',
  'browser.inspectFieldDownload069':'download file without GUID local artifact reconcile expired popup',
@@ -209,7 +210,7 @@ const aliases={
  'local.writeArtifact':'CSV spreadsheet safe derived exact artifact export',
  'browser.readingSession':'suppress UI representation filtering noise view TTL reset cteni potlaceni komentare',
  'browser.verifyDownloadArtifact':'export download GLB actual file hash checksum size verify local soubor stazeni',
- 'browser.map053State':'map panorama streetview historical aerial capture date daylight mapa datum snimku',
+ 'browser.map053State':'map GIS spatial panorama streetview historical aerial capture date daylight mapa datum snimku',
  'browser.map053Action':'map panorama layer scene rotate zoom hash query URL transition guard mapa vrstva otoceni',
  'browser.semanticAction':'exact reference button image fill select ovladac presna reference',
  'browser.routineAction':'pointer mouse mys kurzor hover drag pretahnout prave kliknuti dvojklik',
@@ -228,7 +229,7 @@ const aliases={
  'browser.captureBrowserWindow':'screenshot window browser chrome UI okno lista zalozky snimek',
  'browser.actOn':'click consent cookie banner caller selected choice explicit postcondition captcha human verification observation klik kliknout stisknout tlacitko ovladat souhlas',
  'browser.readPage':'read cist precist stranka text scope role accessible name label aria-labelledby semantic locator visual inventory canvas widget combobox aria-controls table grid pagination',
- 'browser.readProductOffer':'product card SKU EAN sale price decimal split native ARIA variant stock supplier branch availability pickup tax cena ceny cen porovnat srovnat porównaj Preis Preise Preisvergleich prezzo prezzi prix sklad pobočka',
+ 'browser.readProductOffer':'product card SKU EAN sale price decimal split native ARIA variant stock supplier branch availability pickup tax cena produktu v e-shopu cena ceny cen porovnat srovnat porównaj Preis Preise Preisvergleich prezzo prezzi prix vanaf prijs akciós ár sklad pobočka',
  'browser.pointerGesture':'coordinate coordinates point souradnice bod pointer mouse gesture canvas draw kreslit tah drag path screenshot-bound visual input',
  'local.readWorkflowRun084':'checkpoint durable status progress recover revision poll wait batch run',
  'local.exportWorkflowReplay084':'export independent evidence replay timeline checkpoint bundle batch',
@@ -332,7 +333,12 @@ function methodWarning(row) {
  return row.limits;
 }
 const normalize=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-const matchesQuery=(query,value)=>normalize(query).trim().split(/\s+/).every(t=>normalize(value).includes(t));
+const queryWords=value=>normalize(value).trim().split(/\s+/).filter(Boolean);
+function matchesQuery(query,value){
+ const normalized=normalize(value+' '+value.replace(/([a-z0-9])([A-Z])/g,'$1 $2'));
+ const words=new Set(normalized.split(/[^\p{L}\p{N}]+/u));
+ return queryWords(query).every(term=>term.length<=3?words.has(term):normalized.includes(term));
+}
 const fields=(o,ks)=>{if(!o||typeof o!=='object'||Array.isArray(o)||Object.keys(o).some(k=>!ks.includes(k)))throw Error('Invalid catalogue request');};
 let cached;
 function registry(){
@@ -478,7 +484,9 @@ function describeCatalogueCore083(o={}){
  if(o.surface==='mcp'||o.query){
   const priority=new Map(mcpEntrypoints.map((id,index)=>[id,index]));
   const rank=row=>priority.get(row.id)??mcpEntrypoints.length;
-  filtered.sort((a,b)=>rank(a)-rank(b));
+  const relevance=row=>o.query?queryWords(o.query).reduce((score,term)=>
+   score+(matchesQuery(term,row.id)?3:matchesQuery(term,aliases[row.id]??'')?2:0),0):0;
+  filtered.sort((a,b)=>rank(a)-rank(b)||relevance(b)-relevance(a));
  }
  const suggestions=o.query&&!filtered.length?inScope.map(x=>({x,score:o.query.toLowerCase().split(/\s+/).filter(t=>t.length>2&&(`${x.id} ${aliases[x.id]??''}`).toLowerCase().includes(t)).length})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,5).map(({x})=>({id:x.id,detail:'catalog --method '+x.id,meaning:'Partial-word suggestion within the selected filters. No invocation attempted.'})):[];
  const relatedRecipes=o.query?Object.entries(fieldRecipes069).filter(([id,r])=>matchesQuery(o.query,`${id} ${r.purpose} ${r.tags??''}`)).map(([id])=>({id,detail:'catalog --recipe '+id})):[];

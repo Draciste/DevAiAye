@@ -277,8 +277,10 @@ export const routineMethods={
     const targetWait=typeof error.message==='string' && /(?:locator\.[a-z]+: Timeout \d+ms exceeded|waiting for (?:locator|getBy[A-Z]))/i.test(error.message.slice(0,512));
     error.diagnostic={...(diagnostic??{kind:'routine-input',phase:'pre-action',state:'not-requested'}),
      ...error.diagnostic,
-     ...(targetWait?{providerStage:'locator-wait-reported',nextMethod:'browser.controlCandidates'}:{}),
-     next:error.diagnostic?.next??'Observe the original tab and any popup before repeating. Recorded visibility, focus and hit state do not establish the cause of the failure.'};
+     lastProvenPhase:error.phase??'dispatch-acknowledgement-unavailable',
+     nextMethod:targetWait?'browser.controlCandidates':'browser.readPage',
+     ...(targetWait?{providerStage:'locator-wait-reported'}:{}),
+     next:error.diagnostic?.next??'In the original claimed tab, read the specific result region and check the intended postcondition. Inspect any popup separately before repeating. Recorded visibility, focus and hit state do not establish the cause.'};
    }
    throw error;
   }

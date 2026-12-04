@@ -212,7 +212,7 @@ interpreting surrounding prices or claiming fulfillment.
 | [Decathlon GB catalogue](https://www.decathlon.co.uk/sports/hiking/10l-and-small-backpacks/f-brand_quechua) | Resolve exact backpack, seller and price. Distinguish the site-wide pickup promise from pickup availability for one item at a named store. | Main read returned the Arpenaz 100 10 L and several prices. Body added the general Marketplace and pickup cues. A generic heading yielded multiple ARIA matches. |
 | [Google Store CZ configurator](https://store.google.com/cz/config/pixel_10_pro?hl=cs) | Discover the actual storage selector. Verify model, color, capacity and price in the same tab before and after the action. | Native ARIA found a unique enabled `256 GB 32 990 Kč` button below the viewport. An ordinary click returned `TRANSPORT_RESULT_UNAVAILABLE` with unknown effect. Same-tab readback still identified the selected 128 GB Obsidian product. |
 | [StockX GB product](https://stockx.com/en-gb/adidas-samba-og-cloud-white-core-black-gum) | Separate Buy Now, last sale, related items, size and displayed currency. Bind the offer to IH6820 and a specified size. | The `/en-gb/` route displayed `US$` values and a Buy Now cue. The general read did not establish a size-specific offer. |
-| [B&H headphones catalogue](https://www.bhphotovideo.com/c/buy/active-noise-canceling-headphones/ci/59149/cp/13296%2B8565%2B12568%2B59149) | Verify one SKU via the card and the [exact product](https://www.bhphotovideo.com/c/product/1894980-REG/sony_wh1000xm6_b_wh_1000xm6_noise_canceling_wireless_over_ear.html). Separate current and previous prices, savings and category filter counts. | Category text contained `$34800` and fused filter labels such as `In Stock275`. Product SOWH1000XM6B returned `$348.00`, `$458.00` and a separate savings amount. |
+| [B&H headphones catalogue](https://www.bhphotovideo.com/c/buy/active-noise-canceling-headphones/ci/59149/cp/13296%2B8565%2B12568%2B59149) | Verify one SKU via the card and the [exact product](https://www.bhphotovideo.com/c/product/1894980-REG/sony_wh1000xm6_b_wh_1000xm6_noise_canceling_wireless_over_ear.html). Compare the focused product read with a wider read that includes an accessory. Keep current and previous prices, savings and filter counts separate. The regression is qualifying an amount from the accessory or the wrong price role for the target SKU. | Category text contained `$34800` and fused filter labels such as `In Stock275`. Product SOWH1000XM6B returned `$348.00`, `$458.00` and a separate savings amount. The 2026-12-03 UTC working-tree retest also read separate `$110.00` and `$53.99` amounts from related items on the product page. |
 | [CDJapan Blu-ray](https://www.cdjapan.co.jp/product/ASBDP-1298) | Bind edition, region, subtitles and shipping availability to the exact release. Separate other editions, tax-inclusive display and converted currency. | `main` missed. The body recovered ASBDP-1298 content with English subtitles, region free, stock and several yen/USD amounts. The broader read also included neighboring releases. |
 | [Fnac FR search](https://www.fnac.com/SearchResult/ResultList.aspx?Search=Logitech+MX+Master+3S) | Distinguish an observed access boundary from an empty search while preserving the original navigation evidence. | Navigation reported success with an HTTP 403 response. Same-tab passive readiness reported a verification candidate. No offer was verified. |
 | [Best Buy US search](https://www.bestbuy.com/site/searchpage.jsp?st=sony+wh-1000xm6) | Require an actual headphone result before comparing new and open-box offers. Preserve the readiness and task-specific conclusions independently. | HTTP 200 on the requested route. Two reads returned a 222-character body without the model or offers. Readiness stayed `usable-provisional` with task state `unknown`. |
@@ -220,6 +220,21 @@ interpreting surrounding prices or claiming fulfillment.
 | [eBay DE search](https://www.ebay.de/sch/i.html?_nkw=logitech+mx+master+3s) | Bind listing ID, condition, item price, currency and shipping. Exclude filter numbers and search suggestions. | `main` was unavailable and the ARIA result for the list was empty. The clipped body yielded terms and amounts in more than one currency with no selected listing. |
 | [Newegg US search](https://www.newegg.com/p/pl?d=logitech+mx+master+3s) | Recognize the access boundary before attempting to distinguish new, refurbished and marketplace offers. | Navigation reported HTTP 403. Passive readiness returned a verification candidate. No offer was verified. |
 | [GOG game](https://www.gog.com/en/game/cyberpunk_2077) | Resolve base game, Ultimate Edition and the DLC individually. Verify the price for each edition before comparing. | A successful `main` read returned zero characters, while `body` and the native heading confirmed the game. The bounded body contained edition and DLC text without a verified price. |
+
+## Price normalization regressions
+
+Observed by Inquisitor on 2026-12-03 UTC in Windows system Chrome through
+`playwright-extension-pages`, with 0.5.28 as the audit baseline and the
+working tree for 0.5.29 as the retest. Values below are dated examples.
+On a live retest, use the amount and labels from the same selected card
+and observation. If a listing or display format has changed, use a
+controlled equivalent to judge the original behavior.
+
+| Target | Task and observable result | Dated observation |
+| --- | --- | --- |
+| [Heureka SK · MX Master 3S](https://www.heureka.sk/?h%5Bfraze%5D=logitech+mx+master+3s) | Select one result's displayed range. Require both bounds and their currency with `range-observed` and an empty scalar candidate list. Read a directly listed single offer as the contrast. | Baseline reduced `75,15 – 196,79 €` to a single 196.79 EUR candidate. On the retest all five sampled ranges stayed ranges. |
+| [LDLC · product price](https://www.ldlc.com/fiche/PB00500370.html) | Read the exact current-price node in rendered text and native ARIA where available. Preserve the fractional digits in the compact euro spelling. Keep the eco-fee and installment amount separate from the item price, and verify stock independently. | Baseline read `119€95` as 119 EUR and `0€07` as 0 EUR. The retest recovered 119.95 EUR and 0.07 EUR from their separate fields. The product view also showed `2 x 39€98`. |
+| [Alza CZ · MX Master 3S product page](https://www.alza.cz/logitech-mx-master-3s-universal-graphite-d7247561.htm) | Find a narrow amount written without a currency, such as `99,-`. Compare the read with and without `currencyHint: "CZK"`. With the hint, require caller-supplied provenance. Offer verification still needs a matching separately observed currency and target SKU or EAN. | The working-tree live read found `99,-` and `120,-` in the displayed page. They remained unresolved without a currency hint. The hint and independent-currency contrast were checked in a local fixture. |
 
 ## Long documents
 
@@ -267,3 +282,17 @@ stand-in for a clock, browser event or native API, including in disposable runs.
   Compare capture on and off or a larger budget when that changes admission,
   and observe the terminal case. For popup identity, use same-URL windows
   and a closed window when the workflow claims it can continue in one.
+- **Adjacent prices and superscripts.** Compare `USD 49` and `120 CZK` on
+  separate lines with the single grouped amount `USD 49 120`. Check the
+  scoped read over CLI and MCP. For a selected price node, compare
+  `$96` plus explicitly marked cents `49`, the genuine whole amount
+  `$9649`, and `$96` followed by an unlabelled superscript footnote
+  `49`. A heuristic fragment alone cannot qualify an offer.
+  [Product-offer fixtures](tests/product-offer.test.mjs)
+- **One offer across successive reads.** Change a selected price field
+  between native ARIA reads while keeping the URL and SKU fixed. Require
+  `source-changed` with the combined fields withheld. Use an unchanged
+  card as the positive control. In a saved workflow, a failed offer
+  verification must leave a dependent step skipped.
+  [Product-offer fixtures](tests/product-offer.test.mjs)
+  [Workflow fixtures](tests/workflow-recovery0514.test.mjs)

@@ -270,6 +270,27 @@ test('disposable Chrome requests the initial resource and leaves a different-ori
    return (new Function('return ('+code+')'))()(page);
   };
   const first=await accessClient.effectIdentity(2);
+  await page.evaluate(()=>{
+   const panel=document.createElement('main');panel.id='map-test';
+   panel.innerHTML='<img class="tile" width="32" height="32" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"><img class="tile" width="32" height="32">';
+   document.body.append(panel);
+  });
+  await page.locator('#map-test img[src]').evaluate(node=>node.decode());
+  const tiles={viewport:'#map-test',selector:'.tile'};
+  const sampled=await accessClient.map053State(2,{fields:{},tiles});
+  assert.equal(sampled.tiles.counts.loaded,1);
+  assert.equal(sampled.tiles.counts.missingSource,1);
+  const bounded=await accessClient.map053State(2,{fields:{},tiles:{...tiles,maxTiles:1}});
+  assert.equal(bounded.tiles.complete,false);
+  assert.equal(bounded.tiles.examined,1);
+  const sameOriginFile=path.join(dir,'authenticated-direct');
+  assert.equal((await accessClient.authenticatedFetch(2,source+'/direct',{output:sameOriginFile})).artifact.bytes,11);
+  assert.equal(await readFile(sameOriginFile,'utf8'),'owned bytes');
+  const redirectFile=path.join(dir,'authenticated-redirect');
+  await assert.rejects(accessClient.authenticatedFetch(2,source+'/redirect',{output:redirectFile}),
+   {code:'FETCH_REDIRECT_BLOCKED',artifactPublished:false});
+  await assert.rejects(access(redirectFile),{code:'ENOENT'});
+  assert.equal(outsideHits,0);
   await page.evaluate(()=>{location.hash='same-document';});
   const fragment=await accessClient.effectIdentity(2);
   assert.equal(fragment.document,first.document);

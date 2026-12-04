@@ -561,7 +561,7 @@ return {${selection?'selection,':''}verified:true,dispatch:'completed',postcondi
     const base={verified:true,dispatch:'completed',applicationPostcondition:'not-checked',method:'DOM scrollBy',geometry};
     const check=p?await (${pollPostcondition.toString()})(()=> (${observePostcondition075.toString()})(target,p,${visibleTextPredicate.toString()}),now,deadline,pause):null;
     if(witness){
-     let latest=null,observedChange=false,afterStopReason=null,afterIntersectionRetries=0;
+     let latest=null,observedChange=false,afterStopReason=null,afterIntersectionRetries=0,emptySamples=0;
      if(rows.state==='observed'&&now()<deadline)try{do{
       const request={witness,waitMs:waitMs()};
       const sample=element?await element.evaluate((root,{witness,waitMs})=>(${scrollRowSample.toString()})(root,witness,waitMs),request):await target.evaluate(({witness,waitMs})=>(${scrollRowSample.toString()})(document.scrollingElement,witness,waitMs),request);
@@ -575,9 +575,9 @@ return {${selection?'selection,':''}verified:true,dispatch:'completed',postcondi
       if(now()>=deadline&&sample.state==='observed'){afterStopReason='probe-outside-budget';break;}
       latest=sample;
       if(latest.state!=='observed')break;
-      if(latest.keys.some(key=>!rows.keys.includes(key))){observedChange=true;break;}
-      if(rows.keys.length&&!latest.keys.length)afterStopReason='empty-post-scroll-sample';
+      if(rows.keys.length&&!latest.keys.length){afterStopReason='empty-post-scroll-sample';emptySamples++;}
       else if(afterStopReason==='empty-post-scroll-sample')afterStopReason=null;
+      if(latest.keys.some(key=>!rows.keys.includes(key))){observedChange=true;break;}
       if(!geometry.moved)break;
       const remaining=deadline-now();if(remaining<=0)break;await pause(Math.min(100,remaining));
      }while(now()<deadline);}catch{}
@@ -590,7 +590,7 @@ return {${selection?'selection,':''}verified:true,dispatch:'completed',postcondi
       before:rows.state==='observed'||rows.keys.length?rows.keys:null,after:comparable?latest.keys:null,
       coverage:{complete:!!complete,before:rows.coverage??null,after:latest?.coverage??null,
        ...(moved.beforeIntersectionRetries?{beforeIntersectionRetries:moved.beforeIntersectionRetries}:{}),
-       ...(afterIntersectionRetries?{afterIntersectionRetries}:{}),...(afterStopReason?{afterStopReason}:{})},
+       ...(afterIntersectionRetries?{afterIntersectionRetries}:{}),...(emptySamples?{emptySamples}:{}),...(afterStopReason?{afterStopReason}:{})},
       ...(geometry.moved&&!observedChange&&latest?.state!=='source-changed'?{nextStep:{method:'browser.readPage',reuseClaim:true,
        reason:'The scroll offset changed. The virtual row keys have not been verified to change at this sample. Read the original container again before repeating the scroll.'}}:{}),
       scope:'CSS-visible row keys with positive viewport intersection after ancestor clipping. Occlusion, dataset completeness and causality remain unverified.'};

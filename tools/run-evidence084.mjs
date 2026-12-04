@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import {inspectBatch, isBatchStepId, storedBatchResultArtifact} from './batch-runner047.mjs';
 import {exportEvidenceBundle} from './media-expansion062.mjs';
+import {workflowObservationReceipt076} from './feedback076.mjs';
 
 const token = {type:'string',pattern:'^[a-f0-9]{64}$'};
 const text = {type:'string',minLength:1,maxLength:4096};
@@ -38,11 +39,13 @@ async function snapshot(directory) {
  }
  const steps = input.steps.map(step=>{
   const artifact = storedBatchResultArtifact(step);
+  const {stepDiagnostic}=workflowObservationReceipt076(step);
   return {id:step.id, method:step.method, kind:bounded(step.kind), status:step.status,
    attempt:Number.isSafeInteger(step.attempt) ? step.attempt : null,
    operationId:id(step.operationId) ? step.operationId : null,
    dispatchedAt:iso(step.dispatchedAt), completedAt:iso(step.completedAt),
    delivery:bounded(step.delivery), errorCode:bounded(step.errorCode),
+   ...(['offer','readiness'].includes(stepDiagnostic?.phase)?{stepDiagnostic}:{}),
    artifact:artifact ? {name:artifact.artifact, bytes:artifact.bytes, sha256:artifact.sha256} : null};
  });
  const data = {version:1,runId:input.runId,planDigest:input.digest,state:input.status,updatedAt:iso(input.updatedAt),steps};

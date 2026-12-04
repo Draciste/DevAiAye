@@ -49,6 +49,13 @@ and reuse the existing browser permissions and ownership records.
 
 ## MCP and geospatial fieldwork
 
+Use the optional `tiles` observation on `browser.map053State` when a
+viewer exposes image tiles. Supply one `viewport` CSS selector and a
+descendant tile `selector`. `maxTiles` bounds inspection. The result
+reports loaded, pending, failed and other resource states in the sampled
+viewport. Use a scoped visual capture when a decision depends on painted
+pixels, and check camera and imagery dates as separate fields.
+
 - In `devaiaye_catalog`, use `surface:"mcp", family:"gateway"` for
   lifecycle entry points. Ask `devaiaye_schema` for `mcp.browser.attach`,
   `browser.open`, `browser.tabs`, `browser.dev` or `browser.closeOwned`
@@ -151,7 +158,11 @@ Recognized ranges are returned separately from single amounts. A visible
 fraction may be bound to the whole amount by an exact same-node structural
 witness. A visually separated but unlabelled superscript is a heuristic
 candidate and cannot qualify an offer by itself. With `price-parts`, omit the minor selector for a currency whose
-standard scale is zero. Check what the selected field
+standard scale is zero. Its numeric fragments are separate from `roleEvidence`,
+which holds bounded rendered text and a declared ARIA label for the selected
+price field. A role such as delivery or a conditional price can block comparison
+even when the numeric fragments are complete. Unavailable role evidence can
+leave the number visible with verification marked partial. Check what the selected field
 represents before treating a credit or discount as a price. The rendered
 text path checks contributing descendants, including those under
 `display:contents`. A `css-filtered-dom-text` source may differ in spacing
@@ -171,6 +182,25 @@ when material. Select a `currency-code` field if the currency symbol is
 shared by several markets. A persisted `readProductOffer` batch step only
 admits dependent work when the requested evidence matches. Missing or
 competing evidence remains visible in the step diagnostic.
+
+Verification checks that the current amount and the required evidence
+belong to the same selected offer region. The default uses nearby semantic
+card boundaries such as sections and list items. Use `offerOwnerSelector`
+when the site's actual offer boundary differs. For a changing variant or
+quantity, select an explicit condition in the price panel. The amount
+itself can legitimately stay the same between variants. To validate a
+known public variant query parameter as well, use `publicVariantQueryKey`
+and `verifyOffer.expectedPublicVariant`. Its identifier can differ from
+the selected option. A price with
+separately charged shipping can yield a product price with `shipping:
+"additional"`. The delivery-inclusive total still needs its own evidence.
+
+For a pending workflow step that needs a fresh price after resuming, set
+`verifyOffer.resumePolicy` to `"revalidate"`. Resume checks the saved
+qualified price against a fresh observation. A change or loss of evidence
+returns `BATCH_OFFER_INVALIDATION_REQUIRED`. Use the original run and step
+with explicit invalidation before continuing. The default `"historical"`
+retains the original snapshot for workflows that need it.
 For a selected amount without a printed currency, such as `99,-`, a field
 can take an explicit ISO `currencyHint`. The output labels this as
 caller-supplied, and offer verification still requires a matching observed
@@ -182,7 +212,7 @@ labels in their own fields. If the selected card is absent, the returned
 the current document shows the product goal, a loading state or a visible
 access marker. An HTTP response and a product match are separate
 observations. If a selected field is unresolved, use the same-card
-`nextStep` to recheck the narrower claims and their identity anchors.
+`nextStep` to recheck the original claims and their identity anchors.
 
 For grouped and decimal amounts, the reader uses the currency's minor-unit precision and retains the original field text. If both separators are plausible, supply a known BCP 47 tag in `priceLocale` or inspect the field's declared language. An unsupported or ambiguous format stays unresolved. A separated minor unit can be verified against a visible fraction element or a matching label on the very same node. The candidate records this evidence. Keep seller, branch, delivery charge, order limit and loyalty points as distinct fields on the selected card.
 

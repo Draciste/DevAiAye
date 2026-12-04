@@ -27,7 +27,8 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
   return projected;
  };
  const identity=()=>({url:urlValue(location.href)??'',document:start});
- const urlCoverage=urlMode==='path'?{urlProjection:'HTTP(S) origin and path; query, fragment and userinfo omitted. Other schemes retain scheme only. Page text and labels are unchanged.'}:{};
+ const urlCoverage=urlMode==='path'?{urlProjection:'HTTP(S) origin and path; query, fragment and userinfo omitted. Other schemes retain scheme only. Page text and labels are unchanged.',
+  urlIdentity:'projection-only; equal projected paths do not establish equal original URLs'}:{};
  const remaining=isText=>Math.max(0,maxChars-(independentBudgets?(isText?textChars:controlChars):chars));
  const clip=(value,isText=false)=>{value=String(value??'');const room=remaining(isText);let part='',used=0;for(const ch of value){if(used===room){truncated=true;if(isText)textOmitted=true;else{controlsOmitted=true;controlCharsOmitted=true;}break;}part+=ch;used++;}chars+=used;if(isText)textChars+=used;else controlChars+=used;return part;};
  const controlField=(item,key,value)=>{
@@ -234,12 +235,18 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
   if(!element)return root;
   let current=element;
   const chain=[];
-  while(current&&current!==root&&!blockOwners.has(current)&&!blockTags.test(current.tagName)){
+  while(current&&current!==root&&!blockOwners.has(current)&&!blockBoundary(current)){
    chain.push(current);current=current.parentElement;
   }
   const owner=blockOwners.get(current)??current??root;
   for(const entry of chain)blockOwners.set(entry,owner);
   return owner;
+ }
+ function blockBoundary(node){
+  if(visibility!=='css-visible'||typeof getComputedStyle!=='function')return blockTags.test(node.tagName);
+  const display=getComputedStyle(node).display;
+  return /^(block|flow-root|flex|grid|table|list-item)(?:$|[- ])/u.test(display)||
+   /^(BUTTON|SUMMARY)$/u.test(node.tagName)&&display!=='contents';
  }
  // A bounded DOM fingerprint, for revision drift rather than authentication.
  const fingerprint=(hash,value)=>{
@@ -556,6 +563,10 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
   while(node&&node!==root&&!node.nextSibling)node=node.parentNode;
   if(node===root)break;node=node?.nextSibling;
  }
+ if(textBlocks&&!gridPage&&pendingBreaks){
+  textParts.push(clip('\n'.repeat(pendingBreaks),true));
+  if(textOmitted&&endReason==='end-of-scope'&&!independentBudgets)endReason='maxChars';
+ }
  if(gridPage?.cursor&&!cursorMatched)return {error:endReason==='maxNodes'||!witnessComplete?'grid_continuation_unverified':'grid_continuation_changed'};
  const activeOption=separateActiveOption();
  if(controlledGridSource&&gridStructure&&!gridPage&&!listbox)rememberActive(controlledGridSource,root);
@@ -717,7 +728,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
 }
 
 // Serialized into the page. Conservative rendered-text policy, not an accessibility tree.
-export function visibleTextPredicate(root,needle){
+export function visibleTextPredicate(root,needle,mode){
  // A structured request samples every selected-element assertion synchronously.
  // Playwright's strict Locator.evaluate resolves one current element for this
  // callback; no element handle is retained across polls or assertion reads.
@@ -726,7 +737,7 @@ export function visibleTextPredicate(root,needle){
   const connected=()=>root.isConnected!==false&&(!root.ownerDocument||root.ownerDocument===document);
   const changed=()=>{const after=identity();return !connected()||before.url!==after.url||before.document!==after.document||(request.source&&(request.source.url!==after.url||request.source.document!==after.document));};
   if(changed())return {matched:null,incomplete:true,visible:false,reason:'source-changed',identity:before};
-  const text=visibleTextPredicate(root,request.text);
+  const text=visibleTextPredicate(root,request.text,request.textMode);
   const attribute=request.attribute===undefined?true:root.getAttribute(request.attribute.name)===request.attribute.value;
   const value=request.value===undefined?true:('value' in root?String(root.value):null)===request.value;
   if(changed())return {matched:null,incomplete:true,visible:false,reason:'source-changed',identity:before};
@@ -735,6 +746,8 @@ export function visibleTextPredicate(root,needle){
   return {...text,matched,...(reason?{reason}:{}),identity:before};
  }
  const parent=n=>n.assignedSlot||n.parentElement||(n.getRootNode?.().host)||null;
+ const renderedMatch=mode==='rendered';
+ const whitespace=/[ \t\r\n\f]+/gu;
  const unhidden=e=>{
   if(!e)return false;
   for(let n=e;n;n=parent(n)){
@@ -742,7 +755,7 @@ export function visibleTextPredicate(root,needle){
    const style=getComputedStyle(n);
    if(/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(n.tagName)||
       (n.namespaceURI==='http://www.w3.org/2000/svg'||n.namespaceURI==='http://www.w3.org/1999/xhtml')&&/^(script|style|noscript|template)$/.test(n.localName)||
-      style.display==='none'||style.contentVisibility==='hidden')return false;
+      style.display==='none'||style.contentVisibility==='hidden'||mode!==undefined&&Number(style.opacity)===0)return false;
    if(style.display!=='contents'&&typeof n.checkVisibility==='function'&&!n.checkVisibility({contentVisibilityAuto:true,visibilityProperty:false,opacityProperty:false}))return false;
    if(n!==e&&n.tagName==='DETAILS'&&!n.open){let child=e;while(child&&parent(child)!==n)child=parent(child);if(!child||child.tagName!=='SUMMARY'||child!==Array.from(n.children||[]).find(x=>x.tagName==='SUMMARY'))return false;}
   }
@@ -774,7 +787,13 @@ export function visibleTextPredicate(root,needle){
    if(rendered&&style.contentVisibility==='auto'){rendered=false;uncertain=true;}
    if(typeof document.createRange==='function'){const range=document.createRange();range.selectNodeContents(node);rendered=rendered&&Array.from(range.getClientRects()).some(r=>r.width>0&&r.height>0);range.detach?.();}
    if(!rendered)tail='';
-   if(rendered){const raw=String(node.nodeValue||''),part=raw.slice(0,100000-chars);chars+=part.length;const sample=tail+part;if(sample.includes(needle))return {matched:true,incomplete:false,visible:true};tail=sample.slice(-Math.min(needle.length,4096));if(part.length<raw.length)return {matched:false,incomplete:true,visible:true};}
+   if(rendered){
+    const raw=String(node.nodeValue||''),part=raw.slice(0,100000-chars);chars+=part.length;
+    const collapse=renderedMatch&&!/^(pre|break-spaces)/u.test(style.whiteSpace);
+    const sample=collapse?(tail.endsWith(' ')?tail+part.replace(whitespace,' ').replace(/^ /u,''):tail+part.replace(whitespace,' ')):tail+part;
+    if(sample.includes(needle))return {matched:true,incomplete:false,visible:true};
+    tail=sample.slice(-Math.min(needle.length,4096));if(part.length<raw.length)return {matched:false,incomplete:true,visible:true};
+   }
   }
   if(!skip){
    if(isBlock)stack.push({node,exit:true});

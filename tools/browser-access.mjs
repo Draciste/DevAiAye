@@ -961,7 +961,8 @@ export class BrowserAccess {
    if(location.href!==opts.sourceURL||location.origin!==opts.origin)return {sourceChanged:true};
    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),opts.timeoutMs);
    try{
-    const r=await fetch(opts.url,{method:opts.method,headers:opts.headers,mode:'same-origin',credentials:'same-origin',redirect:'error',signal:controller.signal,cache:'no-store'});
+    const r=await fetch(opts.url,{method:opts.method,headers:opts.headers,mode:'same-origin',credentials:'same-origin',redirect:'manual',signal:controller.signal,cache:'no-store'});
+    if(r.type==='opaqueredirect')return {redirectBlocked:true};
     const meta={status:r.status,ok:r.ok,contentType:r.headers.get('content-type'),finalURL:r.url,headers:{contentLength:r.headers.get('content-length'),retryAfter:r.headers.get('retry-after'),contentDisposition:r.headers.get('content-disposition')}};
     const chunks=[];let size=0;
     if(r.body){const reader=r.body.getReader();while(true){const x=await reader.read();if(x.done)break;size+=x.value.length;if(size>opts.maxBytes){controller.abort();return {...meta,limitExceeded:true,bytes:size};}chunks.push(x.value);}}
@@ -973,6 +974,7 @@ export class BrowserAccess {
   if(data?.sourceChanged===true){fetchAttempted=false;throw changed();}
   responseReceived=true;guard.check();
   if(!same(before,await this.effectIdentity(tabId,guard)))throw changed();
+  if(data.redirectBlocked===true)throw Object.assign(Error('Browser fetch stopped at a redirect. Determine the authorized same-origin destination before retrying.'),{code:'FETCH_REDIRECT_BLOCKED',acquisition:{redirect:'observed-not-followed'}});
   if(data.limitExceeded){const e=new Error('Response exceeds explicit maxBytes; no partial success');e.code='RESPONSE_LIMIT';e.acquisition={status:data.status,headers:data.headers,finalURL:data.finalURL,observedBytes:data.bytes};throw e;}
   const bytes=Buffer.from(data.bodyBase64,'base64');if(bytes.length!==data.bytes)throw new Error('Transfer size mismatch');
   await file.writeFile(bytes);
@@ -1199,12 +1201,13 @@ export class BrowserAccess {
    if(!this.leases.has(tabId))this.leases.set(tabId,lease);
    throw Object.assign(Error('Browser close returned, but local lease persistence failed; inspect the original creation before replay',{cause}),{code:'OWNED_CLOSE_PERSIST_FAILED',phase:'lease-persistence',dispatch:'command-completed',effectUnknown:true,tabId,ownedCloseReceipt:{...receipt,leasePersistence:'failed'}});
   }
-  if(verified&&lease.navigationNotAttempted&&idOK(creationId)){
+  if(verified&&idOK(creationId)){
    const file=path.join(this.dir,'open-'+creationId+'.json');
    try{
     const open=await readBoundedJSON(file,{maxBytes:8192,maxNodes:64,maxDepth:4});
     if(open.id===creationId&&open.connectionDocument===lease.connectionDocument&&(open.tabId==null||open.tabId===tabId))
-     await persistOpenReceipt(file,{...open,tabId,state:'closed-verified',verification:verificationState,navigationDispatch:'not-attempted'});
+     await persistOpenReceipt(file,{...open,tabId,closureVerification:verificationState,
+      ...(lease.navigationNotAttempted?{state:'closed-verified',verification:verificationState,navigationDispatch:'not-attempted'}:{})});
    }catch{this.warn?.('The closure is verified. Per-creation receipt reconciliation remains available on the original connection.');}
   }
   return closureEvidence070(r||{closed:true},{tabId,creationId,
@@ -1244,6 +1247,12 @@ export class BrowserAccess {
    const local=accounted.get(creationId);
    if(local&&!local.navigationNotAttempted)continue;
    const record=await readBoundedJSON(path.join(this.dir,name),{maxBytes:8192,maxNodes:64,maxDepth:4});
+   const prior=record?.closureVerification??(record?.state==='closed-verified'?record.verification:null);
+   if(!local&&record?.connectionDocument===document&&record.id===creationId&&Number.isSafeInteger(record.tabId)&&
+      ['absent-observed','page-closure-observed'].includes(prior)){
+    ownedTabs.priorObservedClosures??={nativeAbsentObserved:0,providerPageClosureOnly:0};
+    ownedTabs.priorObservedClosures[prior==='absent-observed'?'nativeAbsentObserved':'providerPageClosureOnly']++;
+   }
    if(record?.connectionDocument===document&&['prepared','ownership-persistence-failed'].includes(record.state)){
     if(record.id!==creationId)throw Error('Creation receipt identity differs from its filename');
     let reason='creation-effect-unverified';

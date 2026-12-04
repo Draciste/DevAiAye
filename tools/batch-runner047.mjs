@@ -6,7 +6,8 @@ import { atomicReplace } from './atomic-replace.mjs';
 import { readBoundedJSON } from './bounded-json.mjs';
 import { dataProperty066, inspectData066, parseJSON066, stringifyData066 } from './data-boundary066.mjs';
 import { readLimitReceipt076, findTimedFailure076, timedFailureReceipt076, hasUnresolvedWorkflowCleanup,
-  projectReadinessAccessCandidate, workflowActionFailure076, workflowReadRecovery076, workflowResultCompleteness076 } from './feedback076.mjs';
+  projectOfferBlockers, projectReadinessAccessCandidate, projectReadinessStatusText,
+  workflowActionFailure076, workflowReadRecovery076, workflowResultCompleteness076 } from './feedback076.mjs';
 import { projectDiagnosticsCleanup, unverifiedFocusRelease } from './browser-diagnostics.mjs';
 import { projectOperationVerification } from './operation-journal.mjs';
 
@@ -592,10 +593,15 @@ export async function runBatch(input, {adapter,directory,resume=false,signal} = 
       const diagnostic=dataProperty066(r.value,'stepDiagnostic');
       if(step.kind==='read'&&dataProperty066(diagnostic,'phase')==='readiness'){
         stepDiagnostic(record,'readiness',dataProperty066(diagnostic,'state'),dataProperty066(diagnostic,'reason'),dataProperty066(diagnostic,'partialAccepted'));
-        if(record.stepDiagnostic)Object.assign(record.stepDiagnostic,projectReadinessAccessCandidate(dataProperty066(diagnostic,'accessCandidate')));
+        if(record.stepDiagnostic)Object.assign(record.stepDiagnostic,projectReadinessAccessCandidate(dataProperty066(diagnostic,'accessCandidate')),
+          projectReadinessStatusText(dataProperty066(diagnostic,'verificationStatusText')));
         const timing=dataProperty066(diagnostic,'observationTiming');
         if(record.stepDiagnostic&&['within-call-deadline','received-after-call-deadline','received-after-total-deadline'].includes(timing))
           record.stepDiagnostic.observationTiming=timing;
+      }
+      if(step.kind==='read'&&step.method==='readProductOffer'&&dataProperty066(diagnostic,'phase')==='offer'){
+        stepDiagnostic(record,'offer',dataProperty066(diagnostic,'state'),dataProperty066(diagnostic,'reason'));
+        if(record.stepDiagnostic)Object.assign(record.stepDiagnostic,projectOfferBlockers(dataProperty066(diagnostic,'blockers')));
       }
       const bodyWithheld=dataProperty066(r.value,'bodyWithheld')==='source-not-verified';
       if(step.kind==='read'&&bodyWithheld)record.bodyWithheld='source-not-verified';

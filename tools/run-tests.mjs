@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, openAsBlob, readdirSync, statSync } from 'node:fs';
+import { existsSync, openAsBlob, readFileSync, readdirSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +23,7 @@ if (checkout) {
   throw Error('Missing checkout test directory. Full coverage requires the source checkout or release ZIP.');
 }
 const env = { ...process.env };
+const targets = [...suites, 'tools/package-smoke.test.mjs'];
 if (full) {
   for (const key of ['DEVAIAYE_TEST_RELEASE_ZIP', 'DEVAIAYE_TEST_GUIDE_PACK']) {
     if (!env[key] || !statSync(env[key], { throwIfNoEntry: false })?.isFile()) {
@@ -31,31 +32,58 @@ if (full) {
     env[key] = resolve(env[key]);
   }
   const require = createRequire(new URL('../runtime/package.json', import.meta.url));
-  const { BlobReader, ZipReader } = require('@zip.js/zip.js');
+  const { BlobReader, Uint8ArrayWriter, ZipReader } = require('@zip.js/zip.js');
   const reader = new ZipReader(new BlobReader(await openAsBlob(env.DEVAIAYE_TEST_RELEASE_ZIP)));
   const archived = new Set();
+  const local = new Set(targets);
+  const changed = [];
   try {
     for await (const entry of reader.getEntriesGenerator()) {
-      if (entry.directory || !entry.filename.startsWith('tests/') || !entry.filename.endsWith('.test.mjs')) continue;
+      if (entry.directory || !(entry.filename === 'tools/package-smoke.test.mjs' ||
+          entry.filename.startsWith('tests/') && entry.filename.endsWith('.test.mjs'))) continue;
       if (archived.has(entry.filename)) throw Error('Duplicate test suite in release ZIP: ' + entry.filename);
       archived.add(entry.filename);
+      if (!local.has(entry.filename)) continue;
+      const source = new URL(entry.filename.split('/').map(encodeURIComponent).join('/'), root);
+      const bytes = readFileSync(source);
+      if (entry.uncompressedSize !== bytes.length ||
+          !bytes.equals(await entry.getData(new Uint8ArrayWriter(), { checkSignature: true }))) {
+        changed.push(entry.filename);
+      }
     }
   } finally { await reader.close(); }
-  const local = new Set(suites);
   const missing = [...archived].filter(name => !local.has(name));
-  const extra = suites.filter(name => !archived.has(name));
-  if (missing.length || extra.length) {
+  const extra = targets.filter(name => !archived.has(name));
+  if (missing.length || extra.length || changed.length) {
     throw Error('Test suites differ from the release ZIP. Missing locally: ' + JSON.stringify(missing)
-      + '. Only local: ' + JSON.stringify(extra));
+      + '. Only local: ' + JSON.stringify(extra) + '. Changed bytes: ' + JSON.stringify(changed));
   }
+  console.log(`Matched ${targets.length} test files to the release ZIP. Use release-status --verify-files to inspect the whole installation.`);
   env.DEVAIAYE_TEST_DISPOSABLE_CHROME = '1';
   env.DEVAIAYE_TEST_REQUIRE_MEDIA = '1';
 }
-const targets = [...suites, 'tools/package-smoke.test.mjs'];
+const reporters = [];
+if (full) {
+  for (const key of Object.keys(env)) {
+    if (/^(NODE_OPTIONS|NODE_TEST_CONTEXT)$/i.test(key)) delete env[key];
+  }
+  const optional = 'tests/native-extension-lifecycle.test.mjs';
+  const required = env.DEVAIAYE_TEST_NATIVE_EXTENSION === '1' ? targets : targets.filter(file => file !== optional);
+  if (required.length !== targets.length) console.log('Optional native extension lifecycle test is disabled.');
+  env.QUALIFICATION_TEST_FILES = JSON.stringify(required);
+  env.QUALIFICATION_TEST_NAMES = JSON.stringify(Object.fromEntries([
+    ['tests/offer-workflow.test.mjs', 'only the product price can authorize the dependent read'],
+    [optional, 'native extension cleanup waits for disconnect and removes only its owned document'],
+  ].filter(([file])=>required.includes(file))));
+  reporters.push('--test-reporter=spec', '--test-reporter-destination=stdout',
+    '--test-reporter=' + new URL('test-qualification.mjs', import.meta.url).href,
+    '--test-reporter-destination=stderr');
+}
 const concurrency = process.argv.includes('--serial') ? 1 : 2;
 console.log(checkout ? 'DevAiAye checkout tests and package smoke checks.' :
   'DevAiAye package smoke checks. The full regression suite is available in the source checkout.');
-const child = spawnSync(process.execPath, ['--test', `--test-concurrency=${concurrency}`, ...targets], {
+console.log(`Selected ${targets.length} test files. Browser suite coverage distinguishes disposable Chrome and substituted extension transports.`);
+const child = spawnSync(process.execPath, ['--test', `--test-concurrency=${concurrency}`, ...reporters, ...targets], {
   cwd: fileURLToPath(root), env, stdio: 'inherit', windowsHide: true,
 });
 if (child.error) throw child.error;

@@ -506,6 +506,18 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
  assert.deepEqual(bounded.full.steps.map(step=>step.status),['completed','completed']);
  const lines=await client.readPage(1,{selector:'#lines',textBlocks:true,compactWhitespace:true,collectControls:false});
  assert.equal(lines.text,'Alpha beta\n\nGammaZed');
+ await page.evaluate(()=>{
+  const section=document.createElement('section');
+  section.id='rendered-boundaries';
+  section.innerHTML='<span style="display:block">VAT</span><span style="display:block">included</span><br><br>';
+  document.body.append(section);
+ });
+ const blockOptions={selector:'#rendered-boundaries',visibility:'css-visible',textBlocks:true,collectControls:false};
+ const blocks=await client.readPage(1,blockOptions);
+ assert.equal(blocks.text,'VAT\nincluded\n\n');
+ const boundedBlocks=await client.readPage(1,{...blockOptions,maxChars:13});
+ assert.equal(boundedBlocks.text,'VAT\nincluded\n');
+ assert.equal(boundedBlocks.coverage.representations.dom.complete,false);
  assert.equal((await client.readPage(1,{selector:'#preformatted',compactWhitespace:true})).text,'X  Y');
  const fallback=await client.readPage(1,{selector:'#fallback-role',gridPage:{rows:5}});
  assert.deepEqual(fallback.listboxOptions.map(option=>option.label),['Local option']);

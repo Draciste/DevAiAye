@@ -48,6 +48,10 @@ test('compact MCP lifecycle discovery emits callable wrappers and preserves libr
  assert.ok(describeCatalogue({surface:'mcp',query:'discoverRoutes'}).items.every(item=>item.id!=='browser.discoverRoutes'));
  for(const query of ['open','open page','otevřít stránku'])
   assert.equal(describeCatalogue({query}).items[0].invoke.mcp.action,'open');
+ for(const [query,id] of [['WebGL','browser.qualifyEnvironment'],['GIS','browser.map053State'],
+  ['HAR','browser.openNetworkTrace'],['čekání na člověka','browser.pageReadiness'],['cena produktu v e-shopu','browser.readProductOffer']]){
+  assert.equal(describeCatalogue({query}).items[0]?.id,id,query);
+ }
  for(const task of ['read','interact','extract','diagnose']){
   const quick=browserQuickStart({task}).mcp;
   for(const id of [...quick.existingTab,quick.newTab,...quick.methods])

@@ -14,7 +14,7 @@ export function validateReadinessOptions084(input={}){
  const {goal=null,markers={},maxNodes=3000,budgetMs=50}=input;
  if(!Number.isInteger(maxNodes)||maxNodes<1||maxNodes>20000||!Number.isInteger(budgetMs)||budgetMs<1||budgetMs>500)throw Error('Invalid readiness budget');
  if(!markers||typeof markers!=='object'||Array.isArray(markers)||Object.keys(markers).some(k=>!keys.includes(k)||!selector(markers[k])))throw Error('Invalid readiness markers');
- if(goal!==null){if(!goal||Array.isArray(goal)||typeof goal!=='object'||Object.keys(goal).some(k=>!['selector','text','attribute','value'].includes(k))||!selector(goal.selector)||goal.text!==undefined&&(!string(goal.text,4096)||!goal.text)||goal.value!==undefined&&!string(goal.value,4096))throw Error('Invalid readiness goal');
+ if(goal!==null){if(!goal||Array.isArray(goal)||typeof goal!=='object'||Object.keys(goal).some(k=>!['selector','text','textMode','attribute','value'].includes(k))||!selector(goal.selector)||goal.text!==undefined&&(!string(goal.text,4096)||!goal.text)||goal.value!==undefined&&!string(goal.value,4096)||goal.textMode!==undefined&&(!goal.text||!['rendered','exact'].includes(goal.textMode)))throw Error('Invalid readiness goal');
   if(goal.attribute!==undefined){const a=goal.attribute;if(!a||typeof a!=='object'||Array.isArray(a)||Object.keys(a).some(k=>!['name','value'].includes(k))||!string(a.name,128)||!/^[a-zA-Z_:][a-zA-Z0-9_.:-]*$/.test(a.name)||!string(a.value,4096))throw Error('Invalid readiness attribute');}}
  return {goal,markers,maxNodes,budgetMs};
 }
@@ -24,7 +24,7 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
  const identity=()=>({url:location.href,document:String(performance.timeOrigin)}),before=identity(),start=performance.now();
  const markerKeys=['ready','empty','error','login','challenge','loading'];
  const markers=Object.fromEntries(markerKeys.map(k=>[k,p.markers[k]?{matched:false,incomplete:false,count:0}:null]));
- const goal=p.goal?{matched:false,incomplete:false,count:0}:null,refresh=[],hints=[];
+ const goal=p.goal?{matched:false,incomplete:false,count:0,visibilityBasis:'layout-and-opacity',...(p.goal.text?{textMode:p.goal.textMode??'rendered'}:{})}:null,refresh=[],hints=[];
  let visited=0,reason='end-of-document',invalidSelector=false,refreshOmitted=0,checkingLanguage=null,verificationLabelsTruncated=0;
  let navigationTiming={state:'unavailable',status:null,source:'current-document-navigation-timing',meaning:'Navigation responseStatus is unavailable; no HTTP status inferred.'};
  try{
@@ -60,7 +60,7 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
   visited++;
   try{
    if(goal&&node.matches(p.goal.selector)){
-    goal.count++;if(goal.count===1){const result=visibleTextPredicate(node,{...p.goal,source:before});goal.matched=result.matched;goal.incomplete=result.incomplete===true;}else {goal.matched=null;goal.incomplete=true;}
+    goal.count++;if(goal.count===1){const result=visibleTextPredicate(node,{...p.goal,textMode:p.goal.textMode??'rendered',source:before});goal.matched=result.matched;goal.incomplete=result.incomplete===true;}else {goal.matched=null;goal.incomplete=true;}
    }
    for(const k of markerKeys)if(markers[k]&&node.matches(p.markers[k])){const m=markers[k];m.count++;if(m.count<=20){const v=visibleTextPredicate(node);if(v.visible)m.matched=true;if(v.incomplete)m.incomplete=true;}else m.incomplete=true;}
   }catch{invalidSelector=true;reason='selector-or-sample-error';break;}
@@ -102,6 +102,7 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
  const providerFrame=hints.some(h=>h.kind==='verification-frame-candidate');
  const errorResponse=navigationTiming.status>=400;
  if(checkingLanguage&&(titleLanguage||providerPath||providerFrame||errorResponse))hints.push({kind:'checking-interstitial-candidate',strength:'heuristic',source:titleLanguage?'visible-status-and-title':providerPath?'visible-status-and-provider-path':providerFrame?'visible-status-and-provider-frame':'visible-status-and-http-error',basis:{checkingTitle:!!titleLanguage,providerPath,providerFrame,errorResponse,visibleStatus:true,language:checkingLanguage},interaction:'unresolved'});
+ else if(checkingLanguage&&hints.length<12)hints.push({kind:'verification-status-text',strength:'heuristic',source:'visible-status-only',basis:{language:checkingLanguage},interaction:'unresolved'});
  if(document.title.length<=256&&/\bbitdefender(?:u)?\b/iu.test(document.title))clientWarningBrand=true;
  const interstitial=clientWarning&&clientWarningBrand?{kind:'client-warning-candidate',source:'visible-warning-heading-and-brand',provider:'bitdefender'}:
   marketSelection?{kind:'market-selection-candidate',source:'visible-country-or-region-heading'}:null;
