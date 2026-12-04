@@ -41,6 +41,16 @@ function hlsURI(value,base){
  if(typeof value!=='string'||/[\\\u0000-\u0020\u007f]/u.test(value)||value!==value.normalize('NFC'))throw Error('Invalid HLS URI spelling');
  return absolute(value,base);
 }
+function parseProgramDateTime(value){
+ const match=/^(\d{4})-(\d{2})-(\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)?$/u.exec(value);
+ if(!match)return {state:'invalid'};
+ const [,year,month,day,zone]=match.map((part,index)=>index>=1&&index<=3?Number(part):part);
+ const leap=year%4===0&&(year%100!==0||year%400===0);
+ if(!month||month>12||!day||day>[31,leap?29:28,31,30,31,30,31,31,30,31,30,31][month-1])return {state:'invalid'};
+ if(!zone||zone==='-00:00'||zone==='-0000')return {state:'timezone-unverified'};
+ const epoch=Date.parse(value);
+ return Number.isFinite(epoch)?{state:'declared',epoch}:{state:'invalid'};
+}
 export function parseHLS(text,base,{maxEntries=10000}={}){
  if(typeof text!=='string'||Buffer.byteLength(text)>2097152||!/^\s*#EXTM3U(?:\r?\n|$)/.test(text)||!Number.isSafeInteger(maxEntries)||maxEntries<1||maxEntries>100000)throw Error('Invalid HLS input/budget');
  if(text.split(/\r?\n/).some(raw=>{
@@ -48,6 +58,9 @@ export function parseHLS(text,base,{maxEntries=10000}={}){
   return line.startsWith('#EXT-X-DEFINE:')||(!line.startsWith('#')||line.startsWith('#EXT-X-'))&&hlsVariable.test(line);
  }))return {kind:'hls-unsupported',source:base,variants:[],renditions:[],resources:[],encrypted:null,sequence:null,skipped:0,endList:false,duration:null,coverage:{terminal:false,completeInventory:false,scope:'variable substitution unsupported; no resources resolved',gaps:[{kind:'unsupported-hls-variable-substitution'}]}};
  const resources=[],variants=[],renditions=[],gaps=[],lines=text.replace(/^\uFEFF/,'').split(/\r?\n/);let nextVariant,range=null,duration=null,time=0,sequence=0,currentSequence=0,sequenceDeclared=false,discontinuity=0,discontinuityBase=0,discontinuitySeen=false,mediaSeen=false,endList=false,encrypted=false,skipped=0,nextGap=false,pendingPartDuration=0,pendingParts=0;
+ const timeline={declarations:0,truncated:false,issues:[],anchors:[]};
+ const anchorEpochs=new Set();let pendingDate=null,previousAnchor=null,issueCount=0;
+ const dateIssue=(reason,line,sequence)=>{issueCount++;if(timeline.issues.length<32)timeline.issues.push({reason,line,sequence});};
  let previousSegment=null,previousPart=null,masterTag,mediaTag,durationLine=null;
  let targetLine=null,targetDuration=null,duplicateTarget=false,roundedDuration=null,playlistType=null,version=null;
  let mapContext=null,invalidMap=false,keyContext=null,keyContextSha256=null,partTarget=null,partHoldBack=null,iframeOnly=false,seenHeader=false;
@@ -280,6 +293,14 @@ export function parseHLS(text,base,{maxEntries=10000}={}){
   else if(line==='#EXT-X-GAP'){nextGap=true;addGap({kind:'declared-segment-gap',sequence:currentSequence});}
   else if(line==='#EXT-X-DISCONTINUITY'){if(pendingParts)addGap({kind:'hls-discontinuity-inside-partial-segment',line:lineNumber,sequence:currentSequence});discontinuity++;if(!Number.isSafeInteger(discontinuityBase+discontinuity))throw Error('HLS discontinuity overflow');}
   else if(line==='#EXT-X-ENDLIST')endList=true;
+  else if(line.startsWith('#EXT-X-PROGRAM-DATE-TIME:')){
+   timeline.declarations++;
+   if(pendingDate){dateIssue('multiple-declarations-for-segment',lineNumber,currentSequence);pendingDate.state='conflict';continue;}
+   const value=line.slice('#EXT-X-PROGRAM-DATE-TIME:'.length);
+   pendingDate={line:lineNumber,value:value.length<=128?value:null,
+    ...(value.length<=128?parseProgramDateTime(value):{state:'invalid'})};
+   if(pendingDate.state!=='declared')dateIssue(pendingDate.state,lineNumber,currentSequence);
+  }
   else if(line.startsWith('#EXT-X-PART:')){
    mediaSeen=true;
    if(!Number.isSafeInteger(currentSequence))throw Error('HLS sequence overflow');
@@ -318,6 +339,20 @@ export function parseHLS(text,base,{maxEntries=10000}={}){
    mediaSeen=true;
    if(!Number.isSafeInteger(currentSequence))throw Error('HLS sequence overflow');
    add({role:'media',url,range:r,duration,start:time,sequence:currentSequence,discontinuity:discontinuityBase+discontinuity,localDiscontinuity:discontinuity,gap:nextGap||ambiguousRange||invalidMap,initialization:mapContext,keyContextSha256});
+   if(pendingDate){
+    const {epoch,...declaration}=pendingDate;
+    if(declaration.state==='declared'&&timeline.anchors.length<128){
+     if(anchorEpochs.has(epoch)||previousAnchor?.discontinuity===discontinuity&&Math.abs(epoch-previousAnchor.epoch-(time-previousAnchor.start)*1000)>1){
+      declaration.state='conflict';dateIssue('conflicting-segment-anchor',declaration.line,currentSequence);
+     }
+     anchorEpochs.add(epoch);
+     previousAnchor={epoch,start:time,discontinuity};
+     declaration.utc=new Date(epoch).toISOString();
+    }
+    if(timeline.anchors.length<128)timeline.anchors.push({...declaration,sequence:currentSequence,discontinuity:discontinuityBase+discontinuity});
+    else timeline.truncated=true;
+    pendingDate=null;
+   }
    segmentDurations.push({line:durationLine,sequence:currentSequence,duration,roundedDuration});
    currentSequence++;
    time+=duration;
@@ -357,7 +392,10 @@ export function parseHLS(text,base,{maxEntries=10000}={}){
     line:segment.line,sequence:segment.sequence,duration:segment.duration,targetDuration:targetDuration.toString()});
   }
  }
- return {kind:mixed?'hls-mixed':masterTag?'hls-master':'hls-media',source:base,variants,renditions,resources,encrypted,sequence,discontinuityBase,skipped,endList,version,effectiveVersion,minimumVersion,playlistType,targetDuration:targetDuration?.toString()??null,partTarget,iframeOnly,duration:time,counts:{listedSegments:resources.filter(x=>x.role==='media').length,listedParts:resources.filter(x=>x.role==='partial-segment').length,trailingParts:pendingParts},coverage:{terminal:!mixed&&endList,completeInventory:!mixed&&endList&&!gaps.some(x=>x.kind!=='encrypted-content'),scope:mixed?'invalid-mixed-playlist':endList?'listed-vod-resources':'current-live-manifest-window',duration:'Sum of listed complete-segment durations plus trailing partial durations; overlapping parts of completed segments are not added twice. This is not verified playback duration.',gaps}};
+ if(pendingDate)dateIssue('declaration-without-complete-segment',pendingDate.line,currentSequence);
+ const programTimeline={state:!timeline.declarations?'not-declared':issueCount?'unverified':timeline.truncated?'partial':'declared',
+  ...timeline,issueCount,basis:'Explicit playlist declarations for complete segments, compared at millisecond precision. No implied timestamps, sample clock or server time verified.'};
+ return {kind:mixed?'hls-mixed':masterTag?'hls-master':'hls-media',source:base,variants,renditions,resources,encrypted,sequence,discontinuityBase,skipped,endList,version,effectiveVersion,minimumVersion,playlistType,targetDuration:targetDuration?.toString()??null,partTarget,iframeOnly,duration:time,programTimeline,counts:{listedSegments:resources.filter(x=>x.role==='media').length,listedParts:resources.filter(x=>x.role==='partial-segment').length,trailingParts:pendingParts},coverage:{terminal:!mixed&&endList,completeInventory:!mixed&&endList&&!gaps.some(x=>x.kind!=='encrypted-content'),scope:mixed?'invalid-mixed-playlist':endList?'listed-vod-resources':'current-live-manifest-window',duration:'Sum of listed complete-segment durations plus trailing partial durations; overlapping parts of completed segments are not added twice. This is not verified playback duration.',gaps}};
 }
 function partDuration(value){if(!hlsDecimal.test(value??''))throw Error('Invalid partial segment duration');const n=Number(value);if(!Number.isFinite(n)||n<=0)throw Error('Invalid partial segment duration');return n;}
 function parseRange(s,previous,url){const m=/^(\d+)(?:@(\d+))?$/.exec(s);if(!m)throw Error('Invalid HLS byte range');const length=number(m[1],'range length',1),start=m[2]!==undefined?number(m[2],'range offset'):previous?.url===url&&Number.isSafeInteger(previous.end)?previous.end+1:null;if(start===null)throw Error('Implicit byte range lacks same-resource predecessor');const end=start+(length-1);if(!Number.isSafeInteger(end))throw Error('HLS range exceeds supported integer bounds');return {start,end};}

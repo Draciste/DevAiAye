@@ -60,8 +60,10 @@ return a short-lived reference (two minutes) in `popupObservation.references`.
 Pass its `ref` to `browser.claimScopedPopup` using the original opener handle.
 Use `/lease/tabId` in the result to read the borrowed Page and release that
 same claim when done. With MCP, call `devaiaye_browser` with the same session,
-`action:"release"`, and that tab ID. It accepts borrowed claims and leaves
-the Page open. The receipt separates claim release from permission removal.
+`action:"release"`, and that tab ID. It accepts borrowed claims by default and
+leaves the Page open. Pass `preserveOwned:true` to release a task-owned Page
+with work that should remain open. The receipt separates claim release from
+permission removal. Detach when the session is finished.
 Other claims stay available. The reference
 identifies an observed Page, including when multiple popups share a URL. A
 partial or unavailable reference set leaves the remaining popups unclaimed.

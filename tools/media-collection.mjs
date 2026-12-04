@@ -520,7 +520,8 @@ export async function collectMediaAssets(options={}){
    manifests.push({source:safeURL(source),finalResource:safeURL(finalURL),snapshotAt:new Date().toISOString(),sha256:asset.sha256,
     manifestSha256:m.manifestSha256,kind:m.kind,revision:m.revision,locations:m.locations,targetDuration:m.targetDuration,
     version:m.version,effectiveVersion:m.effectiveVersion,minimumVersion:m.minimumVersion,
-    playlistType:m.playlistType,container:raw.container||null,coverage:m.coverage,representations:m.representations||m.variants||[],
+    playlistType:m.playlistType,container:raw.container||null,coverage:m.coverage,
+    ...(m.programTimeline?{programTimeline:m.programTimeline}:{}),representations:m.representations||m.variants||[],
     periods:m.periods,offeredRenditions:m.renditions?.map(x=>({...x,url:x.url?safeURL(x.url):null}))});
    if(depth===0)refresh.rootObservations++;
    const earlier=manifestIdentityHistory.get(identity);

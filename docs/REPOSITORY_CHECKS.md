@@ -22,6 +22,10 @@ native lifecycle tests. An unrelated passing test in the same file cannot
 qualify those controls. The reporter compares canonical file identities so
 temporary directory aliases do not change the result. Ordinary local runs
 still support Node test filters.
+
+Use the extracted ZIP for exact qualification if the checkout has converted
+line endings. The preflight reports byte differences and identifies files
+equivalent after CRLF-to-LF normalization. The archive comparison remains exact.
 Full mode prints when the optional native extension fixture is disabled.
 Use `node tools/release-status.mjs --verify-files` in
 the extracted ZIP to qualify the rest of the distributed application. The

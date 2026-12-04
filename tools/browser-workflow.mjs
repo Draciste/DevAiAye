@@ -310,9 +310,9 @@ export const workflowMethods={
     if((${playwrightSelectorSyntaxError.toString()})(error.message))return {error:'invalid_selector',scopeChoice,selectorField:${scriptValue(selectorField)}};
     throw error;
    }
-   if(count===0&&${defaultScope}){
+   if(count===0&&(${defaultScope}||${scriptValue(options?.target===undefined&&options?.selector?.trim()==='body')})){
     const root=await target.evaluate(()=>({exists:!!document.documentElement,body:document.body?.tagName??null}));
-    if(root.exists&&root.body===null){loc=target.locator(':root');count=await loc.count();scopeChoice='document-root';}
+    if(${defaultScope}&&root.exists&&root.body===null){loc=target.locator(':root');count=await loc.count();scopeChoice='document-root';}
     else if(root.body==='FRAMESET')scopeChoice='frameset';
    }
    if(count!==1)return {error:count?'scope_ambiguous':'scope_not_found',matches:count,childFrames:target.frames().length-1,scopeChoice};

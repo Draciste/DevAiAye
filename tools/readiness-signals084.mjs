@@ -108,7 +108,8 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
   marketSelection?{kind:'market-selection-candidate',source:'visible-country-or-region-heading'}:null;
  const visibleSignIn=loginHeading&&[...passwordForms].some(form=>identityForms.has(form));
  const truncated=!!node;if(truncated){if(goal)goal.incomplete=true;for(const m of Object.values(markers))if(m)m.incomplete=true;}
- return {before,after:identity(),readyState:document.readyState,visibilityState:document.visibilityState,navigationTiming,goal,markers,refresh,hints,...(visibleSignIn?{visibleSignIn:true}:{}),...(checkingLanguage?{checkingLanguage}:{}),...(interstitial?{interstitial}:{}),coverage:{visited,reason,truncated,invalidSelector,elapsedMs:performance.now()-start,frame:'selected document only',tree:'light DOM; selected text predicate may traverse open shadow roots',refreshLimit:16,refreshOmitted,hintLimit:12,hintsMayBeOmitted:hints.length>=11||verificationLabelsTruncated>0,verificationLabelsTruncated,limits:'Frame owners and declarations only. No child-document content, network events, future timers, occlusion, render completion or server state observed.'}};
+ const base=typeof document.baseURI==='string'?document.baseURI:before.url;
+ return {before,after:identity(),readyState:document.readyState,visibilityState:document.visibilityState,navigationTiming,goal,markers,refresh,hints,refreshBase:base?.length<=8192?base:null,...(visibleSignIn?{visibleSignIn:true}:{}),...(checkingLanguage?{checkingLanguage}:{}),...(interstitial?{interstitial}:{}),coverage:{visited,reason,truncated,invalidSelector,elapsedMs:performance.now()-start,frame:'selected document only',tree:'light DOM; selected text predicate may traverse open shadow roots',refreshLimit:16,refreshOmitted,hintLimit:12,hintsMayBeOmitted:hints.length>=11||verificationLabelsTruncated>0,verificationLabelsTruncated,limits:'Frame owners and declarations only. No child-document content, network events, future timers, occlusion, render completion or server state observed.'}};
 }
 
 export function parseRefresh084(item,base){
@@ -123,8 +124,8 @@ export function parseRefresh084(item,base){
  if(value){
   value=value.replace(/^url[\t\n\f\r ]*=[\t\n\f\r ]*/iu,'');
   if(/^['"]/u.test(value)){const quote=value[0];value=value.slice(1).split(quote,1)[0];}
-  try{const url=new URL(value,base);if(!['http:','https:'].includes(url.protocol))return {state:'unsupported-target',...timing};target=url.href;}
-  catch{return {state:'invalid-target',...timing};}
+  try{const url=base===null?new URL(value):new URL(value,base);if(!['http:','https:'].includes(url.protocol))return {state:'unsupported-target',...timing};target=url.href;}
+  catch(error){if(base===null)return {state:'base-unavailable',...timing};return {state:'invalid-target',...timing};}
  }
  return {state:'declared',...timing,target,meaning:'Declaration only; execution, effective schedule and navigation are not established.'};
 }
@@ -136,7 +137,7 @@ export function assessReadiness084(sample,{response=null,now=Date.now()}={}){
  const contradictions=(goal?.matched===true||active.includes('ready'))&&active.some(k=>k!=='ready');
  const incomplete=sample.coverage.truncated||sample.coverage.invalidSelector||goal?.incomplete||Object.values(markers).some(v=>v?.incomplete);
  const state=changed?'source-changed':contradictions?'provisional':incomplete?'incomplete':goal?.matched===true?'goal-observed':'observed';
- const refresh=sample.refresh.map(x=>parseRefresh084(x,sample.before.url));
+ const refresh=changed?[]:sample.refresh.map(x=>parseRefresh084(x,sample.refreshBase===undefined?sample.before.url:sample.refreshBase));
  let responseHint=null;
  if(response!==null){
   inspectData066(response,{maxBytes:2048,maxNodes:30,phase:'input'});

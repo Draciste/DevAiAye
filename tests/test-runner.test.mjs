@@ -109,12 +109,28 @@ test('test runner distinguishes package smoke, incomplete source and required fu
   });
   assert.ifError(required.error);
   assert.equal(required.status,0,required.stdout+required.stderr);
+  const requireBoth = () => spawnSync(process.execPath,['--test','--test-reporter='+reporter,mixed],{
+   cwd:dir,encoding:'utf8',timeout:10000,env:{...env,QUALIFICATION_TEST_FILES:JSON.stringify([aliased]),
+    QUALIFICATION_TEST_NAMES:JSON.stringify({[aliased]:['critical','sibling']})},
+  });
+  const incompletePair = requireBoth();
+  assert.ifError(incompletePair.error);
+  assert.notEqual(incompletePair.status,0);
+  assert.match(incompletePair.stdout+incompletePair.stderr,/sibling/);
+  await writeFile(mixed,"import test from 'node:test'; test('critical',()=>{}); test('sibling',()=>{});");
+  const completePair = requireBoth();
+  assert.ifError(completePair.error);
+  assert.equal(completePair.status,0,completePair.stdout+completePair.stderr);
   await rm(mixed);
   delete env.FIXTURE_SKIP;
   await writeFile(suite, original.replace("'1'", "'0'"));
   const changed = invoke('--full');
   assert.notEqual(changed.status, 0);
   assert.match(changed.output, /Changed bytes: \["tests\/fixture\.test\.mjs"\]/);
+  await writeFile(suite, original.replace(/\n/g, '\r\n'));
+  const normalized = invoke('--full');
+  assert.notEqual(normalized.status, 0);
+  assert.match(normalized.output, /Equivalent after CRLF-to-LF normalization: \["tests\/fixture\.test\.mjs"\]/);
   await writeFile(suite, original);
   await writeFile(path.join(dir, 'tests/extra.test.mjs'), '');
   const wrongZip = invoke('--full');

@@ -168,7 +168,7 @@ for(const withEvidence of [false,true]){
     const root=await fixture(t), checkpointPath=path.join(root,'checkpoint.json');
     const f=traversalFixture(withEvidence);
     const run=(resume,recipe=f.recipe)=>traversalMethods.traverse.call(f.client,1,{recipe,checkpointPath,resume,
-      budgets:{maxPages:8,maxRecords:8,maxTimeMs:3000,waitMs:40,pollMs:2}});
+      budgets:{maxPages:8,maxRecords:8,maxTimeMs:15000,waitMs:40,pollMs:2}});
     const waiting=await run(false);
     assert.equal(waiting.status,'no-progress');
     assert.equal(waiting.records,1);

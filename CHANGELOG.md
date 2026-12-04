@@ -24,6 +24,7 @@ and [test improvements](docs/releases/0.5.md#v0-5-22) ship in 0.5.23.
 
 | Version | Published (UTC) | Main changes |
 | --- | --- | --- |
+| [0.5.32](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.32) | 2026-12-05 | Corroborate offer ownership and price qualifiers, recover from scoped close dialogs, and improve readiness, maps, media and catalogue diagnostics. [Notes](docs/releases/0.5.md#v0-5-32) |
 | [0.5.31](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.31) | 2026-12-04 | Bind prices to their offer and preserve numeric and role evidence. Improve readiness, text, scroll, redirect, map, cleanup and catalogue diagnostics. Qualify named tests through canonical paths. [Notes](docs/releases/0.5.md#v0-5-31) |
 | [0.5.29](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.29) | 2026-12-03 | Preserve localized price ranges, verify requested offer evidence and protect dependent reads across source changes. Improve popup, retained result and access diagnostics. [Notes](docs/releases/0.5.md#v0-5-29) |
 | [0.5.28](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.28) | 2026-12-03 | Preserve the readiness guard on dependent waits. Allow a new explicitly qualified sample after a deliberate same-origin transition. [Notes](docs/releases/0.5.md#v0-5-28) |

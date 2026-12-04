@@ -160,7 +160,7 @@ server.setRequestHandler(CallToolRequestSchema,async({params},{signal})=>{
     else {
      if(!Number.isSafeInteger(a.tabId)||(!client.leases.has(a.tabId)&&!(a.action==='dev'&&originalHandleRecovery.has(a.request?.method))))throw Error('Use an explicitly claimed or MCP-opened tab');
      if(a.action==='closeOwned')result=await client.closeOwned(a.tabId,{verifyAbsent:a.verifyAbsent??false});
-     else if(a.action==='release')result=await client.release(a.tabId,{borrowedOnly:true});
+     else if(a.action==='release')result=await client.release(a.tabId,{borrowedOnly:a.preserveOwned!==true});
      else if(['captureVisual','captureParityVisual'].includes(a.request?.method))result=await browserCapture(client,a.tabId,a.request,signal);
      else result=await client.developerFeature(a.tabId,a.request,{signal});
     }

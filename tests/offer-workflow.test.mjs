@@ -18,7 +18,8 @@ test('only the product price can authorize the dependent read', async t => {
     contentType: 'text/html; charset=utf-8',
     body: '<article id="offer"><span class="sku">A-42</span><span class="iso">EUR</span><span class="terms">A/1</span>' +
       '<span class="value" role="img"></span><span class="delivery">Versandkosten 8,90 €</span>' +
-      '<p class="witness">consumer read</p></article><span id="reference" hidden></span>',
+      '<p class="witness">consumer read</p></article><span id="reference" hidden></span>' +
+      '<style>.generated-minus::before{content:"−"}.generated-coupon::after{content:"coupon"}.hidden-minus::before{content:"−";display:none}</style>',
   }));
   await page.goto('https://qualification.test/offer');
 
@@ -69,10 +70,27 @@ test('only the product price can authorize the dependent read', async t => {
     { text: 'Versandkosten 8,90 €', aria: 'Preis 8,90 €', condition: 'B/2', expected: false },
     { text: 'Preis 8,90 €', aria: 'Versandkosten 8,90 €', condition: 'B/2', expected: false },
     { text: 'Preis 8,90 €', aria: 'Pfand 8,90 €', labelledBy: true, condition: 'B/2', expected: false },
+    { text: '8,90 € pro Monat', condition: 'B/2', expected: false },
+    { text: '8,90 € miesięcznie', condition: 'B/2', expected: false },
+    { text: '8,90 € / 100 g', condition: 'B/2', expected: false },
+    { text: '8,90 € je 100 g', condition: 'B/2', expected: false },
+    { text: '8,90 € / m²', condition: 'B/2', expected: false },
+    { text: '8,90 € mit Kundenkarte', condition: 'B/2', expected: false },
+    { text: '8,90 € tylko dla klubowiczów', condition: 'B/2', expected: false },
+    { text: '8,90 €', aria:'9,90 €', condition: 'B/2', expected: false },
+    { text: '8,90 €', generated:'generated-minus', condition: 'B/2', expected: false },
+    { text: '8,90 €', generated:'hidden-minus', condition: 'B/2', expected: true },
+    { text: '8,90 €', adjacent:'Cena dopravy', condition: 'B/2', expected: false },
+    { text: '8,90 €', adjacent:'Doprava v ceně', condition: 'B/2', expected: true },
+    { text: '8,90 €', generated:'generated-coupon', condition:'Members only', qualified:true, expected:false },
+    { text: '8,90 €', generated:'generated-coupon', condition:'Coupon required', qualified:true, expected:true },
   ];
-  for (const [index, { text, condition, expected, aria = text, labelledBy = false, prefixCurrency = false }] of scenarios.entries()) {
-    await page.evaluate(({ text, condition, aria, labelledBy, prefixCurrency }) => {
+  for (const [index, { text, condition, expected, aria = text, labelledBy = false, prefixCurrency = false, generated='', adjacent='', qualified=false }] of scenarios.entries()) {
+    await page.evaluate(({ text, condition, aria, labelledBy, prefixCurrency, generated, adjacent }) => {
       const field = document.querySelector('.value');
+      field.className='value '+generated;
+      field.parentElement.querySelector('.fixture-adjacent')?.remove();
+      if(adjacent){const label=document.createElement('span');label.className='fixture-adjacent';label.textContent=adjacent;field.before(label);}
       const [before, after] = text.split(prefixCurrency?'€ 8,90':'8,90 €');
       field.removeAttribute('aria-labelledby');
       field.removeAttribute('aria-label');
@@ -87,11 +105,12 @@ test('only the product price can authorize the dependent read', async t => {
       field.prepend(before);
       field.append(after);
       document.querySelector('.terms').textContent = condition;
-    }, { text, condition, aria, labelledBy, prefixCurrency });
+    }, { text, condition, aria, labelledBy, prefixCurrency, generated, adjacent });
     for (const source of ['rendered-text', 'native-aria', 'price-parts']) {
       const field = { ...args.fields[2], source };
       if (source === 'price-parts') field.parts = { major: '.major', minor: '.minor', currency: '.currency' };
-      const input = { ...args, fields: args.fields.map((entry, i) => i === 2 ? field : entry) };
+      const input = { ...args, fields: args.fields.map((entry, i) => i === 2 ? field : entry),
+        verifyOffer:{...args.verifyOffer,...(qualified?{acceptQualifiedPrice:true,expected:{sku:'A-42','price-condition':condition}}:{})} };
       for (const acceptPartial of [false, true]) {
         await t.test(`${text} [${condition}], ${source}, acceptPartial=${acceptPartial}`, async () => {
           const before = dispatched;
@@ -112,6 +131,36 @@ test('only the product price can authorize the dependent read', async t => {
       }
     }
   }
+  await t.test('generic sibling cards do not share an implicit owner', async () => {
+    await page.evaluate(() => {
+      document.querySelector('.value').className='value';
+      document.body.insertAdjacentHTML('beforeend',`<div id="shelf"><div data-test-owner><span class="sku">A-42</span><span class="first">8,90 €</span></div><div data-test-owner><span>OTHER-16</span><span class="second">8,90 €</span></div></div>`);
+    });
+    for (const [selector,expected] of [['.first',true],['.second',false]]) {
+      for (const offerOwnerSelector of [undefined,'[data-test-owner]']) {
+        const request={selector:'#shelf',offerOwnerSelector,priceLocale:'de-DE',fields:[{kind:'sku',selector:'.sku'},{kind:'current-price',selector}],verifyOffer:{expected:{sku:'A-42'}}};
+        if(offerOwnerSelector===undefined)delete request.offerOwnerSelector;
+        const before=dispatched;
+        await client.runWorkflow(1,{runId:`owner-${selector.slice(1)}-${offerOwnerSelector?'explicit':'inferred'}`,plan:{preset:'read',steps:[
+          {id:'offer',kind:'read',method:'readProductOffer',args:request},
+          {id:'dependent',kind:'read',method:'readPage',dependsOn:['offer'],args:{selector:'.witness'}},
+        ]}});
+        assert.equal(dispatched-before,expected?1:0);
+      }
+    }
+    await page.evaluate(()=>{
+      const owner=document.querySelector('#shelf > div');
+      owner.insertAdjacentHTML('beforeend','<span class="fixture-unit">kg</span>');
+      owner.querySelector('.first').textContent='8,90 € / 100 g';
+    });
+    for (const unit of ['kg','100 g']) {
+      await page.locator('.fixture-unit').evaluate((node,value)=>node.textContent=value,unit);
+      const result=await client.readProductOffer(1,{selector:'#shelf',priceLocale:'de-DE',fields:[{kind:'sku',selector:'.sku'},
+        {kind:'unit',selector:'.fixture-unit'},{kind:'current-price',selector:'.first'}],
+        verifyOffer:{expected:{sku:'A-42',unit},acceptQualifiedPrice:true}});
+      assert.equal(result.verification.comparable,unit==='100 g');
+    }
+  });
   await t.test('fresh resume blocks a changed price and accepts an unchanged price', async () => {
     const makePlan=runId=>({
       runId,persist:true,
@@ -125,6 +174,8 @@ test('only the product price can authorize the dependent read', async t => {
     for (const changed of [true,false]){
       await page.evaluate(() => {
         const price=document.querySelector('.value');
+        price.className='value';
+        document.querySelector('.terms').textContent='B/2';
         price.removeAttribute('aria-labelledby');
         price.removeAttribute('aria-label');
         price.textContent='8,90 €';

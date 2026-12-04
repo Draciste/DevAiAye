@@ -210,7 +210,7 @@ const aliases={
  'local.writeArtifact':'CSV spreadsheet safe derived exact artifact export',
  'browser.readingSession':'suppress UI representation filtering noise view TTL reset cteni potlaceni komentare',
  'browser.verifyDownloadArtifact':'export download GLB actual file hash checksum size verify local soubor stazeni',
- 'browser.map053State':'map GIS spatial panorama streetview historical aerial capture date daylight mapa datum snimku',
+ 'browser.map053State':'load map tile geometry imagery loaded viewport GIS spatial panorama streetview historical aerial capture date daylight mapa dlaždice datum snimku',
  'browser.map053Action':'map panorama layer scene rotate zoom hash query URL transition guard mapa vrstva otoceni',
  'browser.semanticAction':'exact reference button image fill select ovladac presna reference',
  'browser.routineAction':'pointer mouse mys kurzor hover drag pretahnout prave kliknuti dvojklik',
@@ -228,8 +228,10 @@ const aliases={
  'browser.captureParityVisual':'screenshot snimek viewport fullPage cela stranka vyrez clip 8k visual input receipt',
  'browser.captureBrowserWindow':'screenshot window browser chrome UI okno lista zalozky snimek',
  'browser.actOn':'click consent cookie banner caller selected choice explicit postcondition captcha human verification observation klik kliknout stisknout tlacitko ovladat souhlas',
- 'browser.readPage':'read cist precist stranka text scope role accessible name label aria-labelledby semantic locator visual inventory canvas widget combobox aria-controls table grid pagination',
- 'browser.readProductOffer':'product card SKU EAN sale price decimal split native ARIA variant stock supplier branch availability pickup tax cena produktu v e-shopu cena ceny cen porovnat srovnat porównaj Preis Preise Preisvergleich prezzo prezzi prix vanaf prijs akciós ár sklad pobočka',
+ 'browser.readPage':'read visible main cist precist stranka text scope role accessible name label aria-labelledby semantic locator visual inventory canvas widget combobox aria-controls table grid pagination',
+ 'browser.readProductOffer':'read product offer card SKU EAN sale price decimal split native ARIA variant stock supplier branch availability pickup tax přečti cenu nabídky cena produktu v e-shopu cena ceny cen porovnat srovnat porównaj Preis pro Variante vergleichen Preise Preisvergleich prezzo prezzi prix vanaf prijs akciós ár sklad pobočka',
+ 'browser.mediaInfo':'video duration audio length metadata tempo playback dimensions rozměry délka videa zvuk',
+ 'browser.closeScopedPopup':'popup tab cleanup close child page window zavřít vyskakovací okno',
  'browser.pointerGesture':'coordinate coordinates point souradnice bod pointer mouse gesture canvas draw kreslit tah drag path screenshot-bound visual input',
  'local.readWorkflowRun084':'checkpoint durable status progress recover revision poll wait batch run',
  'local.exportWorkflowReplay084':'export independent evidence replay timeline checkpoint bundle batch',
@@ -488,7 +490,10 @@ function describeCatalogueCore083(o={}){
    score+(matchesQuery(term,row.id)?3:matchesQuery(term,aliases[row.id]??'')?2:0),0):0;
   filtered.sort((a,b)=>rank(a)-rank(b)||relevance(b)-relevance(a));
  }
- const suggestions=o.query&&!filtered.length?inScope.map(x=>({x,score:o.query.toLowerCase().split(/\s+/).filter(t=>t.length>2&&(`${x.id} ${aliases[x.id]??''}`).toLowerCase().includes(t)).length})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,5).map(({x})=>({id:x.id,detail:'catalog --method '+x.id,meaning:'Partial-word suggestion within the selected filters. No invocation attempted.'})):[];
+ const words=o.query?queryWords(o.query).filter(word=>word.length>2):[];
+ const suggestions=words.length&&!filtered.length?inScope.map(x=>({x,score:words.reduce((score,word)=>score+
+   (matchesQuery(word,aliases[x.id]??'')?3:matchesQuery(word,x.id)?1:0),0)})).filter(x=>x.score>0)
+  .sort((a,b)=>b.score-a.score).slice(0,5).map(({x})=>({id:x.id,detail:'catalog --method '+x.id,meaning:'Partial-word suggestion within the selected filters. No invocation attempted.'})):[];
  const relatedRecipes=o.query?Object.entries(fieldRecipes069).filter(([id,r])=>matchesQuery(o.query,`${id} ${r.purpose} ${r.tags??''}`)).map(([id])=>({id,detail:'catalog --recipe '+id})):[];
  const brief=x=>({id:x.id,via:x.surface,typed:x.schemaAvailable,...(x.requiredCapability?{requiredCapability:x.requiredCapability}:{}),...(x.role==='internal-low-level'?{advanced:true}:{}),
   ...(x.invoke.mcp&&(o.surface==='mcp'||x.invoke.mcp.schemaId)?{invoke:{mcp:structuredClone(x.invoke.mcp)}}:{}),

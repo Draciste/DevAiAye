@@ -1177,6 +1177,11 @@ export class BrowserAccess {
    guard.check();
    return closureEvidence070({...r,leasePersistence:'retained'},{tabId,creationId,scoped:r.verification?.scope?.startsWith('Playwright Page')===true});
   }
+  if(!priorClose&&r?.closed===false&&r.closePhase&&r.verification?.tabId===tabId){
+   guard.check();
+   const leasePersistence=await retainClose();
+   return closureEvidence070({...r,leasePersistence},{tabId,creationId,scoped:true});
+  }
   const verificationState=r?.verification?.state;
   if(creationId&&(r?.closed!==true||(r.creationId!==undefined&&r.creationId!==creationId)
     ||(r.verification?.tabId!==undefined&&r.verification.tabId!==tabId))){

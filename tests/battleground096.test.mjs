@@ -17,9 +17,33 @@ import { projectNavigationSourceChange072, receiptAssessment } from '../tools/na
 const require = createRequire(new URL('../runtime/package.json', import.meta.url));
 const skipped = process.env.DEVAIAYE_TEST_DISPOSABLE_CHROME !== '1';
 
+test('scoped close reports a pending dialog and can reconcile native closure without replay', async () => {
+  const binding='e'.repeat(64),context={pages:()=>[page]},page=new EventEmitter();
+  let closed=false,calls=0;
+  Object.assign(page,{context:()=>context,url:()=> 'https://test.invalid/',isClosed:()=>closed,
+    waitForTimeout:async()=>{},close:()=>{calls++;page.emit('dialog',{type:()=> 'beforeunload'});return new Promise(()=>{});}});
+  await extensionPageProvider092(page,{action:'bind',binding});
+  const state=context[Symbol.for('DevAiAye.extension-page-provider092')];
+  state.ids.set(page,8);
+  state.creations.set('owned',{state:'enrolled',page,tabId:8});
+  const close=()=>extensionPageProvider092(page,{action:'tab.closeCreated',binding,creationId:'owned',tabId:8,verifyAbsent:true});
+  const status=()=>extensionPageProvider092(page,{action:'tab.verifyCreatedClosed',binding,creationId:'owned'});
+  const first=(await close()).result;
+  assert.equal(first.closed,false);
+  assert.equal(first.closePhase,'awaiting-dialog');
+  assert.equal(first.verification.state,'present');
+  assert.equal((await close()).error.code,'CLOSE_RECONCILIATION_REQUIRED');
+  assert.equal((await status()).result.dialog.type,'beforeunload');
+  closed=true;
+  assert.equal((await status()).result.verification.state,'page-closure-observed');
+  assert.equal(calls,1);
+});
+
 test('Battleground controls separate provider result, document, target, and effect', { skip: skipped }, async t => {
   const pages = new Map([
     ['/ready', '<h1 id="goal">Ready on this page</h1>'],
+    ['/refresh-base', '<base href="/destination/"><meta http-equiv="refresh" content="30; url=landing"><p id="status" style="white-space:pre-line">READY <span>  NOW</span>\nNEXT</p>'],
+    ['/diagnostic-views', '<p id="layer">Map<span hidden>Original</span></p><div id="empty-map" style="width:200px;height:100px"></div><video id="one"></video><video></video>'],
     ['/geometry', '<div id="shown" style="width:15px;height:10px"></div><div id="zero" style="width:0;height:0"></div><div id="host"></div><script>document.getElementById("host").attachShadow({mode:"open"}).innerHTML="<button id=shadow-goal>Go</button>"</script>'],
     ['/warning', '<main><h1>Certifikát nelze ověřit</h1><button>Zpátky do bezpečí</button></main>'],
     ['/warning-with-goal', '<main><h1>Certificate guide</h1><button>Back to safety</button><p id="goal">Requested reference</p></main>'],
@@ -212,6 +236,8 @@ test('Battleground controls separate provider result, document, target, and effe
   assert.equal((await client.navigationStatus072(7, { receipt, includePage: true })).navigationOutcome.attempt.state, 'document-mismatch');
 
   await open('/frames');
+  for(const options of [{},{selector:'body'}])await assert.rejects(client.readPage(7,options),error=>
+    error.code==='READ_PAGE_SCOPE_NOT_FOUND'&&error.diagnostic.nextStep?.method==='browser.frameSummary');
   const frames = (await client.frameSummary(7, { includeReadTargets: true })).frames;
   assert.equal(frames.length, 3);
   assert.notDeepEqual(frames[1].readTarget.path, frames[2].readTarget.path);
@@ -222,6 +248,29 @@ test('Battleground controls separate provider result, document, target, and effe
   await page.frames()[2].goto(base + '/changed');
   assert.equal((await client.readFrame050(7, { target: frames[2].readTarget })).state, 'source-changed');
   assert.equal((await client.readFrame050(7, { target: frames[1].readTarget })).state, 'observed');
+
+  await open('/refresh-base');
+  const preLineGoal={selector:'#status',text:'READY NOW'};
+  const ready=await client.pageReadiness(7,{watch:false,budgetMs:500,goal:preLineGoal});
+  assert.equal(ready.state,'pending');
+  assert.equal(ready.task.contentPredicate,'matched');
+  assert.match(JSON.stringify(ready),/\/destination\/landing/u);
+  assert.equal((await client.pageReadiness(7,{watch:false,budgetMs:500,goal:{...preLineGoal,textMode:'exact'}})).task.contentPredicate,'not-matched');
+  await open('/diagnostic-views');
+  const mapRequest={fields:{layer:{selector:'#layer',read:'text'}},tiles:{viewport:'#empty-map',selector:'img'}};
+  const initialMap=await client.map053State(7,mapRequest);
+  assert.equal(initialMap.fields.layer.value,'Map');
+  assert.equal(initialMap.tiles.viewportState,'empty-selection');
+  assert.equal(initialMap.tiles.selectionScanComplete,true);
+  await page.locator('#layer span').evaluate(e=>e.textContent='Other');
+  assert.equal((await client.map053State(7,mapRequest)).fields.layer.value,'Map');
+  assert.equal((await client.map053State(7,{fields:{layer:{selector:'#layer',read:'dom-text'}}})).fields.layer.value,'MapOther');
+  for(const [selector,code] of [['video','AMBIGUOUS_SELECTOR'],['video >> nth=0','INVALID_SELECTOR'],['#absent','NO_MATCH'],['#layer','NOT_MEDIA']]){
+    for(const method of ['mediaInfo','startMediaObserver','sampleMedia'])await assert.rejects(client[method](7,{selector}),{
+      code:'MEDIA_SELECTION_'+code,effectUnknown:false,
+    });
+  }
+  assert.equal((await client.mediaInfo(7,{selector:'#one'})).state.paused,true);
 
   await open('/grid-scope');
   for(const [selector,text] of [['#cell','Alpha Share'],['#part','Share']]){

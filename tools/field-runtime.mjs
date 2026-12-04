@@ -789,8 +789,11 @@ export function visibleTextPredicate(root,needle,mode){
    if(!rendered)tail='';
    if(rendered){
     const raw=String(node.nodeValue||''),part=raw.slice(0,100000-chars);chars+=part.length;
-    const collapse=renderedMatch&&!/^(pre|break-spaces)/u.test(style.whiteSpace);
-    const sample=collapse?(tail.endsWith(' ')?tail+part.replace(whitespace,' ').replace(/^ /u,''):tail+part.replace(whitespace,' ')):tail+part;
+    const preLine=style.whiteSpace==='pre-line';
+    const collapse=renderedMatch&&(preLine||!/^(pre|break-spaces)/u.test(style.whiteSpace));
+    const content=!collapse?part:preLine?part.replace(/\r\n?/gu,'\n').replace(/[ \t\f]+/gu,' '):part.replace(whitespace,' ');
+    const joined=tail+(collapse&&tail.endsWith(' ')?content.replace(/^ /u,''):content);
+    const sample=collapse&&preLine?joined.replace(/ *\n */gu,'\n'):joined;
     if(sample.includes(needle))return {matched:true,incomplete:false,visible:true};
     tail=sample.slice(-Math.min(needle.length,4096));if(part.length<raw.length)return {matched:false,incomplete:true,visible:true};
    }

@@ -27,7 +27,8 @@ export function map054GuardRuntime(g){
   const matches=document.querySelectorAll(g.selector);if(matches.length!==1)return {...source,matched:false,reason:'guard-not-unique'};
   const e=matches[0],r=e.getBoundingClientRect(),s=getComputedStyle(e);
   if(r.width<=0||r.height<=0||s.display==='none'||s.visibility==='hidden'||s.visibility==='collapse')return {...source,matched:false,reason:'guard-not-visible'};
-  const value=g.read==='attribute'?e.getAttribute(g.attribute):e.textContent?.trim();
+  const visibleText=e.innerText??(e.children.length===0?e.textContent:undefined);
+  const value=g.read==='attribute'?e.getAttribute(g.attribute):visibleText?.trim();
   return {...source,matched:value===g.value,reason:'guard-value-check'};
  }catch{return {...source,matched:false,reason:'guard-unavailable'};}
 }

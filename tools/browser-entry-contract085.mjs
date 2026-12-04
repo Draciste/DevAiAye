@@ -5,7 +5,7 @@ export const browserActions085=Object.freeze(Object.fromEntries(Object.entries({
  open:{required:['url'],optional:['waitUntil','progressive','readiness','dispatchBudgetMs','navigationTimeoutMs']},
  tabs:{required:[],optional:[]},sessionStatus:{required:[],optional:[]},claim:{required:['tabId'],optional:[]},
  dev:{required:['request'],optional:['tabId']},
- closeOwned:{required:['tabId'],optional:['verifyAbsent']},release:{required:['tabId'],optional:[]},detach:{required:[],optional:[]}
+ closeOwned:{required:['tabId'],optional:['verifyAbsent']},release:{required:['tabId'],optional:['preserveOwned']},detach:{required:[],optional:[]}
 }).map(([k,v])=>[k,Object.freeze({required:Object.freeze(['session','action',...v.required]),allowed:Object.freeze(['session','action',...v.required,...v.optional])})])));
 const libraryActions = new Map([['discover','tabs'], ['developerFeature','dev']]);
 export function browserActionForMethod(name) {
@@ -36,7 +36,7 @@ const wrapperProperties={
  waitUntil:{enum:['commit','domcontentloaded','load']},progressive:{type:'boolean'},readiness:{type:'object'},
  dispatchBudgetMs:{type:'integer',minimum:1,maximum:180000},
  navigationTimeoutMs:{type:'integer',minimum:1,maximum:300000},
- verifyAbsent:{type:'boolean'},interactiveConsent:{type:'boolean'},
+ verifyAbsent:{type:'boolean'},preserveOwned:{const:true,description:'Explicitly relinquish an owned tab without closing it, for example to preserve unsaved work. Detach the session to end extension access.'},interactiveConsent:{type:'boolean'},
  timeoutMs:{type:'integer',minimum:1000,maximum:180000},request:{type:'object'}
 };
 export function browserMcpInputSchema085(){

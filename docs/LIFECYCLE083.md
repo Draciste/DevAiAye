@@ -50,6 +50,15 @@ unverified. Detach counts newly observed provider-page and native-tab closure
 separately. When native verification is needed, use an authorized source with
 the exact native identity. Several tabs can share a URL.
 
+A scoped close can return `closed:false` with `closePhase:awaiting-observation`
+or `awaiting-dialog`. The latter requires a witnessed `beforeunload` event.
+Check `verifyOwnedTabClosure070` with the original creation ID before proceeding.
+An unresolved operation may still finish. If Chrome shows a native dialog, use
+Computer Use to inspect the specific tab and protect its work. To preserve a
+task-owned tab, use CLI `release`, the library's `release(tabId)`, or MCP browser
+action `release` with `preserveOwned:true`. Then detach the original session. A
+browser request for new debugging permission is a separate dialog.
+
 `startBrowserJob` validates summary, function syntax, supported options, limits,
 effect acknowledgement and any postcondition before reserving the job ID. Its
 default summary and existing numerical defaults remain supported. Deterministic

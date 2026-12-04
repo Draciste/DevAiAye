@@ -37,6 +37,7 @@ if (full) {
   const archived = new Set();
   const local = new Set(targets);
   const changed = [];
+  const lineEndings = [];
   try {
     for await (const entry of reader.getEntriesGenerator()) {
       if (entry.directory || !(entry.filename === 'tools/package-smoke.test.mjs' ||
@@ -46,9 +47,11 @@ if (full) {
       if (!local.has(entry.filename)) continue;
       const source = new URL(entry.filename.split('/').map(encodeURIComponent).join('/'), root);
       const bytes = readFileSync(source);
-      if (entry.uncompressedSize !== bytes.length ||
-          !bytes.equals(await entry.getData(new Uint8ArrayWriter(), { checkSignature: true }))) {
+      const archive = Buffer.from(await entry.getData(new Uint8ArrayWriter(), { checkSignature: true }));
+      if (!bytes.equals(archive)) {
         changed.push(entry.filename);
+        const source = bytes.toString('utf8');
+        if (Buffer.from(source).equals(bytes) && Buffer.from(source.replace(/\r\n/g, '\n')).equals(archive)) lineEndings.push(entry.filename);
       }
     }
   } finally { await reader.close(); }
@@ -56,7 +59,9 @@ if (full) {
   const extra = targets.filter(name => !archived.has(name));
   if (missing.length || extra.length || changed.length) {
     throw Error('Test suites differ from the release ZIP. Missing locally: ' + JSON.stringify(missing)
-      + '. Only local: ' + JSON.stringify(extra) + '. Changed bytes: ' + JSON.stringify(changed));
+      + '. Only local: ' + JSON.stringify(extra) + '. Changed bytes: ' + JSON.stringify(changed)
+      + (lineEndings.length ? '. Equivalent after CRLF-to-LF normalization: ' + JSON.stringify(lineEndings)
+        + '. Run full qualification from the extracted release ZIP to use exact bytes.' : ''));
   }
   console.log(`Matched ${targets.length} test files to the release ZIP. Use release-status --verify-files to inspect the whole installation.`);
   env.DEVAIAYE_TEST_DISPOSABLE_CHROME = '1';
@@ -73,6 +78,8 @@ if (full) {
   env.QUALIFICATION_TEST_FILES = JSON.stringify(required);
   env.QUALIFICATION_TEST_NAMES = JSON.stringify(Object.fromEntries([
     ['tests/offer-workflow.test.mjs', 'only the product price can authorize the dependent read'],
+    ['tests/battleground096.test.mjs', ['scoped close reports a pending dialog and can reconcile native closure without replay',
+      'Battleground controls separate provider result, document, target, and effect']],
     [optional, 'native extension cleanup waits for disconnect and removes only its owned document'],
   ].filter(([file])=>required.includes(file))));
   reporters.push('--test-reporter=spec', '--test-reporter-destination=stdout',

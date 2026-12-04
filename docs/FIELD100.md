@@ -185,8 +185,12 @@ competing evidence remains visible in the step diagnostic.
 
 Verification checks that the current amount and the required evidence
 belong to the same selected offer region. The default uses nearby semantic
-card boundaries such as sections and list items. Use `offerOwnerSelector`
-when the site's actual offer boundary differs. For a changing variant or
+card boundaries such as sections and list items and direct siblings in a
+generic container. Use `offerOwnerSelector` when the site's actual offer
+boundary differs or the selected fields are separated by generic wrappers.
+Distinct amount representations, numeric decorations and unmatched qualifiers
+remain diagnostic evidence and can prevent comparison. An explicitly accepted
+unit rate must match the denominator attached to the observed price. For a changing variant or
 quantity, select an explicit condition in the price panel. The amount
 itself can legitimately stay the same between variants. To validate a
 known public variant query parameter as well, use `publicVariantQueryKey`

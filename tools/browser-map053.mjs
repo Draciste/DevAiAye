@@ -10,7 +10,7 @@ function validate(q){
  if(!q||typeof q!=='object'||Array.isArray(q)||Object.keys(q).some(k=>!['fields','detail','tiles'].includes(k)))throw Error('Invalid map observation options');
  if(q.detail!==undefined&&!['small','full'].includes(q.detail))throw Error('Invalid detail');
  if(!q.fields||typeof q.fields!=='object'||Array.isArray(q.fields)||Object.keys(q.fields).length>fields.length)throw Error('Explicit field selectors required');
- for(const [name,s] of Object.entries(q.fields)){if(!fields.includes(name)||!s||typeof s!=='object'||Array.isArray(s)||Object.keys(s).some(k=>!['selector','read','attribute'].includes(k))||!str(s.selector)||!['text','value','checked','attribute','box'].includes(s.read)||s.read==='attribute'&&!str(s.attribute)||s.read!=='attribute'&&s.attribute!==undefined)throw Error('Invalid map field '+name);}
+ for(const [name,s] of Object.entries(q.fields)){if(!fields.includes(name)||!s||typeof s!=='object'||Array.isArray(s)||Object.keys(s).some(k=>!['selector','read','attribute'].includes(k))||!str(s.selector)||!['text','dom-text','value','checked','attribute','box'].includes(s.read)||s.read==='attribute'&&!str(s.attribute)||s.read!=='attribute'&&s.attribute!==undefined)throw Error('Invalid map field '+name);}
  const tiles=q.tiles;
  if(tiles!==undefined&&(!tiles||typeof tiles!=='object'||Array.isArray(tiles)||Object.keys(tiles).some(k=>!['viewport','selector','maxTiles'].includes(k))||
    !str(tiles.viewport)||!str(tiles.selector)||tiles.maxTiles!==undefined&&(!Number.isInteger(tiles.maxTiles)||tiles.maxTiles<1||tiles.maxTiles>512)))throw Error('Invalid map tile scope');
@@ -19,18 +19,19 @@ function validate(q){
 // not optical visibility; preserve its behavior and expose its limits explicitly.
 export function map053Runtime(q){
  const out={};for(const [name,s] of Object.entries(q.fields)){let nodes;try{nodes=Array.from(document.querySelectorAll(s.selector));}catch{out[name]={status:'unknown',reason:'invalid-selector'};continue;}
-  const visible=nodes.filter(e=>{const r=e.getBoundingClientRect(),c=getComputedStyle(e);return r.width>0&&r.height>0&&c.display!=='none'&&c.visibility!=='hidden';});
+  const visible=nodes.filter(e=>{const r=e.getBoundingClientRect(),c=getComputedStyle(e);return r.width>0&&r.height>0&&c.display!=='none'&&c.visibility==='visible';});
   if(visible.length!==1){out[name]={status:'unknown',reason:visible.length?'ambiguous-visible-elements':'no-visible-element',matches:visible.length};continue;}
-  const e=visible[0],r=e.getBoundingClientRect();let value=s.read==='text'?e.textContent:s.read==='value'?e.value:s.read==='checked'?e.checked:s.read==='attribute'?e.getAttribute(s.attribute):{x:r.x,y:r.y,width:r.width,height:r.height};
+  const e=visible[0],r=e.getBoundingClientRect();let value=s.read==='text'?(e.innerText??(e.children.length===0?e.textContent:undefined)):s.read==='dom-text'?e.textContent:s.read==='value'?e.value:s.read==='checked'?e.checked:s.read==='attribute'?e.getAttribute(s.attribute):{x:r.x,y:r.y,width:r.width,height:r.height};
   if(typeof value==='string'){value=value.trim();if(value.length>2048){out[name]={status:'unknown',reason:'value-too-long'};continue;}}
   if(value===undefined||value===null){out[name]={status:'unknown',reason:'value-unavailable'};continue;}
-  out[name]={status:'observed',value,source:{kind:'visible-dom',visibility:{criterion:'nonzero layout box; own computed display != none and visibility != hidden',opacity:'not-used-as-filter',occlusion:'not-checked',renderedPixels:'not-established'},selector:s.selector,read:s.read,...(s.attribute?{attribute:s.attribute}:{})}};
+  out[name]={status:'observed',value,source:{kind:'visible-dom',visibility:{criterion:'nonzero layout box; own computed display != none and visibility == visible',opacity:'not-used-as-filter',occlusion:'not-checked',renderedPixels:'not-established'},selector:s.selector,read:s.read,...(s.attribute?{attribute:s.attribute}:{})}};
  }return out;
 }
 function mapTileSample({viewport,selector,maxTiles=128}){
  try{
   const views=document.querySelectorAll(viewport);
-  if(views.length!==1)return {state:'viewport-unresolved',matches:views.length};
+  if(views.length!==1)return {state:'viewport-unresolved',matches:views.length,
+   ...(views.length===0&&document.querySelector('iframe,frame')?{nextStep:{method:'browser.frameSummary',options:{includeReadTargets:true}}}:{})};
   const panel=views[0],view=panel.getBoundingClientRect();
   if(view.width<=0||view.height<=0)return {state:'viewport-unresolved',matches:1};
   const nodes=panel.querySelectorAll(selector),counts={loaded:0,pending:0,failed:0,missingSource:0,nonImage:0,outside:0};
@@ -44,7 +45,8 @@ function mapTileSample({viewport,selector,maxTiles=128}){
    else if(!node.complete)counts.pending++;
    else counts.failed++;
   }
-  return {state:'sampled',matched:nodes.length,examined:Math.min(nodes.length,maxTiles),complete:nodes.length<=maxTiles,counts,
+  return {state:'sampled',matched:nodes.length,examined:Math.min(nodes.length,maxTiles),complete:nodes.length<=maxTiles,
+   selectionScanComplete:nodes.length<=maxTiles,viewportState:right<=left||bottom<=top?'outside-browser-viewport':nodes.length===0?'empty-selection':'intersecting-viewport',counts,
    viewport:{x:view.x,y:view.y,width:view.width,height:view.height},
    scope:'Caller-selected images intersecting the map and browser viewport. Resource state only. Occlusion, painted pixels and tile-set completeness are unverified.'};
  }catch{return {state:'invalid-selector'};}
@@ -74,7 +76,7 @@ export const map053Methods={
     diagnostic:{kind:'map-observation',reason:'source-changed',next:'Verify the currently claimed document and take a new passive sample of the same panel before repeating any map action.'}});
   const observed=sample.fields;
   const values={};for(const name of fields)values[name]=observed[name]??{status:'unknown',reason:'not-requested'};
-  return {kind:'map053-state',evidence:{controls:'selected-DOM-fields',scene:'not-established',rendering:'not-established',timeSemantics:{requestedPeriod:'requested-selection',captureDate:'observed-label-not-independent-imagery-date',daylight:'UI-or-simulation-setting-not-imagery-capture-time'}},source:{tabId,document:after.document,url:after.url,observedAt:new Date().toISOString()},fields:q.detail==='full'?values:observed,...(sample.tiles?{tiles:sample.tiles}:{}),coverage:{visibilityCriterion:'nonzero layout box; own computed display != none and visibility != hidden',opacity:'not-used-as-filter',occlusion:'not-checked',renderedPixels:'not-established',ancestorStyles:'not-independently-traversed',scope:'caller-selected main-document DOM fields'},rendering:'unknown: DOM or app state does not establish rendered pixels',limitations:['Caller-selected DOM fields satisfying the stated layout criterion only; opacity and occlusion are not evaluated, so an observed field does not establish readable pixels. No URL interpretation or provider detection.','Requested period, capture date and daylight are independent fields.']};
+  return {kind:'map053-state',evidence:{controls:'selected-DOM-fields',scene:'not-established',rendering:'not-established',timeSemantics:{requestedPeriod:'requested-selection',captureDate:'observed-label-not-independent-imagery-date',daylight:'UI-or-simulation-setting-not-imagery-capture-time'}},source:{tabId,document:after.document,url:after.url,observedAt:new Date().toISOString()},fields:q.detail==='full'?values:observed,...(sample.tiles?{tiles:sample.tiles}:{}),coverage:{visibilityCriterion:'nonzero layout box; own computed display != none and visibility == visible',opacity:'not-used-as-filter',occlusion:'not-checked',renderedPixels:'not-established',ancestorStyles:'not-independently-traversed',scope:'caller-selected main-document DOM fields'},rendering:'unknown: DOM or app state does not establish rendered pixels',limitations:['Caller-selected DOM fields satisfying the stated layout criterion only; opacity and occlusion are not evaluated, so an observed field does not establish readable pixels. No URL interpretation or provider detection.','Requested period, capture date and daylight are independent fields.']};
  },
  async map053Action(tabId,{action,observation,input,expectedDocument,settleMs=0,detail='small',expectedURLTransition}={}){
   if(!actionFields[action]||!str(expectedDocument)||!Number.isSafeInteger(settleMs)||settleMs<0||settleMs>5000||!['small','full'].includes(detail))throw Error('Invalid map action');
@@ -114,7 +116,7 @@ export const map053Methods={
   const comparison=compareMap053(action,initial.fields,after.fields);return {kind:'map053-action',action,dispatch,...comparison,evidence:{controls:'observed-before-and-after',scene:'not-established',rendering:'not-established',causation:'not-established',timeSemantics:'Requested period, capture label and simulation/daylight are separate observations'},replay:'Reconcile before retry',...(detail==='full'?{before:initial,after}:{}),rendering:'unknown'};
  }
 };
-const fieldSpec={type:'object',additionalProperties:false,required:['selector','read'],properties:{selector:{type:'string',minLength:1,maxLength:1024},read:{enum:['text','value','checked','attribute','box']},attribute:{type:'string',minLength:1,maxLength:1024}},if:{properties:{read:{const:'attribute'}}},then:{required:['attribute']},else:{not:{required:['attribute']}}};
+const fieldSpec={type:'object',additionalProperties:false,required:['selector','read'],properties:{selector:{type:'string',minLength:1,maxLength:1024},read:{enum:['text','dom-text','value','checked','attribute','box']},attribute:{type:'string',minLength:1,maxLength:1024}},if:{properties:{read:{const:'attribute'}}},then:{required:['attribute']},else:{not:{required:['attribute']}}};
 const observation={type:'object',additionalProperties:false,required:['fields'],properties:{fields:{type:'object',additionalProperties:false,properties:Object.fromEntries(fields.map(k=>[k,fieldSpec]))},detail:{enum:['small','full']},
  tiles:{type:'object',additionalProperties:false,required:['viewport','selector'],properties:{viewport:fieldSpec.properties.selector,selector:fieldSpec.properties.selector,maxTiles:{type:'integer',minimum:1,maximum:512}}}}};
 export const map053Schemas={map053State:observation,map053Action:{type:'object',additionalProperties:false,required:['action','observation','input','expectedDocument'],properties:{expectedURLTransition:mapTransitionSchema,action:{enum:Object.keys(actionFields)},observation,input:{...routineSchemas.routineAction,properties:{...routineSchemas.routineAction.properties,kind:{enum:['click','doubleClick','press','drag']}}},expectedDocument:{type:'string',minLength:1,maxLength:1024},settleMs:{type:'integer',minimum:0,maximum:5000},detail:{enum:['small','full']}}}};

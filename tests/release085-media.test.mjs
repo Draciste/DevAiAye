@@ -13,6 +13,23 @@ import {collectMediaAssets,inspectAssetManifestFile} from '../tools/media-collec
 import {collectMediaAssetsSchema124} from '../tools/media-contracts124.mjs';
 import {parseDASH,parseHLS} from '../tools/media-manifests.mjs';
 
+test('HLS program date times distinguish timeline evidence from resource completeness',()=>{
+ const section=(value,url)=>[`#EXT-X-PROGRAM-DATE-TIME:${value}`,'#EXTINF:6,',url];
+ const parse=(first,second,breakLine=[])=>parseHLS(['#EXTM3U','#EXT-X-TARGETDURATION:6',
+  ...section(first,'a.ts'),...breakLine,...section(second,'b.ts'),'#EXT-X-ENDLIST'].join('\n'),'https://fixture.invalid/list.m3u8');
+ const good=parse('2024-02-29T12:00:00+01:00','2024-02-29T11:00:06Z');
+ assert.equal(good.programTimeline.state,'declared');
+ assert.equal(good.programTimeline.anchors[0].utc,'2024-02-29T11:00:00.000Z');
+ const repeated=parse('2024-02-29T11:00:00Z','2024-02-29T11:00:00Z');
+ assert.equal(repeated.programTimeline.issues[0].reason,'conflicting-segment-anchor');
+ assert.equal(repeated.coverage.completeInventory,true);
+ const bad=parse('2025-02-29T11:00:00Z','2024-02-29T11:00:06');
+ assert.deepEqual(bad.programTimeline.issues.map(x=>x.reason),['invalid','timezone-unverified']);
+ const discontinuity=parse('2024-02-29T11:00:00Z','2024-02-29T12:00:00Z',['#EXT-X-DISCONTINUITY']);
+ assert.equal(discontinuity.programTimeline.state,'declared');
+ assert.equal(discontinuity.programTimeline.anchors[1].discontinuity,1);
+});
+
 const require=createRequire(new URL('../runtime/package.json',import.meta.url));
 const exec=promisify(execFile);
 const root=new URL('../',import.meta.url);

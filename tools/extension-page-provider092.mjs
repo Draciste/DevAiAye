@@ -124,9 +124,14 @@ export async function extensionPageProvider092(page,{action,binding,tabId,creati
    ...(state.bootstrap?.page?.isClosed()===true?{bootstrapClosureObserved:true}:{})});
   const verification=()=>({state:(record.state==='closed'||record.page?.isClosed())?'page-closure-observed':pages().some(p=>state.ids.get(p)===record.tabId)?'present':'unknown',
    tabId:record.tabId,scope:'Playwright Page only; native Chrome tab absence is unverified'});
+  const pending=()=>({closePhase:record.dialogType?'awaiting-dialog':'awaiting-observation',
+   ...(record.dialogType?{dialog:{type:record.dialogType,state:'observed-during-close'}}:{}),
+   next:'Check the original creation before repeating. If Chrome is showing a native dialog, inspect the exact card in Computer Use. Preserve the document if its ownership is uncertain.'});
   if(action==='tab.verifyCreatedClosed'){
    if(!['closed','close-pending'].includes(record.state))return fail('TARGET_DENIED','No recorded close attempt to verify');
-   return {ok:true,result:{creationId,closeRequest:record.state==='closed'?'returned':'unknown',verification:verification(),dispatch:'none'}};
+   const observed=verification();
+   return {ok:true,result:{creationId,closeRequest:observed.state==='page-closure-observed'?'returned':'unknown',verification:observed,dispatch:'none',
+    ...(observed.state==='page-closure-observed'?{}:pending())}};
   }
   if(record.state==='closed')return closeResult({closed:true,nativeTabClosure:'unverified',reused:true,...(verifyAbsent?{verification:verification()}:{} )});
   if(record.page?.isClosed()){
@@ -142,8 +147,16 @@ export async function extensionPageProvider092(page,{action,binding,tabId,creati
   const closing=target===original?target:errorPage;
   if(!closing||record.state!=='enrolled')return fail('TARGET_DENIED','Created target is no longer in this connection');
   record.state='close-pending';
-  await closing.close({runBeforeUnload:false});
-  if(!closing.isClosed())return fail('CLOSE_RECONCILIATION_REQUIRED','Playwright returned without observing the original Page close',true);
+  const observeDialog=dialog=>{const type=dialog.type();if(type==='beforeunload')record.dialogType=type;};
+  closing.on?.('dialog',observeDialog);
+  let outcome;
+  try{
+   const operation=Promise.resolve().then(()=>closing.close({runBeforeUnload:false})).then(()=> 'returned',()=> 'rejected');
+   // The Playwright CLI code evaluator does not provide Node timers.
+   const deadline=typeof closing.waitForTimeout==='function'?closing.waitForTimeout(2500).then(()=> 'pending',()=> 'observe'):new Promise(()=>{});
+   outcome=await Promise.race([operation,deadline]);
+  }finally{closing.off?.('dialog',observeDialog);}
+  if(!closing.isClosed())return closeResult({closed:false,closeRequest:outcome,nativeTabClosure:'unverified',verification:verification(),...pending()});
   record.state='closed';
   return closeResult({closed:true,nativeTabClosure:'unverified',...(verifyAbsent?{verification:verification()}:{} )});
  }
