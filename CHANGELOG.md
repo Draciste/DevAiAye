@@ -9,6 +9,10 @@ implementation notes and verification records.
 
 ## Local builds and qualification tags
 
+The [0.5.30 qualification tag](https://github.com/Draciste/DevAiAye/tree/v0.5.30)
+caught a macOS path alias in the named test qualification check. Its
+changes are included in [0.5.31](docs/releases/0.5.md#v0-5-31).
+
 [0.5.17](docs/releases/0.5.md#v0-5-17) updates the Windows runtime dependencies on 2 December 2026.
 
 The [0.5.21 qualification tag](https://github.com/Draciste/DevAiAye/tree/v0.5.21)
@@ -20,7 +24,7 @@ and [test improvements](docs/releases/0.5.md#v0-5-22) ship in 0.5.23.
 
 | Version | Published (UTC) | Main changes |
 | --- | --- | --- |
-| [0.5.30](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.30) | 2026-12-04 | Bind prices to their offer, preserve numeric and role evidence, and optionally revalidate workflow resumes. Improve rendered text, readiness, scroll, redirect, map, cleanup and catalogue diagnostics. [Notes](docs/releases/0.5.md#v0-5-30) |
+| [0.5.31](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.31) | 2026-12-04 | Bind prices to their offer and preserve numeric and role evidence. Improve readiness, text, scroll, redirect, map, cleanup and catalogue diagnostics. Qualify named tests through canonical paths. [Notes](docs/releases/0.5.md#v0-5-31) |
 | [0.5.29](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.29) | 2026-12-03 | Preserve localized price ranges, verify requested offer evidence and protect dependent reads across source changes. Improve popup, retained result and access diagnostics. [Notes](docs/releases/0.5.md#v0-5-29) |
 | [0.5.28](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.28) | 2026-12-03 | Preserve the readiness guard on dependent waits. Allow a new explicitly qualified sample after a deliberate same-origin transition. [Notes](docs/releases/0.5.md#v0-5-28) |
 | [0.5.27](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.27) | 2026-12-03 | Preserve usable read and readiness evidence across workflow steps. Report record, viewport, artifact and image coverage through compact and offline handoffs, improve scoped browser recovery and verify update health with a real MCP call. [Notes](docs/releases/0.5.md#v0-5-27) |

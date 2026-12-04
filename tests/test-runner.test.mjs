@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -91,18 +91,21 @@ test('test runner distinguishes package smoke, incomplete source and required fu
   assert.match(skipped.output, /Qualification lacks an executed passing test.*fixture\.test\.mjs/);
   const reporter = pathToFileURL(path.join(tools,'test-qualification.mjs')).href;
   const mixed = path.join(dir,'tests','mixed.test.mjs');
+  const alias = path.join(dir,'test-alias');
+  await symlink(path.dirname(mixed),alias,process.platform==='win32'?'junction':'dir');
+  const aliased = path.join(alias,path.basename(mixed));
   await writeFile(mixed,"import test from 'node:test'; test('critical',{skip:true},()=>{}); test('sibling',()=>{});");
   const explicit = spawnSync(process.execPath,['--test','--test-reporter='+reporter,mixed],{
-   cwd:dir,encoding:'utf8',timeout:10000,env:{...env,QUALIFICATION_TEST_FILES:JSON.stringify([mixed]),
-    QUALIFICATION_TEST_NAMES:JSON.stringify({[mixed]:'critical'})},
+   cwd:dir,encoding:'utf8',timeout:10000,env:{...env,QUALIFICATION_TEST_FILES:JSON.stringify([aliased]),
+    QUALIFICATION_TEST_NAMES:JSON.stringify({[aliased]:'critical'})},
   });
   assert.ifError(explicit.error);
   assert.notEqual(explicit.status,0);
   assert.match(explicit.stdout+explicit.stderr,/Qualification lacks an executed passing test/);
   await writeFile(mixed,"import test from 'node:test'; test('critical',()=>{}); test('sibling',{skip:true},()=>{});");
   const required = spawnSync(process.execPath,['--test','--test-reporter='+reporter,mixed],{
-   cwd:dir,encoding:'utf8',timeout:10000,env:{...env,QUALIFICATION_TEST_FILES:JSON.stringify([mixed]),
-    QUALIFICATION_TEST_NAMES:JSON.stringify({[mixed]:'critical'})},
+   cwd:dir,encoding:'utf8',timeout:10000,env:{...env,QUALIFICATION_TEST_FILES:JSON.stringify([aliased]),
+    QUALIFICATION_TEST_NAMES:JSON.stringify({[aliased]:'critical'})},
   });
   assert.ifError(required.error);
   assert.equal(required.status,0,required.stdout+required.stderr);

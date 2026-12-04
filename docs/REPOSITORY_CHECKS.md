@@ -19,7 +19,9 @@ ZIP before execution. It starts the Node test child without inherited
 `NODE_OPTIONS` or `NODE_TEST_CONTEXT` and requires an executed passing test
 in each required file. It also checks the named offer workflow and enabled
 native lifecycle tests. An unrelated passing test in the same file cannot
-qualify those controls. Ordinary local runs still support Node test filters.
+qualify those controls. The reporter compares canonical file identities so
+temporary directory aliases do not change the result. Ordinary local runs
+still support Node test filters.
 Full mode prints when the optional native extension fixture is disabled.
 Use `node tools/release-status.mjs --verify-files` in
 the extracted ZIP to qualify the rest of the distributed application. The

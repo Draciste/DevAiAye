@@ -1,15 +1,25 @@
 import path from 'node:path';
+import { realpathSync } from 'node:fs';
 
 // Node can report a passing file even when none of its test bodies ran. Require
 // a sourced, successful test event for each non-optional entry in the plan.
 export default async function* qualify(events) {
-  const pending = new Set(JSON.parse(process.env.QUALIFICATION_TEST_FILES).map(file => path.resolve(file)));
+  const resolved = new Map();
+  function fileIdentity(file) {
+    const absolute = path.resolve(file);
+    if (!resolved.has(absolute)) {
+      try { resolved.set(absolute, realpathSync.native(absolute)); }
+      catch { resolved.set(absolute, absolute); }
+    }
+    return resolved.get(absolute);
+  }
+  const pending = new Set(JSON.parse(process.env.QUALIFICATION_TEST_FILES).map(fileIdentity));
   const named = new Map(Object.entries(JSON.parse(process.env.QUALIFICATION_TEST_NAMES??'{}'))
-    .map(([file,name])=>[path.resolve(file),name]));
+    .map(([file,name])=>[fileIdentity(file),name]));
   for await (const { type, data } of events) {
     if (type !== 'test:pass' || data.skip !== undefined || data.todo !== undefined ||
         data.details?.type === 'suite' || !data.line || !data.file) continue;
-    const file=path.resolve(data.file);
+    const file=fileIdentity(data.file);
     if(!named.has(file)||data.name===named.get(file))pending.delete(file);
   }
   if (pending.size) {
