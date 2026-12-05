@@ -230,8 +230,8 @@ function identity(name, version, expectedName, expectedVersion, component) {
     });
   return observed;
 }
-const requireRuntime = createRequire(path.join(source, product.runtime, 'package.json'));
-function compileToolSchema(schema, compilers) {
+const fromBootstrap = path.basename(codeDir) === 'bootstrap';
+function compileToolSchema(schema, compilers, runtime) {
   if (!schema || typeof schema !== 'object' || Array.isArray(schema) || schema.type !== 'object') return null;
   const dialect = schema.$schema;
   if (dialect !== undefined && typeof dialect !== 'string') return null;
@@ -240,8 +240,9 @@ function compileToolSchema(schema, compilers) {
   const name = parsed?.[1] === 'draft-07'
     ? '07' : parsed?.[1] === 'draft/2019-09' ? '2019' : '2020';
   if (!compilers.has(name)) {
+    const requireRuntime = createRequire(path.join(runtime, 'package.json'));
     const module = name === '07' ? 'ajv' : 'ajv/dist/' + name;
-    const Ajv = requireRuntime(module).default;
+    const Ajv = requireRuntime(path.join(runtime, 'node_modules', module)).default;
     // The advertised tools have independent schemas. Reuse dialect setup without
     // registering tool IDs or resolving references over the network.
     compilers.set(name, new Ajv({ strict: false, addUsedSchema: false, logger: false }));
@@ -261,7 +262,7 @@ function statusWitness(result, version) {
   return value?.product === product.name && value.installed === version &&
     value.clientObservation?.version === version;
 }
-async function checkMcp(entry, args, version, options) {
+async function checkMcp(entry, args, version, options, runtime) {
   let observed, toolCount, functional = false;
   const checkStatus = compare(version, product.updateToolsSince) >= 0;
   const statusParameters = { name: product.updateTool, arguments: {} };
@@ -299,7 +300,7 @@ async function checkMcp(entry, args, version, options) {
         const compilers = new Map();
         let validateStatus;
         for (const tool of tools) {
-          const validate = compileToolSchema(tool.inputSchema, compilers);
+          const validate = compileToolSchema(tool.inputSchema, compilers, runtime);
           if (!validate)
             throw fault('MCP_TOOLS_UNAVAILABLE', 'MCP advertised an invalid input schema for ' + tool.name.slice(0, 100));
           if (tool.name === statusParameters.name) validateStatus = validate;
@@ -368,7 +369,13 @@ export async function probeEntries(dir, version, { launcher = false, timeout = 2
     );
     return identity(data.name, data.version, product.name, version, 'cli');
   });
-  const mcp = await observe('mcp', () => checkMcp(entry('mcp'), [...(launcher ? ['mcp'] : []), ...(product.name === 'Legatus' ? [dir, dir] : [])], version, options));
+  const mcp = await observe('mcp', async () => {
+    // The launcher falls back to bootstrap when using a release with no updater.
+    // That copy has no application runtime of its own.
+    const root = !fromBootstrap ? source
+      : launcher ? path.join(dir, 'releases', (await marker(dir)).active ?? version) : dir;
+    return checkMcp(entry('mcp'), launcher ? ['mcp'] : [], version, options, path.join(root, product.runtime));
+  });
   return {
     ok: cli.state === 'verified' && mcp.state === 'verified',
     expected: version,

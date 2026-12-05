@@ -11,6 +11,7 @@ import {
   realpath,
   readFile,
   copyFile,
+  symlink,
   chmod
 } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
@@ -340,6 +341,38 @@ test('candidate status is readable before an initial selection and reports the a
   const unselected = await cachedStatus(dir, undefined, version);
   assert.equal(unselected.clientObservation.selection, 'using-other-version');
   assert.equal(unselected.active, '0.3.1');
+});
+
+test('the legacy bootstrap can qualify an update with the release-local schema validator', async (t) => {
+  const home = await fixtureHome(t);
+  const version = product.updateToolsSince;
+  const bootstrap = path.join(home, 'bootstrap', 'process.mjs');
+  await copyFile(path.join(codeDir, 'process.mjs'), bootstrap);
+  const legacy = await import(pathToFileURL(bootstrap).href);
+  const stage = async (v, dir) => {
+    const receipt = await fixtureStage()(v, dir);
+    const localRuntime = path.join(dir, product.runtime);
+    await mkdir(localRuntime);
+    await symlink(path.join(source, product.runtime, 'node_modules'), path.join(localRuntime, 'node_modules'),
+      process.platform === 'win32' ? 'junction' : 'dir');
+    return receipt;
+  };
+  await seed(home, stage);
+  const change = await activate(home, version, {
+    stage, smoke: (dir, v) => legacy.qualify(dir, v), probe: legacy.probeEntries
+  });
+  assert.equal(change.previous, '0.3.1');
+  assert.equal(change.health.mcp.statusCall, 'verified');
+  const restored = await rollback(home, { smoke: legacy.qualify, probe: legacy.probeEntries });
+  assert.equal(restored.version, '0.3.1');
+  assert.equal(restored.health.mcp.statusCall, 'unavailable-in-this-release');
+});
+
+test('external apply requires an absolute managed home with an active release', async (t) => {
+  const home = await fixtureHome(t);
+  await assert.rejects(execute(['apply', '--to', 'relative-home']), /absolute managed installation/);
+  await assert.rejects(execute(['apply', '--to', home]), { code: 'NO_ACTIVE_RELEASE' });
+  assert.equal((await marker(home)).active, null);
 });
 
 test('candidate qualification rejects a bad MCP schema before calling the tool or selecting the release', async (t) => {

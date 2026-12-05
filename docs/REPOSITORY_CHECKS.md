@@ -58,6 +58,8 @@ previous release selected. Matching controls check the call actually sent and
 exercise compatible schemas with local references and reused schema IDs.
 The first-install test also checks the actual status reader with an empty
 managed selection, a mismatched installation path and a different active release.
+The portable bootstrap test exercises a forward switch and rollback with the
+schema validator available only in the release runtimes.
 
 ## 0.5.23 scroll observation
 

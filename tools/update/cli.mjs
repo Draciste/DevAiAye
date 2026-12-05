@@ -19,7 +19,7 @@ import {
 import { product } from './product.mjs';
 import { randomUUID } from 'node:crypto';
 import { copyFile, realpath } from 'node:fs/promises';
-import { at, diagnostic } from './diagnostics.mjs';
+import { at, diagnostic, fault } from './diagnostics.mjs';
 import { dependencies } from './inventory.mjs';
 const productTTL = day,
   dependencyTTL = 7 * day;
@@ -303,7 +303,7 @@ const commands = {
   plan: ['fresh'],
   configure: ['mode', 'pin', 'unpin', 'inventory'],
   install: ['to', 'version'],
-  apply: ['version'],
+  apply: ['version', 'to'],
   rollback: [],
   tick: [],
   schedule: [],
@@ -344,7 +344,7 @@ export async function execute(argv, root = source, managed = null) {
       default: 'notify',
       commands,
       notes:
-        'status is cached. verify [--to ABSOLUTE_MANAGED_HOME] [--expect X.Y.Z] starts a fresh local CLI and MCP without network. check/plan refresh public metadata. install --to uses a new directory. apply and rollback require a managed installation.'
+        'status is cached. verify [--to ABSOLUTE_MANAGED_HOME] [--expect X.Y.Z] starts a fresh local CLI and MCP without network. check/plan refresh public metadata. install --to uses a new directory. apply and rollback require a managed installation. Use apply --to ABSOLUTE_MANAGED_HOME from a trusted copy to recover an older updater.'
     };
   if (cmd === 'install') return (await import('./managed.mjs')).bootstrap(opts.to, opts.version);
   if (cmd === 'verify' && (opts.to || managed)) {
@@ -354,6 +354,13 @@ export async function execute(argv, root = source, managed = null) {
       await at('locate-managed-installation', () => realpath(home)),
       opts.expect
     );
+  }
+  if (cmd === 'apply' && opts.to) {
+    if (!path.isAbsolute(opts.to)) throw Error('Use an absolute managed installation directory');
+    managed = await at('locate-managed-installation', () => realpath(opts.to));
+    const { active } = await at('read-selection', () => marker(managed));
+    if (!active) throw fault('NO_ACTIVE_RELEASE', 'Finish the initial managed install before applying an update.');
+    root = path.join(managed, 'releases', active);
   }
   const ctx = await context(root, managed);
   if (cmd === 'verify') {
