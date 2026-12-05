@@ -1,4 +1,5 @@
 import {open,stat} from 'node:fs/promises';
+import {createRequire} from 'node:module';
 import path from 'node:path';
 import {performance} from 'node:perf_hooks';
 import {loadPublicSuffix} from './public-suffix.mjs';
@@ -93,6 +94,17 @@ export const doctorMethods={
    checks[key]=result(state,{pin,locked,installed:present?actual:null,lockRead:{reason:lock.reason??(!locked?'missing-package-or-version':null),limitBytes:lock.limitBytes},basis:'local package manifests; not a file integrity or runtime check'});
   }
   checks.cliEntry=result(entry?'available':'unavailable',{basis:'local CLI entry file presence'});
+  const runtime=path.join(root,'runtime');
+  const axeLocation='node_modules/axe-core';
+  const axePin=version(config?.dependencies?.['axe-core']);
+  const axeLock=version(lock.value?.packages?.[axeLocation]?.version);
+  const axeManifest=await manifest(path.join(runtime,axeLocation,'package.json'));
+  const axeInstalled=axeManifest?.name==='axe-core'?version(axeManifest.version):null;
+  const axeBundle=await stat(path.join(runtime,axeLocation,'axe.min.js')).then(file=>file.isFile()&&file.size>0&&file.size<=4000000,()=>false);
+  checks.axeCore=result(!axeInstalled||!axeBundle?'unavailable':axePin===axeLock&&axeLock===axeInstalled?'matched':'mismatch',{
+   directPin:axePin,locked:axeLock,installed:axeInstalled,browserBundle:axeBundle?'present':'missing-or-invalid',
+   basis:'local dependency manifests and browser bundle file presence',
+  });
   if(options.versions||options.imageCodec){
    let sharp;
    try{sharp=loadSharp();}
@@ -114,12 +126,21 @@ export const doctorMethods={
    checks.environment=result('available',{platform:process.platform,architecture:process.arch,locale,cwdRelation,stateMode:mode,transportGraceMs:Number.isSafeInteger(this.transportGraceMs)&&this.transportGraceMs>=0&&this.transportGraceMs<=60000?this.transportGraceMs:null,extensionTokenPresent:hasConnectionToken077(this.env),sessionConfigured:typeof this.session==='string'&&this.session.length>0,leaseCount:this.leases instanceof Map?this.leases.size:null,basis:'local process and client state; no secret values or paths'});
   }
   if(options.versions){
-   const runtime=path.join(root,'runtime');
    const lighthouse=await manifest(path.join(runtime,'node_modules','lighthouse','package.json'));
    const lighthousePin=version(config?.dependencies?.lighthouse),lighthouseInstalled=version(lighthouse?.version);
    checks.lighthouse=result(!lighthouseInstalled?'missing':lighthousePin===lighthouseInstalled?'matched':'mismatch',{
     pin:lighthousePin,installed:lighthouseInstalled,basis:'local package manifests; module execution not checked'
    });
+   let lighthouseAxe=null;
+   if(lighthouseInstalled)try{
+    const resolveForLighthouse=createRequire(path.join(runtime,'node_modules','lighthouse','package.json'));
+    const axePath=resolveForLighthouse.resolve('axe-core/package.json');
+    const installed=await manifest(axePath);
+    if(installed?.name==='axe-core')lighthouseAxe={installed:version(installed.version),
+     source:path.relative(runtime,axePath).split(path.sep).join('/').replace(/\/package\.json$/,'')};
+   }catch{}
+   checks.axeCore.evidence.lighthouse={state:lighthouseAxe?.installed?'available':'unavailable',...lighthouseAxe,
+    basis:'Lighthouse package resolution and installed manifest'};
    const present=await Promise.all(mediaToolNames.map(name=>resolveMediaTool(undefined,name,runtime).then(()=>true,()=>false)));
    checks.mediaTools=result(present.every(Boolean)?'available':'incomplete',{
     ...Object.fromEntries(mediaToolNames.map((name,index)=>[name,present[index]])),basis:'configured or managed executable file presence; execution not checked'

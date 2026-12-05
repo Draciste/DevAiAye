@@ -7,6 +7,7 @@ import {createHash} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {withArtifact,writeAll} from './browser-exports.mjs';
 import {validateExtractedRecords062} from './schema-validation062.mjs';
+import {accessibilityOptions,accessibilityResult,collectAxeAccessibility,readAxeSource} from './axe-accessibility.mjs';
 const require=createRequire(new URL('../runtime/package.json',import.meta.url));
 const Ajv=require('ajv');
 const hash=b=>createHash('sha256').update(b).digest('hex');
@@ -62,10 +63,16 @@ export const parityArtifactDescriptions={compareVisual:'Compare two local PNGs u
 
 // Adapter for callers that already hold an authorized Playwright Page. This is not
 // wired to the CLI transport: constructing an unrelated browser connection is avoided.
-export async function auditAccessibilityPage({page,output,include,acknowledgeCost=false,maxBytes=8388608}={}){
- if(acknowledgeCost!==true)throw Error('Accessibility audit requires acknowledgeCost:true; it runs injected analysis in the selected page and can be expensive.');
- if(!page||typeof page.evaluate!=='function'||(include!==undefined&&(!Array.isArray(include)||!include.length||include.length>32||include.some(x=>typeof x!=='string'||!x||x.length>512))))throw Error('Authorized Playwright page and valid scope required');bound(maxBytes,33554432,'maxBytes');
- const AxeBuilder=require('@axe-core/playwright').default;let builder=new AxeBuilder({page});if(include)for(const selector of include)builder=builder.include(selector);const result=await builder.analyze();const bytes=Buffer.from(JSON.stringify(result));if(bytes.length>maxBytes)throw Error('Accessibility audit exceeds maxBytes after collection');let artifact;if(output)artifact=await withArtifact(output,async fh=>{await writeAll(fh,bytes);return {bytes:bytes.length,sha256:hash(bytes)};});return {kind:'axe-accessibility-audit',violations:result.violations.map(v=>({id:v.id,impact:v.impact,help:v.help,helpUrl:v.helpUrl,nodeCount:v.nodes.length})),incomplete:result.incomplete.length,passes:result.passes.length,artifact,warnings:['Automated checks are incomplete and do not certify accessibility.','Collection may consume substantial resources and include sensitive page data.','Page and frame coverage follow axe and Playwright capabilities.']};
+export async function auditAccessibilityPage({page,...input}={}){
+ if(input.acknowledgeCost!==true)throw Error('Accessibility audit requires acknowledgeCost:true. It evaluates the selected page and eligible frames and can be expensive.');
+ if(!page||typeof page.mainFrame!=='function'||typeof page.frames!=='function')throw Error('Authorized Playwright Page required');
+ const options=accessibilityOptions(input,33554432);
+ const engine=await readAxeSource();
+ if(engine.failure)return engine.failure;
+ options.version=engine.version;
+ const collected=await collectAxeAccessibility(page,engine.source,options);
+ const top=collected.frames[0];
+ return accessibilityResult(collected,options,top?.document?{document:top.document,url:top.url}:undefined);
 }
 export const parityArtifactSchemas={
  compareVisual:{type:'object',required:['baseline','current','baselineEnvironment','currentEnvironment','output'],properties:{baseline:{type:'string'},current:{type:'string'},baselineEnvironment:{type:'object'},currentEnvironment:{type:'object'},output:{type:'string'},threshold:{type:'number',minimum:0,maximum:1},includeAA:{type:'boolean'},exactRGBA:{type:'boolean'},maxPixels:{type:'integer',minimum:1,maximum:64000000},maxBytes:{type:'integer',minimum:1,maximum:67108864}},additionalProperties:false},

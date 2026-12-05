@@ -206,6 +206,7 @@ const aliases={
  'browser.controlCandidates':'shadow form placeholder visibility locatorPath input type formular viditelnost pole',
  'browser.observeRetained082':'original snapshot same source immutable retain compact full reading cache',
  'browser.observeAria':'scoped accessibility snapshot compact aria computed role name without retention',
+ 'browser.auditParityAccessibility':'axe-core wcag accessibility audit frame coverage keyboard review accessibility testing pristupnost',
  'browser.readObservation082':'original snapshot same source immutable retained paging query full cache',
  'local.writeArtifact':'CSV spreadsheet safe derived exact artifact export',
  'browser.readingSession':'suppress UI representation filtering noise view TTL reset cteni potlaceni komentare',
@@ -316,7 +317,7 @@ function providerRoute(row,provider){
  }};
  if(row.name==='findTargets')return {providerFit:{provider,state:'native-route-unavailable',...scopedTargetDiscovery100()}};
  if(['pageReadiness','observeContent','continueContent','closeContentObservation','navigationStatus072','frameSummary','readFrame050','diagnoseRoutes','waitAndRead068','scrollPage','routineAction','claimScopedPopup','closeScopedPopup','readPage','release',
-  'inspectDOMHazards','inspectPageSafety','preflight','observeAria','observeRetained082','readProductOffer'].includes(row.name))return {providerFit:{provider,state:'scoped-page-route',meaning:'Uses the selected Playwright Page. Native events, independent CDP identity and server-side effects require separate evidence.'}};
+  'inspectDOMHazards','inspectPageSafety','preflight','observeAria','observeRetained082','readProductOffer','auditParityAccessibility'].includes(row.name))return {providerFit:{provider,state:'scoped-page-route',meaning:'Uses the selected Playwright Page. Native events, independent CDP identity and server-side effects require separate evidence.'}};
  const navigation={action:'open',waitUntil:'commit',requires:['session','url'],
   preserves:['owned tab creation','navigation commit as the wait milestone'],omits:['progressive readiness observations','native navigation watch','continuation receipts']};
  const variants={
@@ -327,6 +328,7 @@ function providerRoute(row,provider){
  return {providerFit:{provider,state:'native-route-unavailable',...variants[row.name],meaning:'Based on declared provider. A DOM read observes the current document only; completion and native diagnostics require separate evidence.'}};
 }
 function methodWarning(row) {
+ if(row.name==='auditParityAccessibility') return 'HIGH COST: runs axe in selected documents. Requires acknowledgeCost:true. Use include and budgets to limit collection. Check state, coverage and manualChecks before relying on a finding.';
  if(row.name==='release')return 'MCP release accepts a borrowed claim and leaves the page open. On the scoped provider the underlying browser permission remains until disconnect or reassignment.';
  if(row.name==='retrieveResource') return 'NEW GET: isolated same-origin Fetch, with redirect refusal and a decoded output byte limit. Requires acknowledgeCost:true.';
  if(row.name==='pointerGesture') return families.interact.boundary;
@@ -354,7 +356,7 @@ function registry(){
    const id='browser.'+name;
    const capability=requiredCapability(id);
    return {id,name,family,surface:d?'dev':'library',guide:contract?.guide??(['scriptSources','sourceMapInfo'].includes(name)?d.guide:name==='valueEnvironment066'?'docs/HARDENING066.md':['applicationState','waitApplicationState','virtualViewSummary'].includes(name)?'docs/PEER065.md':['auditAgentReadiness','auditDiagnosticWindow'].includes(name)?'docs/LIGHTHOUSE064.md':expansion062Browser.has(name)?'docs/EXPANSION062.md':adoption061Browser.has(name)?'docs/ADOPTION061.md':d?.guide??(name==='readingSession'?'docs/READING053.md':guidance[family])),...(capability?{requiredCapability:capability}:{}),schemaAvailable:!!schema,role:internals.has(name)?'internal-low-level':'operation',scope:d?.kind??'method-specific',inputSchema:schema,...(schema?{schemaArgument:d?.schemaArgument??contract?.schemaArgument??'options'}:{}),
-    invoke:d?{library:`BrowserAccess.${name}`,cli:d.kind==='global'?'dev --request-file JSON':'dev TAB_ID --request-file JSON',request:{method:name,...(d.kind==='handle'?{handle:'consult method contract',options:'consult method contract; required fields are in inputSchema when schemaArgument is options'}:{options:'consult method contract'})},mcp}:{library:`BrowserAccess.${name}`,mcp},
+    invoke:d?{library:`BrowserAccess.${name}`,cli:d.kind==='global'?'dev --request-file JSON':'dev TAB_ID --request-file JSON',request:{method:name,...(d.kind==='handle'?{handle:'consult method contract',options:'consult method contract; required fields are in inputSchema when schemaArgument is options'}:{options:name==='auditParityAccessibility'?{acknowledgeCost:true}:'consult method contract'})},mcp}:{library:`BrowserAccess.${name}`,mcp},
     limits:d?(d.kind==='global'?'Global session operation; no tab claim required. MCP still requires an explicitly attached session. Registration is not runtime availability.':'Registration is conditional; underlying method validates actual rights, inputs and target.'):(action?'MCP wrapper available; registration is not live availability.':'Library entry only unless a separate CLI wrapper is listed. Inspect implementation/guide signature; no generated input contract or runtime guarantee.'),implementation:'tools/browser-access.mjs (prototype composed from browser modules)',...(fieldResultHints069['browser.'+name]?{resultHint:fieldResultHints069['browser.'+name]}:{}),...(fieldResultContracts079['browser.'+name]?{resultContract:fieldResultContracts079['browser.'+name]}:{})};
  });
  for(const [id,limits] of [

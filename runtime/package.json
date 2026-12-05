@@ -1,6 +1,6 @@
 {
   "name": "devaiaye-runtime",
-  "version": "0.5.35",
+  "version": "0.5.36",
   "private": true,
   "dependencies": {
     "@axe-core/playwright": "4.14.1",
@@ -11,6 +11,7 @@
     "@zip.js/zip.js": "2.25.1",
     "acorn": "8.19.0",
     "ajv": "8.20.0",
+    "axe-core": "4.14.1",
     "entities": "9.0.0",
     "fast-xml-parser": "5.12.1",
     "lighthouse": "13.6.0",

@@ -23,6 +23,16 @@ qualify those controls. The reporter compares canonical file identities so
 temporary directory aliases do not change the result. Ordinary local runs
 still support Node test filters.
 
+The accessibility audit has two named browser controls in full qualification.
+They exercise the shipped method with a real disposable Chrome page, same-page
+and cross-origin frames, strict CSP, selector and byte budgets, source changes,
+and isolation from page-owned axe state. Keep the offline startup control as
+well. It verifies that a missing axe dependency leaves the CLI and MCP catalogue
+available. Use DevAiAye's own suite for release qualification. If running the
+upstream Windows locale or virtual-rule tests for comparison, inspect the test
+count as well as the exit code. The upstream 4.14.1 Windows test runner findings
+are recorded in [Deque issue #5603](https://github.com/dequelabs/axe-core/issues/5603).
+
 Use the extracted ZIP for exact qualification if the checkout has converted
 line endings. The preflight reports byte differences and identifies files
 equivalent after CRLF-to-LF normalization. The archive comparison remains exact.

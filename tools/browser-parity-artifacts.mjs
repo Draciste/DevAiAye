@@ -10,6 +10,8 @@ import {openLocalRegularFile,readableLocalOutputPath,sameLocalFileVersion} from 
 import {playwrightSelectorSyntaxError} from './feedback076.mjs';
 import {captureRefusal,checkCaptureCancellation,preflightScreenshotOutput,publishScreenshot,screenshotByteLimit,screenshotPNG} from './screenshot-output.mjs';
 import {schemaFailure082} from './schema-feedback082.mjs';
+import {accessibilityOptions,accessibilityResult,axeAccessibilitySchema,collectAxeAccessibility,readAxeSource} from './axe-accessibility.mjs';
+import {createRequire} from 'node:module';
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const same=(a,b)=>a.document===b.document&&a.url===b.url;
 const str=x=>typeof x==='string'&&x.length>0&&withinCodePoints(x,512);
@@ -200,15 +202,26 @@ async function copyTrace(file,maxBytes,output){
   return {bytes,sha256:digest.digest('hex')};
  }finally{await handle.close();}
 }
-const requireFromRuntime=(await import('node:module')).createRequire(new URL('../runtime/package.json',import.meta.url));
-const axeSource=requireFromRuntime.resolve('axe-core/axe.min.js');
+const requireFromRuntime=createRequire(new URL('../runtime/package.json',import.meta.url));
 const costly=(client,ok,message)=>{client.warn([message]);if(ok!==true){const e=Error(message+' Set acknowledgeCost:true.');e.code='WARNING_ACK_REQUIRED';throw e;}};
 const claimed=(c,id)=>{const lease=c.leases.get(id);if(!lease)throw Error('Explicit claim required');return lease;};
 Object.assign(parityBrowserMethods,{
- async auditParityAccessibility(tabId,{output,include=[],acknowledgeCost=false,maxBytes=8388608}={}){
-  const lease=claimed(this,tabId);if(!Array.isArray(include)||include.length>32||include.some(x=>!str(x))||!Number.isSafeInteger(maxBytes)||maxBytes<1||maxBytes>16777216)throw Error('Invalid audit options');costly(this,acknowledgeCost,'AXE ACCESSIBILITY AUDIT: injects analysis into the selected page, can be expensive and may include sensitive content.');
-  const before=await this.identity(tabId);const body=`const include=${scriptValue(include)};if(await target.evaluate(()=>'axe' in window))throw Error('Page already has window.axe; refusing to replace it');const script=await target.addScriptTag({path:${scriptValue(axeSource)}});let result;try{result=await target.evaluate(async selectors=>{const axe=window.axe;if(!axe||typeof axe.run!=='function')throw Error('axe unavailable');try{return await axe.run(selectors.length?{include:selectors.map(s=>[s])}:document);}finally{if(window.axe===axe)delete window.axe;}},include);}finally{await script.evaluate(el=>el.remove()).catch(()=>{});}const text=JSON.stringify(result);if(Buffer.byteLength(text)>${maxBytes})throw Error('Audit result exceeds maxBytes after collection');return result;`;
-  const result=await this.run(await this.targetCode(tabId,body),{timeoutMs:120000});const after=await this.identity(tabId);if(!same(before,after)||this.leases.get(tabId)!==lease)throw Error('Document or lease changed during audit');const bytes=Buffer.from(JSON.stringify(result));if(bytes.length>maxBytes||!Array.isArray(result?.violations)||!Array.isArray(result?.incomplete))throw Error('Invalid or oversized axe result');let artifact;if(output)artifact=await withArtifact(output,async f=>{await writeAll(f,bytes);return {bytes:bytes.length,sha256:hash(bytes)}});return {kind:'axe-accessibility-audit',resourceBudget:captureBudget(maxBytes,{measuredBytes:bytes.length}),identity:before,violations:result.violations.map(v=>({id:v.id,impact:v.impact,help:v.help,helpUrl:v.helpUrl,nodeCount:v.nodes.length})),incomplete:result.incomplete.length,passes:result.passes?.length??null,artifact,warnings:['Automated findings are incomplete and not accessibility certification.','Analysis executes in the page; output can include sensitive content.','Frame coverage and availability follow axe and browser capabilities.']};
+ async auditParityAccessibility(tabId,input={}){
+  const lease=claimed(this,tabId);
+  const options=accessibilityOptions(input);
+  costly(this,input.acknowledgeCost,'AXE ACCESSIBILITY AUDIT: evaluates the selected page and eligible frames, can be expensive and may include sensitive content.');
+  const engine=await readAxeSource();
+  if(engine.failure)return engine.failure;
+  options.version=engine.version;
+  const before=await this.identity(tabId);
+  if(this.leases.get(tabId)!==lease)throw Error('Document or lease changed before audit');
+  const request={include:options.include,requireAllIncludes:options.requireAllIncludes,version:options.version,
+   maxCollectionBytes:options.maxCollectionBytes,maxFrames:options.maxFrames,runOptions:options.runOptions};
+  const body=`return await (${collectAxeAccessibility.toString()})(target,${scriptValue(engine.source)},${scriptValue(request)});`;
+  const collected=await this.run(await this.targetCode(tabId,body),{timeoutMs:120000,sensitiveCode:true});
+  const after=await this.identity(tabId);
+  if(!same(before,after)||this.leases.get(tabId)!==lease)throw Error('Document or lease changed during audit');
+  return accessibilityResult(collected,options,before);
  },
  async captureParityHeap(tabId,{output,acknowledgeCost=false,maxBytes=16777216}={}){
   const lease=claimed(this,tabId);if(!Number.isSafeInteger(maxBytes)||maxBytes<1||maxBytes>67108864)throw Error('Invalid maxBytes');costly(this,acknowledgeCost,'HEAP SNAPSHOT: can pause the renderer, consume significant memory and expose sensitive data.');const before=await this.identity(tabId);
@@ -321,7 +334,7 @@ Object.assign(parityBrowserMethods,{
 
 export const parityBrowserSchemas={
  captureParityVisual:{type:'object',required:['output'],properties:{output:{type:'string',minLength:1},mode:{enum:['viewport','fullPage','element','clip']},scale:{enum:['css','device']},clip:{type:'object',additionalProperties:false,required:['x','y','width','height'],properties:{x:{type:'number',minimum:0},y:{type:'number',minimum:0},width:{type:'number',exclusiveMinimum:0,maximum:15360},height:{type:'number',exclusiveMinimum:0,maximum:15360}}},selector:{type:'string',minLength:1,maxLength:512},mask:{type:'array',maxItems:32,items:{type:'string',minLength:1,maxLength:512}},animations:{enum:['allow','disabled']},caret:{enum:['hide','initial']},fonts:{type:'array',maxItems:32,items:{type:'string',minLength:1,maxLength:512}},maxPixels:{type:'integer',minimum:1,maximum:64000000},maxBytes:{type:'integer',minimum:1,maximum:16777216},captureTimeoutMs:{type:'integer',minimum:1,maximum:50000,default:15000,description:'Playwright capture budget. Leave additional time for transport, identity checks and publication in the caller deadline.'},acknowledgeCost:{type:'boolean'}}},
- auditParityAccessibility:{type:'object',properties:{output:{type:'string',minLength:1},include:{type:'array',maxItems:32,items:{type:'string',minLength:1,maxLength:512}},acknowledgeCost:{type:'boolean'},maxBytes:{type:'integer',minimum:1,maximum:16777216}}},
+ auditParityAccessibility:axeAccessibilitySchema,
  captureParityHeap:{type:'object',required:['output'],properties:{output:{type:'string',minLength:1},acknowledgeCost:{type:'boolean'},maxBytes:{type:'integer',minimum:1,maximum:67108864}}},
  startParityActionTrace:{type:'object',properties:{acknowledgeCost:{type:'boolean'},screenshots:{type:'boolean'},snapshots:{type:'boolean'},sources:{type:'boolean'}}},
  stopParityActionTrace:{type:'object',required:['handle','output'],properties:{handle:{type:'object'},output:{type:'string',minLength:1},acknowledgeCost:{type:'boolean'},maxBytes:{type:'integer',minimum:1,maximum:536870912,description:'Published ZIP size, checked after Playwright creates a temporary ZIP.'},retainOversized:{type:'boolean',default:true,description:'Keep a confirmed oversized temporary trace for recovery. Uncertain stops retain recovery state regardless.'}}}

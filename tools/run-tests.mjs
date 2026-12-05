@@ -78,6 +78,8 @@ if (full) {
   env.QUALIFICATION_TEST_FILES = JSON.stringify(required);
   env.QUALIFICATION_TEST_NAMES = JSON.stringify(Object.fromEntries([
     ['tests/offer-workflow.test.mjs', 'only the product price can authorize the dependent read'],
+    ['tests/axe-accessibility.test.mjs', ['axe audit joins actual frame coverage and retains scope and rule evidence',
+      'axe observations keep upstream caveats separate and preserve page-owned engines']],
     ['tests/battleground096.test.mjs', ['scoped close reports a pending dialog and can reconcile native closure without replay',
       'Battleground controls separate provider result, document, target, and effect']],
     [optional, 'native extension cleanup waits for disconnect and removes only its owned document'],
