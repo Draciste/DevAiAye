@@ -221,6 +221,354 @@ interpreting surrounding prices or claiming fulfillment.
 | [Newegg US search](https://www.newegg.com/p/pl?d=logitech+mx+master+3s) | Recognize the access boundary before attempting to distinguish new, refurbished and marketplace offers. | Navigation reported HTTP 403. Passive readiness returned a verification candidate. No offer was verified. |
 | [GOG game](https://www.gog.com/en/game/cyberpunk_2077) | Resolve base game, Ultimate Edition and the DLC individually. Verify the price for each edition before comparing. | A successful `main` read returned zero characters, while `body` and the native heading confirmed the game. The bounded body contained edition and DLC text without a verified price. |
 
+## Multi-market comparison, classifieds, property, and groceries
+
+Observed on 2026-12-05 in DevAiAye 0.5.37, system Google Chrome
+158.0.8127.108, Windows 11 Pro version 26H2 build 26300.10075, using
+the scoped Playwright Extension provider. The 77 entry observations covered
+18 services. Each price and access observation is a dated sample from this
+profile. A supplemental dm pass adds five official product routes under
+the same release. The local audit evidence is
+`outputs/devaiaye-0537-marketplaces-20261205/REPORT.md`.
+
+### Keep locale and market evidence separate
+
+Record these independently before comparing amounts or confirming stock:
+
+- **Requested destination and actual commerce market.** Retain the requested
+  URL, final path, marketplace or city indicator, and any redirect. Search
+  country hints, country domains and a translated interface do not establish
+  a delivery destination. Verify the destination or name the uncertainty.
+- **Language, number format and currency.** Keep requested language, observed
+  document language, printed currency and any explicit currency selector or
+  conversion separate. Distinguish currencies sharing a symbol. Preserve
+  local number text, narrow spaces and split minor units. Compare the same
+  product and offer across independent setting changes.
+- **Setting dependencies.** Treat storefront, search region, interface
+  language, numeric locale, display currency, payment currency and delivery
+  or pickup location as separate observations. For one stable item, vary one
+  setting at a time where supported, then re-read all observed settings and
+  the offer. Record forced changes, unavailable options and settings that
+  apply to the account or only to the current session. A locale toggle need
+  not leave the assortment invariant, and a currency conversion is not a
+  second independent locale price. Use supported controls and preserve the
+  user's settings. [Allegro location settings](https://allegro.cz/moje-allegro/muj-ucet/nastaveni-lokalizace)
+  · [Vinted account country](https://www.vinted.com/help/399/1231-land-auf-vinted-andern)
+- **Fulfilment and account state.** Record delivery zone or pickup branch,
+  store and seller, item condition, variant and quantity. Keep anonymous,
+  signed-in, subscriber and coupon-dependent observations distinct.
+  Location and branch inputs can change visibility, price and inventory.
+  Use an isolated profile for tests requiring account or address changes.
+- **Amount and time.** Bind current, former and lowest historical price,
+  unit price, deposit, instalment, bid, buy-now, protection, shipping, tax and
+  promo total to their source and exact card. Preserve the observed time and
+  timezone for countdowns or rolling promotions. For a virtualized list or a
+  dated auction, establish current availability independently.
+- **Page, search and action proof.** Retain the original tab and its document
+  identity. Record HTTP response, current render and actual task success
+  independently. A query echo, related items, footer, sponsored result or
+  recommended regional listing alone cannot satisfy a result postcondition.
+  Preserve the selected link or listing ID and compare the final record.
+  Exercise public browsing and reversible local controls.
+
+Use the Google CZ/US and language-only contrasts below to distinguish
+result-market signals from browser location. The CZ+English probe showed
+CZK tokens. The US+Czech probe showed US-dollar labels. The Amazon.de probes
+both displayed Czech UI and CZK tokens even when German was requested in the
+URL. The Amazon.fr probes returned English UI in this profile. These are UI
+and currency observations. Verify a delivery destination separately.
+Facebook's New York request resolved to a generic category route with CZK
+tokens. London and Paris remained regional entry routes while the interface
+language was Czech. [Google market support](https://support.google.com/merchants/answer/160637?hl=en-gb)
+
+### Discriminating cases to replay
+
+The pinned offer workflow covers the mixed price block, separate stock
+records and semantically equivalent versus changed delivery at resume. The
+Battleground fixture checks unnamed links and site-path postconditions against
+an unrelated origin and a similar, different item ID. In live replays, compare
+the exact same SKU, market, display currency and observed stock record before
+admitting dependent work.
+[Offer workflow](tests/offer-workflow.test.mjs)
+[Browser fixture](tests/battleground096.test.mjs)
+
+- **Rohlík rendered price fragments.** A banana card painted approximately
+  3.77 CZK, struck 7.58 CZK and separately labelled 19.90 CZK/kg. The grouped
+  text had a 377 token and the current-price candidate for the chosen mixed
+  node was 7.58. Inspect pixels, former-price semantics and the selected
+  minor-unit fragment. In a controlled replay with a matching SKU and
+  currency, require the former price to leave the dependent step skipped.
+- **Allegro CZ actual card.** Compare item price with a separate delivery
+  label containing a zero amount. Keep it a delivery amount even if explicitly
+  selected as current-price by a caller. The generic Czech listing URL gave
+  HTTP 404. The category URL recovered results with offer links. Poland and
+  Slovakia returned HTTP 403 in this run.
+- **Auctions and classifieds.** For Aukro separate the starting/current bid,
+  buy-now, countdown, and shipping. A selected card exposed 1,600 CZK and
+  1,800 CZK with distinct bidder and buy-now labels. Bazoš item links can
+  lead from the generic site to the category subdomain. Verify the item ID
+  on the final detail page.
+- **Vinted catalogue and product controls.** The Czech entry observed a
+  session-refresh document before the catalogue. Once loaded, 96 item
+  anchors were observed with no anchor DOM text or explicit label in one
+  sample. A bounded read with independent control budgets returned 31
+  item-link records in a repeat. Inspect card context, visual or accessibility
+  evidence, and exact item paths. Distinguish item price, buyer protection and
+  shipping.
+- **Readiness and detail actions.** Alza AT showed an empty first sample and
+  recovered in the same document. For an unavailable or ambiguous main
+  landmark, compare a bounded body read against the actual result container.
+  Check Bazoš, Sauto and Zboží detail navigation by item path. Preserve the
+  Allegro command receipt and same-tab readback separately when their
+  postcondition observations differ.
+- **Sponsored and geographic results.** For Google Shopping verify the
+  actual product and seller before comparing localized results. On Sreality
+  distinguish a regional suggestion from the filtered list by its card
+  owner. Compare apartment list price, monthly rent, fees, deposit and
+  price per area in separate fields.
+- **Grocery fulfilment.** Check Košík CZ/SK and Rohlík's local storefronts
+  for per-piece, unit, quantity and member prices, package size and
+  selected delivery zone. A home page showing products and amounts does
+  not establish delivery or stock for an unobserved address. Rohlík,
+  Knuspr and Gurkerl are local brands of the same group.
+  [Rohlik Group markets](https://www.rohlik.group/countries)
+
+### Audited entry routes
+
+The first price tokens show that amounts were rendered in a particular form.
+They may come from separate cards, amounts or site areas. A bare $ is recorded
+as a symbol. The entry observations do not prove the currency of an exact
+offer. Historical 404 and 403 rows are useful access and false-success
+controls. Alza's UK storefront states on its entry page that sales have
+been suspended permanently.
+
+| Service and requested variant | Dated observation |
+| --- | --- |
+| [Allegro · CZ generic route control](https://allegro.cz/listing?string=logitech+mx+master+3s) | HTTP 404 · cs · entry-path control |
+| [Allegro · CZ working category](https://allegro.cz/kategorie/mysi-bezdratove-4575?string=Logitech+MX+Master+3S&vyrobce=Logitech) | HTTP 200 · cs · CZK tokens |
+| [Allegro · PL](https://allegro.pl/listing?string=logitech+mx+master+3s) | HTTP 403 · cs |
+| [Allegro · SK](https://allegro.sk/vyhladavanie?string=logitech+mx+master+3s) | HTTP 403 · cs |
+| [Alza · AT](https://www.alza.at/search.htm?exps=logitech+mx+master+3s) | HTTP 200 · de-AT · navigation command timed out or returned uncertain · empty first native sample |
+| [Alza · CZ](https://www.alza.cz/search.htm?exps=logitech+mx+master+3s) | HTTP 200 · cs-CZ |
+| [Alza · DE](https://www.alza.de/search.htm?exps=logitech+mx+master+3s) | HTTP 200 · de-DE · navigation command timed out or returned uncertain · EUR tokens |
+| [Alza · EN-CZ](https://www.alza.cz/EN/search.htm?exps=logitech+mx+master+3s) | HTTP 200 · en-GB |
+| [Alza · global English entry](https://www.alzashop.com/) | HTTP 403 · cs-cz |
+| [Alza · GB-retired](https://www.alza.co.uk/) | HTTP 403 · cs-cz · retired storefront and current access boundary |
+| [Alza · SK](https://www.alza.sk/search.htm?exps=logitech+mx+master+3s) | HTTP 200 · sk-SK · navigation command timed out or returned uncertain · EUR tokens |
+| [Amazon · AT-DE](https://www.amazon.de/s?k=logitech+mx+master+3s&language=de_AT) | HTTP 200 · cs-cz · CZK tokens |
+| [Amazon · DE host, German UI requested](https://www.amazon.de/s?k=logitech+mx+master+3s&language=de_DE) | HTTP 200 · cs-cz · CZK tokens |
+| [Amazon · FR host, French UI requested](https://www.amazon.fr/s?k=logitech+mx+master+3s&language=fr_FR) | HTTP 200 · en-gb · EUR, $ symbol tokens |
+| [Amazon · CZ-DE](https://www.amazon.de/s?k=logitech+mx+master+3s&language=cs_CZ) | HTTP 200 · cs-cz · CZK tokens |
+| [Amazon · DE](https://www.amazon.de/s?k=logitech+mx+master+3s) | HTTP 200 · cs-cz · CZK tokens |
+| [Amazon · FR](https://www.amazon.fr/s?k=logitech+mx+master+3s) | HTTP 200 · en-gb · navigation command timed out or returned uncertain · EUR, $ symbol tokens |
+| [Amazon · GB](https://www.amazon.co.uk/s?k=logitech+mx+master+3s) | HTTP 200 · en-gb · empty first native sample |
+| [Amazon · PL](https://www.amazon.pl/s?k=logitech+mx+master+3s) | HTTP 503 |
+| **Amazon · US** (existing entry: Amazon US results in International storefronts and marketplaces) | HTTP 200 · en-us · $ symbol tokens |
+| [Aukro · AT](https://aukro.at/vysledky-vyhledavani?text=logitech+mx+master+3s) | HTTP 200 · de · EUR tokens |
+| [Aukro · CZ](https://aukro.cz/vysledky-vyhledavani?text=logitech+mx+master+3s) | HTTP 200 · cs · CZK tokens |
+| [Aukro · CZ-category](https://aukro.cz/bezdratove-mysi?page=2) | HTTP 200 · cs · CZK tokens |
+| [Aukro · DE](https://aukro.de/vysledky-vyhledavani?text=logitech+mx+master+3s) | HTTP 200 · de · EUR tokens |
+| [Aukro · PL](https://aukro.pl/vysledky-vyhledavani?text=logitech+mx+master+3s) | HTTP 200 · pl · navigation command timed out or returned uncertain · PLN tokens |
+| [Aukro · SK](https://aukro.sk/vysledky-vyhledavani?text=logitech+mx+master+3s) | HTTP 200 · sk · EUR tokens |
+| [Bazoš · CZ](https://www.bazos.cz/search.php?hledat=logitech+mx+master+3s) | HTTP 200 · cs · CZK tokens |
+| [Bazoš · SK](https://www.bazos.sk/search.php?hledat=logitech+mx+master+3s) | HTTP 200 · sk · EUR tokens |
+| [Bezrealitky · CZ](https://www.bezrealitky.cz/vypis/nabidka-prodej/byt/praha) | HTTP 200 · cs · CZK tokens |
+| [Bezrealitky · EN-CZ](https://www.bezrealitky.com/search) | HTTP 200 · en · CZK tokens |
+| [Bezrealitky · SK](https://www.bezrealitky.sk/vypis/ponuka-predaj/byt) | HTTP 200 · sk · EUR tokens |
+| [Facebook Marketplace · AT](https://www.facebook.com/marketplace/vienna/search/?query=bicycle) | HTTP 200 · cs |
+| [Facebook Marketplace · CZ](https://www.facebook.com/marketplace/prague/search/?query=bicycle) | HTTP 200 · cs · CZK tokens |
+| [Facebook Marketplace · DE](https://www.facebook.com/marketplace/berlin/search/?query=bicycle) | HTTP 200 · cs |
+| [Facebook Marketplace · FR](https://www.facebook.com/marketplace/paris/search/?query=bicycle) | HTTP 200 · cs · EUR tokens |
+| [Facebook Marketplace · GB](https://www.facebook.com/marketplace/london/search/?query=bicycle) | HTTP 200 · cs · GBP tokens |
+| [Facebook Marketplace · PL](https://www.facebook.com/marketplace/warsaw/search/?query=bicycle) | HTTP 200 · cs · PLN tokens |
+| [Facebook Marketplace · SK](https://www.facebook.com/marketplace/bratislava/search/?query=bicycle) | HTTP 200 · cs |
+| [Facebook Marketplace · US](https://www.facebook.com/marketplace/newyork/search/?query=bicycle) | HTTP 200 · cs · generic category route; no New York proof · CZK tokens |
+| [Google Shopping · AT](https://www.google.com/search?udm=28&hl=de&gl=at&q=logitech+mx+master+3s) | HTTP 200 · de-AT · EUR tokens |
+| [Google Shopping · CZ market hint, English UI](https://www.google.com/search?udm=28&hl=en&gl=cz&q=logitech+mx+master+3s) | HTTP 200 · en-CZ · CZK, EUR tokens |
+| [Google Shopping · US market hint, Czech UI](https://www.google.com/search?udm=28&hl=cs&gl=us&q=logitech+mx+master+3s) | HTTP 200 · cs-US · EUR, GBP, USD label tokens |
+| [Google Shopping · CZ](https://www.google.com/search?udm=28&hl=cs&gl=cz&q=logitech+mx+master+3s) | HTTP 200 · cs · CZK tokens |
+| [Google Shopping · DE](https://www.google.com/search?udm=28&hl=de&gl=de&q=logitech+mx+master+3s) | HTTP 200 · de · EUR tokens |
+| [Google Shopping · FR](https://www.google.com/search?udm=28&hl=fr&gl=fr&q=logitech+mx+master+3s) | HTTP 200 · fr · EUR tokens |
+| [Google Shopping · GB](https://www.google.com/search?udm=28&hl=en&gl=gb&q=logitech+mx+master+3s) | HTTP 200 · en-GB · GBP tokens |
+| [Google Shopping · PL](https://www.google.com/search?udm=28&hl=pl&gl=pl&q=logitech+mx+master+3s) | HTTP 200 · pl · PLN tokens |
+| [Google Shopping · SK](https://www.google.com/search?udm=28&hl=sk&gl=sk&q=logitech+mx+master+3s) | HTTP 200 · sk · EUR tokens |
+| [Google Shopping · US](https://www.google.com/search?udm=28&hl=en&gl=us&q=logitech+mx+master+3s) | HTTP 200 · en · EUR, $ symbol tokens |
+| [Heureka · CZ](https://www.heureka.cz/?h%5Bfraze%5D=logitech+mx+master+3s) | HTTP 200 · cs · CZK tokens |
+| **Heureka · SK** (existing entry: Heureka SK MX Master 3S in Price normalization regressions) | HTTP 200 · sk · EUR tokens |
+| [Košík · CZ](https://www.kosik.cz/) | HTTP 200 · cs · CZK tokens |
+| [Košík · CZ product card](https://www.kosik.cz/p9187-penam-toustis-svetly) | HTTP 200 · cs · CZK tokens |
+| [Košík · SK](https://www.kosik.sk/) | HTTP 200 · sk · EUR tokens |
+| [Rohlík Group · AT](https://www.gurkerl.at/) | HTTP 200 · de-AT · EUR tokens |
+| [Rohlík Group · CZ](https://www.rohlik.cz/) | HTTP 200 · cs-CZ · CZK tokens |
+| [Rohlík Group · DE](https://www.knuspr.de/) | HTTP 200 · de-DE |
+| [Rohlík Group · EN-CZ](https://www.rohlik.cz/en-CZ/nastejno) | HTTP 200 · en-CZ · CZK tokens |
+| [Sauto · CZ](https://www.sauto.cz/inzerce/osobni/skoda/octavia) | HTTP 200 · cs · CZK tokens |
+| [Sbazar · CZ](https://www.sbazar.cz/hledej/logitech%20mx%20master%203s) | HTTP 200 · cs · CZK tokens |
+| [Sreality · CZ](https://www.sreality.cz/hledani/prodej/byty/praha) | HTTP 200 · cs · CZK tokens |
+| [Sreality · EN-CZ](https://www.sreality.cz/en/search/for-sale/apartments/praha) | HTTP 200 · en · CZK tokens |
+| [Sreality · CZ rental search](https://www.sreality.cz/hledani/pronajem/byty/praha) | HTTP 200 · cs · CZK tokens |
+| [Srovname · CZ query route control](https://www.srovname.cz/q/logitech+mx+master+3s/) | HTTP 404 · cs · entry-path control · CZK tokens |
+| [Srovname · CZ-product](https://www.srovname.cz/logitech-mx-master-3s-graphite/srovnani-cen/k.5211944) | HTTP 200 · cs · CZK tokens |
+| [TipCars · CZ](https://www.tipcars.com/skoda-octavia/) | HTTP 200 · cs · CZK tokens |
+| [TipCars · SK](https://www.tipcars.sk/skoda-octavia/) | HTTP 200 · CZK, EUR tokens |
+| [Vinted · AT](https://www.vinted.at/catalog?search_text=nike%20air%20force%201) | HTTP 200 · de-AT · EUR tokens |
+| **Vinted · CZ** (existing entry: Vinted CZ search in International storefronts and marketplaces) | HTTP 200 · en · initial refresh document; later catalogue observed · empty first native sample |
+| [Vinted · DE](https://www.vinted.de/catalog?search_text=nike%20air%20force%201) | HTTP 200 · en-DE · EUR tokens |
+| [Vinted · FR](https://www.vinted.fr/catalog?search_text=nike%20air%20force%201) | HTTP 200 · en-FR · EUR tokens |
+| [Vinted · GB](https://www.vinted.co.uk/catalog?search_text=nike%20air%20force%201) | HTTP 200 · en-GB · GBP tokens |
+| [Vinted · PL](https://www.vinted.pl/catalog?search_text=nike%20air%20force%201) | HTTP 200 · en-PL · PLN tokens |
+| [Vinted · SK](https://www.vinted.sk/catalog?search_text=nike%20air%20force%201) | HTTP 200 · sk-SK · EUR tokens |
+| [Vinted · US](https://www.vinted.com/catalog?search_text=nike%20air%20force%201) | HTTP 200 · en-US · $ symbol tokens |
+| [Zboží · CZ](https://www.zbozi.cz/hledani/?q=logitech+mx+master+3s) | HTTP 200 · cs · CZK tokens |
+| [Zboží · CZ-product](https://www.zbozi.cz/vyrobek/logitech-mx-master-3s/) | HTTP 200 · cs · CZK tokens |
+
+### dm · same product across five storefronts
+
+The shared dm item number is `1691474`. Where the page exposes it, use
+GTIN `4066447952971` to cross-check the 150 ml pack and exclude lookalike
+sizes. Compare the item amount, unit basis, tax, shipping cost or threshold,
+loyalty point conversion and branch stock separately. Official corporate
+market coverage lists these five requested countries. A directory page,
+same-language interface or similar brand elsewhere is not a local shop.
+[Official dm market coverage](https://www.dm.de/unternehmen/unternehmenszahlen)
+
+| Route | Discriminating task and dated observation |
+| --- | --- |
+| [dm CZ · Balea med 150 ml](https://www.dm.cz/p/d/1691474/balea-med-pletovy-myci-gel-ultra-sensitive) | HTTP 200 · cs · 85.50 CZK per pack vs 57.00 CZK per 100 ml. Separate 25 CZK per loyalty point and express pickup from item price and online availability. A promotional header can precede the product heading. |
+| [dm SK · Balea med 150 ml](https://www.mojadm.sk/p/d/1691474/balea-med-cistiaci-pletovy-gel-ultra-sensitive) | HTTP 200 · sk · 3.95 EUR per pack vs 2.63 EUR per 100 ml. Verify the branch dialog and city suggestions, and isolate the 49 EUR shipping threshold and the 1 EUR per point line. |
+| [dm DE · Balea med 150 ml](https://www.dm.de/p/d/1691474/balea-med-waschgel-ultra-sensitive) | HTTP 200 · de · 2.95 EUR per pack vs 19.67 EUR per litre. Separate online availability, local store, price and shipping. An early read can precede usable product content. |
+| [dm AT · Balea med 150 ml](https://www.dm.at/p/d/1691474/balea-med-waschgel-ultra-sensitive) | HTTP 200 · de · 3.75 EUR per pack vs 2.50 EUR per 100 ml. Same language and currency as Germany, different market, price and unit basis. Check branch chooser with a same-tab postcondition after an uncertain action. |
+| [dm PL · Balea med 150 ml](https://www.dm.pl/p/d/1691474/balea-med-zel-do-mycia-twarzy-ultra-sensitive) | HTTP 200 · pl · 15.45 PLN per pack vs 10.30 PLN per 100 ml. The branch dialog returned several places named Warszawa. Verify geographic hierarchy and exact store before claiming local stock. |
+
+Controlled cases on 0.5.37 confirmed that a points conversion or the
+minimum order amount can qualify as the current product price when the
+caller selects the wrong field and the SKU and currency still match.
+Keep the matching pack price, the matched unit denominator and the
+correctly rejected shipping-threshold controls together in this exercise.
+For a persisted comparison, pause after verifying the original item and
+resume after a material fulfilment change at the same numerical amount.
+Use shipping included versus charged separately, an explicitly checked
+delivery charge, and equivalent wording for unchanged terms as controls.
+Check the dependent step and which saved evidence it uses.
+
+### Electronics, local chains, and promotional flyers
+
+Public regression routes for the 2026-12-05 Windows Chrome audit on
+DevAiAye 0.5.37. Country labels identify the requested route. Check the
+final hostname, market and type of storefront. A redirected legacy brand,
+a store finder and a country-specific e-commerce site exercise different
+requirements. The [Lidl country directory](https://info.lidl/en/media-room/countries)
+and [Kaufland marketplace directory](https://www.kauflandglobalmarketplace.com/en/)
+provide country provenance. [PENNY's directory](https://www.penny.eu/)
+lists CZ, DE and AT among the requested markets.
+
+| Route | Regression task |
+| --- | --- |
+| [Datart · CZ](https://www.datart.cz/) | Separate current, old and instalment amounts. Treat legacy Slovak redirects as continuity evidence and verify the final seller. |
+| [Datart · SK-legacy](https://www.datart.sk/) | Separate current, old and instalment amounts. Treat legacy Slovak redirects as continuity evidence and verify the final seller. |
+| [TSBohemia · CZ](https://www.tsbohemia.cz/) | Identify the exact manufacturer part number and tax basis. Compare stock, branch pickup and shipping. |
+| [Mironet · CZ](https://www.mironet.cz/) | Separate customer price and payment terms. Confirm final market and shipping before comparing Czech and Slovak entries. |
+| [Mironet · SK](https://www.mironet.sk/) | Separate customer price and payment terms. Confirm final market and shipping before comparing Czech and Slovak entries. |
+| [Planeo · CZ](https://www.planeo.cz/) | Distinguish online stock, specific shop inventory, protection and delivery. Keep identical variants and package contents together. |
+| [Planeo · SK](https://www.planeo.sk/) | Distinguish online stock, specific shop inventory, protection and delivery. Keep identical variants and package contents together. |
+| [Smarty · CZ](https://www.smarty.cz/) | Use manufacturer code. Distinguish new, used, open-box, trade-in and retailer coupon prices. |
+| [Smarty · SK](https://www.smarty.sk/) | Use manufacturer code. Distinguish new, used, open-box, trade-in and retailer coupon prices. |
+| [Expert · CZ](https://www.expert.cz/) | Confirm the local organisation and selected dealer before using an offer. Mark unavailable or unrelated brand routes separately. |
+| [Expert · DE](https://www.expert.de/) | Confirm the local organisation and selected dealer before using an offer. Mark unavailable or unrelated brand routes separately. |
+| [Expert · AT](https://www.expert.at/) | Confirm the local organisation and selected dealer before using an offer. Mark unavailable or unrelated brand routes separately. |
+| [Expert · FR domain control](https://www.expert.fr/) | Confirm the local organisation and selected dealer before using an offer. Mark unavailable or unrelated brand routes separately. |
+| [Tesco · CZ](https://nakup.itesco.cz/groceries/cs-CZ/) | Compare standard and Clubcard price for one GTIN. Observe delivery market, booking slot, quantity and package basis independently. |
+| [Tesco · SK](https://potravinydomov.itesco.sk/groceries/sk-SK/) | Compare standard and Clubcard price for one GTIN. Observe delivery market, booking slot, quantity and package basis independently. |
+| [Tesco · GB](https://www.tesco.com/groceries/) | Compare standard and Clubcard price for one GTIN. Observe delivery market, booking slot, quantity and package basis independently. |
+| [Kaufland · CZ](https://www.kaufland.cz/) | Determine whether the route is the marketplace or retail flyer. Bind seller, shipping and return policy to each offer. |
+| [Kaufland · SK](https://www.kaufland.sk/) | Determine whether the route is the marketplace or retail flyer. Bind seller, shipping and return policy to each offer. |
+| [Kaufland · DE](https://www.kaufland.de/) | Determine whether the route is the marketplace or retail flyer. Bind seller, shipping and return policy to each offer. |
+| [Kaufland · AT](https://www.kaufland.at/) | Determine whether the route is the marketplace or retail flyer. Bind seller, shipping and return policy to each offer. |
+| [Kaufland · PL](https://www.kaufland.pl/) | Determine whether the route is the marketplace or retail flyer. Bind seller, shipping and return policy to each offer. |
+| [Kaufland · FR](https://www.kaufland.fr/) | Determine whether the route is the marketplace or retail flyer. Bind seller, shipping and return policy to each offer. |
+| [Penny · CZ](https://www.penny.cz/) | Compare the current and next-week offers, old, regular promotion, app and unit amounts. Verify selected store and promotion validity locally. |
+| [Penny · DE](https://www.penny.de/) | Compare the current and next-week offers, old, regular promotion, app and unit amounts. Verify selected store and promotion validity locally. |
+| [Penny · AT](https://www.penny.at/) | Compare the current and next-week offers, old, regular promotion, app and unit amounts. Verify selected store and promotion validity locally. |
+| [Billa · CZ](https://www.billa.cz/) | Separate current promotion, loyalty amount, deposit, unit rate and local store or delivery context. |
+| [Billa · SK](https://www.billa.sk/) | Separate current promotion, loyalty amount, deposit, unit rate and local store or delivery context. |
+| [Billa · AT](https://www.billa.at/) | Separate current promotion, loyalty amount, deposit, unit rate and local store or delivery context. |
+| [Albert · CZ](https://www.albert.cz/) | Capture loyalty/app requirement and start/end dates. Check store applicability independently. |
+| [Lidl · CZ](https://www.lidl.cz/) | Separate local store promotions, Lidl Plus offer and shippable online listing. Match item condition, variant and pack. |
+| [Lidl · SK](https://www.lidl.sk/) | Separate local store promotions, Lidl Plus offer and shippable online listing. Match item condition, variant and pack. |
+| [Lidl · DE](https://www.lidl.de/) | Separate local store promotions, Lidl Plus offer and shippable online listing. Match item condition, variant and pack. |
+| [Lidl · AT](https://www.lidl.at/) | Separate local store promotions, Lidl Plus offer and shippable online listing. Match item condition, variant and pack. |
+| [Lidl · PL](https://www.lidl.pl/) | Separate local store promotions, Lidl Plus offer and shippable online listing. Match item condition, variant and pack. |
+| [Lidl · FR](https://www.lidl.fr/) | Separate local store promotions, Lidl Plus offer and shippable online listing. Match item condition, variant and pack. |
+| [Lidl · GB](https://www.lidl.co.uk/) | Separate local store promotions, Lidl Plus offer and shippable online listing. Match item condition, variant and pack. |
+| [Lidl · US](https://www.lidl.com/) | Separate local store promotions, Lidl Plus offer and shippable online listing. Match item condition, variant and pack. |
+| [iWant · CZ](https://www.iwant.cz/) | Separate device price, buyback value and instalments. Bind storage, colour, condition and pickup branch to the amount. |
+| [JRC · CZ](https://www.jrc.cz/) | Follow the published migration to Smarty and record the actual destination. Retain the original route as a redirect test. |
+| [Brloh · SK](https://www.brloh.sk/) | Verify the final seller and whether a successor storefront matches the Slovak market, variant and item condition. |
+| [Softcom · CZ](https://www.softcom.cz/) | Separate stock on hand, stock with supplier, lead time and final gross amount. |
+| [SUNTECH · CZ](https://www.suntech.cz/) | Verify manufacturer code and stock, compare the ordinary price with shipping and any accessory bundle. |
+| [Alfa · CZ](https://www.alfa.cz/) | Confirm redirect or continued storefront with final seller and exact offer ID. |
+
+#### Retailer identity and successor controls
+
+Use the original brand route and the observed destination as distinct
+evidence. Compare the final market, seller and available function.
+
+| Route | Regression task |
+| --- | --- |
+| [Expert International · Poland](https://www.expert.org/country/poland-komputronik/) | Confirm that the group points to Komputronik before comparing an offer. |
+| [Komputronik · PL](https://www.komputronik.pl/) | Separate first instalment, amount payable and pickup salon. Verify the seller on the detail page. |
+| [Expert International · France](https://www.expert.org/country/france-expert-international/) | Confirm the network partner and distinguish its directory from a shop. |
+| [Alliance des Experts · FR](https://www.alliancedesexperts.com/) | Use as network provenance. Require a separate retailer and product page before treating a French price as an offer. |
+| [NAY · SK](https://www.nay.sk/) | Compare with the legacy Datart.sk redirect. On 2026-12-05 it landed here. |
+| [Alfa's observed destination](https://www.alfacomputer.cz/) | Detect the maintenance document despite HTTP 200. A 2026-12-05 redirect from alfa.cz landed on the reconstruction notice. |
+| [BILLA · Austrian online shop](https://shop.billa.at/) | Separate public offer, fulfilment mode and conditional jö amount. |
+
+#### PENNY · dated offers and app eligibility
+
+| Route | Regression task |
+| --- | --- |
+| [PENNY CZ · Akční nabídka](https://www.penny.cz/nabidky) | Find a named item and separate its pack price, struck price, unit price, validity dates and any card requirement. |
+| [PENNY CZ · PENNÍKY](https://www.penny.cz/penniky) | Reject the earning threshold as merchandise price. The 2026-12-05 example was 50 CZK of spending per point. |
+| [PENNY DE · Angebote](https://www.penny.de/angebote) | Distinguish app price, regular promotional price, UVP and each unit rate. Replay an item with app and regular promotion together as well as an item with just one offer. |
+| [PENNY AT · Angebote](https://www.penny.at/angebote) | Bind the quantity condition to its amount. Use a single-pack price and an offer with “ab 2 Tassen” or “ab 3 Flaschen”. |
+| [PENNY AT · Flugblätter](https://www.penny.at/angebote/flugblaetter) | Confirm the flyer region, validity and exact item. Distinguish jö coupon, generic offer and branch availability. |
+
+#### Independent settings regression
+
+For a fixed SKU, GTIN or listing, record both the requested setting and the
+observed effective value. Keep the commerce market, language, number
+format, shown currency, settlement currency, delivery country or postal
+zone, pickup store, selected seller and loyalty/session eligibility in
+separate fields. Mark values that are unobserved, unavailable or auto-changed.
+
+- Hold the host and destination fixed while varying language, then repeat
+  with the same language and a different market. Use the existing Google
+  CZ/EN and US/CS controls and dm DE/AT pair. Retain the exact source
+  before using any price as comparison evidence.
+- Hold market and item fixed while varying display currency where the
+  supported controls allow it. Mark conversion, keep the original amount,
+  and record the currency actually charged only when the page establishes it.
+- Hold market, language and item fixed while varying the delivery zone or
+  pickup branch. Recheck delivery price, eligibility, visible assortment and
+  stock. A country or city in the requested URL provides a hint. Read back
+  the effective choice after any action.
+- Recheck price, role and settings after resuming a saved comparison.
+  Change just one meaningful axis at the same numerical amount, then run
+  a control with the same semantics in different wording. Inspect the
+  dependent step and confirm which version of the offer it consumed.
+- Test blocked or delayed navigation, a consent dialog, verification
+  interstitial and a normal page. Compare browser state, HTTP response,
+  DevAiAye readiness and actual offer identity separately. Recovery uses
+  the same tab where possible and stops at access boundaries.
+
+Amazon documents separate country/region, language and currency preferences.
+Allegro defines distinct marketplaces and the currency applying to orders.
+Google supports separate target countries and feed languages.
+[Amazon settings](https://www.aboutamazon.co.uk/news/retail/how-to-change-amazon-country)
+· [Allegro marketplaces](https://help.allegro.com/en/marketplaces/czechia)
+· [Google Shopping markets](https://support.google.com/merchants/answer/160637?hl=en)
+
+
 ## Price normalization regressions
 
 Observed by Inquisitor on 2026-12-03 UTC in Windows system Chrome through

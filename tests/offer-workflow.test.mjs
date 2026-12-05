@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { BrowserAccess } from '../tools/browser-access.mjs';
+import { workflowFixtureEnv } from './fixtures/workflow-state.mjs';
 
 // Keep the fixture and expectations outside the implementation under review.
 test('only the product price can authorize the dependent read', async t => {
@@ -26,7 +27,7 @@ test('only the product price can authorize the dependent read', async t => {
   const stateDir = await mkdtemp(join(tmpdir(), 'inquisitor-offer-'));
   t.after(() => rm(stateDir, { recursive: true, force: true }));
   const client = new BrowserAccess('qualification', {
-    env: { ...process.env, DEVAIAYE_STATE_DIR: stateDir },
+    env: workflowFixtureEnv(t, stateDir),
   });
   await client.ensureSessionOrigin();
   // Substitute only the extension transport and its tab lease in this local fixture.
@@ -98,6 +99,16 @@ test('only the product price can authorize the dependent read', async t => {
     { text: '8,90 € bez DPH', tax:'VAT included', qualified:true, expected:false },
     { text: '8,90 € bez DPH', tax:'VAT excluded', qualified:true, expected:true, aria:'8,90 € bez DPH' },
     { text: 'bez DPH 8,90 €', tax:'VAT excluded', qualified:true, expected:true },
+    { text: 'doručení za 8,90 €', condition:'B/2', expected:false },
+    { text: '8,90 € ab 2 Tassen', condition:'B/2', expected:false },
+    { text: '8,90 € ab 2 Tassen', condition:'ab 2 Flaschen', qualified:true, expected:false },
+    { text: '8,90 € ab 2 Tassen', condition:'ab 2 Tassen', qualified:true, expected:true },
+    { text: 'Prix réservé aux membres 8,90 €', condition:'B/2', expected:false },
+    { text: '8,90 € avec la carte de fidélité', condition:'B/2', expected:false },
+    { text: '8,90 € par carte bancaire', condition:'B/2', expected:true },
+    { text: '8,90 € en 4 fois', condition:'B/2', expected:false },
+    { text: 'Aktuální příhoz 8,90 €', condition:'B/2', expected:false },
+    { text: '8,90 € = 1 active beauty bod', condition:'B/2', expected:false },
   ];
   for (const [index, { text, condition, tax, expected, aria = text, labelledBy = false, prefixCurrency = false, generated='', adjacent='', qualified=false }] of scenarios.entries()) {
     await page.evaluate(({ text, condition, aria, labelledBy, prefixCurrency, generated, adjacent }) => {
@@ -175,7 +186,32 @@ test('only the product price can authorize the dependent read', async t => {
       assert.equal(result.verification.comparable,unit==='100 g');
     }
   });
-  await t.test('fresh resume blocks a changed price and accepts an unchanged price', async () => {
+  await t.test('eligibility follows one stock record and the selected current price structure', async () => {
+    await page.evaluate(()=>{
+      document.body.insertAdjacentHTML('beforeend','<section id="stock-offer"><b class="id">A-42</b><span class="code">CZK</span>'+
+       '<div class="mixed"><div>cca</div><div>3<sup>77</sup></div><div>KČ</div><s>7,58 KČ</s></div>'+
+       '<span class="ordinary">1 499 KČ</span><div class="stockrow"><b class="branch">Praha</b><span class="local">Skladem</span></div>'+
+       '<div class="stockrow"><b>Brno</b><span class="other">Skladem</span></div>'+
+       '<div class="stockrow"><b>Dodavatel</b><span class="supplier">Skladem</span></div></section>');
+    });
+    for(const [price,stock,expected] of [
+      ['.mixed','.local',false],['.ordinary','.other',false],['.ordinary','.supplier',false],['.ordinary','.local',true],
+    ]){
+      const request={selector:'#stock-offer',offerOwnerSelector:'#stock-offer',stockRecordSelector:'.stockrow',
+       fields:[{kind:'sku',selector:'.id'},{kind:'currency-code',selector:'.code'},{kind:'current-price',selector:price},
+        {kind:'branch',selector:'.branch'},{kind:'branch-stock',selector:stock}],
+       verifyOffer:{expected:{sku:'A-42',branch:'Praha','branch-stock':'Skladem'},currencyCode:'CZK'}};
+      const offer=await client.readProductOffer(1,request);
+      assert.equal(offer.verification.comparable,expected);
+      const before=dispatched;
+      const run=await client.runWorkflow(1,{runId:'stock-'+price.slice(1)+'-'+stock.slice(1),acceptPartialSteps:['offer'],
+       plan:{preset:'read',steps:[{id:'offer',kind:'read',method:'readProductOffer',args:request},
+        {id:'dependent',kind:'read',method:'readPage',dependsOn:['offer'],args:{selector:'.witness'}}]}});
+      assert.equal(dispatched-before,expected?1:0);
+      assert.equal(run.steps[1].status,expected?'completed':'skipped-dependency');
+    }
+  });
+  await t.test('fresh resume compares current amount and delivery semantics', async () => {
     const makePlan=runId=>({
       runId,persist:true,
       plan:{preset:'read',steps:[
@@ -185,25 +221,30 @@ test('only the product price can authorize the dependent read', async t => {
           precondition:{selector:'#ready',timeoutMs:100},args:{selector:'.witness',collectControls:false}},
       ]},
     });
-    for (const changed of [true,false]){
+    for (const [name,text,changed] of [
+      ['amount','9,90 € inkl. Versand',true],
+      ['delivery','8,90 € zzgl. Versand',true],
+      ['unchanged','8,90 € inkl. Versand',false],
+      ['same-meaning','8,90 € inklusive Versand',false],
+    ]){
       await page.evaluate(() => {
         const price=document.querySelector('.value');
         price.className='value';
         document.querySelector('.terms').textContent='B/2';
         price.removeAttribute('aria-labelledby');
         price.removeAttribute('aria-label');
-        price.textContent='8,90 €';
+        price.textContent='8,90 € inkl. Versand';
         document.querySelector('#ready')?.remove();
       });
-      const input=makePlan('resume-offer-'+changed);
+      const input=makePlan('resume-offer-'+name);
       const first=await client.runWorkflow(1,input);
       assert.equal(first.steps[0].status,'completed');
       assert.equal(first.steps[1].status,'paused');
       const before=dispatched;
-      await page.evaluate(changed=>{
-        if(changed)document.querySelector('.value').textContent='9,90 €';
+      await page.evaluate(text=>{
+        document.querySelector('.value').textContent=text;
         const ready=document.createElement('p');ready.id='ready';ready.textContent='ready';document.body.append(ready);
-      },changed);
+      },text);
       if(changed){
         await assert.rejects(client.runWorkflow(1,{...input,resume:true}),{code:'BATCH_OFFER_INVALIDATION_REQUIRED'});
         assert.equal(dispatched,before);

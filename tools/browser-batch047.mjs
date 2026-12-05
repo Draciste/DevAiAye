@@ -20,7 +20,7 @@ import {formCleanupReceipt058,formFailureReason058} from './browser-routine.mjs'
 import {errorFeedback076,findTimedFailure076,workflowActionFailure076,workflowCleanupHistory076,workflowReadRecovery076,workflowReconciliationReceipt076} from './feedback076.mjs';
 import {projectDiagnosticsCleanup,projectFocusWatchCleanup,unverifiedFocusRelease} from './browser-diagnostics.mjs';
 import {redactError} from './error-redaction.mjs';
-import {validateProductOffer} from './browser-product-offer.mjs';
+import {comparableOfferSnapshot,validateProductOffer} from './browser-product-offer.mjs';
 
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const idOK=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(x);
@@ -246,9 +246,8 @@ export const batch047Methods={
      if(record.method==='readProductOffer'&&args.verifyOffer?.resumePolicy==='revalidate'&&pendingDependencies.has(record.id)){
       const saved=await readResult(record),current=await client.readProductOffer(tabId,args);
       checkClaim();
-      const summary=offer=>[offer?.prices?.['current-price']?.values,offer?.verification?.currencyCode,offer?.publicVariant];
       if(saved?.verification?.comparable!==true||current.verification?.comparable!==true||
-          JSON.stringify(summary(saved))!==JSON.stringify(summary(current)))
+          JSON.stringify(comparableOfferSnapshot(saved))!==JSON.stringify(comparableOfferSnapshot(current)))
        throw fail('BATCH_OFFER_INVALIDATION_REQUIRED',`Offer step ${record.id} needs explicit batchInvalidate before use. Current and saved evidence do not agree.`);
      }
      if(record.method==='waitForState'){

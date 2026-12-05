@@ -9,7 +9,7 @@ import {select057,selectReceiptCode057,selectBySchema057,selectValueSchema057} f
 import {createHash,randomUUID} from 'node:crypto';
 import {originalClaimGuard083} from './claim-guard083.mjs';
 import {dataProperty066} from './data-boundary066.mjs';
-import {unsatisfiedBaselineSchema078,validateAudit078} from './audit078.mjs';
+import {postconditionSchema078,unsatisfiedBaselineSchema078,validateAudit078} from './audit078.mjs';
 import {fieldRuntimeSource,visibleTextPredicate} from './field-runtime.mjs';
 import {pageContentTrust108} from './page-safety108.mjs';
 import {runTargetRead as read} from './browser-read-failure.mjs';
@@ -197,7 +197,15 @@ export async function observePostcondition075(target,p,predicate){
   const identity=()=>target.evaluate(()=>({url:location.href,document:String(performance.timeOrigin)}));
   const before=typeof target.evaluate==='function'?await identity():null;
   const unchanged=async()=>{if(!before)return true;const after=await identity();return before.url===after.url&&before.document===after.document;};
-  if(p.url!==undefined&&(before?before.url:target.url())!==p.url)return await unchanged()?{matched:false,complete:true,reason:'url-not-matched'}:{matched:null,complete:false,reason:'source-changed'};
+  if(p.url!==undefined){
+   const current=before?before.url:target.url();
+   let matched=current===p.url;
+   if(p.urlMatch==='origin-path'){
+    const observed=new URL(current),expected=new URL(p.url);
+    matched=observed.origin===expected.origin&&observed.pathname===expected.pathname;
+   }
+   if(!matched)return await unchanged()?{matched:false,complete:true,reason:'url-not-matched'}:{matched:null,complete:false,reason:'source-changed'};
+  }
   if(p.selector===undefined)return await unchanged()?{matched:true,complete:true}:{matched:null,complete:false,reason:'source-changed'};
   const loc=target.locator(p.selector),count=await loc.count();
   if(p.count!==undefined||p.atLeast!==undefined||count!==1){
@@ -226,7 +234,21 @@ function locatorSpec(spec, fallback){
  else expr=`${base}.getByText(${scriptValue(spec.text)},{exact:true})`;
  return spec.nth===undefined?expr:`${expr}.nth(${spec.nth})`;
 }
-function postcondition(p){if(!p||typeof p!=='object'||Array.isArray(p))throw new Error('Explicit postcondition required');const keys=Object.keys(p);if(keys.some(k=>!['selector','text','url','attribute','value','count','atLeast'].includes(k))||!keys.length)throw new Error('Invalid postcondition');if(p.selector!==undefined)selector(p.selector,'postcondition selector');if(p.text!==undefined&&(typeof p.text!=='string'||!p.text||!withinCodePoints(p.text,4096)||!p.selector))throw new Error('Postcondition text requires selector');assertions(p);if(p.url!==undefined&&(typeof p.url!=='string'||!p.url||!withinCodePoints(p.url,8192)))throw new Error('Invalid postcondition URL');}
+function postcondition(p){
+ if(!p||typeof p!=='object'||Array.isArray(p))throw new Error('Explicit postcondition required');
+ const keys=Object.keys(p);
+ if(!keys.length||keys.some(k=>!['selector','text','url','urlMatch','attribute','value','count','atLeast'].includes(k)))throw new Error('Invalid postcondition');
+ if(p.selector!==undefined)selector(p.selector,'postcondition selector');
+ if(p.text!==undefined&&(typeof p.text!=='string'||!p.text||!withinCodePoints(p.text,4096)||!p.selector))throw new Error('Postcondition text requires selector');
+ assertions(p);
+ if(p.url!==undefined&&(typeof p.url!=='string'||!p.url||!withinCodePoints(p.url,8192)))throw new Error('Invalid postcondition URL');
+ if(p.urlMatch!==undefined&&(p.url===undefined||!['exact','origin-path'].includes(p.urlMatch)))throw new Error('URL matching mode requires an explicit URL');
+ if(p.urlMatch==='origin-path'){
+  const expected=URL.parse(p.url);
+  if(!expected||!['http:','https:'].includes(expected.protocol)||expected.username||expected.password||expected.search||expected.hash)
+   throw new Error('origin-path requires a full HTTP(S) URL with no credentials, query or fragment');
+ }
+}
 function assertions(p){
  if(p.attribute!==undefined){const a=p.attribute;if(!a||typeof a!=='object'||Array.isArray(a)||Object.keys(a).some(k=>!['name','value'].includes(k))||typeof a.name!=='string'||! /^[a-zA-Z_:][a-zA-Z0-9_.:-]{0,127}$/.test(a.name)||typeof a.value!=='string'||!withinCodePoints(a.value,4096)||!p.selector)throw new Error('Invalid attribute assertion');}
  if(p.value!==undefined&&(typeof p.value!=='string'||!withinCodePoints(p.value,4096)||!p.selector))throw new Error('Invalid value assertion');
@@ -240,7 +262,7 @@ export function validateWaitForState(options={}){
   assertions({selector:sel,text,attribute,value,count,atLeast});if(text!==undefined&&(typeof text!=='string'||!text||!withinCodePoints(text,4096)||!sel))throw new Error('Text requires a selector');if(expectedURL!==undefined&&(typeof expectedURL!=='string'||!expectedURL||!withinCodePoints(expectedURL,8192)))throw new Error('Invalid expectedURL');if(!sel&&!expectedURL&&!ready&&!empty&&!error&&!login&&!challenge&&!loading)throw new Error('At least one predicate required');positive(timeoutMs,'timeoutMs',30000);positive(pollMs,'pollMs',5000);
   return {selector:sel,text,attribute,value,count,atLeast,expectedURL,ready,empty,error,login,challenge,loading,timeoutMs,pollMs};
 }
-export const workflowSchemas={scrollPage:{type:'object',additionalProperties:false,properties:{id:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,96}$'},selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},rowWitness:{type:'object',additionalProperties:false,required:['selector','keyAttribute'],properties:{selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},keyAttribute:{type:'string',pattern:'^(?:id|aria-rowindex|data-[a-zA-Z0-9_-]{1,64})$'}}},deltaX:{type:'integer',minimum:-100000,maximum:100000},deltaY:{type:'integer',minimum:-100000,maximum:100000},timeoutMs:{type:'integer',minimum:1,maximum:30000},postcondition:{type:'object',additionalProperties:false,minProperties:1,properties:{selector:{type:'string',minLength:1,maxLength:4096},text:{type:'string',minLength:1,maxLength:4096},url:{type:'string',minLength:1,maxLength:8192},attribute:{type:'object',additionalProperties:false,required:['name','value'],properties:{name:{type:'string',pattern:'^[a-zA-Z_:][a-zA-Z0-9_.:-]{0,127}$'},value:{type:'string',maxLength:4096}}},value:{type:'string',maxLength:4096},count:{type:'integer',minimum:0,maximum:10000},atLeast:{type:'integer',minimum:1,maximum:10000}}}},anyOf:[{required:['deltaX'],properties:{deltaX:{not:{const:0}}}},{required:['deltaY'],properties:{deltaY:{not:{const:0}}}}]}};
+export const workflowSchemas={scrollPage:{type:'object',additionalProperties:false,properties:{id:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,96}$'},selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},rowWitness:{type:'object',additionalProperties:false,required:['selector','keyAttribute'],properties:{selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},keyAttribute:{type:'string',pattern:'^(?:id|aria-rowindex|data-[a-zA-Z0-9_-]{1,64})$'}}},deltaX:{type:'integer',minimum:-100000,maximum:100000},deltaY:{type:'integer',minimum:-100000,maximum:100000},timeoutMs:{type:'integer',minimum:1,maximum:30000},postcondition:postconditionSchema078},anyOf:[{required:['deltaX'],properties:{deltaX:{not:{const:0}}}},{required:['deltaY'],properties:{deltaY:{not:{const:0}}}}]}};
 export function validateReadPageOptions(options={}){
  validateAudit078('readPage',options);
  const {selector:sel='body',target:spec,exclude=[],includeFormValues=false,gridPage=null,collectControls=gridPage===null,maxNodes=10000,maxChars=16000,maxItems=100,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,visualInventory=0,visualTypes,widgetState=false,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw',textBlocks=false,compactWhitespace=false,requireResolved=[]}=options;
@@ -296,7 +318,9 @@ export const workflowMethods={
  },
  async readPage(tabId,options,transport){
   const {locator,req,defaultScope,selectorField}=validateReadPageOptions(options);
-  const {readinessHint=false,tableInventory=false,publicResearch=false}=options??{};
+  const {readinessHint=false,tableInventory=false,publicResearch=false,linkContext=false}=options??{};
+  if(typeof linkContext!=='boolean'||linkContext&&!req.collectControls)throw Error('linkContext requires control collection');
+  req.linkContext=linkContext;
   if(publicResearch){
    if(defaultScope||['html','body',':root','*'].includes(req.selector.trim().toLowerCase())&&options?.target===undefined||req.includeFormValues)
     throw Object.assign(Error('Public research requires an explicit content scope and omits form values'),{code:'READ_PUBLIC_SCOPE_REQUIRED',dispatch:'not-attempted',effectUnknown:false});
@@ -397,7 +421,11 @@ export const workflowMethods={
    if(sample&&orig?.document===sample.before?.document&&end?.document===sample.after?.document&&
       orig?.url===sample.before?.url&&end?.url===sample.after?.url&&orig?.url===end?.url&&result.identity?.document===end?.document){
     const observed=assessReadiness084(sample);
-    output.readinessHint={state:observed.state,hints:observed.hints,coverage:observed.coverage,meaning:'One shot sampled after the read on the same document. No waiting or task success claimed.'};
+    output.readinessHint={state:observed.state,hints:observed.hints,coverage:observed.coverage,
+     http:observed.navigationTiming??result.navigationTiming??{status:null,source:'unavailable'},
+     document:{readyState:sample.readyState??null,coverage:coverage?.endReason??null,textObserved:!!result.text?.trim()},
+     task:{state:'not-checked',next:{method:'browser.pageReadiness',reuseClaim:true,requires:'Set a goal for the intended content.'}},
+     meaning:'One shot sampled after the read on the same document. Navigation response, sampled render and task success are separate.'};
    }else output.readinessHint={state:'source-unavailable-or-changed'};
   }
   if(tableInventory&&output.grid){
@@ -556,6 +584,9 @@ return {${selection?'selection,':''}verified:true,dispatch:'completed',postcondi
        &&['selector-not-found','not-visible','text-not-matched','attribute-not-matched','count-mismatch'].includes(reason)
        &&(popup?.inlineHoverHandler===true||popup?.menuControl===true)){
      e.actionFollowup=popup.inlineHoverHandler===true?'inline-hover-handler':'menu-control';
+     e.actionRecovery=actionRecovery076(e);
+    }else{
+     e.actionFollowup='same-tab-read';
      e.actionRecovery=actionRecovery076(e);
     }
    }else if(e?.effectUnknown===true){

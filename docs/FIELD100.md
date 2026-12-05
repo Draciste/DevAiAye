@@ -222,7 +222,11 @@ access marker. An HTTP response and a product match are separate
 observations. If a selected field is unresolved, use the same-card
 `nextStep` to recheck the original claims and their identity anchors.
 
-For grouped and decimal amounts, the reader uses the currency's minor-unit precision and retains the original field text. If both separators are plausible, supply a known BCP 47 tag in `priceLocale` or inspect the field's declared language. An unsupported or ambiguous format stays unresolved. A separated minor unit can be verified against a visible fraction element or a matching label on the very same node. The candidate records this evidence. Keep seller, branch, delivery charge, order limit and loyalty points as distinct fields on the selected card.
+For grouped and decimal amounts, the reader uses the currency's minor-unit precision and retains the original field text. If both separators are plausible, supply a known BCP 47 tag in `priceLocale` or inspect the field's declared language. An unsupported or ambiguous format stays unresolved. A separated minor unit can be verified against a visible fraction element or a matching label on the very same node. The candidate records this evidence. When a selected container mixes a visible struck amount with other price text, narrow the current and former price fields to separate nodes.
+
+Keep seller, branch, delivery charge, order limit and loyalty points as distinct fields. A verified `branch-stock` requires a matched `branch` in the same stock record. Use `stockRecordSelector` when stock and branch labels are nested in distinct wrappers of the same record. Explicit supplier or central-stock evidence blocks branch-stock verification. Supply market, delivery-area, fulfilment, billing-currency, account-status, membership, stock-source and validity fields only when the page presents the corresponding evidence. The `purchaseContext` projection reports the actually selected fields. Treat document language and price format independently from those values.
+
+For `resumePolicy:"revalidate"`, verify the current amount and the saved evidence for delivery, conditions, units, tax and selected fulfilment fields. A meaningful change in observed evidence requires explicit invalidation before pending dependents run. Qualify label changes against their meaning when supported, for example equivalent shipping labels and numerically equal delivery charges.
 
 ## Widget state and tables
 
@@ -321,6 +325,14 @@ the top-level source are independently checked.
 Use `readinessHint:true` for a one-shot readiness sample on the same document, or
 `tableInventory:true` for bounded table owners and header samples. A unique
 light-DOM ID can provide a selector hint. Verify that selector before use.
+Readiness reports HTTP timing, the sampled document and the task status
+separately. For an unnamed offer link, `linkContext:true` with control
+collection can supply a bounded image-alt or enclosing-heading hint.
+Confirm the actual link, its owner and the resulting item ID before treating it
+as an offer. For a known item detail you can use
+`postcondition:{url:"https://example.test/offer/42",urlMatch:"origin-path"}`
+when a query or fragment carries no relevant state. Use the exact URL mode
+when query values identify a variant or other required state.
 For public product research in a signed-in profile, select the product area
 and optionally use `publicResearch:true`. It excludes ordinary header and
 navigation markup and omits form values. Personalized content can still appear

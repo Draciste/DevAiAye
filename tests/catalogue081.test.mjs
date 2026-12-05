@@ -135,6 +135,9 @@ test('natural-language hints retain exact method and selected surface',()=>{
  for(const [query,id] of [
   ['číst rámec','browser.readFrame050'],['viditelné odkazy','browser.readPage'],
   ['zjisti cenu produktu a sklad pobočky','browser.readProductOffer'],
+  ['Preis Produkt Händler Lagerbestand','browser.readProductOffer'],
+  ['prix du produit et disponibilité en magasin','browser.readProductOffer'],
+  ['dostupnosť podľa PSČ','browser.readProductOffer'],
   ['audit přístupnosti','browser.auditParityAccessibility'],['verify action outcome','browser.waitForState'],
  ]){
   const found=describeCatalogue({query,surface:'mcp'});
@@ -142,6 +145,8 @@ test('natural-language hints retain exact method and selected surface',()=>{
   assert.ok(found.items.every(row=>row.invoke?.mcp),query);
  }
  assert.equal(describeCatalogue({query:'viditelné odkazy',family:'addons'}).matched,0);
+ assert.deepEqual(detail('browser.readPage').invoke.mcp.exampleArguments.request.options,
+  {selector:'main',collectControls:false,urlMode:'path'});
 });
 
 test('ARIA field rejection and typed-name guidance survive MCP error projection',async()=>{

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {closeHttpFixture} from './fixtures/close-http-server.mjs';
+import {workflowFixtureEnv} from './fixtures/workflow-state.mjs';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {once} from 'node:events';
@@ -285,7 +286,7 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
   process.env.HOME=directory;
   t.after(()=>{if(home===undefined)delete process.env.HOME;else process.env.HOME=home;});
  }
- const client=new BrowserAccess('release-local-page',{env:{...process.env,DEVAIAYE_STATE_DIR:directory,LOCALAPPDATA:directory,XDG_STATE_HOME:directory}});
+ const client=new BrowserAccess('release-local-page',{env:workflowFixtureEnv(t,directory)});
  client.leases.set(1,{claimGeneration:'fixture',connectionDocument:'fixture'});
  client.info=async()=>({extensionVersion:'0.0.0',connectionDocument:'fixture'});
  client.targetCode=async(_tab,body)=>body;

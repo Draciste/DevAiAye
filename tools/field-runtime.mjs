@@ -10,7 +10,7 @@ export const fieldRuntimeSource=`((request,root)=>(${fieldRuntime.toString()})(r
 
 // Runs in the page: never builds whole-region text before applying bounds.
 export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
- const {selector,exclude,maxNodes,maxChars,maxItems,includeFormValues,collectControls=true,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,visualInventory=0,visualTypes,gridPage=null,gridBinding,widgetState=false,listboxOptions=false,activeOptionId=null,activeOptionElement=null,controlledGridSource=null,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw',textBlocks=false,compactWhitespace=false,requireResolved=[],tableInventory=false}=request;
+ const {selector,exclude,maxNodes,maxChars,maxItems,includeFormValues,collectControls=true,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,visualInventory=0,visualTypes,gridPage=null,gridBinding,widgetState=false,listboxOptions=false,activeOptionId=null,activeOptionElement=null,controlledGridSource=null,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw',textBlocks=false,compactWhitespace=false,requireResolved=[],tableInventory=false,linkContext=false}=request;
  let root=suppliedRoot;
  if(!root)try{root=document.querySelector(selector);}catch{return {error:'invalid_selector',selectorField:'selector'};}
  for(const [index,s] of exclude.entries())try{document.querySelector(s);}catch{return {error:'invalid_selector',selectorField:'exclude/'+index};}
@@ -49,6 +49,24 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
  const rendered=e=>{if(!e)return false;for(let n=e;n;n=parent(n)){const s=getComputedStyle(n);if(s.display==='none'||s.contentVisibility==='hidden')return false;if(s.display!=='contents'&&typeof n.checkVisibility==='function'&&!n.checkVisibility({contentVisibilityAuto:true,visibilityProperty:false,opacityProperty:false}))return false;if(n!==e&&n.tagName==='DETAILS'&&!n.open){let child=e;while(child&&parent(child)!==n)child=parent(child);if(!child||child!==Array.from(n.children||[]).find(c=>c.tagName==='SUMMARY'))return false;}}return true;};
  const layoutVisible=el=>{if(!el||!rendered(el))return false;const style=getComputedStyle(el),r=el.getBoundingClientRect();return style.visibility!=='hidden'&&style.visibility!=='collapse'&&(style.display==='contents'||r.width>0&&r.height>0);};
  const excludedAncestor=start=>{let n=start;const seen=new Set();while(n&&!seen.has(n)){seen.add(n);if(n.nodeType===1&&exclude.some(s=>n.matches(s)))return true;n=n.assignedSlot||n.parentNode||(n.getRootNode?.().host)||null;}return false;};
+ let linkContextSamples=0;
+ // This hint is attached to one observed anchor. It never substitutes for
+ // its browser-derived accessible name or a verified item association.
+ function sampleLinkContext(item,node){
+  if(linkContextSamples>=16||item['aria-label']||item.title||node.firstChild?.nodeType===3&&
+     node.firstChild.nodeValue.slice(0,160).trim()||!layoutVisible(node))return;
+  linkContextSamples++;
+  const image=node.querySelector('img[alt]');
+  const owner=node.closest('article,li,[data-item-id],[data-product-id],[data-offer-id]');
+  const heading=owner&&root.contains(owner)?owner.querySelector('h2,h3,h4,[role=heading]'):null;
+  for(const [key,element,value] of [
+   ['imageAltHint',image,image?.getAttribute('alt')],
+   ['enclosingHeadingHint',heading,heading?.firstChild?.nodeValue],
+  ]){
+   if(element&&value&&layoutVisible(element)&&!excludedAncestor(element))
+    controlField(item,key,value.slice(0,160).trim().toWellFormed());
+  }
+ }
  const rows=[],gridRows=new Map(),gridCells=new Map(),gridOwners=new Map(),activeItems=[],visuals=[],pageRows=new WeakSet();
  const rowOffset=gridPage?.cursor?.offset??gridPage?.offset??0;
  let gridOmitted=false,activeItemsOmitted=false,activeReferenceUnresolved=false,gridTextOmitted=false,rowOrdinal=0,moreRows=false,gridChars=0,visualOmitted=false,visitedCells=0;
@@ -556,7 +574,10 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
     if(key==='aria-label'||key==='title')o[key]=clip(value);
     else controlField(o,key,key==='href'?urlValue(value,document.baseURI||location.href):value);
    }
-   if(node.tagName==='A'&&node.href)controlField(o,'resolvedHref',urlValue(node.href));
+   if(node.tagName==='A'&&node.href){
+    controlField(o,'resolvedHref',urlValue(node.href));
+    if(linkContext)sampleLinkContext(o,node);
+   }
    if(includeFormValues&&/^(INPUT|TEXTAREA|SELECT)$/.test(node.tagName)&&String(node.getAttribute('type')||'').toLowerCase()!=='password')o.value=clip(node.value);
    items.push(o);}
   }

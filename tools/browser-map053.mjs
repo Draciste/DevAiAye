@@ -75,7 +75,12 @@ export const map053Methods={
   const after=await this.identity(tabId);
   if(before.document!==after.document||before.url!==after.url||sample?.urlBefore!==before.url||sample?.urlAfter!==after.url||this.leases.get(tabId)!==lease)
    throw Object.assign(Error('Source changed during map observation'),{code:'MAP_SOURCE_CHANGED',dispatch:'observation-incomplete',effectUnknown:false,
-    diagnostic:{kind:'map-observation',reason:'source-changed',next:'Verify the currently claimed document and take a new passive sample of the same panel before repeating any map action.'}});
+    diagnostic:{kind:'map-observation',reason:'source-changed',
+     sourceRelation:this.leases.get(tabId)!==lease?'claim-changed':before.document!==after.document?'document-changed':
+      before.url!==after.url?'same-document-url-changed':'renderer-source-unverified',
+     next:'Revalidate the original claim. Take a new passive sample of the currently displayed map or panorama before repeating any input.',
+     ...(this.leases.get(tabId)===lease?{nextStep:{method:'browser.readPage',tabId,reuseClaim:true,
+      options:{selector:'body',collectControls:false,urlMode:'path',visualContentHint:true,maxNodes:1200,maxChars:1800}}}:{})}});
   const observed=sample.fields;
   const values={};for(const name of fields)values[name]=observed[name]??{status:'unknown',reason:'not-requested'};
   return {kind:'map053-state',evidence:{controls:'selected-DOM-fields',scene:'not-established',rendering:'not-established',timeSemantics:{requestedPeriod:'requested-selection',captureDate:'observed-label-not-independent-imagery-date',daylight:'UI-or-simulation-setting-not-imagery-capture-time'}},source:{tabId,document:after.document,url:after.url,observedAt:new Date().toISOString()},fields:q.detail==='full'?values:observed,...(sample.tiles?{tiles:sample.tiles}:{}),coverage:{visibilityCriterion:'nonzero layout box; own computed display != none and visibility == visible',opacity:'not-used-as-filter',occlusion:'not-checked',renderedPixels:'not-established',ancestorStyles:'not-independently-traversed',scope:'caller-selected main-document DOM fields'},rendering:'unknown: DOM or app state does not establish rendered pixels',limitations:['Caller-selected DOM fields satisfying the stated layout criterion only; opacity and occlusion are not evaluated, so an observed field does not establish readable pixels. No URL interpretation or provider detection.','Requested period, capture date and daylight are independent fields.']};

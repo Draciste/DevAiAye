@@ -5,7 +5,7 @@ const named = {kč:'CZK',zł:'PLN',ft:'HUF',円:'JPY','€':'EUR','£':'GBP','�
   'us$':'USD','ca$':'CAD','c$':'CAD','au$':'AUD','a$':'AUD','nz$':'NZD','hk$':'HKD','sg$':'SGD','s$':'SGD','mx$':'MXN','r$':'BRL','د.إ':'AED','ر.س':'SAR','د.ك':'KWD',rm:'MYR',rp:'IDR'};
 // Currency symbols shared by multiple markets remain unresolved as ISO codes.
 export const currencyCode = value => iso.has(value) ? value : Object.hasOwn(named,value.toLowerCase()) ? named[value.toLowerCase()] : null;
-const spellings=['Kč','kč','zł','ZŁ','Ft','FT','kr','Fr\\.','Rp','RM','円','د\\.إ','ر\\.س','د\\.ك'];
+const spellings=['[Kk][Čč]','[Zz][Łł]','Ft','FT','kr','Fr\\.','Rp','RM','円','د\\.إ','ر\\.س','د\\.ك'];
 // Unknown uppercase labels such as DPH must not consume the number before
 // the scanner gets a chance to see its explicitly printed suffix currency.
 const isoToken=[...iso].join('|');

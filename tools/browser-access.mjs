@@ -1343,7 +1343,9 @@ export class BrowserAccess {
       }
       reason=closed?.verification?.state==='present'?'still-present':'verification-unavailable';
       closeEvidence={phase:closed?.closePhase??'unverified',verification:closed?.verification?.state??'unverified',
-       ...(closed?.dialog?.type==='beforeunload'?{dialog:'beforeunload-observed'}:{}),
+       ...(closed?.dialog?.type==='beforeunload'?{dialog:'beforeunload-observed',decision:'preserve-or-close',
+        recovery:{tabId:lease.tabId,observeOnly:'closeOwned with verifyAbsent:true',
+         keepPage:{action:'release',tabId:lease.tabId,preserveOwned:true}}}:{}),
        next:'Observe the original tab and its close status before retrying. If Chrome is showing a leave confirmation, check for unsaved work. Use release with preserveOwned:true to keep the page, then detach.'};
      }catch(e){reason=typeof e.code==='string'&&/^[A-Z][A-Z0-9_]{0,95}$/.test(e.code)?e.code:'close-unverified';}
     }

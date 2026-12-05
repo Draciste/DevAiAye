@@ -48,7 +48,8 @@ test('actual stdio MCP returns qualified contracts and rejects missing or mispla
  }
  let r=await call('devaiaye_schema',{method:'browser.readPage'});
  assert.equal(r.isError,undefined);assert.equal(value(r).id,'browser.readPage');
- assert.deepEqual(value(r).mcp.exampleArguments,{session:'session-id',action:'dev',tabId:1,request:{method:'readPage'}});
+ assert.deepEqual(value(r).mcp.exampleArguments,{session:'session-id',action:'dev',tabId:1,
+  request:{method:'readPage',options:{selector:'main',collectControls:false,urlMode:'path'}}});
  const partial=value(await call('devaiaye_catalog',{query:'openDOMWatch readPage fixturemissingword',surface:'mcp'}));
  assert.equal(partial.matched,0);
  assert.ok(partial.suggestions.some(({id})=>id==='browser.readPage'));

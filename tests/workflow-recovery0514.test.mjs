@@ -9,6 +9,7 @@ import {makeNavigationReceipt072} from '../tools/navigation-receipt072.mjs';
 import {mcpErrorResult} from '../tools/mcp-result.mjs';
 import {createResultDelivery} from '../tools/result-delivery049.mjs';
 import {readWorkflowRun084} from '../tools/run-evidence084.mjs';
+import {workflowFixtureEnv} from './fixtures/workflow-state.mjs';
 
 const tabId=1;
 const identity={url:'https://example.test/offer',document:'top-document'};
@@ -21,7 +22,7 @@ const baseRead={kind:'page-read',identity,coverage:{endReason:'end-of-scope'},te
 async function fixture(t){
  const directory=await mkdtemp(join(tmpdir(),'devaiaye-workflow-recovery-'));
  t.after(()=>rm(directory,{recursive:true,force:true}));
- const client=new BrowserAccess('recovery-test',{env:{...process.env,DEVAIAYE_STATE_DIR:directory}});
+ const client=new BrowserAccess('recovery-test',{env:workflowFixtureEnv(t,directory)});
  await client.ensureSessionOrigin();
  const lease={owned:true,tabId,creationId:'original',claimGeneration:'generation',connectionDocument:'connection'};
  client.leases.set(tabId,lease);
