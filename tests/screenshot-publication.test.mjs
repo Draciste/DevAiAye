@@ -178,7 +178,8 @@ test('stdio MCP keeps the same session status available while four captures are 
   };
   await start(session);
   const before=value(await call(session,'sessionStatus'));
-  assert.deepEqual(before.operation,{action:'dev',method:'captureParityVisual',tabId:1,startedAt:before.operation.startedAt});
+  assert.match(before.operation.id,/^[a-f0-9-]{36}$/);
+  assert.deepEqual(before.operation,{action:'dev',id:before.operation.id,method:'captureParityVisual',tabId:1,startedAt:before.operation.startedAt});
   assert.equal(before.state,'busy');
   for(const other of sessions.slice(1))await start(other);
   const full=await call(session,'sessionStatus');

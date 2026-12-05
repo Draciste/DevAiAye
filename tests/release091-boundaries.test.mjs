@@ -99,6 +99,25 @@ test('transport distinguishes failed preparation and OS start from uncertainty a
  assert.equal(await nativeCommand('fixture091',['run-code','async()=>42'],{root}),42);
 });
 
+test('native dialog CLI preserves a bounded reply without claiming that the modal closed',async t=>{
+ const root=await temp(t),cli=path.join(root,'runtime','node_modules','@playwright','cli');
+ await mkdir(cli,{recursive:true});
+ await writeFile(path.join(cli,'playwright-cli.js'),`
+  const raw=process.argv.includes('--report-text')?{text:"Fixture page content"}:{};
+  if(process.argv.includes('--error'))Object.assign(raw,{isError:true,error:"No dialog visible"});
+  process.stdout.write(JSON.stringify(raw));
+  if(process.argv.includes('--nonzero'))process.exitCode=1;
+ `);
+ for(const args of [['dialog-dismiss'],['dialog-accept','--report-text']]){
+  const reply=await nativeCommand('dialog-envelope',args,{root});
+  assert.equal(reply.kind,'playwright-dialog-command');
+  assert.equal(reply.dialogEffect,'unverified');
+  assert.ok(!JSON.stringify(reply).includes('Fixture page content'));
+ }
+ for(const args of [['dialog-dismiss','--error'],['dialog-dismiss','--nonzero'],['run-code','async()=>42']])
+  await assert.rejects(nativeCommand('dialog-envelope',args,{root}),{code:'TRANSPORT_RESULT_UNAVAILABLE'});
+});
+
 test('an owned tab survives verified non-dispatch of its navigation',async t=>{
  const root=await temp(t),client=new BrowserAccess('open-fixture091',{root});
  let creations=0,navigation=0;

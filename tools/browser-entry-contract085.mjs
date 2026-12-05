@@ -5,7 +5,7 @@ export const browserActions085=Object.freeze(Object.fromEntries(Object.entries({
  open:{required:['url'],optional:['waitUntil','progressive','readiness','dispatchBudgetMs','navigationTimeoutMs']},
  tabs:{required:[],optional:[]},sessionStatus:{required:[],optional:[]},claim:{required:['tabId'],optional:[]},
  dev:{required:['request'],optional:['tabId']},
- closeOwned:{required:['tabId'],optional:['verifyAbsent']},release:{required:['tabId'],optional:['preserveOwned']},detach:{required:[],optional:[]}
+ closeOwned:{required:['tabId'],optional:['verifyAbsent','closeDialog','controlTabIndex']},release:{required:['tabId'],optional:['preserveOwned']},detach:{required:[],optional:[]}
 }).map(([k,v])=>[k,Object.freeze({required:Object.freeze(['session','action',...v.required]),allowed:Object.freeze(['session','action',...v.required,...v.optional])})])));
 const libraryActions = new Map([['discover','tabs'], ['developerFeature','dev']]);
 export function browserActionForMethod(name) {
@@ -37,6 +37,11 @@ const wrapperProperties={
  dispatchBudgetMs:{type:'integer',minimum:1,maximum:180000},
  navigationTimeoutMs:{type:'integer',minimum:1,maximum:300000},
  verifyAbsent:{type:'boolean'},preserveOwned:{const:true,description:'Explicitly relinquish an owned tab without closing it, for example to preserve unsaved work. Detach the session to end extension access.'},interactiveConsent:{type:'boolean'},
+ closeDialog:{type:'object',required:['ref','decision'],additionalProperties:false,properties:{
+  ref:{type:'string',pattern:'^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$'},
+  decision:{enum:['keep','discard'],description:'Keep cancels leaving. Discard confirms leaving and may lose unsaved changes.'}},
+  description:'Use the exact beforeunload reference from this original owned Page and pending close.'},
+ controlTabIndex:{type:'integer',minimum:0,maximum:Number.MAX_SAFE_INTEGER,description:'Explicitly select a different known Playwright CLI control tab by its current CLI index. May change foreground focus. The close target remains the original owned tabId.'},
  timeoutMs:{type:'integer',minimum:1000,maximum:180000},request:{type:'object'}
 };
 export function browserMcpInputSchema085(){

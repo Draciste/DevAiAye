@@ -51,16 +51,53 @@ separately. When native verification is needed, use an authorized source with
 the exact native identity. Several tabs can share a URL.
 
 A scoped close can return `closed:false` with `closePhase:awaiting-observation`
-or `awaiting-dialog`. The latter requires a witnessed `beforeunload` event.
+or `awaiting-dialog`. The latter carries a witnessed `beforeunload` event and,
+when still open, an exact `dialog.ref`. Use the original session and owned tab.
+
+- To cancel leaving while retaining the document, call `closeOwned` with
+  `closeDialog: {"ref":"<dialog.ref>","decision":"keep"}`. In CLI use
+  `close TABID --session SESSION --dialog-ref REF --dialog-decision keep`.
+  Read the same tab to confirm its state. `kept-open` permits a new explicit
+  close after saving or finishing the work.
+- If an already authorized external controller closes the dialog, check the
+  original creation again. `present-after-external-dialog` means the same Page
+  responded and its main frame did not navigate during the close attempt.
+  Playwright's event does not supply the external decision. The observation
+  re-arms a later explicit close without sending one.
+- When Playwright CLI's current Page blocks the provider command, use a known
+  separate control tab in the same CLI session. Take its current CLI index
+  from `tab-list` and specify `controlTabIndex` for MCP `closeOwned`, or
+  `--control-tab-index INDEX` for CLI `close`. This may change focus. Check
+  both tab identities first. The exact owned `tabId` remains the close target.
+  If there is no verified control tab, use a separately authorized diagnostic
+  route or let the user act on the witnessed dialog.
+- To confirm leaving, use `decision:"discard"` only for work that may be
+  discarded under the task's authorization. Verify closure of the original
+  creation afterward. A decision receipt can arrive before Page closure.
+- A timeout, an unavailable provider, and an observed dialog are different
+  outcomes. `commandObservation.modal` can describe a Playwright CLI refusal
+  on its current Page. Check its mapping to the requested tab. An already
+  authorized connection can use Playwright `dialog-dismiss`/`dialog-accept`
+  or DevTools `handle_dialog`, with independently identified targets. Playwright
+  CLI uses its current tab and DevTools uses its own `pageId`. For a mounted
+  HTML dialog, use the page's ordinary controls and verify their effect.
+
 When unresolved tabs block detach, `phases` separates already observed tab
 closures from the provider detach. Each available `closeEvidence` preserves
-the last close phase and the next safe recovery action.
+the last close phase and the next safe recovery action. The MCP session remains
+available for recovery and a subsequent detach.
 Check `verifyOwnedTabClosure070` with the original creation ID before proceeding.
-An unresolved operation may still finish. If Chrome shows a native dialog, use
-Computer Use to inspect the specific tab and protect its work. To preserve a
+An unresolved operation may still finish. Computer Use can independently inspect
+the exact browser dialog and its tab when provider evidence is unavailable. To preserve a
 task-owned tab, use CLI `release`, the library's `release(tabId)`, or MCP browser
 action `release` with `preserveOwned:true`. Then detach the original session. A
-browser request for new debugging permission is a separate dialog.
+new DevTools `--autoConnect` permission request is Chrome UI outside the page
+protocol and requires browser consent. Reuse an existing authorized route or
+use a disposable profile for diagnostic work that can run in isolation. Keep
+the connection phase and evidence about the page dialog separate.
+MCP `sessionStatus` reports the operation ID, local attachment phase and
+most recent operation receipt outside the ordinary per-session gate.
+`consentPrompt:unverified` calls for independent evidence of a native prompt.
 
 `startBrowserJob` validates summary, function syntax, supported options, limits,
 effect acknowledgement and any postcondition before reserving the job ID. Its

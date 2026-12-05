@@ -14,6 +14,7 @@ import { createReadiness084Coordinator } from '../tools/browser-readiness084.mjs
 import { openResponse072 } from '../tools/open-response072.mjs';
 import { projectNavigationSourceChange072, receiptAssessment } from '../tools/navigation-assessment072.mjs';
 import { observePostcondition075 } from '../tools/browser-workflow.mjs';
+import { commandObservation072 } from '../tools/command-observation072.mjs';
 
 const require = createRequire(new URL('../runtime/package.json', import.meta.url));
 const skipped = process.env.DEVAIAYE_TEST_DISPOSABLE_CHROME !== '1';
@@ -51,6 +52,158 @@ test('scoped close reports a pending dialog and can reconcile native closure wit
   closed=true;
   assert.equal((await status()).result.verification.state,'page-closure-observed');
   assert.equal(calls,1);
+});
+
+test('a late owned beforeunload can be cancelled by its exact reference while close reply remains pending', async()=>{
+ const binding='f'.repeat(64),ref='a56a9d8b-43f3-4ad0-9caf-326f60e55ee1';
+ const page=new EventEmitter(),context={pages:()=>[page]};
+ let closed=false,closes=0,decisions=0;
+ Object.assign(page,{context:()=>context,url:()=> 'https://test.invalid/',isClosed:()=>closed,waitForTimeout:()=>new Promise(resolve=>setImmediate(resolve)),
+  close:()=>{closes++;if(closes===1)return new Promise(()=>{});closed=true;page.emit('close');}});
+ const call=(action,args={})=>extensionPageProvider092(page,{action,binding,creationId:'original',tabId:8,dialogRef:ref,...args});
+ await call('bind');
+ const state=context[Symbol.for('DevAiAye.extension-page-provider092')];
+ state.ids.set(page,8);state.creations.set('original',{state:'enrolled',page,tabId:8});
+ assert.equal((await call('tab.closeCreated')).result.closePhase,'awaiting-observation');
+ const dialog={type:()=> 'beforeunload',dismiss:async()=>{decisions++;page.emit('dialogclosed',dialog);}};
+ page.emit('dialog',dialog);
+ const observed=(await call('tab.verifyCreatedClosed')).result;
+ assert.equal(observed.dialog.ref,ref);
+ assert.equal((await call('tab.closeCreated',{tabId:9,closeDialog:{ref,decision:'keep'}})).error.code,'TARGET_DENIED');
+ assert.equal((await call('tab.closeCreated',{closeDialog:{ref:'wrong',decision:'keep'}})).error.code,'CLOSE_DIALOG_NOT_CURRENT');
+ assert.equal(decisions,0);
+ const kept=(await call('tab.closeCreated',{closeDialog:{ref,decision:'keep'}})).result;
+ assert.equal(kept.closePhase,'kept-open');
+ assert.equal(kept.dialogDecision.priorCloseReply,'pending');
+ assert.equal(kept.dialogDecision.dialogClosed,'observed');
+ assert.equal((await call('tab.verifyCreatedClosed')).result.closePhase,'kept-open');
+ assert.equal((await call('tab.closeCreated',{closeDialog:{ref,decision:'keep'}})).error.code,'CLOSE_DIALOG_NOT_CURRENT');
+ assert.equal(decisions,1);
+ assert.equal(closes,1);
+ assert.equal((await call('tab.closeCreated')).result.closed,true);
+ assert.equal(closes,2);
+});
+
+test('transport reports provider modal type without exposing page message or targeting a different tab',()=>{
+ const secret='fixture secret with injected modal text';
+ const error=`run-code is blocked by an open "prompt" dialog with message "${secret}"; run dialog-accept or dialog-dismiss first.`;
+ const project=(text,command='run-code',reported=true)=>commandObservation072({command,envelopeReceived:true,exitCode:1,
+  envelope:{isError:reported,error:text}});
+ const observed=project(error);
+ assert.equal(observed.modal.type,'prompt');
+ assert.match(observed.modal.scope,/current Page/);
+ assert.equal(project(error,'snapshot').modal,undefined);
+ assert.equal(project(error,'run-code',false).modal,undefined);
+ assert.equal(project('Error: '+error).modal,undefined);
+ assert.equal(project('Protocol timeout while awaiting Chrome').modal,undefined);
+ assert.equal(project('run-code is blocked by an open "debugging-consent" dialog with message ""').modal,undefined);
+ assert.equal(project('run-code is blocked by an open File chooser; run upload first.').modal.kind,'file-chooser');
+ const response=mcpErrorResult(Object.assign(Error('Provider reported a page dialog'),{commandObservation:observed}));
+ assert.equal(response.diagnostic.kind,'browser-modal');
+ assert.equal(response.diagnostic.reason,'prompt');
+ assert.ok(!JSON.stringify(response).includes(secret));
+ assert.ok(describeCatalogue({query:'beforeunload',surface:'mcp'}).items.some(item=>item.id==='browser.closeOwned'));
+});
+
+test('external dialog closure re-arms only a responsive original Page and never runs close again',async()=>{
+ for(const variant of ['same-document','replacement','probe-unavailable','wrong-dialog','page-closed']){
+  const binding='d'.repeat(64),frame={},page=new EventEmitter(),context={pages:()=>[page]};
+  let closed=false,closes=0;
+  const dialog={type:()=> 'beforeunload'};
+  Object.assign(page,{context:()=>context,url:()=> 'https://test.invalid/',isClosed:()=>closed,
+   mainFrame:()=>frame,evaluate:async()=>variant!=='probe-unavailable',waitForTimeout:()=>new Promise(resolve=>setImmediate(resolve)),
+   close:async()=>{closes++;page.emit('dialog',dialog);}});
+  const invoke=(action,options={})=>extensionPageProvider092(page,{action,binding,creationId:'original',tabId:8,dialogRef:'first',...options});
+  await invoke('bind');
+  const state=context[Symbol.for('DevAiAye.extension-page-provider092')];
+  state.ids.set(page,8);state.creations.set('original',{state:'enrolled',page,tabId:8});
+  assert.equal((await invoke('tab.closeCreated')).result.closePhase,'awaiting-dialog');
+  if(variant==='replacement')page.emit('framenavigated',frame);
+  if(variant==='page-closed'){closed=true;page.emit('close');}
+  page.emit('dialogclosed',variant==='wrong-dialog'?{}:dialog);
+  const observed=(await invoke('tab.verifyCreatedClosed')).result;
+  if(variant==='same-document'){
+   assert.equal(observed.closePhase,'present-after-external-dialog');
+   assert.equal(observed.dialogDecision.decision,'unknown');
+   assert.equal(observed.retryAllowed,true);
+   assert.equal((await invoke('tab.closeCreated',{closeDialog:{ref:'first',decision:'keep'}})).error.code,'CLOSE_DIALOG_NOT_CURRENT');
+  }else if(variant==='page-closed')assert.equal(observed.verification.state,'page-closure-observed');
+  else assert.notEqual(observed.retryAllowed,true);
+  assert.equal(closes,1,variant);
+ }
+});
+
+test('historic closure observes an enrolled creation that disappeared outside DevAiAye',async()=>{
+ const binding='1'.repeat(64),control=new EventEmitter(),frame={},original={isClosed:()=>true};
+ const context={pages:()=>[control]};
+ Object.assign(control,{context:()=>context,url:()=> 'about:blank',isClosed:()=>false,mainFrame:()=>frame});
+ await extensionPageProvider092(control,{action:'bind',binding});
+ const state=context[Symbol.for('DevAiAye.extension-page-provider092')];
+ state.creations.set('original',{state:'enrolled',page:original,tabId:8});
+ const verify=creationId=>extensionPageProvider092(control,{action:'tab.verifyCreatedClosed',binding,creationId});
+ assert.equal((await verify('original')).result.verification.state,'page-closure-observed');
+ assert.equal((await verify('wrong')).error.code,'TARGET_DENIED');
+});
+
+test('disposable Chrome recovers the original document after independent beforeunload cancellation',{skip:skipped,timeout:20000},async t=>{
+ const browser=await require('playwright-core').chromium.launch({channel:'chrome',headless:true});
+ t.after(()=>browser.close());
+ const context=await browser.newContext(),control=await context.newPage();
+ const binding='2'.repeat(64),ref='a56a9d8b-43f3-4ad0-9caf-326f60e55ee1';
+ const call=(action,args={})=>extensionPageProvider092(control,{action,binding,creationId:'original',dialogRef:ref,...args});
+ await call('bind');
+ const created=(await call('tab.create')).result;
+ const page=context.pages().find(candidate=>candidate!==control);
+ const cdp=await context.newCDPSession(page);
+ await cdp.send('Page.enable');
+ await page.setContent('<button id="edit">Edit</button><output></output><script>edit.onclick=()=>{document.querySelector("output").textContent="edited";window.onbeforeunload=e=>{e.preventDefault();e.returnValue=true;}};</script>');
+ await page.locator('#edit').click();
+ const first=(await call('tab.closeCreated',{tabId:created.tabId})).result;
+ assert.equal(first.dialog.ref,ref);
+ const external=once(cdp,'Page.javascriptDialogClosed');
+ await cdp.send('Page.handleJavaScriptDialog',{accept:false});
+ assert.equal((await external)[0].result,false);
+ const observed=(await call('tab.verifyCreatedClosed')).result;
+ assert.equal(observed.closePhase,'present-after-external-dialog');
+ assert.equal(observed.dialogDecision.decision,'unknown');
+ assert.equal(await page.locator('output').textContent(),'edited');
+ await page.evaluate(()=>{window.onbeforeunload=null;});
+ assert.equal((await call('tab.closeCreated',{tabId:created.tabId})).result.closed,true);
+});
+
+test('explicit control tab selection preserves the owned target and verifies rather than replaying',async()=>{
+ const client=new BrowserAccess('recovery-control-test');
+ const creationId='created',connection='original';
+ client.leases.set(8,{tabId:8,owned:true,connectionDocument:connection,claimGeneration:'generation',creationId,closeReconciliationPending:true});
+ client.pageProviderBinding092=async()=>connection;
+ const calls=[];
+ client.call=async(args,options)=>{options.admissionGuard();calls.push(args);};
+ client.bridgeCall=async(action,request)=>{
+  calls.push([action,request.creationId,request.expectedConnectionDocument]);
+  return {creationId,closePhase:'present-after-external-dialog',retryAllowed:true,
+    verification:{tabId:8,state:'present',scope:'Playwright Page only'}};
+ };
+ client.persistLeases=async()=>{};
+ await assert.rejects(client.closeOwned(8,{controlTabIndex:-1}),{code:'INVALID_CLOSE_CONTROL_TAB'});
+ assert.deepEqual(calls,[]);
+ const result=await client.closeOwned(8,{verifyAbsent:true,controlTabIndex:2});
+ assert.equal(result.closePhase,'present-after-external-dialog');
+ assert.deepEqual(calls,[['tab-select','2'],['tab.verifyCreatedClosed',creationId,connection]]);
+ assert.equal(client.leases.get(8).closeReconciliationPending,undefined);
+});
+
+test('window capture rejects a scoped Page provider before opening a sharing helper',async()=>{
+ const c=new BrowserAccess('window-unsupported-test');
+ c.leases.set(8,{owned:true,connectionDocument:'scoped',claimGeneration:'current'});
+ c.pageProviderBinding092=async()=> 'scoped';
+ c.identity=async()=>assert.fail('provider rejection must precede browser calls');
+ c.open=async()=>assert.fail('provider rejection must precede a helper tab');
+ await assert.rejects(c.captureBrowserWindow(8,{output:'fixture-not-created.png'}),error=>{
+  assert.equal(error.code,'PROVIDER_CAPABILITY_UNAVAILABLE');
+  assert.equal(mcpErrorResult(error).diagnostic.reason,'window-identity-unavailable');
+  assert.equal(error.dispatch,'not-attempted');
+  return true;
+ });
 });
 
 test('Battleground controls separate provider result, document, target, and effect', { skip: skipped }, async t => {

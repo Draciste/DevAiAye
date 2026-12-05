@@ -52,7 +52,7 @@ export const cliHelp={usage:'node tools/devaiaye.mjs --session UNIQUE [--state-r
  'download status --handle PATH [--max-batches N] | download wait --handle PATH [--timeout-ms N] [--max-batches N] | download close --handle PATH',
  'act TABID --operation UNIQUE_ID --summary TEXT --code-file TRUSTED_FILE [--diagnostic-output FRESH_JSON --diagnostic-max-bytes N] [--diagnostic-reason]',
  'operation --operation ID | reconcile TABID --operation ID --code-file TRUSTED_CHECK_FILE',
- 'close TABID [--verify-absent] | release TABID | detach'],notes:[
+ 'close TABID [--verify-absent] [--control-tab-index INDEX] [--dialog-ref ID --dialog-decision keep|discard] | release TABID | detach'],notes:[
  'No companion extension. Native APIs use existing declared/granted permissions; CDP uses connected claimed tabs.',
  'Page download completion has no actual saved path, pause/resume or detailed failure cause. Observe before action.',
  'High-cost/intrusive methods warn before dispatch. An explicit caller flag is a deliberate choice, not another human approval prompt.',

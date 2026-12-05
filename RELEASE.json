@@ -1,12 +1,12 @@
 {
   "name": "DevAiAye",
-  "version": "0.5.38",
+  "version": "0.5.39",
   "state": "qualified-scoped",
   "date": "2026-12-05",
   "entry": "tools/devaiaye.mjs",
   "library": "tools/browser-access.mjs",
   "vendorPins": "runtime/package-lock.json",
-  "scope": "Offer semantics, fulfillment evidence and browser recovery",
+  "scope": "Scoped Chrome dialog recovery and operation diagnostics",
   "verification": "docs/REPOSITORY_CHECKS.md",
   "sessionOriginsVersion": 1,
   "changes": "docs/releases/0.5.md",
@@ -18,5 +18,5 @@
     "ffmpeg": "n9.1-7-gb19b76de55",
     "qualification": "Windows checkout regression suite and local runtime checks"
   },
-  "changesAnchor": "v0-5-38"
+  "changesAnchor": "v0-5-39"
 }

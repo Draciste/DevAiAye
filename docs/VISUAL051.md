@@ -52,9 +52,10 @@ page can change while captured; this is a point-in-time image, not a frozen site
 `captureBrowserWindow` is a separate opt-in screen-sharing path. It can include
 address bar, tabs and decorations when the chosen OS/browser surface provides
 them. It requires the actual window picker and may require OS permission; it
-does not silently acquire desktop pixels. See `WINDOW051.md` for the helper-tab
-procedure and unqualified platform boundaries. Page screenshots do not substitute
-for this surface. No live complete-window claim is made without inspecting a result.
+does not silently acquire desktop pixels. The scoped Playwright Page provider
+reports the missing window identity and activation capabilities before opening
+the helper or requesting window sharing. Use `captureVisual` for page content
+or an authorized native window observation for the Chrome interface.
 
 ## Display size versus mobile behavior
 

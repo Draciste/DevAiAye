@@ -43,7 +43,13 @@ function validate(o){if(!o||typeof o.output!=='string'||!o.output.trim()||o.outp
 export const window051Methods={
  async captureBrowserWindow(tabId,options={}) {
   if(!options||typeof options!=='object'||Array.isArray(options)||Object.keys(options).some(k=>!['output','timeoutMs','maxBytes','maxPixels'].includes(k)))throw Error('Invalid window capture options');const o={timeoutMs:90000,maxBytes:8388608,maxPixels:16000000,...options};validate(o);
-  const anchor=originalClaimGuard083(this,tabId),selected=await this.identity(tabId);anchor.check();
+  const anchor=originalClaimGuard083(this,tabId);
+  if(await this.pageProviderBinding092())throw Object.assign(Error('Window capture requires browser-window identity and tab activation unavailable on the scoped Playwright Page provider.'),{
+   code:'PROVIDER_CAPABILITY_UNAVAILABLE',dispatch:'not-attempted',effectUnknown:false,
+   diagnostic:{kind:'provider-capability100',state:'unavailable',phase:'window-capture-preflight',reason:'window-identity-unavailable',
+    next:'Use captureVisual for page pixels or an authorized native window observation for Chrome UI.'}
+  });
+  anchor.check();const selected=await this.identity(tabId);anchor.check();
   return withArtifact(o.output,async file=>{
    const token=randomBytes(24).toString('hex'),page=window051Page(token,o.maxPixels,o.maxBytes);let received=null,accepted=false;
    const server=http.createServer((req,res)=>{

@@ -51,9 +51,10 @@ export function mcpErrorResult(raw){
  const uncertain=e.effectUnknown===true||codes.has(e.code)||e.navigation==='failed-or-unknown';
  const out={error:typeof e.message==='string'?redactError(e.message.slice(0,65536)):'Operation failed; error details unavailable. Reconcile any potentially completed effect before retry.',code:typeof e.code==='string'&&/^[A-Z][A-Z0-9_]{0,127}$/.test(e.code)?e.code:null,effectUnknown:uncertain?true:e.dispatch==='not-attempted'||e.effectUnknown===false?false:null};
  if(e.code==='SESSION_BUSY'&&e.dispatch==='not-attempted'){
-  const blocker=fields(get(raw,'blockingOperation'),['action','method','tabId','startedAt'],128);
+  const blocker=fields(get(raw,'blockingOperation'),['action','id','method','tabId','startedAt'],128);
   if(Object.hasOwn(browserActions085,blocker.action)){
    out.blockingOperation={scope:'mcp-session',action:blocker.action,...(blocker.startedAt?{startedAt:blocker.startedAt}:{}),
+    ...(typeof blocker.id==='string'&&/^[a-f0-9-]{36}$/.test(blocker.id)?{id:blocker.id}:{}),
     ...(blocker.action==='dev'&&typeof blocker.method==='string'&&/^[a-z][A-Za-z0-9]{0,127}$/.test(blocker.method)?{method:blocker.method}:{}),
     ...(Number.isSafeInteger(blocker.tabId)&&blocker.tabId>=0?{tabId:blocker.tabId}:{})};
    out.next='Check sessionStatus for the in-flight call, then reconcile effects before an explicit retry. The gate covers every tab in this session.';
@@ -93,6 +94,8 @@ export function mcpErrorResult(raw){
  }
  if(e.code==='FOCUS_POSTCHECK_UNCERTAIN'){out.postcheckReason=typeof e.postcheckReason==='string'&&/^[A-Z][A-Z0-9_]{0,127}$/.test(e.postcheckReason)?e.postcheckReason:'UNAVAILABLE';out.commandState='completed';out.applicationVerification='not-checked';}
  if(e.commandObservation)out.commandObservation=e.commandObservation;
+ if(e.commandObservation?.modal)out.diagnostic={kind:'browser-modal',state:'blocked',phase:'provider-command',
+  reason:e.commandObservation.modal.type,next:e.commandObservation.modal.next};
  const pn=fields(get(raw,'progressiveNavigation'),['kind','version','id','tabId','state','navigationFinality','requestedOrigin','requestedURLHash','startedAtUTC','acknowledgedAtUTC','connectionDocument','claimGeneration','claimState']);if(pn.kind==='progressive-navigation084')out.progressiveNavigation=pn;
  const progressivePersistence=get(raw,'progressiveNavigationPersistence');
  const pp=fields(progressivePersistence,['state','path','lastSavedState']);

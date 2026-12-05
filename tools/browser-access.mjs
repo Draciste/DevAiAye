@@ -228,7 +228,7 @@ export async function nativeCommand(session,args,{root=ROOT,cwd=root,timeoutMs=3
   child.once('spawn',()=>{spawned=true;});
   const decoder=new TextDecoder('utf-8',{fatal:true}),errorDecoder=new StringDecoder('utf8');
   let killTimer,cleanupTimer;
-  const observation=()=>commandObservation072({envelope:out,envelopeReceived,exitCode:closeCode,transportReason:reason??(out?.isError?'command_error_reported':closeCode!==null&&closeCode!==0?'nonzero_exit':null)});
+  const observation=()=>commandObservation072({envelope:out,envelopeReceived,exitCode:closeCode,command:args[0],transportReason:reason??(out?.isError?'command_error_reported':closeCode!==null&&closeCode!==0?'nonzero_exit':null)});
   const failure=message=>Object.assign(new Error(redactError(message,env.PLAYWRIGHT_MCP_EXTENSION_TOKEN)),{code:'TRANSPORT_RESULT_UNAVAILABLE',effectUnknown:true,dispatch:'attempted-effect-unknown',commandObservation:observation(),diagnostic:{kind:'data-boundary066',state:'unavailable',phase:'transport',reason:typeof message==='string'&&/^[a-z_]+$/.test(message)?message:'native-command-failed',next:'Inspect existing operation state before replay; no automatic retry.'}});
   const clearTimers=()=>{clearTimeout(timer);clearTimeout(killTimer);clearTimeout(cleanupTimer);};
   const abort=why=>{
@@ -266,8 +266,21 @@ export async function nativeCommand(session,args,{root=ROOT,cwd=root,timeoutMs=3
    // weaken deadline, byte, UTF-8 or structural limits. Never accept a result
    // merely because the child printed a success-shaped object before exit1.
    const reportedError=out&&typeof out==='object'&&!Array.isArray(out)&&Object.hasOwn(out,'isError')&&out.isError===true&&Object.hasOwn(out,'error')&&typeof out.error==='string'&&out.error.trim()?(out.error.length>16384?'CLI error message exceeds safe reporting budget; raw message omitted':out.error.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,'\ufffd')):null;
-   if(reason||code!==0||out?.isError||!out){reject(failure(reason||reportedError||stderr||'native_command_failed'));return;}
+   if(reason||code!==0||out?.isError||!out){
+    const modal=observation().modal;
+    const error=failure(reason||(modal?'Playwright CLI reported a blocking '+(modal.kind==='file-chooser'?'file chooser':modal.type+' dialog')+' on its current Page.':reportedError)||stderr||'native_command_failed');
+    if(modal)Object.assign(error,{code:modal.kind==='file-chooser'?'PLAYWRIGHT_FILE_CHOOSER_REPORTED':'PLAYWRIGHT_PAGE_DIALOG_REPORTED',
+     diagnostic:{kind:'browser-modal',state:'blocked',reason:modal.type,phase:'provider-command',next:modal.next}});
+    reject(error);return;
+   }
    const recognized=['result','session','sessions','status','version','help','installed','deleted','closed','killed','pids','pid','endpoint','snapshot','code','console','network'].some(k=>Object.hasOwn(out,k));
+   const dialogReplyKeys=['text','code','tabs','page','snapshot','inlineSnapshot','events','modalState','paused','result'];
+   if(envelopeReceived&&['dialog-dismiss','dialog-accept'].includes(args[0])&&
+      Object.entries(out).every(([key,value])=>key==='isError'?value===false:dialogReplyKeys.includes(key)&&typeof value==='string')){
+    resolve({kind:'playwright-dialog-command',command:args[0],providerReply:'returned',dialogEffect:'unverified',
+     next:'Observe the original authorized Page or its closure before taking another action.'});
+    return;
+   }
    if(!envelopeReceived || !recognized || (args[0]==='run-code'&&!Object.hasOwn(out,'result')) || (Object.hasOwn(out,'isError')&&out.isError!==false)){reject(failure('invalid_provider_envelope_effect_unknown'));return;}
    let value=out.result; if(typeof value==='string'){try{value=parseJSON066(value,{maxBytes:maxOutputBytes,maxNodes:1000000,phase:'transport'});}catch(e){if(e.diagnostic?.reason!=='invalid-json'||/^[\s]*[\[{]/.test(value)){e.effectUnknown=true;e.dispatch='attempted-effect-unknown';e.commandObservation=observation();reject(e);return;}}}
    resolve(value===undefined?out:value);
@@ -530,7 +543,8 @@ export class BrowserAccess {
   if(payload.tabId!==undefined&&!lease)throw new Error('Explicit claim required');
   if(binding){
    if((lease&&lease.connectionDocument!==binding)||(payload.expectedConnectionDocument!==undefined&&payload.expectedConnectionDocument!==binding))throw Object.assign(Error('Target claim belongs to a different connection'),{code:'CLAIM_CHANGED',dispatch:'not-attempted',effectUnknown:false});
-   return this.pageProviderCall092(action,binding,{tabId:payload.tabId,creationId:payload.creationId,background:payload.background,verifyAbsent:payload.verifyAbsent},transportOptions);
+   return this.pageProviderCall092(action,binding,{tabId:payload.tabId,creationId:payload.creationId,background:payload.background,verifyAbsent:payload.verifyAbsent,
+    ...(action==='tab.closeCreated'?{dialogRef:randomUUID(),...((payload.closeDialog)?{closeDialog:payload.closeDialog}:{})}:{})},transportOptions);
   }
   const connectionDocument=watchClaim?.connection||lease?.connectionDocument||payload.expectedConnectionDocument||(await this.info()).connectionDocument;
   const req={...payload,watchClaimTabId,claimGeneration:watchClaim?.generation,protocol:2,connectionDocument,action};
@@ -1141,15 +1155,27 @@ export class BrowserAccess {
   } finally { await flight.release().catch(e=>this.warn?.('Tab lifecycle single-flight cleanup failed: '+e.code)); }
  }
  async closeOwned(tabId,options={}){
-  inspectData066(options,{maxBytes:1024,maxNodes:8,maxDepth:2,phase:'input'});if(!options||typeof options!=='object'||Array.isArray(options)||Object.keys(options).some(k=>!['verifyAbsent','acknowledgeManualOwnership'].includes(k)))throw Error('Invalid owned close options');
-  const {verifyAbsent=false,acknowledgeManualOwnership=false}=options;
+  inspectData066(options,{maxBytes:1024,maxNodes:16,maxDepth:3,phase:'input'});if(!options||typeof options!=='object'||Array.isArray(options)||Object.keys(options).some(k=>!['verifyAbsent','acknowledgeManualOwnership','closeDialog','controlTabIndex'].includes(k)))throw Error('Invalid owned close options');
+  const {verifyAbsent=false,acknowledgeManualOwnership=false,closeDialog,controlTabIndex}=options;
   if(typeof verifyAbsent!=='boolean'||typeof acknowledgeManualOwnership!=='boolean')throw Error('Invalid owned close options');
+  if(closeDialog!==undefined&&(!closeDialog||typeof closeDialog!=='object'||Array.isArray(closeDialog)||Object.keys(closeDialog).length!==2||
+    !['keep','discard'].includes(closeDialog.decision)||typeof closeDialog.ref!=='string'||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(closeDialog.ref)))
+   throw Object.assign(Error('An exact observed close dialog reference and keep or discard decision are required'),{code:'INVALID_CLOSE_DIALOG_DECISION',dispatch:'not-attempted',effectUnknown:false});
   const lease=this.leases.get(tabId);if(!lease?.owned)throw new Error('Only a task-owned disposable tab can be closed');
   const creationId=lease.creationId,guard=originalClaimGuard083(this,tabId,{requireOwned:true});
   if(verifyAbsent&&!creationId)throw Error('Verified closure requires this connection\'s original creation record');
   if(!creationId&&!acknowledgeManualOwnership)
    throw Object.assign(Error('Owned close requires a recorded creation or explicit trusted-library acknowledgement of manual ownership'),{code:'OWNED_CREATION_REQUIRED',dispatch:'not-attempted',effectUnknown:false});
   const priorClose=creationId&&lease.closeReconciliationPending===true;
+  if(closeDialog&&(!priorClose||!await this.pageProviderBinding092()))throw Object.assign(Error('Use the original scoped Page and a recorded pending close to resolve a dialog'),{code:'CLOSE_DIALOG_NOT_CURRENT',dispatch:'not-attempted',effectUnknown:false});
+  if(controlTabIndex!==undefined){
+   const binding=await this.pageProviderBinding092();
+   if(!Number.isSafeInteger(controlTabIndex)||controlTabIndex<0||!creationId||!binding||guard.connection!==binding)
+    throw Object.assign(Error('An explicit Playwright CLI control tab index requires the original scoped connection and owned creation'),{code:'INVALID_CLOSE_CONTROL_TAB',dispatch:'not-attempted',effectUnknown:false});
+   // Select is separate from the modal-guarded run-code path. It can change
+   // focus. The provider still verifies the original Page and dialog ref.
+   await this.call(['tab-select',String(controlTabIndex)],{timeoutMs:6500,admissionGuard:guard.check});
+  }
   const retainClose=async()=>{
    if(!creationId||priorClose||this.leases.get(tabId)!==lease)return 'unchanged';
    lease.closeReconciliationPending=true;
@@ -1157,7 +1183,9 @@ export class BrowserAccess {
   };
   let r;
   try{
-   if(priorClose){
+   if(closeDialog){
+    r=await this.bridgeCall('tab.closeCreated',{creationId,tabId,verifyAbsent:true,closeDialog},{timeoutMs:6500,admissionGuard:guard.check});
+   }else if(priorClose){
     const observed=await this.bridgeCall('tab.verifyCreatedClosed',{creationId,expectedConnectionDocument:guard.connection});
     const valid=observed?.creationId===creationId&&observed.verification?.tabId===tabId;
     r=valid?{...observed,closed:['absent-observed','page-closure-observed'].includes(observed.verification.state),reconciled:true}:null;
@@ -1172,6 +1200,14 @@ export class BrowserAccess {
    e.ownedCloseReceipt={tabId,creationId:creationId??null,closeRequest:priorClose?'unknown':notDispatched?'not-dispatched':'unknown',verificationState:'unknown',leasePersistence};
    e.effectUnknown??=!notDispatched||!!priorClose;
    throw e;
+  }
+  if(priorClose&&['kept-open','present-after-external-dialog'].includes(r?.closePhase)&&r.retryAllowed===true&&r.creationId===creationId&&r.verification?.tabId===tabId&&r.verification.state==='present'){
+   guard.check();delete lease.closeReconciliationPending;
+   try{await this.persistLeases();}catch(e){lease.closeReconciliationPending=true;throw e;}
+   return closureEvidence070({...r,leasePersistence:'saved'},{tabId,creationId,scoped:true});
+  }
+  if(closeDialog&&r?.closed===false&&r.verification?.tabId===tabId){
+   guard.check();return closureEvidence070({...r,leasePersistence:'retained'},{tabId,creationId,scoped:true});
   }
   if(priorClose&&r?.reconciled&&r.closed===false){
    guard.check();
@@ -1344,10 +1380,15 @@ export class BrowserAccess {
       reason=closed?.verification?.state==='present'?'still-present':'verification-unavailable';
       closeEvidence={phase:closed?.closePhase??'unverified',verification:closed?.verification?.state??'unverified',
        ...(closed?.dialog?.type==='beforeunload'?{dialog:'beforeunload-observed',decision:'preserve-or-close',
-        recovery:{tabId:lease.tabId,observeOnly:'closeOwned with verifyAbsent:true',
+       recovery:{tabId:lease.tabId,observeOnly:'closeOwned with verifyAbsent:true',
+         ...(closed.dialog.state==='open'&&closed.dialog.ref?{cancelDialog:{action:'closeOwned',tabId:lease.tabId,closeDialog:{ref:closed.dialog.ref,decision:'keep'}}}:{}),
          keepPage:{action:'release',tabId:lease.tabId,preserveOwned:true}}}:{}),
        next:'Observe the original tab and its close status before retrying. If Chrome is showing a leave confirmation, check for unsaved work. Use release with preserveOwned:true to keep the page, then detach.'};
-     }catch(e){reason=typeof e.code==='string'&&/^[A-Z][A-Z0-9_]{0,95}$/.test(e.code)?e.code:'close-unverified';}
+     }catch(e){
+      reason=typeof e.code==='string'&&/^[A-Z][A-Z0-9_]{0,95}$/.test(e.code)?e.code:'close-unverified';
+      const modal=projectCommandObservation072(e.commandObservation)?.modal;
+      if(modal)closeEvidence={phase:'provider-blocked',verification:'unverified',modal,next:modal.next};
+     }
     }
     remaining.push({tabId:lease.tabId,creationId:lease.creationId??null,reason,...(closeEvidence?{closeEvidence}:{})});
     current=await lookup();

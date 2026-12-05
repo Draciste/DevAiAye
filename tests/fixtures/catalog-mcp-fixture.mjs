@@ -5,7 +5,10 @@ BrowserAccess.prototype.attach=async function(){
  this.leases.set(1,{connectionDocument:'fixture',claimGeneration:'fixture'});
  return {attached:true};
 };
-BrowserAccess.prototype.detach=async()=>({detached:true});
+BrowserAccess.prototype.detach=async function(){
+ return {complete:this.session!=='modal-recovery'||(this.modalDetachCount=(this.modalDetachCount??0)+1)>1};
+};
+BrowserAccess.prototype.closeOwned=async(tabId,options)=>({tabId,options});
 BrowserAccess.prototype.open=async()=>({effects:++effects});
 BrowserAccess.prototype.discover=async()=>({effects});
 const observationHandle={kind:'fixture-observation',id:'fixture',tabId:1};

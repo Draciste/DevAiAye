@@ -9,6 +9,7 @@ import {createStdioGuard066} from './stdio-guard066.mjs';
 import {developerRegistry,originalHandleRecovery} from './developer-features.mjs';
 import {describeCatalogue,catalogueInputSchema} from './function-catalogue.mjs';
 import {createRequire} from 'node:module';
+import {randomUUID} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {BrowserAccess,DEVAIAYE_VERSION,withBrowserAdmission} from './browser-access.mjs';
 import {mcpErrorResult} from './mcp-result.mjs';
@@ -29,14 +30,16 @@ const clients=new Map();
 // continue independently. Never remove a later client on an earlier completion.
 const sessionCalls=new Map();
 const captureReceipts=new WeakMap();
+const operationReceipts=new WeakMap();
 let stopping=false;
-function enterSession({session,action,request,tabId}){
+function enterSession({session,action,request,tabId,interactiveConsent}){
  if(stopping)throw Object.assign(Error('Server is stopping'),{code:'SESSION_STOPPING',dispatch:'not-attempted',effectUnknown:false});
  const blocker=sessionCalls.get(session);
  if(blocker)throw Object.assign(Error('Session has an operation in flight; wait for that operation before explicitly retrying'),{
   code:'SESSION_BUSY',dispatch:'not-attempted',effectUnknown:false,blockingOperation:blocker
  });
- const operation={action,startedAt:new Date().toISOString()};
+ const operation={action,id:randomUUID(),startedAt:new Date().toISOString()};
+ if(action==='attach')operation.admission=interactiveConsent===true?'interactive-requested':'automatic-requested';
  if(action==='dev'&&typeof request?.method==='string'&&Object.hasOwn(developerRegistry,request.method))operation.method=request.method;
  if(Number.isSafeInteger(tabId)&&tabId>=0)operation.tabId=tabId;
  sessionCalls.set(session,operation);
@@ -44,8 +47,11 @@ function enterSession({session,action,request,tabId}){
 }
 function sessionStatus(session){
  const current=clients.get(session),operation=sessionCalls.get(session);
+ const attempt=current?.attachAttempt077;
  return {kind:'mcp-session-status',state:operation?'busy':current?'idle':'unattached',
   scope:'This MCP process and named session',operation:operation?{...operation}:null,
+  attachment:attempt?{phase:attempt.phase??'unknown',state:attempt.state,consentPrompt:'unverified'}:null,
+  lastOperation:current?operationReceipts.get(current)??null:null,
   lastCapture:current?captureReceipts.get(current)??null:null};
 }
 async function browserCapture(client,tabId,request,signal){
@@ -129,6 +135,7 @@ server.setRequestHandler(CallToolRequestSchema,async({params},{signal})=>{
   else if(a.action==='sessionStatus')result=sessionStatus(a.session);
   else await withBrowserAdmission(signal,async()=>{
    const leave=enterSession(a);
+   const operation=sessionCalls.get(a.session);
    try{
    let client=clients.get(a.session);
    if(a.action==='attach'){
@@ -155,16 +162,26 @@ server.setRequestHandler(CallToolRequestSchema,async({params},{signal})=>{
       throw error;
      }
     }
-    else if(a.action==='detach'){result=await client.detach();if(result?.dispatch!=='not-attempted'&&clients.get(a.session)===client)clients.delete(a.session);}
+    else if(a.action==='detach'){result=await client.detach();if(result?.complete===true&&clients.get(a.session)===client)clients.delete(a.session);}
     else if(a.action==='dev'&&developerRegistry[a.request?.method]?.kind==='global')result=await client.developerFeature(a.tabId,a.request);
     else {
      if(!Number.isSafeInteger(a.tabId)||(!client.leases.has(a.tabId)&&!(a.action==='dev'&&originalHandleRecovery.has(a.request?.method))))throw Error('Use an explicitly claimed or MCP-opened tab');
-     if(a.action==='closeOwned')result=await client.closeOwned(a.tabId,{verifyAbsent:a.verifyAbsent??false});
+     if(a.action==='closeOwned')result=await client.closeOwned(a.tabId,{verifyAbsent:a.verifyAbsent??false,...(a.closeDialog?{closeDialog:a.closeDialog}:{}),...(a.controlTabIndex!==undefined?{controlTabIndex:a.controlTabIndex}:{})});
      else if(a.action==='release')result=await client.release(a.tabId,{borrowedOnly:a.preserveOwned!==true});
      else if(['captureVisual','captureParityVisual'].includes(a.request?.method))result=await browserCapture(client,a.tabId,a.request,signal);
      else result=await client.developerFeature(a.tabId,a.request,{signal});
     }
    }
+   const current=clients.get(a.session);
+   if(current)operationReceipts.set(current,{...operation,finishedAt:new Date().toISOString(),state:'returned'});
+   }catch(error){
+    const current=clients.get(a.session);
+    if(current){
+     const {code,dispatch,effectUnknown,commandObservation}=mcpErrorResult(error);
+     operationReceipts.set(current,{...operation,finishedAt:new Date().toISOString(),state:'failed',code,
+      dispatch:dispatch??'unknown',effectUnknown,...(commandObservation?.modal?{modal:commandObservation.modal}:{})});
+    }
+    throw error;
    }finally{leave();}
   });
   const delivered=delivery.deliver(result,deliveryPolicy,{retainedRequest:params.name==='devaiaye_result'});if(!delivered.isError)delivered.content.push({type:'text',text:JSON.stringify(conventions.block(conventionMode))});return delivered;

@@ -326,7 +326,10 @@
     "operation"
   ],
   "close": [
-    "verify-absent"
+    "verify-absent",
+    "control-tab-index",
+    "dialog-ref",
+    "dialog-decision"
   ],
   "release": [],
   "detach": [],

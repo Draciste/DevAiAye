@@ -28,6 +28,7 @@ and [test improvements](docs/releases/0.5.md#v0-5-22) ship in 0.5.23.
 
 | Version | Published (UTC) | Main changes |
 | --- | --- | --- |
+| [0.5.39](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.39) | 2026-12-05 | Recover owned Chrome tabs after beforeunload and separate dialog, attachment and cleanup evidence. [Notes](docs/releases/0.5.md#v0-5-39) |
 | [0.5.38](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.38) | 2026-12-05 | Qualify price and branch evidence, revalidate shipping terms, and improve catalogue, navigation and cleanup. [Notes](docs/releases/0.5.md#v0-5-38) |
 | [0.5.37](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.37) | 2026-12-05 | Bind offer conditions, qualify accessibility evidence, and improve browser and update diagnostics. [Notes](docs/releases/0.5.md#v0-5-37) |
 | [0.5.36](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.36) | 2026-12-05 | Qualify axe audits across frames and document changes, retain selector and manual-review evidence, and diagnose the actual engine dependencies. [Notes](docs/releases/0.5.md#v0-5-36) |

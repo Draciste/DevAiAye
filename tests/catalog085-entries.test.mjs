@@ -62,7 +62,14 @@ test('actual stdio MCP returns qualified contracts and rejects missing or mispla
  await call('devaiaye_browser',{session:'audit085',action:'attach'});
  const status=value(await call('devaiaye_catalog',{id:'browser.sessionStatus',minimal:true})).item;
  assert.equal(status.invoke.mcp.action,'sessionStatus');
- assert.equal(value(await call('devaiaye_browser',{session:'audit085',action:'sessionStatus'})).state,'idle');
+ const idle=value(await call('devaiaye_browser',{session:'audit085',action:'sessionStatus'}));
+ assert.equal(idle.state,'idle');
+ assert.equal(idle.attachment.consentPrompt,'unverified');
+ assert.equal(idle.lastOperation.action,'attach');
+ assert.match(idle.lastOperation.id,/^[a-f0-9-]{36}$/);
+ assert.equal(idle.lastOperation.admission,'automatic-requested');
+ assert.equal(validate({session:'audit085',action:'closeOwned',tabId:1,controlTabIndex:0}),true);
+ assert.equal(validate({session:'audit085',action:'detach',controlTabIndex:0}),false);
  assert.equal(value(await call('devaiaye_browser',{session:'never-attached',action:'sessionStatus'})).state,'unattached');
  for(const [method,field] of [['observeRetained082','selector'],['snapshotRevision074','selector'],['inspectPageSafety','scope']]){
   const typed=value(await call('devaiaye_schema',{method:'browser.'+method}));
@@ -86,6 +93,15 @@ test('actual stdio MCP returns qualified contracts and rejects missing or mispla
  assert.equal(value(continued).state,'observed');
  for(const a of [{action:'open'},{action:'open',url:'https://example.test/',timeoutMs:1500},{action:'claim'},{action:'closeOwned'},{action:'dev'},{action:'tabs',url:'https://example.test/'}]){r=await call('devaiaye_browser',{session:'audit085',...a});assert.equal(r.isError,true);assert.equal(value(r).code,'INVALID_MCP_INPUT');assert.equal(value(r).effectUnknown,false);}
  r=await call('devaiaye_browser',{session:'audit085',action:'tabs'});assert.equal(value(r).effects,0);r=await call('devaiaye_browser',{session:'audit085',action:'open',url:'https://example.test/'});assert.equal(value(r).effects,1);
+ const modal=(action,args={})=>call('devaiaye_browser',{session:'modal-recovery',action,...args});
+ await modal('attach');
+ assert.equal(value(await modal('detach')).complete,false);
+ assert.equal(value(await modal('sessionStatus')).state,'idle');
+ const closeDialog={ref:'ecff2364-495f-48e5-aa0a-936e43dcffe0',decision:'keep'};
+ assert.equal(value(await modal('closeOwned',{tabId:1,closeDialog:{...closeDialog,decision:'maybe'}})).code,'INVALID_MCP_INPUT');
+ assert.deepEqual(value(await modal('closeOwned',{tabId:1,closeDialog})),{tabId:1,options:{verifyAbsent:false,closeDialog}});
+ assert.equal(value(await modal('detach')).complete,true);
+ assert.equal(value(await modal('sessionStatus')).state,'unattached');
  }finally{await client.close();}
 });
 

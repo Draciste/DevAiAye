@@ -345,7 +345,9 @@ try{
  }else if(command==='operation')result=await readOperation(path.join(dir,'operations'),flags.operation);
  else if(command==='reconcile'){
   await claim(Number(a));result=await client.reconcileOperation(flags.operation,Number(a),await readText066(flags['code-file'],{maxBytes:16777216}));
- }else if(command==='close')result=await client.closeOwned(Number(a),{verifyAbsent:flags['verify-absent']===true});
+ }else if(command==='close')result=await client.closeOwned(Number(a),{verifyAbsent:flags['verify-absent']===true,
+  ...(flags['control-tab-index']!==undefined?{controlTabIndex:num('control-tab-index')}:{}),
+  ...(flags['dialog-ref']!==undefined||flags['dialog-decision']!==undefined?{closeDialog:{ref:flags['dialog-ref'],decision:flags['dialog-decision']}}:{})});
  else if(command==='release')result=await client.release(Number(a));
  else if(command==='detach')result=await client.detach();
  else throw new Error('Unknown command; use --help');

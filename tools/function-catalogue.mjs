@@ -233,6 +233,8 @@ const aliases={
  'browser.readProductOffer':'read product offer card SKU EAN sale price decimal split native ARIA variant stock supplier branch availability pickup tax přečti cenu nabídky cena produktu v e-shopu cena ceny cen porovnat srovnat porównaj Preis pro Variante vergleichen Preise Preisvergleich prezzo prezzi prix vanaf prijs akciós ár sklad pobočka',
  'browser.mediaInfo':'video duration audio length metadata tempo playback dimensions rozměry délka videa zvuk',
  'browser.closeScopedPopup':'popup tab cleanup close child page window zavřít vyskakovací okno',
+ 'browser.closeOwned':'beforeunload leave site unsaved changes dismiss close dialog keep discard opustit web neuložené změny zrušit zavření',
+ 'browser.verifyOwnedTabClosure070':'beforeunload reconcile pending close dialog verify original tab ověřit zavření původní karty',
  'browser.pointerGesture':'coordinate coordinates point souradnice bod pointer mouse gesture canvas draw kreslit tah drag path screenshot-bound visual input',
  'local.readWorkflowRun084':'checkpoint durable status progress recover revision poll wait batch run',
  'local.exportWorkflowReplay084':'export independent evidence replay timeline checkpoint bundle batch',
