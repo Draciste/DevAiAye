@@ -231,22 +231,25 @@ function identity(name, version, expectedName, expectedVersion, component) {
   return observed;
 }
 const requireRuntime = createRequire(path.join(source, product.runtime, 'package.json'));
-let validators;
-function validToolSchema(schema) {
-  if (!schema || typeof schema !== 'object' || Array.isArray(schema) || schema.type !== 'object') return false;
+function compileToolSchema(schema, compilers) {
+  if (!schema || typeof schema !== 'object' || Array.isArray(schema) || schema.type !== 'object') return null;
   const dialect = schema.$schema;
-  const name = dialect == null || /^https?:\/\/json-schema\.org\/draft\/2020-12\/schema#?$/.test(dialect)
-    ? '2020' : /^https?:\/\/json-schema\.org\/draft-07\/schema#?$/.test(dialect) ? '07'
-    : /^https?:\/\/json-schema\.org\/draft\/2019-09\/schema#?$/.test(dialect) ? '2019' : null;
-  if (!name) return false;
-  validators ??= new Map();
-  if (!validators.has(name)) {
+  if (dialect !== undefined && typeof dialect !== 'string') return null;
+  const parsed = dialect?.match(/^https?:\/\/json-schema\.org\/(draft-07|draft\/2019-09|draft\/2020-12)\/schema#?$/);
+  if (dialect !== undefined && !parsed) return null;
+  const name = parsed?.[1] === 'draft-07'
+    ? '07' : parsed?.[1] === 'draft/2019-09' ? '2019' : '2020';
+  if (!compilers.has(name)) {
     const module = name === '07' ? 'ajv' : 'ajv/dist/' + name;
     const Ajv = requireRuntime(module).default;
-    validators.set(name, new Ajv({ strict: false }));
+    // The advertised tools have independent schemas. Reuse dialect setup without
+    // registering tool IDs or resolving references over the network.
+    compilers.set(name, new Ajv({ strict: false, addUsedSchema: false, logger: false }));
   }
-  try { return validators.get(name).validateSchema(schema); }
-  catch { return false; }
+  const meta = name === '07' ? 'http://json-schema.org/draft-07/schema#'
+    : 'https://json-schema.org/draft/' + (name === '2019' ? '2019-09' : '2020-12') + '/schema';
+  try { return compilers.get(name).compile(dialect === undefined ? schema : { ...schema, $schema: meta }); }
+  catch { return null; }
 }
 function statusWitness(result, version) {
   if (result?.isError === true) return false;
@@ -261,6 +264,7 @@ function statusWitness(result, version) {
 async function checkMcp(entry, args, version, options) {
   let observed, toolCount, functional = false;
   const checkStatus = compare(version, product.updateToolsSince) >= 0;
+  const statusParameters = { name: product.updateTool, arguments: {} };
   const send = (stream, msg) => stream.write(JSON.stringify({ jsonrpc: '2.0', ...msg }) + '\n');
   await run(process.execPath, [entry, ...args], {
     ...options,
@@ -292,12 +296,25 @@ async function checkMcp(entry, args, version, options) {
         const missing = required.filter((name) => !names.has(name));
         if (names.size !== tools.length || missing.length)
           throw fault('MCP_TOOLS_UNAVAILABLE', 'Duplicate MCP names or missing required tools: ' + missing.join(', '));
-        const invalid = tools.find(tool => !validToolSchema(tool.inputSchema));
-        if (invalid)
-          throw fault('MCP_TOOLS_UNAVAILABLE', 'MCP advertised an invalid input schema for ' + invalid.name.slice(0, 100));
+        const compilers = new Map();
+        let validateStatus;
+        for (const tool of tools) {
+          const validate = compileToolSchema(tool.inputSchema, compilers);
+          if (!validate)
+            throw fault('MCP_TOOLS_UNAVAILABLE', 'MCP advertised an invalid input schema for ' + tool.name.slice(0, 100));
+          if (tool.name === statusParameters.name) validateStatus = validate;
+        }
+        if (checkStatus) {
+          let compatible;
+          try { compatible = validateStatus(statusParameters.arguments); }
+          catch {
+            throw fault('MCP_TOOLS_UNAVAILABLE', 'MCP input schema could not evaluate the qualification call for ' + statusParameters.name);
+          }
+          if (!compatible)
+            throw fault('MCP_TOOL_INPUT_INCOMPATIBLE', 'MCP advertised a schema incompatible with the qualification call for ' + statusParameters.name);
+        }
         toolCount = names.size;
-        if (checkStatus) send(stdin, { id: 3, method: 'tools/call',
-          params: { name: product.updateTool, arguments: {} } });
+        if (checkStatus) send(stdin, { id: 3, method: 'tools/call', params: statusParameters });
         else stdin.end();
       } else if (reply.id === 3 && toolCount && checkStatus && !functional) {
         if (!statusWitness(reply.result, version))

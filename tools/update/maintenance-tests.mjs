@@ -17,7 +17,7 @@ import { spawn } from 'node:child_process';
 import { schedule } from './schedule.mjs';
 import { product } from './product.mjs';
 import { activate, autoEligible, contract, rollback, verifySelection } from './managed.mjs';
-import { codeDir, probeEntries, run } from './process.mjs';
+import { codeDir, probeEntries, qualify, run } from './process.mjs';
 import { pathToFileURL } from 'node:url';
 import { windowsReplacementEvidence, withCleanup } from './diagnostics.mjs';
 import { announcement, execute, needsRefresh, parse, refresh, status } from './cli.mjs';
@@ -238,7 +238,7 @@ async function fixtureHome(t) {
   });
   return home;
 }
-function fixtureStage(failure, failingVersion='0.3.2') {
+function fixtureStage(failure, failingVersion='0.3.2', schemas = {}) {
   return async (v, d) => {
     const broken = v === failingVersion ? failure : null;
     const files = {
@@ -257,15 +257,19 @@ function fixtureStage(failure, failingVersion='0.3.2') {
           'const reply = (id, result) => console.log(JSON.stringify({jsonrpc:"2.0", id, result}));',
           'let ready = false;',
           'for await (const line of createInterface({input:process.stdin})) {',
-          '  const {id, method} = JSON.parse(line);',
+          '  const {id, method, params} = JSON.parse(line);',
           '  if (fail === "hang") { writeFileSync(fileURLToPath(import.meta.url) + ".pid", String(process.pid)); setInterval(() => {}, 60000); continue; }',
           '  if (method === "initialize") reply(id, {protocolVersion:"2025-11-25", capabilities:{tools:{}}, serverInfo:{name, version: fail === "mcp" ? "0.1.0" : version}});',
           '  if (method === "notifications/initialized") ready = true;',
           '  const names = ' + JSON.stringify([...product.baselineTools, product.updateTool]) + ';',
           '  if (fail === "substitute") names[0] = "local_test";',
           '  if (fail === "duplicate") names[0] = names[1];',
-          '  if (method === "tools/list") reply(id, {tools: ready && fail !== "tools" ? names.map(name => ({name, inputSchema: fail === "schema" ? [] : fail === "nested-schema" ? {type:"object",properties:{label:{type:"string",minLength:-1}}} : {type:"object"}})) : []});',
-          '  if (method === "tools/call") reply(id, {isError: fail === "call", structuredContent: {product:' + JSON.stringify(product.name) + ',installed:version,clientObservation:{version}}});',
+          '  const schemas = ' + JSON.stringify(schemas) + ';',
+          '  if (method === "tools/list") reply(id, {tools: ready && fail !== "tools" ? names.map(name => ({name, inputSchema: fail === "schema" ? [] : fail === "nested-schema" ? {type:"object",properties:{label:{type:"string",minLength:-1}}} : schemas[name] ?? {type:"object"}})) : []});',
+          '  if (method === "tools/call") {',
+          '    if (Object.keys(schemas).length) writeFileSync(fileURLToPath(import.meta.url) + ".call", JSON.stringify(params));',
+          '    reply(id, {isError: fail === "call", content: [], structuredContent: {product:' + JSON.stringify(product.name) + ',installed:version,clientObservation:{version}}});',
+          '  }',
           '}'
         ].join('\n'),
         [product.updater + '/contract.json']: JSON.stringify({ ...contract, state: v === '0.3.4' ? 999 : 1 })
@@ -316,6 +320,62 @@ test('qualified selection, failed candidate, compatibility, dirty files and roll
 });
 const journalAt = (home) => path.join(home, 'maintenance', 'last-installation.json');
 const seed = (home, stage) => activate(home, '0.3.1', { stage, smoke: goodSmoke, initial: true });
+
+test('candidate qualification rejects a bad MCP schema before calling the tool or selecting the release', async (t) => {
+  const version = product.updateToolsSince;
+  for (const [label, schemas, tool, code] of [
+    ['required argument', {
+      [product.updateTool]: { type: 'object', properties: { flag: { type: 'boolean' } }, required: ['flag'] }
+    }, product.updateTool, 'MCP_TOOL_INPUT_INCOMPATIBLE'],
+    ['missing definition in a baseline tool', {
+      [product.baselineTools[0]]: { type: 'object', properties: { label: { $ref: '#/$defs/missing' } } }
+    }, product.baselineTools[0], 'MCP_TOOLS_UNAVAILABLE'],
+    ['reference to a different tool', {
+      [product.baselineTools[0]]: { type: 'object', $id: 'https://example.invalid/baseline' },
+      [product.updateTool]: { type: 'object', $ref: 'https://example.invalid/baseline' }
+    }, product.updateTool, 'MCP_TOOLS_UNAVAILABLE']
+  ]) {
+    await t.test(label, async (t) => {
+      const home = await fixtureHome(t);
+      await seed(home, fixtureStage());
+      const stage = fixtureStage(null, version, schemas);
+      await assert.rejects(activate(home, version, { stage, smoke: (dir, v) => qualify(dir, v) }), (e) => {
+        assert.equal(e.code, 'CANDIDATE_ENTRY_FAILED');
+        assert.equal(e.health.cli.state, 'verified');
+        assert.equal(e.health.mcp.code, code);
+        assert.ok(e.health.mcp.error.includes(tool));
+        return true;
+      });
+      assert.equal((await marker(home)).active, '0.3.1');
+      await assert.rejects(readFile(path.join(home, 'releases', version, product.mcp + '.call')), { code: 'ENOENT' });
+    });
+  }
+});
+
+test('MCP qualification sends the same arguments that a compatible schema accepts', async (t) => {
+  const version = product.updateToolsSince;
+  for (const dialect of [undefined, 'http://json-schema.org/draft-07/schema#',
+    'https://json-schema.org/draft/2019-09/schema', 'https://json-schema.org/draft/2020-12/schema#']) {
+    await t.test(dialect ?? 'default dialect', async (t) => {
+      const dir = await temp(t);
+      const sharedId = 'https://example.invalid/tool';
+      const stage = fixtureStage(null, version, {
+        [product.baselineTools[0]]: { type: 'object', $schema: dialect, $id: sharedId },
+        [product.updateTool]: {
+          type: 'object', $schema: dialect, $id: sharedId,
+          definitions: { empty: { type: 'object', additionalProperties: false } },
+          allOf: [{ $ref: '#/definitions/empty' }]
+        }
+      });
+      await stage(version, dir);
+      const health = await probeEntries(dir, version);
+      assert.equal(health.mcp.statusCall, 'verified', JSON.stringify(health));
+      assert.deepEqual(await json(path.join(dir, product.mcp + '.call')), {
+        name: product.updateTool, arguments: {}
+      });
+    });
+  }
+});
 
 test('new launcher clients distinguish broken CLI, stale MCP and missing advertised tools; restoration is tested', async (t) => {
   for (const [failure, component, code] of [

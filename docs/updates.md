@@ -49,7 +49,7 @@ The update client fetches the named ZIP and manifest over HTTPS and verifies Git
 
 ### If installation, a restart or reconnection looks incomplete
 
-1. Run `node launch.mjs update verify --expect X.Y.Z` from the managed directory. This offline check launches a fresh CLI and opens a fresh MCP connection through that launcher. It checks both product identities and versions and waits for MCP to answer tool discovery. The two results are independent. An unexpected version, failed connection, incomplete tool list or a selection change during the check produces an unsuccessful exit. Omit `--expect` to test the version selected on disk. If the launcher itself cannot start, run `node bin/devaiaye.mjs update verify --to ABSOLUTE_MANAGED_HOME --expect X.Y.Z` from a working checkout.
+1. Run `node launch.mjs update verify --expect X.Y.Z` from the managed directory. This offline check launches a fresh CLI and opens a fresh MCP connection through that launcher. It checks both product identities and versions and verifies MCP tool discovery and the read-only status call on releases that provide it. The two results are independent. An unexpected version, failed connection, incompatible tool contract or a selection change during the check produces an unsuccessful exit. Omit `--expect` to test the version selected on disk. If the launcher itself cannot start, run `node bin/devaiaye.mjs update verify --to ABSOLUTE_MANAGED_HOME --expect X.Y.Z` from a working checkout.
 2. Read `update status` for `lastInstallation`. A pending switch records the intended version before changing the selector. A failed attempt reports the phase, available OS evidence, selected version if readable, and recovery result. On a failed post-switch check the installer tries to restore the previous selection and retests both entry points. With a first install it clears the failed selection. If restoration is blocked, the result records the version still selected. A prepared directory alone is insufficient evidence of activation. After an interrupted check, `verify` provides a fresh observation and preserves the historical receipt.
 3. Check the client you actually use. Run its configured CLI with `version` and ask the connected MCP server for `devaiaye_update_status`. Compare `clientObservation.version`, `root` and `pid` with the intended installation. Older servers can supply their version at MCP initialization. If the host still starts a hard-coded release or an independent copy, point its command back at the stable launcher and reconnect that client. The installer observes the clients it starts. Another application's restart or a live connection needs evidence from that application.
 
@@ -76,4 +76,10 @@ failed cached source has its own retry time under dependenciesSources. Missing
 or invalid version data retains the last valid observation when available.
 An unreadable JSON observation cache is reported separately from installation
 state. Use update check --fresh to rebuild recoverable observations.
-MCP qualification validates the object-shaped input schema of each tool.
+MCP qualification compiles every advertised object-shaped input schema using
+its supported JSON Schema dialect and resolves references offline within that
+schema. From candidate version 0.5.24 onward, qualification also checks the
+exact arguments of the read-only status call against its advertised schema
+before sending the call, then verifies the product and version in its reply.
+`MCP_TOOLS_UNAVAILABLE` includes schemas that cannot compile.
+`MCP_TOOL_INPUT_INCOMPATIBLE` identifies a schema that rejects the call.

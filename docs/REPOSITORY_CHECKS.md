@@ -50,6 +50,13 @@ ARIA and split-price inputs, including conflicting labels and separate delivery
 fields, and observes whether the dependent read actually executes. The same
 checks apply with partial results enabled.
 
+The release maintenance suite exercises the candidate and managed launcher
+through CLI and MCP. A candidate that answers a status call can still be
+rejected if its advertised schema rejects the exact arguments or a tool schema
+cannot resolve a reference locally. Tests verify that those failures leave the
+previous release selected. Matching controls check the call actually sent and
+exercise compatible schemas with local references and reused schema IDs.
+
 ## 0.5.23 scroll observation
 
 A macOS candidate run observed a changed scroll offset and received no
