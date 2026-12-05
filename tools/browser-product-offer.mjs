@@ -260,9 +260,19 @@ const valueKey=({currency,amount,qualifier})=>JSON.stringify([currencyCode(curre
 const sharedCurrencies={'$':['USD','CAD','AUD','NZD','SGD','HKD','MXN','ARS','CLP','COP','UYU','TWD','BND','FJD','JMD','NAD','BSD','BBD','BMD','BZD','SBD','TTD','XCD'],
  '¥':['JPY','CNY'],kr:['SEK','NOK','DKK','ISK'],'Fr.':['CHF']};
 const compatibleCurrency=(symbol,code)=>Object.hasOwn(sharedCurrencies,symbol)&&sharedCurrencies[symbol].includes(code);
-const couponTerm=/coupon|kupon|s\s+kódem|s\s+kódom|mit\s+code/iu;
-const membershipTerm=/\bmember(?:s\s+only|\s+price|ship)\b|\bnur\s+für\s+mitglieder\b|\bmit\s+kundenkarte\b|věrnostní\s+kart|vernostn[áeou]+\s+kart|tylko\s+dla\s+klubowiczów/iu;
+const couponTerm=/(?<!\p{L})(?:coupon|kup[oó]n|kupon|s\s+kódem|s\s+kódom|mit\s+code)(?!\p{L})/iu;
+const membershipTerm=/\bmember(?:s\s+only|\s+price|ship)\b|\bnur\s+für\s+mitglieder\b|\bmit\s+kundenkarte\b|věrnostní\s+kart|vernostn[áeou]+\s+kart|tylko\s+dla\s+klubowiczów|tikai\s+biedriem|kun\s+for\s+medlemmer|slechts\s+voor\s+leden/iu;
 const label=(s='')=>s.normalize('NFKC').replace(/\s+/gu,' ').trim();
+const couponCode=new RegExp(String.raw`(?:${couponTerm.source})\s*[:=]?\s*(?<code>[\p{L}\d_-]{2,64})(?![\p{L}\d_.,-]|\s*\p{Sc})`,'giu');
+const quantityConditions=[
+ /(?:při\s+koupi|pri\s+kúpe)\s+(\d+)\s*(?:ks|kus\p{L}*)/iu,
+ /(?:when you buy|with purchase of)\s+(\d+)(?![\d.,])/iu,
+ /ab\s+(\d+)\s+packungen/iu,
+];
+const eligibilityTerm=/pouze\s+pro\s+zaměstnance|nur\s+für\s+mitarbeiter|employees\s+only/iu;
+const netTax=/bez\s+dph|ex(?:cl(?:uding)?)?\.?\s*vat|vat\s+excluded|ohne\s+mwst|\bnetto\b|ekskl\.?\s*moms|\d\s*\p{Sc}\s*HT\b/iu;
+const grossTax=/včetně\s+dph|vrátane\s+dph|s\s+dph|incl(?:uding)?\.?\s*vat|vat\s+included|inkl\.?\s*(?:mwst|moms)|\bbrutto\b/iu;
+const taxBases=value=>[netTax.test(value)?'net':null,grossTax.test(value)?'gross':null].filter(Boolean);
 const unitPattern=String.raw`(\d+(?:[.,]\d+)?)?\s*(kg|g|l|ml|cl|ks|liter|litr|(?:cm|m)[23]|kwh)`;
 const unitRate=new RegExp(String.raw`(?:/\s*|\b(?:pro|za|per|je)\s+)`+unitPattern+String.raw`(?![\p{L}\p{N}])`,'giu');
 const exactUnit=new RegExp('^'+unitPattern+'$','iu');
@@ -280,9 +290,16 @@ function withoutDeliveryClause(value){
  const excluded=value.replace(excludedDelivery,' ');
  return included!==value&&excluded!==value?value:included!==value?included:excluded;
 }
-function conditionTypes(value){
- return [couponTerm.test(value)?'coupon':null,membershipTerm.test(value)?'membership':null,
-  /ab\s+\d+\s+packungen/iu.test(value)?'quantity':null].filter(Boolean);
+function observedPriceConditions(value){
+ const generic=/^(?:required|code|discount|only|price|nutný|povinný)$/iu;
+ const codes=Array.from(value.matchAll(couponCode),match=>match.groups.code).filter(code=>!generic.test(code));
+ const quantity=quantityConditions.map(pattern=>pattern.exec(value)?.[1]).find(Boolean);
+ return [
+  ...(couponTerm.test(value)?(codes.length?codes:[null]).map(code=>({kind:'coupon',value:code})):[]),
+  ...(membershipTerm.test(value)?[{kind:'membership',value:membershipTerm.exec(value)[0].toLowerCase()}]:[]),
+  ...(quantity?[{kind:'quantity',value:quantity.replace(/^0+(?=\d)/u,'')}]:[]),
+  ...(eligibilityTerm.test(value)?[{kind:'eligibility',value:eligibilityTerm.exec(value)[0].toLowerCase()}]:[]),
+ ];
 }
 function priceRoles(field){
  const hint=label(field.fieldHint);
@@ -290,17 +307,20 @@ function priceRoles(field){
  const additional=[label(field.roleEvidence?.rendered.text),label(field.roleEvidence?.declaredLabel.text),...(field.roleEvidence?.generated??[]).map(label)]
   .filter(value=>value&&value!==text);
  const terms=[text,...additional];
- const conditions=[...new Set(terms.flatMap(conditionTypes))];
+ const conditionEvidence=[...new Map(terms.flatMap(observedPriceConditions).map(entry=>[JSON.stringify(entry),entry])).values()];
+ const conditions=[...new Set(conditionEvidence.map(entry=>entry.kind))];
+ const taxBasis=[...new Set(terms.flatMap(taxBases))];
  const units=[...new Set(terms.flatMap(value=>[...value.matchAll(unitRate)].map(normalizedUnit)))];
  const adjacentShipping=/^(?:(?:cena|poplatek\s+za)\s+doprav[yu]|versandkosten|lieferkosten|(?:shipping|delivery)\s+(?:cost|fee)|koszty\s+dostawy)\s*[:：]?$/iu.test(label(field.roleEvidence?.nearbyLabel));
  const roles=[...new Set([...(field.structuralPriceRole?[field.structuralPriceRole]:[]),...(adjacentShipping?['shipping']:[]),...(conditions.length?['conditional']:[]),...(units.length?['unit']:[]),...[
-  ['financing',/payment-option|installment|monatlich|měsíčně|mesačne|miesięcznie|spl[aá]tk|\b(?:rata|rat)\b|\d\s*[×x]\s*[$€£]|(?:\/|per\s+|pro\s+|je\s+)\s*(?:months?|mo\b|monate?\b|jahr\b|woche\b|years?\b|weeks?\b)/iu],
+  ['financing',/payment-option|installment|monatlich|měsíčně|mesačne|miesięcznie|spl[aá]tk|erste\s+rate|\b(?:rata|rat)\b|\d\s*[×x]\s*[$€£]|(?:\/|per\s+|pro\s+|je\s+)\s*(?:months?|mo\b|monate?\b|jahr\b|woche\b|years?\b|weeks?\b)/iu],
   ['shipping',deliveryTerm],
-  ['deposit',/\b(?:pfand|deposit|záloha)\b/iu],
+  ['deposit',/(?<!\p{L})(?:pfand|deposit|záloha|kauce|kaucia)(?!\p{L})/iu],
+  ['credit',/(?<!\p{L})(?:počáteční\s+kredit|počiatočný\s+kredit|startguthaben|initial\s+credit|store\s+credit)(?!\p{L})/iu],
   ['fee',/éco-part|surcharge|poplatek/iu],
-  ['net',/bez\s+dph|ex(?:cl)?\.?\s*vat|ohne\s+mwst|\bnetto\b|\d\s*\p{Sc}\s*HT\b/iu],
+  ['net',netTax],
   ['former',/presavingsprice|vergleichspreis|\buvp\b|najniższa\s+cena\s+z\s+ostatnich|\b(?:was|původně|pôvodne)\s+(?:[$€£]|\d)/iu],
-  ['discount',/(?:^|\s)(?:save|ušetříte|oszczędzasz)\s+(?:[$€£]|\d)|\d\s*(?:€|£|\$)\s+off\b/iu],
+  ['discount',/(?:^|\s)(?:save|ušetříte|ušetríte|oszczędzasz)\s+(?:[$€£]|\d)|\d\s*(?:€|£|\$)\s+off\b/iu],
   ['lower-bound',/^(?:price\s+)?(?:from|starting at|od|ab|desde|vanaf|à partir de|a partire da)$/iu],
  ].flatMap(([role,re])=>{
   const shipping=role==='shipping';
@@ -308,13 +328,23 @@ function priceRoles(field){
   return re.test(primary===text?`${hint} ${text}`:primary)||
    additional.some(value=>re.test(shipping?withoutDeliveryClause(value):value))?[role]:[];
  })])];
- return {roles,conditions,units};
+ return {roles,conditions,conditionEvidence,units,taxBasis};
+}
+function agreesWithPriceConditions(selected, expected){
+ if(!selected.length||!expected.length)return false;
+ const matches=(a,b)=>a.kind===b.kind&&a.value===b.value;
+ // A generic corroborating label can coexist with a specific value, but
+ // cannot establish that value or override a contradictory specific one.
+ return expected.every(term=>selected.some(item=>matches(item,term)))&&selected.every(item=>
+  expected.some(term=>matches(item,term)||item.kind===term.kind&&item.value===null));
 }
 function verifyOffer(request,fields,price,publicVariant){
  const expected=request.expected??{};
  const checks=Object.entries(expected).map(([kind,value])=>{
   const observed=fields.filter(f=>f.kind===kind&&f.state==='observed').map(f=>label(f.selectedValue??f.text));
-  return {kind,state:!observed.length?'missing':observed.every(x=>x===label(value))?'matched':'conflict'};
+  const expectedTax=kind==='tax'?taxBases(label(value)):[];
+  return {kind,state:!observed.length?'missing':observed.every(x=>expectedTax.length===1?
+   JSON.stringify(taxBases(x))===JSON.stringify(expectedTax):x===label(value))?'matched':'conflict'};
  });
  const blockers=checks.filter(check=>check.state!=='matched').map(check=>`${check.kind}-${check.state}`);
  if(!checks.some(x=>['sku','ean'].includes(x.kind)&&x.state==='matched'))blockers.push('offer-identity-unverified');
@@ -340,14 +370,20 @@ function verifyOffer(request,fields,price,publicVariant){
   !['observed','empty'].includes(f.roleEvidence?.declaredLabel.state)))||
   f.candidates.some(c=>c.basis==='unlabelled-superscript-heuristic')))blockers.push('price-fragment-role-unverified');
  if(amounts.some(f=>f.candidates.some(c=>c.qualifier==='from')))blockers.push('lower-bound');
+ const expectedTax=taxBases(label(expected.tax));
+ const observedTax=new Set(amounts.flatMap(f=>f.priceTaxBasis??[]));
+ const expectedConditions=observedPriceConditions(label(expected['price-condition']));
+ if(expectedConditions.length&&amounts.some(field=>!agreesWithPriceConditions(field.priceConditionEvidence??[],expectedConditions)))
+  blockers.push('price-condition-not-bound');
+ if(observedTax.size>1||expectedTax.length===1&&observedTax.size&&!observedTax.has(expectedTax[0]))
+  blockers.push('price-tax-basis-conflict');
  for(const role of roles){
   const contextField=role==='unit'?'unit':role==='net'?'tax':'price-condition';
-  const expectedConditions=conditionTypes(expected['price-condition']??'');
-  const missingCondition=role==='conditional'&&amounts.some(field=>field.priceConditions?.some(type=>!expectedConditions.includes(type)));
+  const missingCondition=role==='conditional'&&amounts.some(field=>!agreesWithPriceConditions(field.priceConditionEvidence??[],expectedConditions));
   const expectedUnit=role==='unit'?normalizedUnit(exactUnit.exec(label(expected.unit))):null;
   const unitMismatch=role==='unit'&&amounts.some(field=>!expectedUnit||!field.priceUnits?.length||field.priceUnits.some(value=>value!==expectedUnit));
   if(!['unit','net','conditional'].includes(role)||request.acceptQualifiedPrice!==true||!checks.some(x=>x.kind===contextField&&x.state==='matched')||
-   missingCondition||unitMismatch)
+   missingCondition||unitMismatch||role==='net'&&(expectedTax.length!==1||expectedTax[0]!=='net'))
    blockers.push(`qualified-price-${role}`);
  }
  const inferred=new Set(amounts.flatMap(f=>f.candidates.filter(c=>c.basis!=='caller-declared-currency').map(c=>currencyCode(c.currency)).filter(Boolean)));
@@ -410,13 +446,13 @@ export const productOfferMethods={
     if(evidence?.state!=='observed')return false;
     const alternate=priceCandidates({...field,source:'rendered-text',text:evidence.text,
      accountingNegative:request.accountingNegative},request.priceLocale);
-    return alternate.candidates.length>0&&distinctKeys(alternate.candidates)!==distinctKeys(candidates);
+    return Boolean(alternate.ranges?.length)||alternate.candidates.length>0&&distinctKeys(alternate.candidates)!==distinctKeys(candidates);
    });
    const generatedNumeric=field.roleEvidence?.generated?.some(value=>{
     const text=label(value);
     return /^[-−+–—.,()\s\p{Sc}\p{Nd}]+$/u.test(text)&&/[-−+()\p{Sc}\p{Nd}]/u.test(text)||Boolean(currencyCode(text));
    });
-   const {roles,conditions,units}=priceRoles(field);
+   const {roles,conditions,conditionEvidence,units,taxBasis}=priceRoles(field);
    const nested=field.source==='native-aria'&&field.state==='observed'&&!candidates.length&&
     field.text.split('\n').some(line=>/^\s+- /u.test(line));
    const displayed=field.roleEvidence?.rendered.text??'';
@@ -424,7 +460,8 @@ export const productOfferMethods={
    const excluded=displayed.replace(excludedDelivery,' ')!==displayed;
    const shipping=included&&excluded?'conflict':included?'included':excluded?'additional':null;
    return {...field,candidates,...(representationConflict?{representationConflict:true}:{}),...(generatedNumeric?{generatedNumeric:true}:{}),
-    ...(roles.length?{priceRoles:roles}:{}),...(conditions.length?{priceConditions:conditions}:{}),...(units.length?{priceUnits:units}:{}),...(shipping?{shipping}:{}),...(ranges?.length?{ranges}:{}),
+    ...(roles.length?{priceRoles:roles}:{}),...(conditions.length?{priceConditions:conditions,priceConditionEvidence:conditionEvidence}:{}),
+    ...(units.length?{priceUnits:units}:{}),...(taxBasis.length?{priceTaxBasis:taxBasis}:{}),...(shipping?{shipping}:{}),...(ranges?.length?{ranges}:{}),
     ...(unresolved?{candidateState:'numeric-format-unresolved'}:{}),...(nested?{candidateState:'native-aria-nested-scope'}:{})};
   });
   const prices=Object.fromEntries(priceKinds.filter(kind=>fields.some(field=>field.kind===kind)).map(kind=>{

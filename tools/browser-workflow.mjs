@@ -13,6 +13,10 @@ import {unsatisfiedBaselineSchema078,validateAudit078} from './audit078.mjs';
 import {fieldRuntimeSource,visibleTextPredicate} from './field-runtime.mjs';
 import {pageContentTrust108} from './page-safety108.mjs';
 import {runTargetRead as read} from './browser-read-failure.mjs';
+import {assessReadiness084,sampleReadiness084} from './readiness-signals084.mjs';
+import {verificationSignals107} from './verification-signals107.mjs';
+import {verificationControl081} from './verification-control081.mjs';
+import {prefixUTF16} from './utf16-slice.mjs';
 
 // Private evidence for projected reads. Keeping it off the result object also
 // keeps it out of stdout, retained artifacts and structural inspections.
@@ -292,16 +296,25 @@ export const workflowMethods={
  },
  async readPage(tabId,options,transport){
   const {locator,req,defaultScope,selectorField}=validateReadPageOptions(options);
+  const {readinessHint=false,tableInventory=false,publicResearch=false}=options??{};
+  if(publicResearch){
+   if(defaultScope||['html','body',':root','*'].includes(req.selector.trim().toLowerCase())&&options?.target===undefined||req.includeFormValues)
+    throw Object.assign(Error('Public research requires an explicit content scope and omits form values'),{code:'READ_PUBLIC_SCOPE_REQUIRED',dispatch:'not-attempted',effectUnknown:false});
+   req.exclude=[...req.exclude,'header, nav, [role=banner], [role=navigation]'];
+  }
+  if(tableInventory){req.gridStructure=true;req.tableInventory=true;}
   const timing=transport?.timing052;
   const guard=timing?originalClaimGuard083(this,tabId):null;
-  const evaluate=req.urlMode==='path'||timing? `(root,{req,timing})=>{
+  const evaluate=req.urlMode==='path'||timing||readinessHint? `(root,{req,timing})=>{
    const source=()=>{const url=location.href;return {url:url.length<=8192?url:null,document:String(performance.timeOrigin)};};
    const before=source();
    if(timing?.requiredOrigin!==undefined&&(!before.url||location.origin==='null'||location.origin!==timing.requiredOrigin))return {temporalRejected:'TEMPORAL_ORIGIN_CHANGED'};
    if(timing?.expected&&(before.document!==timing.expected.document||before.url!==timing.expected.url))return {temporalRejected:'TEMPORAL_SOURCE_CHANGED'};
    const startedAt=timing?Date.now():null;
    const page=${fieldRuntimeSource}(req,root);
-   return {page,sources:[before,source()],...(timing?{rendererCapture:{startedAt,endedAt:Date.now()}}:{})};
+   const readiness=${readinessHint}?(${sampleReadiness084.toString()})({markers:{},goal:null,maxNodes:3000,budgetMs:50},
+    ${visibleTextPredicate.toString()},${verificationControl081.toString()},${prefixUTF16.toString()},(${verificationSignals107.toString()})()):null;
+   return {page,sources:[before,source()],...(readiness?{readiness}:{}),...(timing?{rendererCapture:{startedAt,endedAt:Date.now()}}:{})};
   }` : `(root,{req})=>${fieldRuntimeSource}(req,root)`;
   const acquired=await read(this,tabId,`
    let loc=${locator},count,scopeChoice=${defaultScope}?'body':'explicit';
@@ -378,6 +391,22 @@ export const workflowMethods={
   if(req.relatedContext)nextSteps.push({method:'browser.observeAria',reason:'For the browser-derived accessible name, set the selector for this same control and inspect the ARIA snapshot separately.'});
   if(result?.visualInventory?.items?.length)nextSteps.push({method:'browser.captureVisual',reason:'Capture the current viewport or target for pixel evidence. Use diagnoseRoutes for passive resource observations.'});
   const output={kind:'page-read',...result,scopeChoice:acquired.scopeChoice,contentTrust:pageContentTrust108(result.text),...(nextSteps.length?{coverage:{...coverage,nextSteps}}:{})};
+  if(publicResearch)output.publicResearch={scope:'explicit content locator with navigation exclusions and no form values',personalizedContent:'possible'};
+  if(readinessHint){
+   const sample=acquired.readiness,orig=acquired.sources?.[0],end=acquired.sources?.[1];
+   if(sample&&orig?.document===sample.before?.document&&end?.document===sample.after?.document&&
+      orig?.url===sample.before?.url&&end?.url===sample.after?.url&&orig?.url===end?.url&&result.identity?.document===end?.document){
+    const observed=assessReadiness084(sample);
+    output.readinessHint={state:observed.state,hints:observed.hints,coverage:observed.coverage,meaning:'One shot sampled after the read on the same document. No waiting or task success claimed.'};
+   }else output.readinessHint={state:'source-unavailable-or-changed'};
+  }
+  if(tableInventory&&output.grid){
+   output.tableInventory={tables:output.grid.owners.slice(0,32).map(owner=>({...owner,headers:[...new Set(output.grid.rows
+    .filter(row=>row.grid===owner.index).flatMap(row=>row.cells.filter(cell=>['columnheader','rowheader','th'].includes(cell.role)).map(cell=>cell.text)).filter(Boolean))].slice(0,16)})),
+    truncated:output.grid.truncated||output.grid.owners.length>32,
+    meaning:'Sampled headers and owners. Revalidate suggested selectors in the same document before using them.'};
+   if(!options.gridStructure&&!options.gridPage)delete output.grid;
+  }
   if(req.urlMode==='path'&&page!==undefined){
    const sources=dataProperty066(acquired,'sources');
    if(Array.isArray(sources)&&sources.length===2)projectedReadSources.set(output,sources);
@@ -558,7 +587,8 @@ return {${selection?'selection,':''}verified:true,dispatch:'completed',postcondi
     const moved=element?await element.evaluate(move,args):await target.evaluate(args=>(${scrollWithinPage.toString()})(null,args,(${scrollRowSample.toString()})),args);
     if(moved.refused)return refuse(moved.refused);
     const {geometry,rows}=moved;geometry.moved=geometry.before.x!==geometry.after.x||geometry.before.y!==geometry.after.y;
-    const base={verified:true,dispatch:'completed',applicationPostcondition:'not-checked',method:'DOM scrollBy',geometry};
+    const base={verified:true,dispatch:'completed',applicationPostcondition:'not-checked',method:'DOM scrollBy',geometry,
+     scrollEffect:{offset:geometry.moved?'changed':'unchanged',rows:witness?'unverified':'not-requested',meaning:'A completed scroll command does not establish that the application changed its rendered rows.'}};
     const check=p?await (${pollPostcondition.toString()})(()=> (${observePostcondition075.toString()})(target,p,${visibleTextPredicate.toString()}),now,deadline,pause):null;
     if(witness){
      let latest=null,observedChange=false,afterStopReason=null,afterIntersectionRetries=0,emptySamples=0;
@@ -594,6 +624,7 @@ return {${selection?'selection,':''}verified:true,dispatch:'completed',postcondi
       ...(geometry.moved&&!observedChange&&latest?.state!=='source-changed'?{nextStep:{method:'browser.readPage',reuseClaim:true,
        reason:'The scroll offset changed. The virtual row keys have not been verified to change at this sample. Read the original container again before repeating the scroll.'}}:{}),
       scope:'CSS-visible row keys with positive viewport intersection after ancestor clipping. Occlusion, dataset completeness and causality remain unverified.'};
+     base.scrollEffect.rows=base.rowProgress.state;
     }
     if(!p)return base;
     if(check.matched)return {...base,applicationPostcondition:'observed',causality:'not-established',coverage:{frame:'main',openShadowRoots:'included by Playwright CSS selectors',closedShadowRoots:'not covered',childFrames:'not covered'}};

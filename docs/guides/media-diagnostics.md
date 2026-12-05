@@ -29,7 +29,8 @@ network destination and may apply service-worker behavior.
 
 HLS inspection reports `programTimeline` separately from resource inventory.
 It preserves declared time anchors and UTC when the offset is known, flags
-contradictory or invalid declarations and retains discontinuity numbers. The
+contradictory or invalid declarations, including explicit intervals that
+overlap across discontinuities, and retains discontinuity numbers. The
 diagnostic does not infer wall-clock time for unanchored segments.
 - `startMediaObserver(tabId,{selector,ttlMs=10000,intervalMs=250,capacity=200})` returns serializable handle; `readMediaObserver(handle,{cursor=0,limit=100})` returns monotonically sequenced records, gaps and overflow; `closeMediaObserver(handle)` stops timers/listeners. Handle requires same connection/session/document. Sampling is time-limited, capped, and ends on source change or element detach. Callback records carry mediaTime and presentation timestamps, with frame counts where offered. Record absence is not proof of no frames. Observer TTL cleanup can be delayed by browser suspension. `sampleMedia(tabId,{selector,durationMs=2000,intervalMs,capacity})` samples up to 10 seconds requested in a single page evaluation, reports elapsed time and the close result; its observation state is the state at read, before close. Throttling can extend the window or cause expiry; cleanup is not guaranteed in a crashed or navigated target.
 - `mediaCapabilities(tabId,{direction:'decoding'|'encoding',config})`: exact `MediaCapabilities` config; reports supported/unsupported and smooth/powerEfficient estimates or invalid/unavailable. No decode, encode, physical output, HDR fidelity or hardware proof. Bitdepth/colorspace/channels should be provided explicitly in the supported config where available.

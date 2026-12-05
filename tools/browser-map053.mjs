@@ -47,6 +47,8 @@ function mapTileSample({viewport,selector,maxTiles=128}){
   }
   return {state:'sampled',matched:nodes.length,examined:Math.min(nodes.length,maxTiles),complete:nodes.length<=maxTiles,
    selectionScanComplete:nodes.length<=maxTiles,viewportState:right<=left||bottom<=top?'outside-browser-viewport':nodes.length===0?'empty-selection':'intersecting-viewport',counts,
+   tileLoadState:nodes.length>maxTiles?'partial-selection':counts.pending?'pending':counts.failed||counts.missingSource?'resource-issues':
+    counts.loaded?'selected-images-loaded':'no-loaded-selected-images',
    viewport:{x:view.x,y:view.y,width:view.width,height:view.height},
    scope:'Caller-selected images intersecting the map and browser viewport. Resource state only. Occlusion, painted pixels and tile-set completeness are unverified.'};
  }catch{return {state:'invalid-selector'};}

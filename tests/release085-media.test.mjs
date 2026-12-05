@@ -28,6 +28,11 @@ test('HLS program date times distinguish timeline evidence from resource complet
  const discontinuity=parse('2024-02-29T11:00:00Z','2024-02-29T12:00:00Z',['#EXT-X-DISCONTINUITY']);
  assert.equal(discontinuity.programTimeline.state,'declared');
  assert.equal(discontinuity.programTimeline.anchors[1].discontinuity,1);
+ const overlapping=parse('2024-02-29T12:00:00+01:00','2024-02-29T11:00:03Z',['#EXT-X-DISCONTINUITY']);
+ assert.equal(overlapping.programTimeline.state,'unverified');
+ assert.equal(overlapping.programTimeline.issues[0].reason,'overlapping-program-intervals');
+ const contiguous=parse('2024-02-29T12:00:00+01:00','2024-02-29T11:00:06Z',['#EXT-X-DISCONTINUITY']);
+ assert.equal(contiguous.programTimeline.state,'declared');
 });
 
 const require=createRequire(new URL('../runtime/package.json',import.meta.url));

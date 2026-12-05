@@ -1,6 +1,6 @@
 {
   "name": "devaiaye-runtime",
-  "version": "0.5.36",
+  "version": "0.5.37",
   "private": true,
   "dependencies": {
     "@axe-core/playwright": "4.14.1",

@@ -22,19 +22,24 @@ This is a high-cost diagnostic. Use a scope when it answers the question:
 {"method":"auditParityAccessibility","options":{"acknowledgeCost":true,"include":["main"],"requireAllIncludes":true,"profile":"wcag-2.2-aa"}}
 ```
 
-Omitted or empty `include` selects the page. A scope receipt gives the observed
-match count for each selector. Missing selectors make a run partial, or stop it
-before analysis with `requireAllIncludes:true`. A document or frame change makes
-the evidence unavailable. Inspect `state` before using the verdict in a dependent
-step. `completed` describes the observed audit scope. It establishes neither WCAG
-conformance nor the absence of inaccessible or undiscovered content.
+Omitted or empty `include` and `includeShadowPaths` select the page. A scope
+receipt gives match and active counts. A missing or inactive scope makes a run
+partial, or stops it with `requireAllIncludes:true`. A valid selector the
+installed axe engine cannot interpret has its own diagnostic. Select an open
+shadow root with `includeShadowPaths:[["#host","#scope"]]`. Each intermediate
+host must be unique. A document or frame change makes the evidence unavailable.
+`requireStableContent:true` also requires the bounded observation to detect no
+DOM mutations through the source check. Ordinary runs report a snapshot.
+Inspect `state` before using the verdict in a dependent step.
 
 Coverage rows identify each attempted frame, its URL and observed document identity.
 Own axe state on a page or child frame is preserved and reported as unavailable
 for that document. Compact results retain rule tags, counts, sample targets and
 manual checks. A fresh `output` path selects a raw axe artifact with coverage
 metadata. Use `detail:"compact"` for a smaller artifact or `detail:"full"` for full
-axe result details. `maxBytes` limits the serialized result. `maxFrames` and
+axe result details. `maxBytes` limits the compact UTF-8 response and the
+requested artifact. The receipt reports intermediate assembly size separately.
+`maxFrames` and
 `maxCollectionBytes` bound the traversal and partial results. The engine can use
 more memory while evaluating a frame.
 

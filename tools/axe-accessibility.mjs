@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { open } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { Worker } from 'node:worker_threads';
+import path from 'node:path';
 import { captureBudget, withArtifact, writeAll } from './browser-exports.mjs';
 import { withinCodePoints } from './utf16-slice.mjs';
 
@@ -22,11 +23,13 @@ export const axeAccessibilitySchema = {
   properties: {
     acknowledgeCost: { const: true, description: 'HIGH COST: runs axe in the selected document and eligible frames. May consume renderer resources and collect private content.' },
     include: { type: 'array', maxItems: 32, items: { type: 'string', minLength: 1, maxLength: 512 }, description: 'CSS selectors in the top document. Omitted or empty selects the entire page.' },
+    includeShadowPaths: {type:'array', maxItems:16, items:{type:'array',minItems:2,maxItems:8,items:{type:'string',minLength:1,maxLength:512}}, description:'Each path selects a unique host per open shadow root, then one or more matching nodes in the last root.'},
     requireAllIncludes: { type: 'boolean', description: 'Refuse before scanning if any requested scope is missing.' },
+    requireStableContent: {type:'boolean', description:'Require no observed DOM mutation through final source validation in evaluated documents. Best for controlled pages.'},
     output: { type: 'string', minLength: 1 },
     detail: { enum: outputModes, description: 'Compact by default. An artifact defaults to full raw axe detail.' },
     profile: { enum: profiles, description: 'Rule tags to include. WCAG profiles include tags up through the chosen version and conformance level.' },
-    maxBytes: { type: 'integer', minimum: 1, maximum: 16777216, description: 'Serialized result budget, checked after acquisition.' },
+    maxBytes: { type: 'integer', minimum: 1, maximum: 16777216, description: 'UTF-8 budget for the compact response and optionally the requested artifact, checked after acquisition.' },
     maxFrames: { type: 'integer', minimum: 1, maximum: 128, description: 'Maximum number of documents visited, including the top document. Default 24.' },
     maxCollectionBytes: { type: 'integer', minimum: 1, maximum: 67108864, description: 'Maximum cumulative UTF-8 bytes for collected partial results. Default 32 MiB. This is not a renderer memory limit.' },
   },
@@ -38,14 +41,17 @@ function refusal(code, message) {
 
 export function accessibilityOptions(options = {}, maxOutput = axeAccessibilitySchema.properties.maxBytes.maximum) {
   if (!options || typeof options !== 'object' || Array.isArray(options)) throw new TypeError('Invalid accessibility audit options');
-  const { include = [], requireAllIncludes = false, output, detail = output ? 'full' : 'compact',
+  const { include = [], includeShadowPaths = [], requireAllIncludes = false, requireStableContent = false, output, detail = output ? 'full' : 'compact',
     profile = 'all', maxBytes = 8388608, maxFrames = 24, maxCollectionBytes = 33554432 } = options;
   const bounded = (value, limit) => Number.isSafeInteger(value) && value >= 1 && value <= limit;
   if (Object.keys(options).some(key => !Object.hasOwn(axeAccessibilitySchema.properties, key)) ||
       !Array.isArray(include) || include.length > 32 ||
       [...include].some(selector => typeof selector !== 'string' || !selector.trim() || !withinCodePoints(selector, 512)) ||
+      !Array.isArray(includeShadowPaths) || includeShadowPaths.length>16 ||
+      includeShadowPaths.some(path=>!Array.isArray(path)||path.length<2||path.length>8||
+        [...path].some(selector=>typeof selector!=='string'||!selector.trim()||!withinCodePoints(selector,512))) ||
       (output !== undefined && (typeof output !== 'string' || !output)) ||
-      typeof requireAllIncludes !== 'boolean' || !profiles.includes(profile) || !outputModes.includes(detail) ||
+      typeof requireAllIncludes !== 'boolean' || typeof requireStableContent !== 'boolean' || !profiles.includes(profile) || !outputModes.includes(detail) ||
       !bounded(maxBytes, maxOutput) || !bounded(maxFrames, 128) || !bounded(maxCollectionBytes, 67108864)) {
     throw new TypeError('Invalid accessibility audit options');
   }
@@ -59,7 +65,8 @@ export function accessibilityOptions(options = {}, maxOutput = axeAccessibilityS
     const values = tagSets[version].flatMap(tag => levels.map(suffix => tag + suffix));
     runOptions.runOnly = { type: 'tag', values };
   }
-  return { include: include.slice(), requireAllIncludes, output, detail, profile, maxBytes, maxFrames, maxCollectionBytes, runOptions };
+  return { include: include.slice(), includeShadowPaths: includeShadowPaths.map(path=>path.slice()), requireAllIncludes, requireStableContent,
+    output, detail, profile, maxBytes, maxFrames, maxCollectionBytes, runOptions };
 }
 
 export async function readAxeSource() {
@@ -106,7 +113,13 @@ export async function collectAxeAccessibility(page, source, options) {
   // Keep the temporary global local to one synchronous evaluation. Never
   // overwrite a page-owned value, and never inject into an unrelated page.
   const initialize = `(() => {
-    if ('axe' in window) return {collision:true};
+    if ('axe' in window) {
+      if (Object.hasOwn(window,'axe')) return {collision:true};
+      const reflected = window.axe;
+      const namedFrame=document.querySelector('iframe[name="axe"],frame[name="axe"]');
+      if (!(reflected instanceof Element || reflected instanceof HTMLCollection || namedFrame&&namedFrame.contentWindow===reflected)) return {collision:true};
+      Object.defineProperty(window,'axe',{configurable:true,writable:true,value:undefined});
+    }
     try {
       const define = undefined, module = undefined;
       ${source}
@@ -138,32 +151,90 @@ export async function collectAxeAccessibility(page, source, options) {
       }
       visited++;
       const identity = await frame.evaluate(identify);
-      observed.push({ frame, identity });
       handle = await frame.evaluateHandle(initialize);
+      observed.push({ frame, identity, handle });
       const collected = await handle.evaluate(async (entry, request) => {
         if (entry.collision) return { reason: 'page-axe-present' };
         const axe = entry.axe;
         if (entry.document !== String(performance.timeOrigin) || entry.url !== location.href) return { reason: 'source-changed' };
         if (!axe || axe.version !== request.version || typeof axe.runPartial !== 'function') return { reason: 'axe-evaluation-unavailable' };
         const selectorStatus = [];
-        if (request.top && request.include.length) {
+        const selected = new Set();
+        const scoped = request.top && (request.include.length || request.includeShadowPaths.length);
+        const rootOf = element => element.getRootNode();
+        const parentOf = element=>element.assignedSlot??element.parentElement??rootOf(element).host??null;
+        const hidden = element => {
+          if(getComputedStyle(element).visibility!=='visible')return true;
+          for(let current=element;current;current=parentOf(current)){
+            const style=getComputedStyle(current);
+            if(style.display==='none'||style.contentVisibility==='hidden'||Number(style.opacity)===0)return true;
+            if(current!==element&&current.localName==='details'&&!current.open){
+              const summary=Array.from(current.children).find(child=>child.localName==='summary');
+              if(!summary?.contains(element))return true;
+            }
+          }
+          return false;
+        };
+        const addScope=(description,nodes)=>{
+          const visible=nodes.filter(node=>!hidden(node));
+          selectorStatus.push({...description,count:nodes.length,activeCount:visible.length,
+            state:visible.length?'matched':nodes.length?'inactive':'missing'});
+          for(const node of visible)selected.add(node);
+        };
+        if (scoped) {
           // Use the engine's flattened tree and selector matcher so open shadow
           // roots and the actual scope of axe agree.
           const tree = axe.utils.getFlattenedTree();
           for (const selector of request.include) {
             try {
-              const count = axe.utils.querySelectorAll(tree[0], selector).length;
-              selectorStatus.push({ selector, count, state: count ? 'matched' : 'missing' });
+              addScope({selector},axe.utils.querySelectorAll(tree[0], selector).map(node=>node.actualNode).filter(Boolean));
             } catch {
-              selectorStatus.push({ selector, state: 'invalid' });
+              let state='unsupported-by-axe';
+              try { document.querySelector(selector); } catch { state='invalid'; }
+              selectorStatus.push({ selector, state });
             }
+          }
+          for(const shadowPath of request.includeShadowPaths){
+            try{
+              let root=document;
+              for(const selector of shadowPath.slice(0,-1)){
+                const hosts=root?.querySelectorAll(selector);
+                root=hosts?.length===1?hosts[0].shadowRoot:null;
+              }
+              addScope({shadowPath},Array.from(root?.querySelectorAll(shadowPath.at(-1))??[]));
+            }catch{selectorStatus.push({shadowPath,state:'invalid'});}
           }
           const matching = selectorStatus.filter(item => item.state === 'matched');
           if (selectorStatus.some(item => item.state === 'invalid')) return { reason: 'invalid-selector', selectors: selectorStatus };
+          if (selectorStatus.some(item => item.state === 'unsupported-by-axe')) return { reason: 'selector-unsupported-by-axe', selectors: selectorStatus };
+          if (!matching.length && selectorStatus.some(item=>item.state==='inactive')) return {reason:'scope-inactive',selectors:selectorStatus};
           if (!matching.length || (request.requireAllIncludes && matching.length !== selectorStatus.length)) {
             return { reason: 'scope-incomplete', selectors: selectorStatus };
           }
-          request.context = { include: matching.map(item => [item.selector]) };
+          request.context = { include: Array.from(selected) };
+        }
+        const inScope = element=>{
+          if(hidden(element))return false;
+          if(!scoped)return true;
+          for(let current=element;current;current=parentOf(current))if(selected.has(current))return true;
+          return false;
+        };
+        const candidates=[];
+        const roots=[document];
+        let visitedNodes=0;
+        const nodeLimit=12000;
+        for(let index=0;index<roots.length&&visitedNodes<nodeLimit;index++){
+          const walker=document.createTreeWalker(roots[index],NodeFilter.SHOW_ELEMENT);
+          for(let element=walker.nextNode();element&&visitedNodes<nodeLimit;element=walker.nextNode()){
+            visitedNodes++;
+            if(element.shadowRoot)roots.push(element.shadowRoot);
+            if(element.matches('a[href^="#"], iframe, frame, dialog, [role~="grid"], [role~="table"]'))candidates.push(element);
+          }
+        }
+        if(request.requireStableContent){
+          if(visitedNodes===nodeLimit)return {reason:'stability-observation-budget',selectors:selectorStatus};
+          entry.observer=new MutationObserver(records=>{if(records.length)entry.changed=true;});
+          for(const root of roots)entry.observer.observe(root,{subtree:true,childList:true,attributes:true,characterData:true});
         }
         const context = request.context ?? document;
         const frames = axe.utils.getFrameContexts(context, request.runOptions);
@@ -179,12 +250,9 @@ export async function collectAxeAccessibility(page, source, options) {
           return { reason: 'collection-byte-budget', selectors: selectorStatus };
         }
         const manual = [];
-        const inScope = element => !request.top || !request.include.length || selectorStatus.some(({ selector, state }) => {
-          if (state !== 'matched') return false;
-          try { return Boolean(element.closest(selector)); } catch { return false; }
-        });
+        if(visitedNodes===nodeLimit)manual.push({id:'advisory-scan-limited',limit:nodeLimit});
         const fragments = [];
-        for (const link of document.querySelectorAll('a[href^="#"]')) {
+        for (const link of candidates.filter(node=>node.matches('a[href^="#"]'))) {
           if (fragments.length >= 5) break;
           const raw = link.getAttribute('href');
           if (raw.length < 2 || raw.length > 2048 || !inScope(link)) continue;
@@ -197,18 +265,20 @@ export async function collectAxeAccessibility(page, source, options) {
             if (target.href !== current.href || raw.includes(':~:')) continue;
             id = decodeURIComponent(raw.slice(1));
           } catch { continue; }
-          const namedAnchor = Array.prototype.some.call(document.getElementsByName(id), element => element.tagName === 'A');
-          if (id.toLowerCase() !== 'top' && !document.getElementById(id) && !namedAnchor) {
+          const root=rootOf(link);
+          const namedAnchor=root.querySelector('a[name="'+CSS.escape(id)+'"]');
+          if (id.toLowerCase() !== 'top' && !root.getElementById(id) && !document.getElementById(id) && !namedAnchor) {
             fragments.push({ fragment: raw.slice(0, 160), label: link.textContent.trim().slice(0, 120) });
           }
         }
         if (fragments.length) manual.push({ id: 'unresolved-fragment-target', rule: 'bypass', candidates: fragments });
-        if (frames.length && globalThis.CSS?.supports('selector(dialog:modal)') && document.querySelector('dialog:modal')) {
+        if (frames.length && globalThis.CSS?.supports('selector(dialog:modal)') &&
+          candidates.some(element=>element.matches('dialog:modal')&&inScope(element))) {
           manual.push({ id: 'active-native-modal', rule: 'frame-focusable-content' });
         }
         const namedFrames = new Map();
         const shared = [];
-        const elements = document.querySelectorAll('iframe, frame');
+        const elements = candidates.filter(element=>element.matches('iframe, frame'));
         if (elements.length > 1 && elements.length <= 128) {
           try {
             axe.utils.getFlattenedTree();
@@ -230,11 +300,12 @@ export async function collectAxeAccessibility(page, source, options) {
           }
         }
         if (shared.length) manual.push({ id: 'shared-frame-name', rule: 'frame-title-unique', candidates: shared });
-        if ([...document.querySelectorAll('[role~="grid"], [role~="table"]')].some(element => element.tagName !== 'TABLE' && inScope(element))) {
+        if (candidates.some(element => element.matches('[role~="grid"], [role~="table"]') && element.tagName !== 'TABLE' && inScope(element))) {
           manual.push({ id: 'aria-grid-header-review', rule: 'th-has-data-cells' });
         }
         return { selectors: selectorStatus, frames, text, manual };
-      }, { context, top: frame === root, include: options.include, requireAllIncludes: options.requireAllIncludes,
+      }, { context, top: frame === root, include: options.include, includeShadowPaths:options.includeShadowPaths, requireAllIncludes: options.requireAllIncludes,
+        requireStableContent:options.requireStableContent,
         runOptions: options.runOptions, version: options.version, remaining: options.maxCollectionBytes - bytes });
       if (frame === root) selectors = collected.selectors ?? [];
       if (collected.reason) {
@@ -272,7 +343,6 @@ export async function collectAxeAccessibility(page, source, options) {
     } catch (error) {
       if (/content.security.policy|refused to execute/i.test(String(error?.message))) reason = 'script-policy';
     } finally {
-      await handle?.dispose().catch(() => {});
       if (row.state !== 'evaluated') {
         row.reason = reason;
         partials.push(null);
@@ -282,22 +352,33 @@ export async function collectAxeAccessibility(page, source, options) {
   }
 
   const initialFrames = page.frames();
+  try{
   await visit(root, [], null);
   if (topFailure) return failure(topFailure, 'The top document could not be audited.', selectors, rows);
   const finalFrames = page.frames();
   if (initialFrames.length !== finalFrames.length || initialFrames.some(frame => !finalFrames.includes(frame))) {
     return failure('source-changed', 'The page frame set changed during the audit.', selectors);
   }
-  for (const { frame, identity } of observed) {
+  for (const { frame, identity, handle } of observed) {
     const current = await frame.evaluate(identify).catch(() => null);
     if (!current || !same(identity, current)) return failure('source-changed', 'A document changed during the audit.', selectors);
+    if(options.requireStableContent){
+      const stable=await handle.evaluate(entry=>!!entry.observer&&!entry.changed&&!entry.observer.takeRecords().length).catch(()=>false);
+      if(!stable)return failure('content-changed-or-unverified','DOM stability could not be established for the audit interval.',selectors,rows);
+    }
   }
   return { selectors, frames: rows, partials, collectionBytes: bytes, omittedRows, totalPlaywrightFrames: finalFrames.length };
+  }finally{
+    await Promise.all(observed.map(async ({handle})=>{
+      if(options.requireStableContent)await handle.evaluate(entry=>entry.observer?.disconnect()).catch(()=>{});
+      await handle.dispose().catch(()=>{});
+    }));
+  }
 }
 
 async function finishAxe(partials, options) {
   const worker = new Worker(new URL('./axe-audit-worker.mjs', import.meta.url), {
-    workerData: { partials, options: options.runOptions, maxBytes: options.maxBytes, version: options.version },
+    workerData: { partials, options: options.runOptions, maxAssemblyBytes: Math.max(1048576,options.maxCollectionBytes), version: options.version },
     execArgv: [], resourceLimits: { maxOldGenerationSizeMb: 256 },
   });
   let timer;
@@ -331,7 +412,9 @@ export async function accessibilityResult(collected, options, identity) {
     collected.message), reason: collected.code, profile: options.profile, identity, coverage,
     next: collected.code === 'source-changed' ? 'Resolve the current document before retrying.' :
       collected.code === 'page-axe-present' ? 'Use a separately authorized test page without a page-owned axe instance.' :
-        collected.code === 'scope-incomplete' || collected.code === 'invalid-selector' ? 'Inspect the selector receipts and correct the scope.' :
+      collected.code === 'scope-incomplete' || collected.code === 'scope-inactive' || collected.code === 'invalid-selector' ? 'Inspect the selector receipts and choose an active scope.' :
+        collected.code === 'selector-unsupported-by-axe' ? 'Use a simpler selector with equivalent scope, or an explicit open-shadow path.' :
+        collected.code === 'content-changed-or-unverified' ? 'Wait for the selected content to settle or request a snapshot without a stability requirement.' :
           collected.code.includes('budget') ? 'Select a smaller scope or increase the collection byte budget where applicable.' :
             'Check provider script policy and evaluation support or choose a separately authorized Playwright Page.' };
   const partial = coverage.omittedFrames > 0 || coverage.frames.some(frame => frame.state !== 'evaluated') ||
@@ -342,7 +425,8 @@ export async function accessibilityResult(collected, options, identity) {
   } catch {
     return { ...refusal('AXE_ASSEMBLY_UNAVAILABLE', 'Axe result assembly did not complete within its local processing limits.'), identity, coverage };
   }
-  const resourceBudget = { ...captureBudget(options.maxBytes, { scope: 'serialized-axe-result-and-artifact', measuredBytes: assembled.bytes }),
+  const resourceBudget = { ...captureBudget(options.maxBytes, { scope: 'axe-response-and-optional-artifact', measuredBytes: 0 }),
+    rawAssemblyBytes:assembled.bytes,
     partialResultBytes: collected.collectionBytes, maxCollectionBytes: options.maxCollectionBytes, maxFrames: options.maxFrames,
     detail: options.detail, limitsRendererMemory: false };
   if (!assembled.result) return { ...refusal(assembled.code, assembled.message), profile: options.profile, identity, coverage, resourceBudget,
@@ -350,28 +434,39 @@ export async function accessibilityResult(collected, options, identity) {
   const result = JSON.parse(assembled.result);
   const state = partial || result.incomplete.some(rule => rule.id === 'frame-tested') ? 'partial' : 'completed';
   const reviews = collected.frames.flatMap(frame => (frame.manual ?? []).map(item => ({ frame: frame.path, ...item })));
-  let artifact;
-  if (options.output) {
-    const data = Buffer.from(JSON.stringify({ ...result, devaiaye: { state, profile: options.profile, detail: options.detail, coverage, reviews } }));
-    if (data.length > options.maxBytes) {
-      return { ...refusal('AXE_OUTPUT_BUDGET', 'The serialized result and coverage exceed maxBytes.'), profile: options.profile,
-        identity, coverage, resourceBudget: { ...resourceBudget, measuredBytes: data.length },
-        next: 'Use a smaller scope or compact detail, or increase maxBytes explicitly.' };
-    }
-    artifact = await withArtifact(options.output, async file => {
-      await writeAll(file, data);
-      return { bytes: data.length, sha256: createHash('sha256').update(data).digest('hex') };
-    });
-    resourceBudget.measuredBytes = artifact.bytes;
-  }
-  return { kind: 'axe-accessibility-audit', state, identity, engine: result.testEngine, profile: options.profile,
-    scopeMode: options.include.length ? 'selectors' : 'page', coverage, resourceBudget,
+  const snapshot = {state:options.requireStableContent?'no-observed-dom-mutation':'point-in-time-samples',
+    scope:'Evaluated documents and discovered open roots. CSS-only, canvas, and later changes are not established.'};
+  const response = { kind: 'axe-accessibility-audit', state, identity, engine: result.testEngine, profile: options.profile,
+    scopeMode: options.include.length||options.includeShadowPaths.length ? 'selectors' : 'page', coverage, snapshot, resourceBudget,
     counts: Object.fromEntries(categories.map(key => [key, result[key].length])),
     violations: result.violations.map(summarizeRule), incomplete: result.incomplete.length, passes: result.passes.length,
     inapplicable: result.inapplicable.length, manualChecks: result.incomplete.map(summarizeRule),
     footprint: { standardTags: options.runOptions.runOnly?.values ?? null, inapplicableRuleIds: result.inapplicable.map(rule => rule.id) },
     review: { automatedSignals: reviews.slice(0, 16), omittedSignals: Math.max(0, reviews.length - 16), upstreamAudit: 'https://github.com/dequelabs/axe-core/issues/5603',
       meaning: 'Advisory observations, including tracked axe caveats. They do not change raw axe verdicts or establish keyboard behavior.',
-      next: 'Use observeAria for a separate accessible-role/name observation. In an authorized disposable test page, pair routineAction with observation and captureParityVisual to verify activation and visible focus.' },
-    artifact, warnings };
+      next: 'Use observeAria as a separate role or name observation. Verify keyboard activation and focus in an authorized test page.' },
+    warnings };
+  const outputBudget=(message,bytes)=>({ ...refusal('AXE_OUTPUT_BUDGET',message), profile:options.profile,
+    identity,coverage,resourceBudget:{...resourceBudget,measuredBytes:bytes},next:'Narrow the selected scope or explicitly increase the relevant result budget.'});
+  const responseBytes=()=>{
+    let length=Buffer.byteLength(JSON.stringify(response));
+    while(length!==resourceBudget.measuredBytes){
+      resourceBudget.measuredBytes=length;
+      length=Buffer.byteLength(JSON.stringify(response));
+    }
+    return length;
+  };
+  if(responseBytes()>options.maxBytes)return outputBudget('The compact response exceeds maxBytes.',resourceBudget.measuredBytes);
+  if (options.output) {
+    const data = Buffer.from(JSON.stringify({ ...result, devaiaye: { state, profile: options.profile, detail: options.detail, coverage, snapshot, reviews } }));
+    if(data.length>options.maxBytes)return outputBudget('The requested artifact exceeds maxBytes.',data.length);
+    const receipt={bytes:data.length,sha256:createHash('sha256').update(data).digest('hex')};
+    response.artifact={output:path.resolve(options.output),...receipt};
+    if(responseBytes()>options.maxBytes)return outputBudget('The compact response with its artifact receipt exceeds maxBytes.',resourceBudget.measuredBytes);
+    response.artifact=await withArtifact(options.output, async file => {
+      await writeAll(file, data);
+      return receipt;
+    });
+  }
+  return response;
 }

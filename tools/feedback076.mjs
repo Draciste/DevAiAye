@@ -387,7 +387,10 @@ export function errorFeedback076(raw,sanitize=s=>s){
  }
  if(postconditionUnverified||get(raw,'actionFollowup')==='same-tab-read'&&get(raw,'effectUnknown')===true){
   const tabId=get(raw,'tabId');
-  out.sameTabRead={method:'browser.waitForState',...(Number.isSafeInteger(tabId)&&tabId>=0?{tabId}:{}),operation:'read-only',next:'Revalidate the original claim. Reuse a specific selector and expected value/text in the same tab; map a URL assertion to expectedURL. Compare with the recorded baseline before considering another action.'};
+  out.sameTabRead={method:'browser.waitForState',...(Number.isSafeInteger(tabId)&&tabId>=0?{tabId}:{}),operation:'read-only',
+   inspect:{method:'browser.readPage',options:{visibility:'css-visible',urlMode:'path',maxNodes:500,maxItems:12,maxChars:1000}},
+   ...(typeof get(raw,'operationId')==='string'?{operationId:get(raw,'operationId')}:{}),
+   next:'Revalidate the original claim and observe the expected result in the same tab without reloading. Compare with the baseline before considering another action.'};
   const reason=out.postconditionCheck?.reason;
   if(code==='ACTION_POSTCONDITION_NOT_OBSERVED'&&get(raw,'dispatch')==='completed'
      &&Number.isSafeInteger(tabId)&&tabId>=0

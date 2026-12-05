@@ -149,7 +149,11 @@ known public variant identifier. It emits the value of the one named key
 when it is unique. The source URL uses origin and path. Compare the selected
 label and value again after a separately chosen action.
 
-Price rows preserve raw evidence and bounded numerical candidates. A plain
+Price rows preserve raw evidence and bounded numerical candidates. A recognized
+coupon, eligibility rule or quantity condition used to verify an offer must be
+tied to that amount. A separately observed tax label cannot override the opposite
+basis on the amount. An alternative price range can conflict with an exact amount.
+A plain
 `$9649` yields 9649. The displayed major and minor parts 96 and 49 yield
 96.49 when explicitly selected with a currency. Signed and parenthesized
 amounts keep their sign evidence. Parentheses are a qualifier. Set
@@ -313,6 +317,14 @@ When the default document has a frameset, follow the structured
 `frameSummary` next step. A workflow can use `readFrame050` with a
 `readTarget` from the same claimed tab. The selected frame document and
 the top-level source are independently checked.
+
+Use `readinessHint:true` for a one-shot readiness sample on the same document, or
+`tableInventory:true` for bounded table owners and header samples. A unique
+light-DOM ID can provide a selector hint. Verify that selector before use.
+For public product research in a signed-in profile, select the product area
+and optionally use `publicResearch:true`. It excludes ordinary header and
+navigation markup and omits form values. Personalized content can still appear
+inside the selected area. `maxChars` in this reader counts Unicode code points.
 
 Use `textBlocks:true` for an opt-in bounded DOM view with line breaks
 between blocks and controls, including explicit HTML breaks. Use

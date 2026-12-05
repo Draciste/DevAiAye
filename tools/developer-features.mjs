@@ -143,7 +143,8 @@ export async function dispatchDeveloperFeature(client,tabId,request,context){
  try{result=await dispatchDeveloperCore066(client,tabId,validated,context);}
  catch(error){
   if(error.code==='PROVIDER_CAPABILITY_UNAVAILABLE'){
-   const next={extractSubtree:'Use readPage or extract for selected DOM content, or visualSourceBundle079 for image sources.',
+   const next={extractSubtree:'Use readPage or extract for selected DOM content, or visualSourceBundle079 for image sources. Native DOM and closed shadow data remain unavailable.',
+    inspectFrames:'Use frameSummary with includeReadTargets:true, then readFrame050 for an assigned frame. This does not supply CDP frame IDs or native frame diagnostics.',
     focusInfo:'Use preflight on the same control and inspect interactionHints.document for visibility and focus.'}[validated.method];
    if(next){error.message+=' '+next;error.diagnostic={kind:'provider-capability',reason:'unavailable',next};}
   }

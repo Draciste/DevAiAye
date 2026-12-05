@@ -59,7 +59,7 @@ export function parseHLS(text,base,{maxEntries=10000}={}){
  }))return {kind:'hls-unsupported',source:base,variants:[],renditions:[],resources:[],encrypted:null,sequence:null,skipped:0,endList:false,duration:null,coverage:{terminal:false,completeInventory:false,scope:'variable substitution unsupported; no resources resolved',gaps:[{kind:'unsupported-hls-variable-substitution'}]}};
  const resources=[],variants=[],renditions=[],gaps=[],lines=text.replace(/^\uFEFF/,'').split(/\r?\n/);let nextVariant,range=null,duration=null,time=0,sequence=0,currentSequence=0,sequenceDeclared=false,discontinuity=0,discontinuityBase=0,discontinuitySeen=false,mediaSeen=false,endList=false,encrypted=false,skipped=0,nextGap=false,pendingPartDuration=0,pendingParts=0;
  const timeline={declarations:0,truncated:false,issues:[],anchors:[]};
- const anchorEpochs=new Set();let pendingDate=null,previousAnchor=null,issueCount=0;
+ const anchorEpochs=new Set(), anchoredIntervals=[];let pendingDate=null,previousAnchor=null,issueCount=0;
  const dateIssue=(reason,line,sequence)=>{issueCount++;if(timeline.issues.length<32)timeline.issues.push({reason,line,sequence});};
  let previousSegment=null,previousPart=null,masterTag,mediaTag,durationLine=null;
  let targetLine=null,targetDuration=null,duplicateTarget=false,roundedDuration=null,playlistType=null,version=null;
@@ -345,6 +345,12 @@ export function parseHLS(text,base,{maxEntries=10000}={}){
      if(anchorEpochs.has(epoch)||previousAnchor?.discontinuity===discontinuity&&Math.abs(epoch-previousAnchor.epoch-(time-previousAnchor.start)*1000)>1){
       declaration.state='conflict';dateIssue('conflicting-segment-anchor',declaration.line,currentSequence);
      }
+     const end=epoch+duration*1000;
+     if(anchoredIntervals.some(interval=>interval.discontinuity!==discontinuity&&
+       Math.min(end,interval.end)-Math.max(epoch,interval.start)>0.001)){
+      declaration.state='conflict';dateIssue('overlapping-program-intervals',declaration.line,currentSequence);
+     }
+     anchoredIntervals.push({start:epoch,end,discontinuity});
      anchorEpochs.add(epoch);
      previousAnchor={epoch,start:time,discontinuity};
      declaration.utc=new Date(epoch).toISOString();

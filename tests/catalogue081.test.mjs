@@ -131,6 +131,19 @@ test('zero-match method suggestions stay within the requested surface and family
  assert.equal(describeCatalogue({query:'openDOMWatch fixturemissingword',surface:'mcp'}).suggestions,undefined);
 });
 
+test('natural-language hints retain exact method and selected surface',()=>{
+ for(const [query,id] of [
+  ['číst rámec','browser.readFrame050'],['viditelné odkazy','browser.readPage'],
+  ['zjisti cenu produktu a sklad pobočky','browser.readProductOffer'],
+  ['audit přístupnosti','browser.auditParityAccessibility'],['verify action outcome','browser.waitForState'],
+ ]){
+  const found=describeCatalogue({query,surface:'mcp'});
+  assert.ok(found.items.some(row=>row.id===id),query);
+  assert.ok(found.items.every(row=>row.invoke?.mcp),query);
+ }
+ assert.equal(describeCatalogue({query:'viditelné odkazy',family:'addons'}).matched,0);
+});
+
 test('ARIA field rejection and typed-name guidance survive MCP error projection',async()=>{
  const client={leases:new Map([[7,{}]]),...observation082Methods,observe:async()=>assert.fail('Validation should precede acquisition')};
  const verify=error=>{

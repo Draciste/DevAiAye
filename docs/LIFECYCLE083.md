@@ -52,6 +52,9 @@ the exact native identity. Several tabs can share a URL.
 
 A scoped close can return `closed:false` with `closePhase:awaiting-observation`
 or `awaiting-dialog`. The latter requires a witnessed `beforeunload` event.
+When unresolved tabs block detach, `phases` separates already observed tab
+closures from the provider detach. Each available `closeEvidence` preserves
+the last close phase and the next safe recovery action.
 Check `verifyOwnedTabClosure070` with the original creation ID before proceeding.
 An unresolved operation may still finish. If Chrome shows a native dialog, use
 Computer Use to inspect the specific tab and protect its work. To preserve a

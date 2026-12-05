@@ -6,7 +6,10 @@ const named = {kč:'CZK',zł:'PLN',ft:'HUF',円:'JPY','€':'EUR','£':'GBP','�
 // Currency symbols shared by multiple markets remain unresolved as ISO codes.
 export const currencyCode = value => iso.has(value) ? value : Object.hasOwn(named,value.toLowerCase()) ? named[value.toLowerCase()] : null;
 const spellings=['Kč','kč','zł','ZŁ','Ft','FT','kr','Fr\\.','Rp','RM','円','د\\.إ','ر\\.س','د\\.ك'];
-const token = `(?:[A-Z]{3}|${spellings.join('|')}|(?:CA|AU|NZ|HK|SG|US|MX|C|A|R|S)?\\$|\\p{Sc})`;
+// Unknown uppercase labels such as DPH must not consume the number before
+// the scanner gets a chance to see its explicitly printed suffix currency.
+const isoToken=[...iso].join('|');
+const token = `(?:${isoToken}|${spellings.join('|')}|(?:CA|AU|NZ|HK|SG|US|MX|C|A|R|S)?\\$|\\p{Sc})`;
 const horizontal='[\\p{Zs}\\u061c\\u200e\\u200f]';
 const digits = `\\p{Nd}+(?:[.,'’\\u066b\\u066c\\p{Zs}]+\\p{Nd}+)*`;
 const sign = '[+−﹣－-]';
@@ -18,7 +21,7 @@ const combination = new RegExp(
 const exactCurrency = new RegExp('^'+token+'$', 'u');
 const trailingCurrency = new RegExp(`(?<!\\p{L})(${token})$`,'u');
 const dangling = new RegExp(sign+space+'$', 'u');
-const rangesPattern=new RegExp(`(?<![\\p{L}\\p{Nd}.,])(?:(?<left>${token})${space})?(?<minSign>${sign})?${space}(?<min>${digits})(?:€(?<loMinor>\\p{Nd}{2})|${space}(?<leftSuffix>\\p{Sc}|[A-Z]{3}))?${space}[‐‑‒–—−~～-]${space}(?:(?<right>${token})${space})?(?<maxSign>${sign})?${space}(?<max>${digits})(?:€(?<hiMinor>\\p{Nd}{2})|${space}(?<suffix>${token})(?!\\p{L}))?`, 'gu');
+const rangesPattern=new RegExp(`(?<![\\p{L}\\p{Nd}.,])(?:(?<left>${token})${space})?(?<minSign>${sign})?${space}(?<min>${digits})(?:€(?<loMinor>\\p{Nd}{2})|${space}(?<leftSuffix>\\p{Sc}|${isoToken}))?${space}[‐‑‒–—−~～-]${space}(?:(?<right>${token})${space})?(?<maxSign>${sign})?${space}(?<max>${digits})(?:€(?<hiMinor>\\p{Nd}{2})|${space}(?<suffix>${token})(?!\\p{L}))?`, 'gu');
 const fractionDigits = new Map();
 const formats=new Map();
 

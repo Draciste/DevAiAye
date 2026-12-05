@@ -14,6 +14,7 @@ import {
   request,
   settings,
   source,
+  updateLockOwner,
   validVersion
 } from './core.mjs';
 import { product } from './product.mjs';
@@ -203,6 +204,8 @@ export async function status(ctx, cache, loadedVersion = ctx.local) {
     owner: 'unknown',
     detail: 'Lock metadata is incomplete or unreadable.'
   }));
+  const maintenanceLock=held?.pid===process.pid?null:held;
+  const ownerObservation=maintenanceLock?updateLockOwner(maintenanceLock):null;
   return {
     product: product.name,
     installed: ctx.local,
@@ -225,7 +228,8 @@ export async function status(ctx, cache, loadedVersion = ctx.local) {
     previous: current?.previous ?? null,
     rollbackHold: !!current?.rollbackHold,
     identity,
-    maintenanceLock: held?.pid === process.pid ? null : held,
+    maintenanceLock,
+    ...(ownerObservation?{maintenanceOwner:ownerObservation,passiveCheckBlock:'maintenance-lock'}:{}),
     lastInstallation: current
       ? await json(path.join(ctx.stateDir, 'last-installation.json'), null).catch((e) => ({
           state: 'unreadable',
@@ -272,6 +276,8 @@ export function announcement(s) {
   const notes = [];
   if (s.cacheDiagnostic) notes.push(s.cacheDiagnostic);
   if (s.settingsDiagnostic) notes.push(s.settingsDiagnostic);
+  if(s.maintenanceOwner?.state==='pid-absent')
+    notes.push('Update refresh is blocked by a maintenance lock whose local PID is absent. Inspect update status and interrupted maintenance before recovering the lock.');
   if (s.lastInstallation?.state === 'switch-pending' || s.lastInstallation?.state === 'preparing') {
     if (!s.maintenanceLock)
       notes.push('Installation has no final receipt. Use update verify for fresh evidence.');

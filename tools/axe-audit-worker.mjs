@@ -9,8 +9,8 @@ try {
   const result = await axe.finishRun(partials, workerData.options);
   const text = JSON.stringify(result);
   const bytes = Buffer.byteLength(text, 'utf8');
-  parentPort.postMessage(bytes > workerData.maxBytes ?
-    { code: 'AXE_OUTPUT_BUDGET', message: 'The serialized result exceeds maxBytes.', bytes } :
+  parentPort.postMessage(bytes > workerData.maxAssemblyBytes ?
+    { code: 'AXE_ASSEMBLY_BUDGET', message: 'The local assembled result exceeded its processing budget.', bytes } :
     { result: text, bytes });
 } catch {
   parentPort.postMessage({ code: 'AXE_ASSEMBLY_UNAVAILABLE', message: 'The local axe engine could not assemble the collected results.' });

@@ -18,6 +18,9 @@ const readProperties={exclude:{type:'array',maxItems:50,items:selector},includeF
 const observeAfter={type:'object',additionalProperties:false,properties:{selector,exclude:{type:'array',maxItems:30,items:text},maxNodes:integer(100000),maxChars:integer(100000),maxItems:integer(1000),collectControls:{type:'boolean'},full:{type:'boolean'},acknowledgeCost:{type:'boolean'}},allOf:[{if:{required:['full'],properties:{full:{const:true}}},then:{required:['acknowledgeCost'],properties:{acknowledgeCost:{const:true}}}}]};
 export const audit078Schemas={
  readPage:{type:'object',additionalProperties:false,properties:{...locator,...readProperties,independentBudgets:{type:"boolean"},gridStructure:{type:"boolean"},visibility:{enum:["dom","css-visible"]},frameOwnerHint:{type:"boolean"},visualContentHint:{type:"boolean"},
+  readinessHint:{type:'boolean',description:'Include a one-shot, bounded readiness sample from the same document. Does not wait or act.'},
+  tableInventory:{type:'boolean',description:'Include table owners and bounded header samples from the selected DOM traversal.'},
+  publicResearch:{type:'boolean',description:'Requires an explicit content selector. Excludes ordinary navigation and account headings and omits form values. Inspect remaining results for profile-specific content.'},
   textBlocks:{type:'boolean',description:'Preserve boundaries between selected DOM blocks and controls with newlines within the text budget.'},
   compactWhitespace:{type:'boolean',description:'Compact HTML whitespace outside preformatted text. Explicit HTML line breaks are kept when textBlocks is enabled.'},
   requireResolved:{type:'array',minItems:1,maxItems:3,uniqueItems:true,items:{enum:['description','widget','active-option']},description:'Report unresolved requested values as partial in composed reads. Ordinary diagnostic reads can omit this option.'},

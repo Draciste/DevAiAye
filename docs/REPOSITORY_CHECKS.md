@@ -51,7 +51,10 @@ absolute path if the lab supplies a compatible Chromium executable. From a
 prepared checkout run `node --test tests/native-extension-lifecycle.test.mjs`.
 The fixture runs the production cleanup function in a real extension page
 with native tab and document identities and a local stand-in for connection
-status. Check enrollment, reconnect or handoff with Microsoft Playwright's
+status. Use the bundled Chromium for loading the unpacked fixture. Branded
+Chrome and Edge commonly do not support the command-line extension flags.
+This fixture is separate from tests of an installed extension in system Chrome.
+Check enrollment, reconnect or handoff with Microsoft Playwright's
 actual extension separately when that transport is affected.
 
 The product-offer workflow test varies the role of one unchanged amount and

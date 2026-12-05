@@ -14,7 +14,7 @@ import {
   symlink,
   chmod
 } from 'node:fs/promises';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { schedule } from './schedule.mjs';
 import { product } from './product.mjs';
 import { activate, autoEligible, contract, rollback, verifySelection } from './managed.mjs';
@@ -44,6 +44,24 @@ async function temp(t) {
   t.after(() => rm(dir, { recursive: true, force: true }));
   return dir;
 }
+test('passive update status identifies an absent local lock owner without removing its lock',async t=>{
+  const home=await temp(t);
+  const probe=spawnSync(process.execPath,['-p','process.pid'],{encoding:'utf8',windowsHide:true});
+  assert.equal(probe.status,0,probe.stderr);
+  const owner={pid:Number(probe.stdout.trim()),host:os.hostname(),since:new Date(0).toISOString()};
+  const file=path.join(home,'update.lock');
+  await writeFile(file,JSON.stringify(owner));
+  const ctx=await context(source);
+  const observed=await status({...ctx,stateDir:home});
+  assert.equal(observed.maintenanceOwner?.state,'pid-absent');
+  assert.equal(observed.passiveCheckBlock,'maintenance-lock');
+  assert.match(announcement(observed),/local PID is absent/);
+  await assert.rejects(lock(home,()=>assert.fail('stale lock admitted a writer')),{code:'UPDATE_LOCKED'});
+  const foreign={...owner,host:'remote-host.fixture'};
+  await writeFile(file,JSON.stringify(foreign));
+  assert.equal((await status({...ctx,stateDir:home})).maintenanceOwner?.state,'unverified');
+  assert.deepEqual(JSON.parse(await readFile(file,'utf8')),foreign);
+});
 const reported = (version) => ({
   tag_name: 'v' + version,
   id: 42,

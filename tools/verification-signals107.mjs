@@ -98,7 +98,10 @@ export function verificationSignals107(){
    while(n!==node&&!n.nextSibling)n=n.parentNode;
    n=n===node?null:n.nextSibling;
   }
-  return phrase('status',text);
+  const declaredStatus=phrase('status',text);
+  if(declaredStatus)return declaredStatus;
+  const instruction=['h1','h2'].includes(node.localName)?phrase('control',text):null;
+  return instruction?{language:instruction,kind:'heading-instruction'}:null;
  };
  return {phrase,frame,endpoint,route,visible,statusElement};
 }

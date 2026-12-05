@@ -80,7 +80,10 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
   }
   if(tag==='meta'&&(node.getAttribute('http-equiv')||'').trim().toLowerCase()==='refresh'){if(refresh.length<16){const raw=node.getAttribute('content')||'',part=prefix(raw,512),valid=part.isWellFormed();refresh.push({content:valid?part:'',truncated:!valid||part.length<raw.length});}else refreshOmitted++;}
   if(hints.length<12&&(tag==='body'||tag==='main')&&(node.getAttribute('aria-busy')||'').trim().toLowerCase()==='true'){const v=visibleTextPredicate(node);if(v.visible)hints.push({kind:'busy-declaration',strength:'declared',source:'visible-main-or-body-aria-busy',interaction:'unresolved'});}
-  if(!checkingLanguage)checkingLanguage=verification.statusElement(node,start+p.budgetMs);
+  if(typeof checkingLanguage!=='string'){
+   const candidate=verification.statusElement(node,start+p.budgetMs);
+   if(candidate&&(!checkingLanguage||typeof candidate==='string'))checkingLanguage=candidate;
+  }
   // Candidate labels come only from rendered controls.
   if(hints.length<11){
    const label=verificationControl(node,{deadline:start+p.budgetMs},prefix,verification.phrase);
@@ -101,6 +104,8 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
  }
  const providerFrame=hints.some(h=>h.kind==='verification-frame-candidate');
  const errorResponse=navigationTiming.status>=400;
+ const headingInstruction=checkingLanguage?.kind==='heading-instruction'?checkingLanguage:null;
+ if(headingInstruction)checkingLanguage=(errorResponse&&titleLanguage)||providerPath||providerFrame?headingInstruction.language:null;
  if(checkingLanguage&&(titleLanguage||providerPath||providerFrame||errorResponse))hints.push({kind:'checking-interstitial-candidate',strength:'heuristic',source:titleLanguage?'visible-status-and-title':providerPath?'visible-status-and-provider-path':providerFrame?'visible-status-and-provider-frame':'visible-status-and-http-error',basis:{checkingTitle:!!titleLanguage,providerPath,providerFrame,errorResponse,visibleStatus:true,language:checkingLanguage},interaction:'unresolved'});
  else if(checkingLanguage&&hints.length<12)hints.push({kind:'verification-status-text',strength:'heuristic',source:'visible-status-only',basis:{language:checkingLanguage},interaction:'unresolved'});
  if(document.title.length<=256&&/\bbitdefender(?:u)?\b/iu.test(document.title))clientWarningBrand=true;

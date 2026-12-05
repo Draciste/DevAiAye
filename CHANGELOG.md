@@ -28,6 +28,7 @@ and [test improvements](docs/releases/0.5.md#v0-5-22) ship in 0.5.23.
 
 | Version | Published (UTC) | Main changes |
 | --- | --- | --- |
+| [0.5.37](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.37) | 2026-12-05 | Bind offer conditions, qualify accessibility evidence, and improve browser and update diagnostics. [Notes](docs/releases/0.5.md#v0-5-37) |
 | [0.5.36](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.36) | 2026-12-05 | Qualify axe audits across frames and document changes, retain selector and manual-review evidence, and diagnose the actual engine dependencies. [Notes](docs/releases/0.5.md#v0-5-36) |
 | [0.5.35](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.35) | 2026-12-05 | Qualify updates from the legacy launcher and allow a current updater to recover an older managed installation. [Notes](docs/releases/0.5.md#v0-5-35) |
 | [0.5.34](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.34) | 2026-12-05 | Verify advertised MCP schemas against the actual status call and restore qualification before the first managed selection. [Notes](docs/releases/0.5.md#v0-5-34) |

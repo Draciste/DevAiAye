@@ -20,7 +20,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const browserOnly = { skip: process.env.DEVAIAYE_TEST_DISPOSABLE_CHROME !== '1', timeout: 90000 };
 const buttonNames = result => result.violations.find(rule => rule.id === 'button-name');
 
-function auditAfterRootSample(page, change) {
+function auditAfterRootSample(page, change, options={}) {
   const nativeFrame = page.mainFrame();
   const observedFrame = {
     url: () => nativeFrame.url(), evaluate: (...args) => nativeFrame.evaluate(...args),
@@ -29,7 +29,7 @@ function auditAfterRootSample(page, change) {
       return {
         async evaluate(...args) {
           const value = await handle.evaluate(...args);
-          await change();
+          if (!this.changed) { this.changed=true; await change(); }
           return value;
         },
         evaluateHandle: (...args) => handle.evaluateHandle(...args),
@@ -40,7 +40,7 @@ function auditAfterRootSample(page, change) {
   return auditAccessibilityPage({ page: {
     mainFrame: () => observedFrame,
     frames: () => page.frames().map(frame => frame === nativeFrame ? observedFrame : frame),
-  }, acknowledgeCost: true });
+  }, acknowledgeCost: true, ...options });
 }
 
 test('axe is lazy and its catalogue requires the high-cost acknowledgment', async t => {
@@ -217,4 +217,26 @@ test('axe observations keep upstream caveats separate and preserve page-owned en
   const changed = await auditAfterRootSample(page, () => page.goto('data:text/html,<button>B</button>'));
   assert.equal(changed.code, 'AXE_SOURCE_CHANGED');
   assert.equal(changed.violations, undefined);
+  await page.goto('about:blank');
+  await page.setContent('<main id=axe><button>Named</button></main><main hidden id=hidden><button></button></main>');
+  const namedElement=await audit({include:['#axe'],profile:'wcag-2.2-aa'});
+  assert.equal(namedElement.state,'completed',JSON.stringify(namedElement.coverage));
+  assert.equal(await page.evaluate(()=>window.axe===document.getElementById('axe')),true);
+  assert.equal((await audit({include:['#hidden'],requireAllIncludes:true})).reason,'scope-inactive');
+  assert.equal((await audit({include:['main:has(button)']})).reason,'selector-unsupported-by-axe');
+  const bounded=await audit({include:['#axe'],profile:'wcag-2.2-aa',maxBytes:6000});
+  assert.equal(bounded.state,'completed');
+  assert.ok(bounded.resourceBudget.rawAssemblyBytes>6000);
+  assert.ok(Buffer.byteLength(JSON.stringify(bounded))<=6000);
+  const mutation=await auditAfterRootSample(page,()=>page.locator('button').first().evaluate(button=>{button.textContent='';}),
+    {include:['#axe'],requireStableContent:true});
+  assert.equal(mutation.reason,'content-changed-or-unverified');
+  await page.setContent('<main><div id=host></div><a hidden href="#hidden-target">Hidden</a></main>');
+  await page.locator('#host').evaluate(node=>{
+    node.attachShadow({mode:'open'}).innerHTML='<section id=scope><button></button><a href="#missing">Link</a></section>';
+  });
+  const shadow=await audit({includeShadowPaths:[['#host','#scope']],requireAllIncludes:true});
+  assert.equal(shadow.state,'completed',JSON.stringify(shadow.coverage));
+  assert.ok(buttonNames(shadow));
+  assert.deepEqual(shadow.review.automatedSignals.find(x=>x.id==='unresolved-fragment-target')?.candidates.map(x=>x.fragment),['#missing']);
 });

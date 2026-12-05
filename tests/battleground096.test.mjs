@@ -51,6 +51,9 @@ test('Battleground controls separate provider result, document, target, and effe
     ['/late-second', '<p class="same">Early</p>' + '<i></i>'.repeat(1700) + '<p class="same">Late</p>'],
     ['/denied', '<h1>Access denied</h1>'],
     ['/challenge', '<h1>Access denied</h1>'],
+    ['/challenge-heading', '<title>Un momento</title><main><h1>Verifica que eres humano</h1></main>'],
+    ['/article-heading', '<title>Security article</title><main><h1>Verifica que eres humano</h1></main>'],
+    ['/public-scope', '<main><header>Account state</header><nav>Orders</nav><table id="product"><tr><th>Offer</th></tr><tr><td>Verified product</td></tr></table></main>'],
     ['/rate', '<h1>Too many requests</h1>'],
     ['/frames', '<!DOCTYPE html><frameset cols="50%,50%"><frame src="/child"></frame><frame src="/child"></frame></frameset>'],
     ['/child', '<p>Frame content</p><table id="frame-grid"><tr><td id="frame-cell">Alpha</td><td>Other</td></tr></table>'],
@@ -74,7 +77,7 @@ test('Battleground controls separate provider result, document, target, and effe
   ]);
   const server = createServer((request, response) => {
     const route = request.url;
-    const status = ['/challenge','/denied'].includes(route) ? 403 : route === '/rate' ? 429 : 200;
+    const status = ['/challenge','/denied','/challenge-heading'].includes(route) ? 403 : route === '/rate' ? 429 : 200;
     response.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8',
       ...(route === '/challenge' ? { 'cf-mitigated': 'challenge' } : {}),
       ...(route === '/rate' ? { 'Retry-After': '17' } : {}) });
@@ -124,6 +127,22 @@ test('Battleground controls separate provider result, document, target, and effe
       navigationSnapshot: await client.identity(7), mainResponse: { status: response.status(), url: response.url(), retryAfter: headers['retry-after'], challengeHeader: headers['cf-mitigated'] ?? 'absent' },
     } });
   };
+  await t.test('localized heading needs corroboration and public reads keep their selected scope',async()=>{
+    await open('/challenge-heading');
+    const access=await client.readPage(7,{selector:'main',readinessHint:true});
+    assert.ok(access.readinessHint.hints.some(hint=>hint.kind==='checking-interstitial-candidate'));
+    await open('/article-heading');
+    const article=await client.readPage(7,{selector:'main',readinessHint:true});
+    assert.equal(article.readinessHint.hints.some(hint=>hint.kind==='checking-interstitial-candidate'),false);
+    await open('/public-scope');
+    await assert.rejects(client.readPage(7,{publicResearch:true}),{code:'READ_PUBLIC_SCOPE_REQUIRED'});
+    const publicContent=await client.readPage(7,{selector:'main',publicResearch:true,tableInventory:true,textBlocks:true});
+    assert.match(publicContent.text,/Verified product/);
+    assert.doesNotMatch(publicContent.text,/Account state|Orders/);
+    assert.equal(publicContent.publicResearch.personalizedContent,'possible');
+    assert.equal(publicContent.tableInventory.tables[0].selectorHint,'#product');
+    assert.deepEqual(publicContent.tableInventory.tables[0].headers,['Offer']);
+  });
 
   // These fixture cases test CSS goal semantics on a stable document. A
   // budget receipt permits another read of the same page, never a reload.

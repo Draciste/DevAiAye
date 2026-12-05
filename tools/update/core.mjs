@@ -73,12 +73,14 @@ export async function lock(dir, work) {
   try {
     handle = await open(file, 'wx', 0o600);
   } catch (e) {
-    if (e.code === 'EEXIST')
+    if (e.code === 'EEXIST') {
+      const owner=await json(file,null).catch(()=>null);
       throw fault(
         'UPDATE_LOCKED',
         'Update in progress or interrupted. Inspect update.lock before recovering.',
-        { phase: 'acquire-maintenance-lock', file }
+        { phase: 'acquire-maintenance-lock', file, ownerObservation: updateLockOwner(owner) }
       );
+    }
     e.phase = 'acquire-maintenance-lock';
     throw e;
   }
@@ -99,6 +101,18 @@ export async function lock(dir, work) {
     () => rm(file),
     'release-maintenance-lock'
   );
+}
+export function updateLockOwner(owner){
+  if(!owner||owner.host!==os.hostname()||!Number.isSafeInteger(owner.pid)||owner.pid<=0||owner.pid>2147483647||
+     typeof owner.since!=='string'||!Number.isFinite(Date.parse(owner.since)))
+    return {state:'unverified',reason:'local-owner-identity-unavailable'};
+  try{
+    process.kill(owner.pid,0);
+    return {state:'pid-present',reason:'existence-only-process-identity-not-verified'};
+  }catch(error){
+    if(error.code==='ESRCH')return {state:'pid-absent',reason:'local-recorded-pid-not-found'};
+    return {state:'unverified',reason:'local-process-observation-unavailable'};
+  }
 }
 export function stateBase() {
   const override = process.env[product.name.toUpperCase() + '_UPDATE_DIR'];

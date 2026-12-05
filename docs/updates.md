@@ -61,7 +61,13 @@ without an active release still needs `update install`.
 
 A read-only attribute on an installer file being replaced stops that write. Existing release files that only need reading may stay read-only. Filesystem errors include the operation and paths where the OS supplies them. On Windows, a failed replacement can trigger a read-only diagnostic using the system Windows PowerShell. It asks for the access needed to rename the existing file and immediately closes the handle. `replacementAccess` can confirm a sharing violation, a denial, or that access became available since the failure. If the check is unavailable the original error is retained. Check the named file, its parent and open handles before retrying. Installation uses the current user's rights and leaves unrelated processes running. [Windows file access and sharing](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew)
 
-Each installation admits one maintenance writer. If work was forcibly terminated, inspect the PID and host in `update.lock`. Once the owner has exited, remove that exact stale lock. Use `verify` before retrying a failed or interrupted switch, including a failure releasing the writer lock. When access prevents saving a receipt, the current command's output is the available evidence.
+Each installation admits one maintenance writer. `update status` reports a
+lock that blocks passive refresh and whether the recorded local PID is present,
+absent or unverifiable. A present PID establishes process existence only.
+After termination, confirm the writer exited and inspect the exact stale lock
+and its interrupted operation before clearing it. Use `verify` before retrying
+a failed or interrupted switch, including a failure releasing the writer lock.
+When access prevents saving a receipt, use the current command's output.
 
 Dependency checks compare installed npm packages with their release pins and public registry versions. Native tools, browser extensions and host plugins follow their original installation channel. An absent optional tool is left alone. Some hosts do not expose presence, versions or the selected profile to a standalone CLI. To supply host observations use `update configure --inventory ABSOLUTE_JSON_PATH`, then `update check --only dependencies --fresh`. Use `--inventory none` to stop reading the file. The snapshot takes `observedAt` in ISO 8601 and a `components` array of `{ "name": "...", "present": true, "installed": "1.2.3", "latest": "1.2.4" }`. Use a component name from `update status`. The host observation and timestamp remain separate from directly sampled versions.
 

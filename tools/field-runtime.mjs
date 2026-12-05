@@ -10,7 +10,7 @@ export const fieldRuntimeSource=`((request,root)=>(${fieldRuntime.toString()})(r
 
 // Runs in the page: never builds whole-region text before applying bounds.
 export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
- const {selector,exclude,maxNodes,maxChars,maxItems,includeFormValues,collectControls=true,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,visualInventory=0,visualTypes,gridPage=null,gridBinding,widgetState=false,listboxOptions=false,activeOptionId=null,activeOptionElement=null,controlledGridSource=null,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw',textBlocks=false,compactWhitespace=false,requireResolved=[]}=request;
+ const {selector,exclude,maxNodes,maxChars,maxItems,includeFormValues,collectControls=true,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,visualInventory=0,visualTypes,gridPage=null,gridBinding,widgetState=false,listboxOptions=false,activeOptionId=null,activeOptionElement=null,controlledGridSource=null,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw',textBlocks=false,compactWhitespace=false,requireResolved=[],tableInventory=false}=request;
  let root=suppliedRoot;
  if(!root)try{root=document.querySelector(selector);}catch{return {error:'invalid_selector',selectorField:'selector'};}
  for(const [index,s] of exclude.entries())try{document.querySelector(s);}catch{return {error:'invalid_selector',selectorField:'exclude/'+index};}
@@ -313,7 +313,11 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
   if(!grid||gridOwners.has(grid))return;
   if(gridOwners.size>=maxItems){gridOmitted=true;return;}
   const declared=grid.getAttribute('aria-rowcount');
-  gridOwners.set(grid,{index:gridOwners.size,id:boundedId(grid.getAttribute('id')),declaredRows:declared!==null&&/^(?:-1|[0-9]{1,9})$/.test(declared)?Number(declared):null,observedRows:0,visitedRows:0});
+  const id=boundedId(grid.getAttribute('id'));
+  const includeHint=tableInventory&&gridOwners.size<32;
+  const css=includeHint&&id?'#'+CSS.escape(id):null;
+  const hint=includeHint?{tag:grid.localName,role:declaredRole(grid)||null,selectorHint:css&&document.querySelectorAll(css).length===1?css:null}:{};
+  gridOwners.set(grid,{index:gridOwners.size,id,declaredRows:declared!==null&&/^(?:-1|[0-9]{1,9})$/.test(declared)?Number(declared):null,observedRows:0,visitedRows:0,...hint});
  };
  const rememberRow=(node,contextOnly=false)=>{
   const grid=closest(node,isGrid);

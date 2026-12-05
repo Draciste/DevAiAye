@@ -28,9 +28,15 @@ async function capturePNG(target,o,document,measure,invalidSelector){
   try{return {count:await locator.count()};}
   catch(error){if(invalidSelector(error.message))return {refused:'argument',field};throw error;}
  }
- const environment=await target.evaluate(measure,{fonts:o.fonts,mode:o.mode});
+ let environment=await target.evaluate(measure,{fonts:o.fonts,mode:o.mode});
  if(environment.document!==document)return {refused:'document-changed'};
  if(environment.invalidFont!==undefined)return {refused:'argument',field:'fonts/'+environment.invalidFont};
+ const initialVisibility=environment.visibility;
+ if(o.focusTarget){
+  await target.bringToFront();
+  environment=await target.evaluate(measure,{fonts:o.fonts,mode:o.mode});
+  if(environment.document!==document)return {refused:'document-changed'};
+ }
  let subject=target;
  if(o.mode==='element'){
   subject=target.locator(o.selector);
@@ -63,7 +69,7 @@ async function capturePNG(target,o,document,measure,invalidSelector){
  if(o.mode==='clip')options.clip=o.clip;
  let bytes;
  try{bytes=await subject.screenshot(options);}
- catch(error){if(timedOut(error))return {refused:'deadline',phase:'during-capture'};throw error;}
+ catch(error){if(timedOut(error))return {refused:'deadline',phase:'during-capture',visibility:environment.visibility,focusTarget:o.focusTarget};throw error;}
  if(bytes.length>o.maxBytes)return {refused:'transfer-budget',measuredBytes:bytes.length};
  const later=await target.evaluate(measure,null);
  const viewport=o.mode==='viewport'||o.mode==='clip';
@@ -71,13 +77,14 @@ async function capturePNG(target,o,document,measure,invalidSelector){
     later.dpr!==environment.dpr||(o.mode!=='element'&&(later.position.x!==environment.position.x||later.position.y!==environment.position.y))||
     (viewport&&JSON.stringify(later.visualGeometry)!==JSON.stringify(environment.visualGeometry)))
   return {refused:'viewport-changed'};
- return {base64:bytes.toString('base64'),environment:{...environment,capturePositionAfter:later.position},box};
+ return {base64:bytes.toString('base64'),environment:{...environment,initialVisibility,visibilityAfter:later.visibility,capturePositionAfter:later.position},box};
 }
 
 export const parityBrowserMethods={
- async captureParityVisual(tabId,{output,mode='viewport',selector,clip,scale='device',mask=[],animations='allow',caret='hide',fonts=[],maxPixels=16000000,maxBytes=8388608,captureTimeoutMs=15000,acknowledgeCost=false}={},{signal}={}){
+ async captureParityVisual(tabId,{output,mode='viewport',selector,clip,scale='device',mask=[],animations='allow',caret='hide',fonts=[],maxPixels=16000000,maxBytes=8388608,captureTimeoutMs=15000,acknowledgeCost=false,focusTarget=false}={},{signal}={}){
   if(!this.leases.has(tabId))throw Error('Explicit claim required');if(!['viewport','fullPage','element','clip'].includes(mode)||!['css','device'].includes(scale)||mode==='element'&&!str(selector)||mode!=='element'&&selector!==undefined||!Array.isArray(mask)||mask.length>32||mask.some(x=>!str(x))||!Array.isArray(fonts)||fonts.length>32||fonts.some(x=>!str(x))||!['allow','disabled'].includes(animations)||!['hide','initial'].includes(caret)||!Number.isSafeInteger(maxPixels)||maxPixels<1||maxPixels>64000000||!Number.isSafeInteger(maxBytes)||maxBytes<1||maxBytes>16777216)throw Error('Invalid capture options');
   if((mode==='fullPage'||maxPixels>16000000)&&acknowledgeCost!==true){this.warn(['Full-page or high-resolution screenshot can consume substantial browser memory and may contain sensitive content.']);const e=Error('Full-page/high-resolution screenshot requires acknowledgeCost:true');e.code='WARNING_ACK_REQUIRED';throw e;}
+  if(typeof focusTarget!=='boolean')throw captureRefusal('CAPTURE_INVALID_ARGUMENT','focusTarget must be a boolean','preflight',{field:'focusTarget'});
   if(typeof output!=='string'||!output||!Number.isSafeInteger(captureTimeoutMs)||captureTimeoutMs<1||captureTimeoutMs>50000)
    throw captureRefusal('CAPTURE_INVALID_ARGUMENT','Output path or captureTimeoutMs is invalid','preflight',{field:typeof output!=='string'||!output?'output':'captureTimeoutMs'});
   const validClip=clip&&['x','y','width','height'].every(k=>Number.isFinite(clip[k]))&&
@@ -88,14 +95,14 @@ export const parityBrowserMethods={
   checkCaptureCancellation(signal,'preflight');
   const before=await this.identity(tabId),lease=this.leases.get(tabId),startedAt=new Date().toISOString();
   checkCaptureCancellation(signal,'preflight');
-   const params={mode,selector,clip,scale,mask,animations,caret,fonts,maxPixels,maxBytes,captureTimeoutMs};
+   const params={mode,selector,clip,scale,mask,animations,caret,fonts,maxPixels,maxBytes,captureTimeoutMs,focusTarget};
    const measure=`input=>{
     const fonts=[];
     for(const [index,font] of (input?.fonts??[]).entries()){
      try{fonts.push({font,available:document.fonts.check(font)});}
      catch(error){if(error.name==='SyntaxError')return {document:String(performance.timeOrigin),invalidFont:index};throw error;}
     }
-    return {dpr:devicePixelRatio,viewport:{width:innerWidth,height:innerHeight},
+    return {dpr:devicePixelRatio,viewport:{width:innerWidth,height:innerHeight},visibility:document.visibilityState,hasFocus:document.hasFocus(),
     document:String(performance.timeOrigin),position:{x:scrollX,y:scrollY},visualGeometry:(${visualGeometry084.toString()})(),
     ...(input?{userAgent:navigator.userAgent,fonts,mode:input.mode,
      scroll:{width:Math.max(innerWidth,document.documentElement.scrollWidth,document.body?.scrollWidth||0),
@@ -109,7 +116,9 @@ export const parityBrowserMethods={
     {field:r.field,next:'Correct the indicated selector or font before requesting another capture.'});
    if(r?.refused==='deadline')throw captureRefusal('CAPTURE_DEADLINE','Screenshot ran out of capture time',r.phase,
     {limit:captureTimeoutMs,unit:'milliseconds',...(r.phase==='during-capture'?{browserEffects:'capture-may-have-changed-scroll-or-animation'}:{}),
-     next:'Check the selected target with preflight on the same tab, including visibility and focus when available. Then choose a stable element, a smaller capture or a suitable captureTimeoutMs and caller deadline.'});
+     ...(r.visibility?{visibility:r.visibility,focusTarget:r.focusTarget}:{}),
+     next:r.visibility==='hidden'?'Revalidate the original claim. An explicitly authorized focusTarget:true can bring this page forward before another capture.':
+      'Check the same target with preflight. Use a stable element, smaller capture or suitable captureTimeoutMs and caller deadline.'});
    if(r?.refused==='pixel-budget')throw captureRefusal('CAPTURE_PIXEL_LIMIT','Screenshot dimensions exceed maxPixels','preflight',
     {width:r.width,height:r.height,limit:maxPixels,unit:'pixels',next:'Choose a smaller element, clip or CSS scale, or explicitly increase maxPixels.'});
    if(r?.refused==='transfer-budget')throw screenshotByteLimit('CAPTURE_BYTE_LIMIT',r.measuredBytes,maxBytes);
@@ -130,7 +139,9 @@ export const parityBrowserMethods={
    const {document,scroll,visualGeometry,...environment}=r.environment;
    const visualInput=['viewport','clip'].includes(mode)&&visualGeometry?visualInputReceipt084({tabId,identity:before,geometry:visualGeometry,clip:clip??{x:0,y:0,...environment.viewport},pixels:{width,height},units:scale}):null;
    const artifact=await publishScreenshot(destination,bytes,{signal,checkSource:()=>verifySource('before-publication')});
-   return {kind:'visual-capture',...artifact,captureTimeoutMs,resourceBudget:captureBudget(maxBytes,{measuredBytes:bytes.length}),...(visualInput?{visualInput}:{}),identity:before,environment:{...environment,mask,animations,caret,scale},coverage:{surface:mode,scope:'Rendered page content only; excludes browser chrome and OS UI',fullPage:mode==='fullPage'?'Current scrollable document; not a crawl of lazy-loaded or virtualized content and not every nested scroll container':'selected visible surface',clipUnits:clip?'viewport CSS pixels':null},clip:clip??null,startedAt,finishedAt:new Date().toISOString(),clockDomain:'UTC wall clock',dimensions:{width,height},bytes:bytes.length,sha256:hash(bytes),warnings:['Screenshot dimensions and bytes are checked after capture; browser rendering can consume more memory.','Font availability checks do not identify exact installed fonts; pixel comparisons are not semantic verification.','Screenshot may contain sensitive content.']};
+   const visualInputStatus=visualInput?'available':!['viewport','clip'].includes(mode)?'unsupported-surface':
+    !visualGeometry?'viewport-geometry-unavailable':'pixel-to-viewport-mapping-unverified';
+   return {kind:'visual-capture',...artifact,captureTimeoutMs,resourceBudget:captureBudget(maxBytes,{measuredBytes:bytes.length}),...(visualInput?{visualInput}:{}),visualInputStatus,identity:before,environment:{...environment,mask,animations,caret,scale,focusTarget},coverage:{surface:mode,scope:'Rendered page content only; excludes browser chrome and OS UI',fullPage:mode==='fullPage'?'Current scrollable document; not a crawl of lazy-loaded or virtualized content and not every nested scroll container':'selected visible surface',clipUnits:clip?'viewport CSS pixels':null},clip:clip??null,startedAt,finishedAt:new Date().toISOString(),clockDomain:'UTC wall clock',dimensions:{width,height},bytes:bytes.length,sha256:hash(bytes),warnings:['Screenshot dimensions and bytes are checked after capture; browser rendering can consume more memory.','Font availability checks do not identify exact installed fonts; pixel comparisons are not semantic verification.','Screenshot may contain sensitive content.']};
  }
 };
 
@@ -215,7 +226,8 @@ Object.assign(parityBrowserMethods,{
   options.version=engine.version;
   const before=await this.identity(tabId);
   if(this.leases.get(tabId)!==lease)throw Error('Document or lease changed before audit');
-  const request={include:options.include,requireAllIncludes:options.requireAllIncludes,version:options.version,
+  const request={include:options.include,includeShadowPaths:options.includeShadowPaths,
+   requireAllIncludes:options.requireAllIncludes,requireStableContent:options.requireStableContent,version:options.version,
    maxCollectionBytes:options.maxCollectionBytes,maxFrames:options.maxFrames,runOptions:options.runOptions};
   const body=`return await (${collectAxeAccessibility.toString()})(target,${scriptValue(engine.source)},${scriptValue(request)});`;
   const collected=await this.run(await this.targetCode(tabId,body),{timeoutMs:120000,sensitiveCode:true});
@@ -342,6 +354,8 @@ export const parityBrowserSchemas={
 
 // Options schemas are shared by the library and command adapters. The stop
 // handle remains a separate argument and is validated against the local registry.
+parityBrowserSchemas.captureParityVisual.properties.focusTarget={type:'boolean',default:false,
+ description:'Explicitly bring the authorized claimed page to the foreground before measuring and capturing it. May change the active tab.'};
 parityBrowserSchemas.stopParityActionTrace.required=['output'];
 delete parityBrowserSchemas.stopParityActionTrace.properties.handle;
 for(const s of Object.values(parityBrowserSchemas))s.additionalProperties=false;

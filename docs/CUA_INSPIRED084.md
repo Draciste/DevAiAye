@@ -72,6 +72,11 @@ and latest direct capture receipt, including the method, without issuing a
 browser command. One status request can enter while all four regular MCP
 slots are occupied. The receipt is process local and expires with the session.
 
+If Chrome stalls in a background tab, inspect the visibility receipt. With
+authorization to change the active tab, use `focusTarget:true` to bring the
+claimed page forward before measuring it. The original source is checked again.
+`visualInputStatus` reports why a capture has no usable pointer mapping.
+
 Both `captureParityVisual` and `captureVisual` check the destination before
 capture and validate PNG chunk structure and checksums through IEND before
 publishing from a staging file. Choose a writable directory on a filesystem

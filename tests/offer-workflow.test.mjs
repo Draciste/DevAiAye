@@ -84,8 +84,22 @@ test('only the product price can authorize the dependent read', async t => {
     { text: '8,90 €', adjacent:'Doprava v ceně', condition: 'B/2', expected: true },
     { text: '8,90 €', generated:'generated-coupon', condition:'Members only', qualified:true, expected:false },
     { text: '8,90 €', generated:'generated-coupon', condition:'Coupon required', qualified:true, expected:true },
+    { text: 'Počáteční kredit 8,90 €', condition:'B/2', expected:false },
+    { text: 'Vratná kauce 8,90 €', condition:'B/2', expected:false },
+    { text: 'Ušetríte 8,90 €', condition:'B/2', expected:false },
+    { text: 'Při koupi 2 ks: 8,90 €', condition:'B/2', expected:false },
+    { text: 'Kun for medlemmer 8,90 €', condition:'B/2', expected:false },
+    { text: 'Coupon SAVE10: 8,90 €', condition:'Coupon SAVE20', qualified:true, expected:false },
+    { text: 'Coupon SAVE10: 8,90 €', condition:'Coupon SAVE10', qualified:true, expected:true },
+    { text: 'Coupon 1234: 8,90 €', condition:'Coupon 5678', qualified:true, expected:false },
+    { text: 'Coupon 1234: 8,90 €', condition:'Coupon 1234', qualified:true, expected:true },
+    { text: '8,90 €', condition:'Coupon SAVE10', qualified:true, expected:false },
+    { text: '8,90 €', aria:'8,90 €–20,00 €', condition:'B/2', expected:false },
+    { text: '8,90 € bez DPH', tax:'VAT included', qualified:true, expected:false },
+    { text: '8,90 € bez DPH', tax:'VAT excluded', qualified:true, expected:true, aria:'8,90 € bez DPH' },
+    { text: 'bez DPH 8,90 €', tax:'VAT excluded', qualified:true, expected:true },
   ];
-  for (const [index, { text, condition, expected, aria = text, labelledBy = false, prefixCurrency = false, generated='', adjacent='', qualified=false }] of scenarios.entries()) {
+  for (const [index, { text, condition, tax, expected, aria = text, labelledBy = false, prefixCurrency = false, generated='', adjacent='', qualified=false }] of scenarios.entries()) {
     await page.evaluate(({ text, condition, aria, labelledBy, prefixCurrency, generated, adjacent }) => {
       const field = document.querySelector('.value');
       field.className='value '+generated;
@@ -105,14 +119,14 @@ test('only the product price can authorize the dependent read', async t => {
       field.prepend(before);
       field.append(after);
       document.querySelector('.terms').textContent = condition;
-    }, { text, condition, aria, labelledBy, prefixCurrency, generated, adjacent });
+    }, { text, condition:condition??tax, aria, labelledBy, prefixCurrency, generated, adjacent });
     for (const source of ['rendered-text', 'native-aria', 'price-parts']) {
       const field = { ...args.fields[2], source };
       if (source === 'price-parts') field.parts = { major: '.major', minor: '.minor', currency: '.currency' };
-      const input = { ...args, fields: args.fields.map((entry, i) => i === 2 ? field : entry),
-        verifyOffer:{...args.verifyOffer,...(qualified?{acceptQualifiedPrice:true,expected:{sku:'A-42','price-condition':condition}}:{})} };
+      const input = { ...args, fields: args.fields.map((entry, i) => i === 2 ? field : tax&&entry.kind==='price-condition'?{...entry,kind:'tax'}:entry),
+        verifyOffer:{...args.verifyOffer,...(qualified?{acceptQualifiedPrice:true,expected:{sku:'A-42',...(tax?{tax}:{'price-condition':condition})}}:{})} };
       for (const acceptPartial of [false, true]) {
-        await t.test(`${text} [${condition}], ${source}, acceptPartial=${acceptPartial}`, async () => {
+        await t.test(`${text} [${condition??tax}], ${source}, acceptPartial=${acceptPartial}`, async () => {
           const before = dispatched;
           const result = await client.runWorkflow(1, {
             runId: `offer-${index}-${source}-${acceptPartial}`, sourcePolicy: 'document',

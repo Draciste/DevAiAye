@@ -1329,6 +1329,7 @@ export class BrowserAccess {
    catch{return incomplete('owned-claims-unverified');}
    for(const lease of targets){
     let reason='original-registration-absent';
+    let closeEvidence;
     if(current.identity===attempt.registration){
      reason='manual-ownership';
      if(lease.creationId)try{
@@ -1341,13 +1342,17 @@ export class BrowserAccess {
        continue;
       }
       reason=closed?.verification?.state==='present'?'still-present':'verification-unavailable';
+      closeEvidence={phase:closed?.closePhase??'unverified',verification:closed?.verification?.state??'unverified',
+       ...(closed?.dialog?.type==='beforeunload'?{dialog:'beforeunload-observed'}:{}),
+       next:'Observe the original tab and its close status before retrying. If Chrome is showing a leave confirmation, check for unsaved work. Use release with preserveOwned:true to keep the page, then detach.'};
      }catch(e){reason=typeof e.code==='string'&&/^[A-Z][A-Z0-9_]{0,95}$/.test(e.code)?e.code:'close-unverified';}
     }
-    remaining.push({tabId:lease.tabId,creationId:lease.creationId??null,reason});
+    remaining.push({tabId:lease.tabId,creationId:lease.creationId??null,reason,...(closeEvidence?{closeEvidence}:{})});
     current=await lookup();
    }
    ownedTabs.unresolved=remaining.length;
    if(remaining.length)return {...incomplete('owned-tabs-unresolved'),ownedTabs,remaining,
+    phases:{ownedTabCleanup:ownedTabs.observedClosed>0?'partially-observed':'unresolved',providerDetach:'not-attempted'},
     meaning:'The original owned claims were retained. Inspect their exact creation receipts before any retry. Chrome group state has not been checked.'};
    if(current.state!=='absent'&&current.identity!==attempt.registration)return {...incomplete('provider-registration-changed'),ownedTabs};
    const cached=this.#bootstrapClosure092;
