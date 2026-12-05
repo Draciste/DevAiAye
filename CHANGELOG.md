@@ -9,6 +9,10 @@ implementation notes and verification records.
 
 ## Local builds and qualification tags
 
+The [0.5.33 qualification tag](https://github.com/Draciste/DevAiAye/tree/v0.5.33)
+was superseded before publication. Its updater changes and the follow-up fix
+for first installation ship in [0.5.34](docs/releases/0.5.md#v0-5-34).
+
 The [0.5.30 qualification tag](https://github.com/Draciste/DevAiAye/tree/v0.5.30)
 caught a macOS path alias in the named test qualification check. Its
 changes are included in [0.5.31](docs/releases/0.5.md#v0-5-31).
@@ -24,7 +28,7 @@ and [test improvements](docs/releases/0.5.md#v0-5-22) ship in 0.5.23.
 
 | Version | Published (UTC) | Main changes |
 | --- | --- | --- |
-| [0.5.33](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.33) | 2026-12-05 | Compile advertised MCP input schemas and verify the actual update-status arguments before selecting a candidate. [Notes](docs/releases/0.5.md#v0-5-33) |
+| [0.5.34](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.34) | 2026-12-05 | Verify advertised MCP schemas against the actual status call and restore qualification before the first managed selection. [Notes](docs/releases/0.5.md#v0-5-34) |
 | [0.5.32](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.32) | 2026-12-05 | Corroborate offer ownership and price qualifiers, recover from scoped close dialogs, and improve readiness, maps, media and catalogue diagnostics. [Notes](docs/releases/0.5.md#v0-5-32) |
 | [0.5.31](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.31) | 2026-12-04 | Bind prices to their offer and preserve numeric and role evidence. Improve readiness, text, scroll, redirect, map, cleanup and catalogue diagnostics. Qualify named tests through canonical paths. [Notes](docs/releases/0.5.md#v0-5-31) |
 | [0.5.29](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.29) | 2026-12-03 | Preserve localized price ranges, verify requested offer evidence and protect dependent reads across source changes. Improve popup, retained result and access diagnostics. [Notes](docs/releases/0.5.md#v0-5-29) |

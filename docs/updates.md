@@ -83,3 +83,6 @@ exact arguments of the read-only status call against its advertised schema
 before sending the call, then verifies the product and version in its reply.
 `MCP_TOOLS_UNAVAILABLE` includes schemas that cannot compile.
 `MCP_TOOL_INPUT_INCOMPATIBLE` identifies a schema that rejects the call.
+Before the first selection, a staged release can return its identity with
+`clientObservation.selection: "no-active-release"`. The installer verifies
+the selected CLI and MCP again through the stable launcher.

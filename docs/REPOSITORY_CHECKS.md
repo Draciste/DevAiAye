@@ -56,6 +56,8 @@ rejected if its advertised schema rejects the exact arguments or a tool schema
 cannot resolve a reference locally. Tests verify that those failures leave the
 previous release selected. Matching controls check the call actually sent and
 exercise compatible schemas with local references and reused schema IDs.
+The first-install test also checks the actual status reader with an empty
+managed selection, a mismatched installation path and a different active release.
 
 ## 0.5.23 scroll observation
 

@@ -21,6 +21,7 @@ import { codeDir, probeEntries, qualify, run } from './process.mjs';
 import { pathToFileURL } from 'node:url';
 import { windowsReplacementEvidence, withCleanup } from './diagnostics.mjs';
 import { announcement, execute, needsRefresh, parse, refresh, status } from './cli.mjs';
+import { cachedStatus } from './notice.mjs';
 import {
   atomic,
   compare,
@@ -320,6 +321,26 @@ test('qualified selection, failed candidate, compatibility, dirty files and roll
 });
 const journalAt = (home) => path.join(home, 'maintenance', 'last-installation.json');
 const seed = (home, stage) => activate(home, '0.3.1', { stage, smoke: goodSmoke, initial: true });
+
+test('candidate status is readable before an initial selection and reports the actual selection afterward', async (t) => {
+  const home = await fixtureHome(t);
+  const version = product.updateToolsSince;
+  const dir = path.join(home, 'releases', version);
+  await mkdir(dir);
+  await fixtureStage()(version, dir);
+  await assert.rejects(context(dir), /Managed path mismatch/);
+  const pending = await cachedStatus(dir, undefined, version);
+  assert.equal(pending.installed, version);
+  assert.equal(pending.clientObservation.version, version);
+  assert.equal(pending.clientObservation.selection, 'no-active-release');
+  assert.equal(pending.active, null);
+  assert.equal((await marker(home)).active, null);
+  await assert.rejects(cachedStatus(dir, path.join(home, 'bootstrap'), version));
+  await seed(home, fixtureStage());
+  const unselected = await cachedStatus(dir, undefined, version);
+  assert.equal(unselected.clientObservation.selection, 'using-other-version');
+  assert.equal(unselected.active, '0.3.1');
+});
 
 test('candidate qualification rejects a bad MCP schema before calling the tool or selecting the release', async (t) => {
   const version = product.updateToolsSince;

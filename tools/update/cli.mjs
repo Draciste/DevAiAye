@@ -187,6 +187,9 @@ export async function status(ctx, cache, loadedVersion = ctx.local) {
     latest = release?.version;
   const order = validVersion(latest) ? compare(latest, ctx.local) : null;
   const current = ctx.managed ? await marker(ctx.managed) : null;
+  const selection = !current ? 'outside-managed-installation'
+    : !current.active ? 'no-active-release'
+    : loadedVersion === current.active ? 'using-selected-version' : 'using-other-version';
   const specified = cfg.pin ?? null;
   let identity = 'version-only';
   if (current && order === 0 && release.manifestSha256) {
@@ -208,11 +211,7 @@ export async function status(ctx, cache, loadedVersion = ctx.local) {
       pid: process.pid,
       version: loadedVersion,
       root: ctx.root,
-      selection: current
-        ? loadedVersion === current.active
-          ? 'using-selected-version'
-          : 'using-other-version'
-        : 'outside-managed-installation'
+      selection
     },
     mode: cfg.mode,
     configuredMode: settingsDiagnostic ? null : cfg.mode,
