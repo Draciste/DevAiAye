@@ -26,6 +26,7 @@ For live regression or exploratory testing, select relevant scenarios from [DevA
 
 For version drift or updates, [check the installation and the public release](docs/RELEASES.md). A connected MCP process can retain the previous version until it reconnects.
 
-For instructions on a specific operation, use `guide METHOD` or call
-`devaiaye_artifact` with method `readGuide` and an exact `id`. Request `full`
+For instructions on a specific operation, copy its qualified catalogue ID,
+for example `devaiaye guide browser.readPage`, or call
+`devaiaye_artifact` with method `readGuide` and that same `id`. Request `full`
 when the surrounding guide matters. [Guide reads and examples](CATALOG.md#reading-guides)

@@ -532,6 +532,11 @@ return {kind:'state',state:last?.textIncomplete?'incomplete':'timeout',...(last?
   guard.check();
   const candidate=diagnosis.candidates?.[0];
   const original=diagnosis.source;
+  if(!diagnosis.sourceChanged&&diagnosis.count===1&&kind!=='scroll'&&candidate?.interactionHints?.flags?.includes('explicit-inert-subtree'))
+   throw Object.assign(Error('The selected control is in an explicitly inert subtree'),{
+    code:'ACTION_PREFLIGHT_INERT',dispatch:'not-attempted',effectUnknown:false,
+    targetDiagnostic:{stage:'preflight',reason:'explicit-inert-subtree'}
+   });
   if(diagnosis.sourceChanged||typeof original?.document!=='string'||typeof original.url!=='string'||diagnosis.count!==1||!candidate||!candidate.visible||(kind!=='scroll'&&!candidate.enabled)||(kind==='fill'&&!candidate.editable)){
    const e=new Error('Action preflight did not identify one actionable control; no operation was dispatched.');e.code='ACTION_PREFLIGHT_FAILED';e.dispatch='not-attempted';e.effectUnknown=false;e.preflight=projectFailedPreflight(diagnosis);throw e;
   }

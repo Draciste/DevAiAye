@@ -301,7 +301,7 @@ const valueKey=({currency,amount,qualifier})=>JSON.stringify([currencyCode(curre
 const sharedCurrencies={'$':['USD','CAD','AUD','NZD','SGD','HKD','MXN','ARS','CLP','COP','UYU','TWD','BND','FJD','JMD','NAD','BSD','BBD','BMD','BZD','SBD','TTD','XCD'],
  '¥':['JPY','CNY'],kr:['SEK','NOK','DKK','ISK'],'Fr.':['CHF']};
 const compatibleCurrency=(symbol,code)=>Object.hasOwn(sharedCurrencies,symbol)&&sharedCurrencies[symbol].includes(code);
-const couponTerm=/(?<!\p{L})(?:coupon|voucher(?:\s+code)?|kup[oó]n|kupon|s\s+kódem|s\s+kódom|mit\s+code)(?!\p{L})/iu;
+const couponTerm=/(?<!\p{L})(?:coupon|voucher(?:\s+code)?|kup[oó]n(?:em|om|u)?|kupon|s\s+kódem|s\s+kódom|mit\s+code)(?!\p{L})/iu;
 const membershipTerm=/\bmember(?:s\s+only|\s+price|ship)\b|\bclubcard\s+price\b|\b(?:with\s+prime|prime\s+exclusive(?:\s+price)?)\b|\bnur\s+(?:für\s+mitglieder|mit\s+(?:der\s+)?app)\b|\bmit\s+kundenkarte\b|věrnostní\s+kart|vernostn[áeou]+\s+kart|\bs\s+(?:penny|klubovou)\s+kartou\b|klub\s+bez\s+starost[ií]|(?:tylko\s+)?(?:cena\s+)?dla\s+klubowiczów|réserv[ée]e?\s+aux\s+(?:membres|adhérents)|(?:prix\s+avec\s+la\s+carte|avec\s+(?:(?:la|une)\s+)?carte\s+de\s+fidélité)|tikai\s+biedriem|kun\s+for\s+medlemmer|slechts\s+voor\s+leden/iu;
 const label=(s='')=>s.normalize('NFKC').replace(/\s+/gu,' ').trim();
 const couponCode=new RegExp(String.raw`(?:${couponTerm.source})\s*[:=]?\s*(?<code>[\p{L}\d_-]{2,64})(?![\p{L}\d_.,-]|\s*\p{Sc})`,'giu');
@@ -313,8 +313,23 @@ const quantityConditions=[
  /(?:dès|à\s+partir\s+de)\s+(\d+)\s+(articles?|pièces?|paquets?|bouteilles?|boîtes?)(?!\p{L})/iu,
 ];
 const eligibilityTerm=/pouze\s+pro\s+(?:zaměstnance|nové\s+zákazníky)|nur\s+für\s+mitarbeiter|employees\s+only|first\s+order\s+only|new\s+customers\s+only|aux\s+titulaires\s+d(?:e\s+|['’])(?:une\s+|la\s+)?carte/iu;
-const netTax=/bez\s+(?:dph|vat)|ex(?:cl(?:uding)?)?\.?\s*vat|vat\s+excluded|ohne\s+(?:\d+(?:[.,]\d+)?\s*%\s*)?mwst|\bnetto\b|ekskl\.?\s*moms|hors\s+taxes|\d\s*\p{Sc}\s*HT\b|\bHT\s+\p{Sc}?\s*\d/iu;
-const grossTax=/včetně\s+dph|vč\.?\s*dph|vrátane\s+dph|\bs\s+dph|incl(?:uding)?\.?\s*vat|vat\s+included|inkl\.?\s*(?:\d+(?:[.,]\d+)?\s*%\s*)?(?:mwst|moms)|w\s+tym\s+vat|\bbrutto\b|\bTTC\b|toutes\s+taxes\s+comprises/iu;
+const localMembership=/(?<!\p{L})pro\s+členy\s+(?:[\p{L}\p{N}-]+\s+)?klubu(?!\p{L})/iu;
+const localEligibility=/(?<!\p{L})(?:platí\s+pouze\s+s\s+(?:mobilní\s+)?aplikací|při\s+osobním\s+odběru)(?!\p{L})/iu;
+const wordQuantity=new Map(Object.entries({
+ dvě:2,dvou:2,tři:3,tří:3,čtyři:4,čtyř:4,pět:5,pěti:5,
+ dva:2,dvoch:2,tri:3,troch:3,štyri:4,štyroch:4,päť:5,piatich:5,
+ zwei:2,drei:3,vier:4,fünf:5,two:2,three:3,four:4,five:5,
+ deux:2,trois:3,quatre:4,cinq:5,dwóch:2,trzech:3,czterech:4,pięciu:5,
+}));
+const quantityWords=[
+ /(?:při\s+koupi|pri\s+kúpe)\s+(\p{L}+)\s+(ks|kus\p{L}*)(?!\p{L})/giu,
+ /\bab\s+(\p{L}+)\s+(packungen?|stück|tassen?|becher|flaschen?|dosen?)(?!\p{L})/giu,
+ /(?:dès|à\s+partir\s+de)\s+(\p{L}+)\s+(unités?|articles?|pièces?|paquets?|bouteilles?|boîtes?)(?!\p{L})/giu,
+ /(?:when you buy|with purchase of)\s+(\p{L}+)\s+(items?|packs?)(?!\p{L})/giu,
+ /przy\s+zakupie\s+(\p{L}+)\s+(sztuk\p{L}*|opakowa\p{L}+)(?!\p{L})/giu,
+];
+const netTax=/bez\s+(?:dph|vat)|ex(?:cl(?:uding)?)?\.?\s*vat|vat\s+excluded|ohne\s+(?:\d+(?:[.,]\d+)?\s*%\s*)?(?:mwst|ust)\.?\b|\bnetto\b|ekskl\.?\s*moms|hors\s+taxes|\d\s*\p{Sc}\s*HT\b|\bHT\s+\p{Sc}?\s*\d|\b(?:sin|sem)\s+IVA\b|\bIVA\s+esclusa\b/iu;
+const grossTax=/včetně\s+dph|vč\.?\s*dph|vrátane\s+dph|\bs\s+dph|incl(?:uding)?\.?\s*vat|vat\s+included|inkl\.?\s*(?:\d+(?:[.,]\d+)?\s*%\s*)?(?:mwst|moms|ust)\.?\b|\b(?:w\s+tym|z)\s+vat\b|\bbrutto\b|\bT\.?T\.?C\b|toutes\s+taxes\s+comprises|\bIVA\s+inclu[sd][ao]\b/iu;
 const taxBases=value=>[netTax.test(value)?'net':null,grossTax.test(value)?'gross':null].filter(Boolean);
 const unitPattern=String.raw`(\d+(?:[.,]\d+)?)?\s*(kg|g|l|ml|cl|ks|liter|litr|(?:cm|m)[23]|kwh)`;
 const unitRate=new RegExp(String.raw`(?:/\s*|\b(?:pro|za|per|je)\s+)`+unitPattern+String.raw`(?![\p{L}\p{N}])`,'giu');
@@ -325,7 +340,7 @@ function normalizedUnit(match){
  const count=(match[1]??'1').replace(',','.').replace(/^0+(?=\d)/u,'').replace(/(\.\d*?)0+$/u,'$1').replace(/\.$/u,'');
  return `${count} ${['liter','litr'].includes(name)?'l':name}`;
 }
-const deliveryTerm=/(?<![\p{L}\p{N}])(?:shipping|delivery|versand(?:kosten|gebühr(?:en)?)?|lieferkosten|doprav[ayu]|doručen[íi]e?|dostawa|koszty\s+dostawy|livraison|frais\s+de\s+port)(?![\p{L}\p{N}])/iu;
+const deliveryTerm=/(?<![\p{L}\p{N}])(?:shipping|delivery|versand(?:kosten|gebühr(?:en)?)?|lieferkosten|doprav[ayu]|doručen[íi]e?|poštovné\s+a\s+balné|dostawa|koszty\s+dostawy|livraison|frais\s+de\s+port)(?![\p{L}\p{N}])/iu;
 const includedDelivery=/(?<![\p{L}\p{N}])(?:(?:inkl(?:usive)?[.\s]+|einschließlich\s+)(?:versand(?:kosten)?|lieferkosten)|(?:including|incl[.]?)\s+(?:shipping|delivery)|(?:shipping|delivery)\s+included|(?:včetně|vrátane)\s+(?:dopravy|doručení|doručenia)|(?:doprava|doručen[íi]e?)\s+v\s+cen[ěe]|dostawa\s+w\s+cenie|livraison\s+incluse)(?![\p{L}\p{N}])/giu;
 const excludedDelivery=/(?<![\p{L}\p{N}])(?:(?:zzgl[.]?|zuzüglich|excl(?:uding)?[.]?|plus)\s+(?:shipping|delivery|versand(?:kosten)?|lieferkosten)|bez\s+(?:dopravy|doručení|doručenia)|hors\s+livraison)(?![\p{L}\p{N}])/giu;
 function withoutDeliveryClause(value){
@@ -343,9 +358,15 @@ function observedPriceConditions(value){
   })));
  return [
   ...(couponTerm.test(value)?(codes.length?codes:[null]).map(code=>({kind:'coupon',value:code})):[]),
-  ...(membershipTerm.test(value)?[{kind:'membership',value:membershipTerm.exec(value)[0].toLowerCase()}]:[]),
+  ...[membershipTerm,localMembership].flatMap(pattern=>Array.from(
+   value.matchAll(new RegExp(pattern.source,pattern.flags+'g')),match=>({kind:'membership',value:match[0].toLowerCase()}))),
   ...quantities,
-  ...(eligibilityTerm.test(value)?[{kind:'eligibility',value:eligibilityTerm.exec(value)[0].toLowerCase()}]:[]),
+  ...quantityWords.flatMap(pattern=>Array.from(value.matchAll(pattern),match=>({
+   kind:'quantity',value:wordQuantity.has(match[1].toLowerCase())?String(wordQuantity.get(match[1].toLowerCase())):null,
+   unit:match[2].toLowerCase()
+  }))),
+  ...[eligibilityTerm,localEligibility].flatMap(pattern=>Array.from(
+   value.matchAll(new RegExp(pattern.source,pattern.flags+'g')),match=>({kind:'eligibility',value:match[0].toLowerCase()}))),
  ];
 }
 function priceRoles(field){
@@ -367,6 +388,12 @@ function priceRoles(field){
   ['time-rate',/(?:\/\s*|(?<!\p{L})(?:per|pro|je|za|par)\s+)(?:days?|nights?|hours?|den|deň|noc|hodin[auy]|doba|dzien|dzień|dobę|noce?|godzinę|tag(?:e)?|nacht|stunden?|jours?|nuits?|heures?)(?!\p{L})/iu],
   ['person-rate',/(?:\/\s*|(?<!\p{L})(?:per|pro|je|za|par)\s+)(?:persons?|people|guests?|osob[ęuay]|personen?|personnes?)(?!\p{L})/iu],
   ['trade-in',/po\s+(?:výkupu\s+starého|odkupie\s+starego)|(?:nur\s+)?bei\s+inzahlungnahme|avec\s+reprise\s+de\s+votre|after\s+trade[- ]in/iu],
+  ['trade-in',/(?:cena\s+s\s+výkupním\s+bonusem|sleva\s+při\s+vrácení\s+starého\s+zařízení)/iu],
+  ['financing',/\/\s*m[ěe]s\.?(?!\p{L})/iu],
+  ['cashback',/\bcena\s+s\s+cashback\b/iu],
+  ['rental',/(?<!\p{L})(?:pronajmout\s+za|cena\s+pronájmu)(?!\p{L})/iu],
+  ['time-rate',/(?:\/\s*|(?<!\p{L})(?:per|pro|je|za|par)\s+)(?:\d+(?:[.,]\d+)?\s*)?(?:noc|nacht|minut[auy]?|min\.?|hodin[auy]|h)(?![\p{L}\p{N}])|\bbilled\s+daily\b/iu],
+  ['person-rate',/(?<!\p{L})(?:p\.p\.(?!\p{L})|(?:per|pour|na|za)\s+(?:1\s+)?(?:adults?|personnes?|osob[ęuay])(?!\p{L}))/iu],
   ['preorder',/pendant\s+la\s+précommande|pre[- ]order\s+(?:price|only)|nur\s+bei\s+vorbestellung|pouze\s+(?:při\s+předobjednávce|na\s+předobjednávku)/iu],
   ['shipping',deliveryTerm],
   ['deposit',/(?<!\p{L})(?:pfand(?:betrag)?|anzahlung|deposit|záloha|kauce|kaucia|kaucja|acompte|dépôt\s+de\s+garantie)(?!\p{L})/iu],
@@ -390,6 +417,7 @@ function priceRoles(field){
 }
 function agreesWithPriceConditions(selected, expected){
  if(!selected.length||!expected.length)return false;
+ if([...selected,...expected].some(term=>term.kind==='quantity'&&term.value===null))return false;
  const matches=(a,b)=>a.kind===b.kind&&a.value===b.value&&a.unit===b.unit;
  // A generic corroborating label can coexist with a specific value, but
  // cannot establish that value or override a contradictory specific one.

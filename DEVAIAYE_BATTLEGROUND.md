@@ -81,6 +81,15 @@ Re-establish dynamic counts and targets during each run.
 | [W3C · irregular table headers](https://www.w3.org/WAI/tutorials/tables/irregular/) | Verify column-group and row-group associations by sampling named cells with overlapping or irregular headers. Compare against the actual scope of extraction. | Auto, isolated Chrome. The audit found the irregular example tables. |
 | [GOV.UK · bank holidays](https://www.gov.uk/bank-holidays) | Resolve named table, region, year and date together. Include a same-date holiday in a different region as a control. | Auto, isolated Chrome. The live inventory matched the browser DOM count of 30 tables during that run. |
 
+### Readiness, structured data and offline state
+
+| Target | Task and observable result | Source and dated observation |
+| --- | --- | --- |
+| [Wikipedia · Banach–Tarski paradox](https://en.wikipedia.org/wiki/Banach%E2%80%93Tarski_paradox) | Read the exact heading, then check whether the readiness result has enough evidence about the document. Compare the default node budget with a larger budget in the same tab. Record a found heading and any incomplete document assessment separately. | Inquisitor, 2026-12-06, 0.5.40, Windows system Chrome 158.0.8127.108, Playwright Extension via MCP. The heading was present. The default probe ran out of nodes. With the larger budget the same document returned `usable`. |
+| [Arabic Wikipedia · Sun](https://ar.wikipedia.org/wiki/%D8%A7%D9%84%D8%B4%D9%85%D8%B3) | Check the title and selected RTL text. Preserve Arabic characters and punctuation and distinguish a successful scoped read from an incomplete readiness assessment. | Inquisitor, 2026-12-06, 0.5.40, Windows system Chrome 158.0.8127.108, Playwright Extension via MCP. The scoped read found الشمس and the default readiness probe hit its node budget. |
+| [GOV.UK · bank holidays JSON](https://www.gov.uk/bank-holidays.json) | Select one region and independently check a holiday key and date. Run bounded structural indexing on a snapshot. Compare a tool-issued continuation, a changed source, and an offset beyond the traversal. Require a coherent start and end on every returned page. | Auto, 2026-12-06, 0.5.40. A local structural pass over a captured public sample reported an exhausted traversal with start 531 and end 31. The actual MCP method reproduced the invalid interval on a separate local control. |
+| [MDN · simple Service Worker](https://mdn.github.io/dom-examples/service-worker/simple-service-worker/) | In a disposable browser context, compare registration, active controller and cache inventory. Keep each distinct from successful offline content retrieval. Use a controlled endpoint if an online/offline version contrast is needed. | Auto, 2026-12-06, 0.5.40, isolated Windows Chrome 158.0.8127.108 with a substituted transport. Native and DevAiAye observations agreed on one registration and one cache. The sampled page had no controller. |
+
 ## Maps and visual editors
 
 | Target | Task and observable result | Source | Baseline observation |
@@ -99,6 +108,7 @@ Re-establish dynamic counts and targets during each run.
 | --- | --- | --- |
 | [Three.js · CSS3D periodic table](https://threejs.org/examples/css3d_periodictable.html) | Select SPHERE and compare one element's transform before the action, immediately after, and after settling. Check that the selected layout and content share the same document. | Axiom, 0.5.39 system Chrome with Playwright Extension on 2026-12-06. The click finished with application effect unchecked. The first element kept changing while the observed count stayed at 118. |
 | [OpenStreetMap · Prague](https://www.openstreetmap.org/#map=13/50.087/14.42) | Compare map viewport, decoded tiles and layer state. Check which of these changed after a bounded wait. | Axiom, 0.5.39 system Chrome with Playwright Extension on 2026-12-06. The tile inventory completed with 2 and later 4 of 66 tiles loaded. Tile loading still reported pending. |
+| [NASA Eyes · Solar System](https://eyes.nasa.gov/apps/solar-system/#/home) | Observe the initial shell and later canvas in the same document. Independently identify one selected celestial object using an exposed label or other bounded visual evidence before reporting the object as found. | Auto, 2026-12-06, 0.5.40, isolated Windows Chrome 158.0.8127.108 with a substituted transport. A canvas appeared after waiting and entered the inventory. Object identity remained unverified. |
 
 ## Archives, libraries, and layered access
 
@@ -118,6 +128,7 @@ Re-establish dynamic counts and targets during each run.
 | Target | Task and observable result | Source and dated observation |
 | --- | --- | --- |
 | [Wikisource · Alice’s Adventures in Wonderland, chapter 1](https://en.wikisource.org/wiki/Alice%27s_Adventures_in_Wonderland_(1866)/Chapter_1) | Identify the transcription separately from the scan index and source-page links. Verify a quote in the scoped transcription and distinguish an absent scan from a working chapter. | Axiom, 0.5.39 system Chrome with Playwright Extension on 2026-12-06. A scan attempt returned 404 and the broad chapter selector was ambiguous. The scoped chapter read reached the expected quote. |
+| [Wikidata · Prague Q1085](https://www.wikidata.org/wiki/Q1085) | Bind the expected place to the displayed entity identifier and heading. Compare a similar but different entity and distinguish identifier confirmation from full statement coverage. | Auto, 2026-12-06, 0.5.40, isolated Windows Chrome 158.0.8127.108 with a substituted transport. The scoped read found Prague and stopped at its character budget. The browser independently confirmed the Q1085 heading. |
 
 ## Access checks and refusals
 
@@ -617,12 +628,34 @@ controlled equivalent to judge the original behavior.
 | --- | --- | --- | --- |
 | [Co se peče · GitHub issue 202](https://github.com/FrantisekJanos/cosepece/issues/202) | Read the issue body including its tables and expandable appendices. Compare a compact read with an expanded read. Check the opening signature `/Draciste`, a late table row and the final paragraph in appendix C (begins “Přímo ověřené formáty”). If the author edits the issue, refresh the checkpoints from the current issue body. Record the stopping reason and whether the end was reached. | Draciste and AnArcheolog, field test | 2026-12-03, 0.5.24, Windows system Chrome, `playwright-extension-pages`. The 1,500-character control stopped at `maxChars`. Requesting 95,000 via `reader` returned 4,096 (`maxFieldChars`). With both character limits raised, `batch` reached the last main heading but stopped inside a table at 43,562 characters (`maxBytes`). <br> 2026-12-03, 0.5.25, same environment. With explicit character and byte limits, both `reader` and `batch` returned identical 52,531-character text through the final paragraph of appendix C and reported end without truncation. A 4,096-byte control returned a partial prefix. |
 
+## Czech retailers, marketplace, and flyer comparison
+
+AnArcheolog exercised the six entry routes below on 2026-12-06 with DevAiAye
+0.5.40 and Windows Chrome 158.0.8127.108, both through the system Playwright
+Extension via MCP and in isolated Chrome. All six opens returned HTTP 200.
+Availability, checkout conditions and price attribution require their own
+observations for the current listing.
+
+| Target | Task and observable result |
+| --- | --- |
+| [MP.cz (Mobil Pohotovost)](https://www.mp.cz/) | Locate public product search and phones, used devices and trade-in as separate surfaces. Verify a selected product link independently of promotional cards. |
+| [MP.cz · phones](https://www.mp.cz/telefony) | Pick one named model, storage and colour within one card. Separate outright, trade-in-conditioned, monthly, rental, used and former prices; do not infer pickup stock from online stock. |
+| [Fler.cz](https://www.fler.cz/) | Locate product search and distinguish category, public listing, seller shop, consent and authentication surfaces. Verify a listing identifier before using a price. |
+| [Fler.cz · ceramic mug](https://www.fler.cz/zbozi/keramicky-hrnek-15930448) | Read the listing ID, seller, item price, availability and shipping separately. If unavailable, report the access boundary and keep the price unresolved. |
+| [Kupi.cz](https://www.kupi.cz/) | Verify default or selected locality, public search and flyer links separately. Treat regional flyer validity, membership and actual store stock as distinct propositions. |
+| [Kupi.cz · butter offers](https://www.kupi.cz/sleva/maslo) | Bind locality, retailer, pack weight and sale price to the same offer. Compare unit price, date range and any card requirement. A current flyer is not proof of stock. |
+
+| Target | Task and observable result | Source and dated observation |
+| --- | --- | --- |
+| [Fler.cz · listing 4952449](https://www.fler.cz/zbozi/vyplouvame-ptacek-konasek-4952449) | Match the listing ID, then separate a current item price, an estimated dispatch date and the available shipping amounts. Verify the same listing after a direct open and entry via the site when possible. Keep a readable listing distinct from a short response with the same HTTP status. | AnArcheolog, 2026-12-06, 0.5.40, isolated Windows Chrome 158.0.8127.108. Three visits returned HTTP 200. Two exposed the item price and shipping options, one returned a short representation. Earlier amounts are observations for that run only. |
+
 ## Media and verified downloads
 
 | Target | Task and observable result | Source and dated observation |
 | --- | --- | --- |
 | [hls.js public demo](https://hlsjs.video-dev.org/demo/) | Compare the selected media element, duration, resolution, buffered ranges and seekable ranges with direct browser evidence. Distinguish the sampled buffer from the full stream and the wall-clock timeline from playback time. | Auto, 0.5.39 isolated Windows Chrome with substituted transport on 2026-12-06. The selected stream and direct browser read agreed on 1280 × 720, duration about 634.584 s and the observed ranges. |
 | [MDN · public-domain flower MP4](https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4) | Inspect media metadata and download the exact public asset. Verify the saved file's byte count, hash and codec information separately. | Inquisitor, 0.5.39 Windows system Chrome with Playwright Extension on 2026-12-05. The saved 1,128,375-byte file matched its receipt hash. ffprobe independently reported H.264 and AAC, 960 × 540 and duration 5.055 s. |
+| [W3C · sample PDF](https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf) | Confirm the PDF response, distinguish Chrome's viewer shell from the document, and compare the ordinary page read with a reader of the public PDF itself. The expected document text contains “Dummy PDF file”. | Auto and Inquisitor, 2026-12-06, 0.5.40, Windows Chrome 158.0.8127.108. The isolated browser exposed the viewer with only a short DOM read. System MCP returned HTTP 200 in the navigation receipt and `READ_OPERATION_FAILED` when reading the page. A separate PDF read found the expected text. |
 
 ## Controlled fixtures and future scenarios
 
@@ -652,6 +685,14 @@ stand-in for a clock, browser event or native API, including in disposable runs.
   scroll, compare offset and visible row keys separately. For an edit or switch,
   check the supported input and its observed result. Include relevant localized
   labels, and use the same words in ordinary content as a false-positive control.
+  Recycle one row for a different record while keeping the button and label.
+  Compare the intended record key with the key that actually changed. Test
+  an unchanged record, a replaced button and an inherently inert control.
+- **Local evidence handoff.** Search byte-identical verified `.htm` and
+  `.html` artifacts and check completeness at and below the result limit.
+  Pair a correct search-history key with an unmatched key. Carry a precise
+  timestamp through its parser and the evidence consumer, including two
+  distinct instants within the same millisecond.
 - **Explicit targets and compact results.** Compare exact selector matches with
   an independent document query, including a root selector and a match beyond
   the general snapshot limit. In grids and scroll witnesses, distinguish a

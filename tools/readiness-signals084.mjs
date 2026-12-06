@@ -12,7 +12,13 @@ export function validateReadinessOptions084(input={}){
  inspectData066(input,{maxBytes:16384,maxNodes:1000,phase:'input'});
  if(!input||Array.isArray(input)||typeof input!=='object'||Object.keys(input).some(k=>!['goal','markers','maxNodes','budgetMs'].includes(k)))throw Error('Invalid readiness options');
  const {goal=null,markers={},maxNodes=3000,budgetMs=50}=input;
- if(!Number.isInteger(maxNodes)||maxNodes<1||maxNodes>20000||!Number.isInteger(budgetMs)||budgetMs<1||budgetMs>500)throw Error('Invalid readiness budget');
+ for(const [field,value,maximum] of [['maxNodes',maxNodes,20000],['budgetMs',budgetMs,500]]){
+  if(!Number.isInteger(value)||value<1||value>maximum)throw Object.assign(
+   RangeError(field+' must be an integer from 1 to '+maximum),{
+    code:'READINESS_INVALID',dispatch:'not-attempted',effectUnknown:false,
+    validationErrors:[{instancePath:'/'+field,keyword:'integer-range',params:{minimum:1,maximum}}]
+   });
+ }
  if(!markers||typeof markers!=='object'||Array.isArray(markers)||Object.keys(markers).some(k=>!keys.includes(k)||!selector(markers[k])))throw Error('Invalid readiness markers');
  if(goal!==null){if(!goal||Array.isArray(goal)||typeof goal!=='object'||Object.keys(goal).some(k=>!['selector','text','textMode','attribute','value'].includes(k))||!selector(goal.selector)||goal.text!==undefined&&(!string(goal.text,4096)||!goal.text)||goal.value!==undefined&&!string(goal.value,4096)||goal.textMode!==undefined&&(!goal.text||!['rendered','exact'].includes(goal.textMode)))throw Error('Invalid readiness goal');
   if(goal.attribute!==undefined){const a=goal.attribute;if(!a||typeof a!=='object'||Array.isArray(a)||Object.keys(a).some(k=>!['name','value'].includes(k))||!string(a.name,128)||!/^[a-zA-Z_:][a-zA-Z0-9_.:-]*$/.test(a.name)||!string(a.value,4096))throw Error('Invalid readiness attribute');}}
@@ -81,7 +87,7 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
   if(tag==='meta'&&(node.getAttribute('http-equiv')||'').trim().toLowerCase()==='refresh'){if(refresh.length<16){const raw=node.getAttribute('content')||'',part=prefix(raw,512),valid=part.isWellFormed();refresh.push({content:valid?part:'',truncated:!valid||part.length<raw.length});}else refreshOmitted++;}
   if(hints.length<12&&(tag==='body'||tag==='main')&&(node.getAttribute('aria-busy')||'').trim().toLowerCase()==='true'){const v=visibleTextPredicate(node);if(v.visible)hints.push({kind:'busy-declaration',strength:'declared',source:'visible-main-or-body-aria-busy',interaction:'unresolved'});}
   if(typeof checkingLanguage!=='string'){
-   const candidate=verification.statusElement(node,start+p.budgetMs);
+   const candidate=verification.statusElement(node,start+p.budgetMs,{corroboratedParagraph:Boolean(titleLanguage||providerPath)});
    if(candidate&&(!checkingLanguage||typeof candidate==='string'))checkingLanguage=candidate;
   }
   // Candidate labels come only from rendered controls.

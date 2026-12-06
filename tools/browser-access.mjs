@@ -472,7 +472,10 @@ export class BrowserAccess {
      await this.#retireClaims(info.connectionDocument);
      attempt={...attempt,state:'ready',phase:'complete'};
      await this.#recordAttachment(attempt);
-     return {...info,releaseStatus:await connectionReleaseStatus083()};
+     return {...info,...(attempt.pageBinding?{providerLimits:{
+      backgroundTabCreation:false,nativeTabAndGroupVerification:false,
+      sessionAdvice:'Shared Chrome profile and transport. Concurrent sessions can contend. Reconcile an uncertain outcome in its original session before using a serial follow-up.'
+     }}:{}),releaseStatus:await connectionReleaseStatus083()};
     }catch(e){
      if(commandStarted&&dispatched==='not-attempted'&&e.dispatch!=='not-attempted'&&e.dispatch!=='not-dispatched')dispatched='attempted-effect-unknown';
      attempt={...attempt,state:dispatched==='not-attempted'?'not-started':dispatched==='command-completed'?'accepted':'uncertain'};
@@ -747,7 +750,9 @@ export class BrowserAccess {
     result:!refused&&navResult?.navigated===false?navResult:null});
    const saved=await saveNavigationReceipt072(this,receipt);
    const download=refused?null:downloadHandoff072(receipt,receipt);
-   const summary=refused?'Navigation was not dispatched; owned tab remains. ':download?
+   const summary=refused?'Navigation was not dispatched; owned tab remains. ':receipt.response?.contentType==='application/pdf'?
+    'The original navigation observed a PDF response. Verify the original document with a permitted PDF reader; the Chrome viewer Page may be unavailable. ':
+    download?
     'Browser reported a download start. File completion is unobserved; owned tab lease retained. ':
     'Navigation failed or its effect is unknown; own tab lease retained. ';
    const e=new Error(summary+redactError(cause.message,this.env.PLAYWRIGHT_MCP_EXTENSION_TOKEN));
@@ -769,7 +774,9 @@ export class BrowserAccess {
       dispatch:'command-completed',creationDispatch:'command-completed',navigationDispatch:'command-completed',
       navigation:'completed',effectUnknown:false,navigationReceipt:receipt,navigationReceiptPersistence:saved,cause});
    }
-   const nextStep=receipt.targetAccess==='provider-page-lost'?{method:'browser.navigationStatus072',tabId:originalLease.tabId,options:{includePage:false},
+   const nextStep=receipt.response?.contentType==='application/pdf'?{method:'local.inspectBrowserArtifact',
+    reason:'The response declared application/pdf. Use an authorized local copy for PDF metadata and a PDF text reader for content. Reading the viewer DOM cannot verify document text.'}:
+    receipt.targetAccess==='provider-page-lost'?{method:'browser.navigationStatus072',tabId:originalLease.tabId,options:{includePage:false},
     reason:'The provider lost the original Playwright Page. Inspect the saved attempt before another navigation. Native tab state and task success are unverified.'}:
     receipt.snapshotState==='unavailable'?{method:'browser.readPage',tabId:originalLease.tabId,reason:'Read the current document on the same tab. The navigation command completed but a subsequent document snapshot was unavailable.'}:null;
    return {...originalLease,navigation:'succeeded',...(nextStep?{nextStep}:{}),waitUntil,navigationReceipt:receipt,navigationReceiptPersistence:saved,taskPostcondition:'not-checked'};

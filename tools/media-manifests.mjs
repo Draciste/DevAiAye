@@ -353,7 +353,7 @@ export function parseHLS(text,base,{maxEntries=10000}={}){
       dateIssue('segment-duration-precision-unverified',declaration.line,currentSequence);
      }else{
       const end=epoch+durationNanoseconds;
-      if(end>epoch&&anchoredIntervals.some(interval=>interval.discontinuity!==discontinuity&&
+      if(end>epoch&&anchoredIntervals.some(interval=>
         interval.end>interval.start&&interval.start<end&&epoch<interval.end)){
        declaration.state='conflict';dateIssue('overlapping-program-intervals',declaration.line,currentSequence);
       }
@@ -407,7 +407,9 @@ export function parseHLS(text,base,{maxEntries=10000}={}){
  }
  if(pendingDate)dateIssue('declaration-without-complete-segment',pendingDate.line,currentSequence);
  const programTimeline={state:!timeline.declarations?'not-declared':issueCount?'unverified':timeline.truncated?'partial':'declared',
-  ...timeline,issueCount,basis:'Explicit playlist declarations for complete segments, compared at millisecond precision. No implied timestamps, sample clock or server time verified.'};
+  ...timeline,issueCount,precision:{intervalOverlap:'exact nanoseconds for supported explicit anchors and segment durations',
+   sequentialOffsetToleranceMilliseconds:1},
+  basis:'Explicit playlist declarations for complete segments. No inferred timestamps, sample clock or server time verified.'};
  return {kind:mixed?'hls-mixed':masterTag?'hls-master':'hls-media',source:base,variants,renditions,resources,encrypted,sequence,discontinuityBase,skipped,endList,version,effectiveVersion,minimumVersion,playlistType,targetDuration:targetDuration?.toString()??null,partTarget,iframeOnly,duration:time,programTimeline,counts:{listedSegments:resources.filter(x=>x.role==='media').length,listedParts:resources.filter(x=>x.role==='partial-segment').length,trailingParts:pendingParts},coverage:{terminal:!mixed&&endList,completeInventory:!mixed&&endList&&!gaps.some(x=>x.kind!=='encrypted-content'),scope:mixed?'invalid-mixed-playlist':endList?'listed-vod-resources':'current-live-manifest-window',duration:'Sum of listed complete-segment durations plus trailing partial durations; overlapping parts of completed segments are not added twice. This is not verified playback duration.',gaps}};
 }
 function partDuration(value){if(!hlsDecimal.test(value??''))throw Error('Invalid partial segment duration');const n=Number(value);if(!Number.isFinite(n)||n<=0)throw Error('Invalid partial segment duration');return n;}

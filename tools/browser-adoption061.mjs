@@ -13,6 +13,7 @@ import {originalClaimGuard083} from './claim-guard083.mjs';
 import {targetReadError} from './browser-read-failure.mjs';
 import {sliceUTF16,splitsSurrogatePair} from './utf16-slice.mjs';
 import {attachMcpSchemaId085} from './browser-entry-contract085.mjs';
+import {schemaFailure082} from './schema-feedback082.mjs';
 
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const integer=(n,a,b)=>Number.isSafeInteger(n)&&n>=a&&n<=b;
@@ -60,7 +61,13 @@ export function compactBundle061(o,access){
     const size=new TextEncoder().encode(JSON.stringify(row)).length;
     if(bytes+size>o.maxBytes){outputTruncated=true;break;}bytes+=size;items.push(row);
   }
-  return {identity:{url:location.href,document:String(performance.timeOrigin)},items,coverage:{requested:o.reads.length,returned:items.length,itemsBytes:bytes,outputTruncated,truncated:outputTruncated||items.some(x=>x.truncated||x.status!=='observed')},limits:'Unique selected main-document elements only; no frames/shadow traversal. Selector matching and native input values can materialize more data than returned. Page prototypes may be modified; no atomic application/server snapshot.'};
+  const resolved=items.filter(item=>item.status==='observed'&&!item.truncated).length;
+  const unresolved=items.length-resolved;
+  return {identity:{url:location.href,document:String(performance.timeOrigin)},items,coverage:{
+   requested:o.reads.length,returned:items.length,resolved,unresolved,itemsBytes:bytes,outputTruncated,
+   truncated:outputTruncated||unresolved>0,
+   incompleteReasons:[...(outputTruncated?['output-byte-budget']:[]),...(unresolved?['unresolved-or-partial-items']:[])]
+  },limits:'Unique selected main-document elements only; no frames/shadow traversal. Selector matching and native input values can materialize more data than returned. Page prototypes may be modified; no atomic application/server snapshot.'};
 }
 
 const compactReadId=/^[-\w]{1,64}(?![\s\S])/;
@@ -75,6 +82,9 @@ function validCompactSelector(selector){
 }
 
 function bundleOptions(o, maxResultBytes){
+  if(o&&typeof o==='object'&&!Object.hasOwn(o,'reads'))throw schemaFailure082([
+   {instancePath:'',keyword:'required',params:{missingProperty:'reads'}}
+  ],{method:'readCompactBundle'});
   if(!o||Object.keys(o).some(k=>!['reads','maxChars','maxNodes','maxBytes','maxResultBytes'].includes(k))||!Array.isArray(o.reads)||!integer(o.reads.length,1,32)||!integer(o.maxChars??2000,1,10000)||!integer(o.maxNodes??500,1,5000)||!integer(o.maxBytes??65536,1024,262144)||maxResultBytes!==undefined&&!integer(maxResultBytes,1024,compactResultLimit))throw Error('Invalid compact bundle bounds');
   const ids=new Set();for(const r of o.reads){if(!r||Object.keys(r).some(k=>!['id','kind','selector','attribute'].includes(k))||typeof r.id!=='string'||!compactReadId.test(r.id)||ids.has(r.id)||!compactReadKinds.includes(r.kind)||!validCompactSelector(r.selector)||r.kind==='attribute'&&(typeof r.attribute!=='string'||!compactAttribute.test(r.attribute))||r.kind!=='attribute'&&r.attribute!==undefined)throw Error('Invalid compact read');ids.add(r.id);}
   return {reads:o.reads,maxChars:o.maxChars??2000,maxNodes:o.maxNodes??500,maxBytes:o.maxBytes??65536};

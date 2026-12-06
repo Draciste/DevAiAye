@@ -6,6 +6,15 @@ and reuse the existing browser permissions and ownership records.
 
 ## Actions and controls
 
+For a click on a recycled row, `browser.semanticAction` accepts an optional
+`recordBinding` with `ancestor`, `attribute` and `value`, such as
+`{"ancestor":"[data-sku]","attribute":"data-sku","value":"SKU-A"}`.
+It checks the closest matching ancestor before and after Playwright's trial
+click. The trial can scroll. The check is point-in-time and is not atomic with
+dispatch. Verify the affected record with a separate application postcondition.
+Controls with an observed explicit `inert` ancestor are identified separately
+from their native disabled state.
+
 - `actOn` supports the provider's execution realm without a global
   `performance` or timer. The fallback uses the realm clock and the
   Playwright wait method. If the locator no longer resolves to exactly one

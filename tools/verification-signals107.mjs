@@ -8,7 +8,7 @@ export function verificationSignals107(){
  const languageRows=[
   ['en',["are you human","are you a human","verify you are human","verify that you are human","i am human","i'm human","i'm not a robot","i am not a robot"],
    ["checking your browser","checking your browser before accessing","checking if the site connection is secure","verifying you are human","verify you are human","performing security verification","please wait while we verify that you are human","please wait while we verify you are human","please wait while we check your browser"],["just a moment","please wait","one moment"]],
-  ['cs',['jsem člověk','nejsem robot','jste člověk','ověřte, že jste člověk'],['ověřujeme, zda jste člověk','ověřujeme, že jste člověk','ověřování prohlížeče','provádění bezpečnostního ověření'],['chvilku strpení','okamžik','jen okamžik']],
+  ['cs',['jsem člověk','nejsem robot','jste člověk','ověřte, že jste člověk'],['ověřujeme, zda jste člověk','ověřujeme, že jste člověk','ověřování prohlížeče','provádění bezpečnostního ověření','probíhá ověření přístupu'],['chvilku strpení','okamžik','jen okamžik']],
   ['sk',['som človek','nie som robot','ste človek'],['overujeme, či ste človek','overujeme, že ste človek','overovanie prehliadača'],['chvíľku strpenia','okamih']],
   ['de',['ich bin ein mensch','ich bin kein roboter','sind sie ein mensch','bestätigen sie, dass sie ein mensch sind'],['ihr browser wird überprüft','wir überprüfen, ob sie ein mensch sind','überprüfung, ob sie ein mensch sind','sicherheitsüberprüfung wird durchgeführt'],['einen moment','einen augenblick','bitte warten']],
   ['fr',['je suis humain','je ne suis pas un robot','êtes-vous humain','vérifiez que vous êtes humain'],['vérification de votre navigateur','vérification que vous êtes humain','nous vérifions que vous êtes humain'],['un instant','un moment','veuillez patienter']],
@@ -80,10 +80,10 @@ export function verificationSignals107(){
   const rect=node.getBoundingClientRect();
   return rect.width>0&&rect.height>0;
  };
- const statusElement=(node,deadline)=>{
+ const statusElement=(node,deadline,{corroboratedParagraph=false}={})=>{
   const role=(node.getAttribute('role')||'').slice(0,32).trim().toLowerCase();
   const live=(node.getAttribute('aria-live')||'').slice(0,16).trim().toLowerCase();
-  if(!['h1','h2'].includes(node.localName)&&!['status','alert'].includes(role)&&!['polite','assertive'].includes(live))return null;
+  if(!(corroboratedParagraph&&node.localName==='p')&&!['h1','h2'].includes(node.localName)&&!['status','alert'].includes(role)&&!['polite','assertive'].includes(live))return null;
   if(!node.closest('main,body')||node.closest('blockquote,q,pre,code')||!visible(node))return null;
   let text='',count=0,n=node.firstChild;
   while(n){

@@ -347,6 +347,11 @@ function matchesQuery(query,value){
  return terms.length>0&&terms.every(term=>term.length<=3?words.has(term):normalized.includes(term));
 }
 const intentHints=[
+ {all:[/\bpdf\b/,/\b(?:text|read|cist|lesen|extract|viewer|prohlizec\w*)\b/],ids:['local.inspectBrowserArtifact','browser.navigationStatus072'],prefer:true},
+ {all:[/\b(?:sha-?256|hash|checksum|otisk\w*|prufsumme)\b/,/\b(?:download\w*|staz\w*|soubor\w*|file|datei)\b/],ids:['browser.verifyDownloadArtifact'],prefer:true},
+ {all:[/\b(?:offline|cache|mezipamet\w*|worker)\b/,/\b(?:inspect|state|stav|observ\w*|over\w*|pruf\w*|status|cache)\b/],ids:['browser.offlineSnapshot071','local.analyzeOffline071'],prefer:true},
+ {all:[/\b(?:continuation|pagination|paginated|pagin\w*|strank\w*|pokra\w*|resume|cursor)\b/,/\b(?:json|structure|strukt\w*|travers\w*|extract\w*)\b/],ids:['local.indexResponseStructure073'],prefer:true},
+ {all:[/\b(?:record|item|sku|polozk\w*|zaznam\w*|row)\b/,/\b(?:recycled|reused|identity|identit\w*|zmen\w*|binding)\b/],ids:['browser.semanticAction','browser.semanticResolve'],prefer:true},
  {all:[/\b(?:compare|porovnat|porovnej|porovnani|vergleichen|comparer|porownac)\b/,/\b(?:screenshots?|snimk\w*|captures?|bildschirmfotos?|zrzut\w*)\b/],ids:['local.compareVisual'],prefer:true},
  {all:[/\b(?:beforeunload|unsaved|neulozen\w*)\b/,/\b(?:close|closing|zavrit|zavren\w*|beforeunload)\b/],ids:['browser.closeOwned','browser.sessionStatus']},
  {all:[/\b(?:vide[ou]|medii|media|hls)\b/,/\b(?:buffer\w*|seek\w*|nacten\w*|puffer\w*)\b/],ids:['browser.mediaInfo']},

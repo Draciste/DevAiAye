@@ -1,5 +1,14 @@
 # Expansion 062: evidence, interaction and acquisition
 
+For archive search, inspect `verificationCoverage` alongside `hits`.
+`truncated` means an additional match was observed beyond the output limit.
+Unavailable, unverifiable, unsupported and undecodable files have separate
+coverage. HTML includes both `.html` and `.htm`. For search plans,
+`historyCoverage.unmatched` identifies historical source and variant keys
+that did not join the current plan. A previously observed empty result applies
+only to its matching pair. Evidence comparison accepts fractional seconds
+within the timestamp input bound and compares them without millisecond rounding.
+
 Current0.4.22 repairs and output/continuation refinements: UPDATES063.md and
 AUDIT063_VERIFICATION.json. Snapshot continuation now requires version2 with
 keyField/parentField interpretation; graph pages include edge endpoints beyond

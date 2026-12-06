@@ -9,10 +9,13 @@ export async function openResponse072(target,url,options){
    metadataWarnings.push('response-'+method+'-unavailable');return null;
   };
   const headers=observe('headers'),status=observe('status');
+  const contentType=typeof headers?.['content-type']==='string'&&
+   headers['content-type'].slice(0,128).split(';',1)[0].trim().toLowerCase()==='application/pdf'?'application/pdf':null;
   const action=headers?.['x-amzn-waf-action'];
   const wafAction=status===202&&action==='challenge'||status===405&&action==='captcha'?action:null;
   return {status,url:observe('url'),fromServiceWorker:observe('fromServiceWorker'),
-   retryAfter:headers?.['retry-after']??null,challengeHeader:headers?headers['cf-mitigated']==='challenge'?'challenge':Object.hasOwn(headers,'cf-mitigated')?'other':'absent':'unavailable',...(wafAction?{wafAction}:{})};
+   retryAfter:headers?.['retry-after']??null,challengeHeader:headers?headers['cf-mitigated']==='challenge'?'challenge':Object.hasOwn(headers,'cf-mitigated')?'other':'absent':'unavailable',
+   ...(contentType?{contentType}:{}),...(wafAction?{wafAction}:{})};
  };
  const withoutHash=value=>{const u=new URL(value);u.hash='';return u.href;};
  const requested=withoutHash(url);
@@ -44,8 +47,8 @@ export async function openResponse072(target,url,options){
  try{response=await target.goto(url,options);}
  catch(error){
   const pageLost=target.isClosed?.()===true;
-  if(!pageLost&&(!candidate||ambiguous||candidate.status<400||candidate.status>599))throw error;
   const observed=candidate&&!ambiguous&&(candidate.status>=400&&candidate.status<=599||candidate.status>=200&&candidate.status<=299)?describe(candidate.response):null;
+  if(!pageLost&&(!observed||observed.status<400&&observed.contentType!=='application/pdf'))throw error;
   const mainResponse=Number.isInteger(observed?.status)&&observed.url?
    {...observed,source:'same-page-navigation-event',...(candidate.hops?{redirectCount:candidate.hops}:{})}:null;
   if(!mainResponse&&!pageLost)throw error;

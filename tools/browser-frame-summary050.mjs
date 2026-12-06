@@ -69,7 +69,7 @@ export async function runSelectedFrame(client,tabId,selected,request,collect,{ve
   for(const index of expected.path){frame=frame?.childFrames()[index];if(!frame)break;}
   const requestedPath=JSON.stringify(expected.path);
   if(registry.ids.get(frame)!==expected.frameRef){
-   frame=target.frames().slice(0,1000).find(candidate=>registry.ids.get(candidate)===expected.frameRef&&issuedPaths.get(candidate)===requestedPath);
+   frame=target.frames().slice(0,1000).find(candidate=>registry.ids.get(candidate)===expected.frameRef&&issuedPaths.get(candidate)?.get?.(expected.document)?.includes(requestedPath));
    if(!frame)return {state:'source-changed',reason:'issued-frame-reference-unavailable'};
   }
   const resolvedPath=pathOf(frame);
@@ -125,7 +125,12 @@ export const frameSummaryMethods={
       const document=await frame.evaluate(${frameDocument});
       if(!frame.isDetached()&&frame.url()===url&&JSON.stringify(pathOf(frame))===JSON.stringify(path)){
        if(!registry.ids.has(frame))registry.ids.set(frame,registry.next++);
-       issuedPaths.set(frame,JSON.stringify(path));
+       const current=issuedPaths.get(frame),issued=typeof current?.get==='function'?current:new Map();
+       const previous=issued.get(document)??[];
+       const key=JSON.stringify(path);
+       issued.clear();
+       issued.set(document,[...previous.filter(value=>value!==key),key].slice(-8));
+       issuedPaths.set(frame,issued);
        frames[i].readTarget={tabId:${tabId},frameRef:registry.ids.get(frame),path,document,topDocument:before.document};
       }
      }catch{}

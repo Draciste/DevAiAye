@@ -16,7 +16,17 @@ export function analyzeOffline071(input){
   let q=queues.get(e.item);if(!q){q={item:e.item,observations:0,lastObservedQueueEvent:'unknown',replayState:'unknown',anomalies:[],lastIndex:i};queues.set(e.item,q);}
   const anomaly=x=>{if(!q.anomalies.includes(x))q.anomalies.push(x);};
   q.observations++;q.lastIndex=i;
-  if(e.event==='queued'){counts.queued++;if(q.lastObservedQueueEvent==='queued')anomaly('repeated-queued');q.lastObservedQueueEvent='queued';}
+  if(e.event==='queued'){
+   counts.queued++;
+   if(q.lastObservedQueueEvent==='queued')anomaly('repeated-queued');
+   else{
+    q.queueGeneration=(q.queueGeneration??0)+1;
+    if(q.replayState==='reported-success'||q.replayState==='reported-failure')
+     q.previousReplay={generation:q.queueGeneration-1,state:q.replayState};
+    q.replayState='unknown';
+   }
+   q.lastObservedQueueEvent='queued';
+  }
   if(e.event==='replay-started'){counts.replayStarted++;if(q.lastObservedQueueEvent!=='queued')anomaly('start-without-observed-queued');if(q.replayState==='started')anomaly('repeated-start');q.replayState='started';}
   if(e.event==='replay-succeeded'||e.event==='replay-failed'){
    if(e.event==='replay-succeeded')counts.replaySucceeded++;else counts.replayFailed++;
@@ -30,7 +40,7 @@ export function analyzeOffline071(input){
 }
 
 export const offlineAnalysis071Schema={type:'object',additionalProperties:false,required:['observations'],properties:{observations:{type:'array',maxItems:10000,items:{type:'object',additionalProperties:false,required:['item','event'],properties:{item:{type:'integer',minimum:0,maximum:1000000000},event:{enum:['queued','replay-started','replay-succeeded','replay-failed','removed']}}}},offset:{type:'integer',minimum:0,maximum:10000},limit:{type:'integer',minimum:1,maximum:500}}};
-export const offlineSnapshot071Schema={type:'object',additionalProperties:false,properties:{limit:{type:'integer',minimum:1,maximum:500},registrationOffset:{type:'integer',minimum:0,maximum:1000000},cacheOffset:{type:'integer',minimum:0,maximum:1000000},includeCacheNames:{type:'boolean'},includeWorkerURLs:{type:'boolean'},acknowledgeSensitiveNames:{type:'boolean'}}};
+export const offlineSnapshot071Schema={type:'object',additionalProperties:false,properties:{limit:{type:'integer',minimum:1,maximum:500},registrationOffset:{type:'integer',minimum:0,maximum:1000000},cacheOffset:{type:'integer',minimum:0,maximum:1000000},expectedCacheInventory:{type:'string',pattern:'^[a-f0-9]{64}$'},includeCacheNames:{type:'boolean'},includeWorkerURLs:{type:'boolean'},acknowledgeSensitiveNames:{type:'boolean'}}};
 
 // Serialized into the selected page by Playwright. Page APIs and returned data are untrusted.
 export async function offlineSnapshotRuntime071({limit,registrationOffset,cacheOffset,includeCacheNames,includeWorkerURLs},prefix=prefixUTF16){
@@ -60,7 +70,17 @@ export async function offlineSnapshotRuntime071({limit,registrationOffset,cacheO
    const r=await bounded(()=>globalThis.caches.keys());
    if(r.reason)output.caches=unavailable(r.reason);
    else if(!Array.isArray(r.value)||r.value.some(x=>typeof x!=='string'))output.caches=unavailable('invalid-result');
-   else{const list=r.value;output.caches={state:'observed',reason:null,count:list.length,entries:includeCacheNames?list.slice(cacheOffset,cacheOffset+limit).map(text):[],nextOffset:includeCacheNames&&cacheOffset+limit<list.length?cacheOffset+limit:null};}
+   else{
+    const list=r.value;
+    let inventoryDigest=null;
+    const boundedNames=includeCacheNames&&list.length<=4096&&list.reduce((sum,name)=>sum+name.length,0)<=262144;
+    if(boundedNames&&globalThis.crypto?.subtle){
+     const digest=await bounded(()=>crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(list))));
+     if(digest.value)inventoryDigest=Array.from(new Uint8Array(digest.value),byte=>byte.toString(16).padStart(2,'0')).join('');
+    }
+    output.caches={state:'observed',reason:null,count:list.length,entries:includeCacheNames?list.slice(cacheOffset,cacheOffset+limit).map(text):[],
+     nextOffset:includeCacheNames&&cacheOffset+limit<list.length?cacheOffset+limit:null,...(includeCacheNames?{inventoryDigest}:{})};
+   }
   }
  }catch{output.caches=unavailable('rejected');}
  return output;
@@ -71,20 +91,23 @@ function checkedSnapshot(result,limit,includeCacheNames,includeWorkerURLs){
  const str=x=>x===null||(plain(x)&&only(x,['value','truncated'])&&typeof x.value==='string'&&x.value.length<=2048&&typeof x.truncated==='boolean');
  const worker=x=>x===null||(plain(x)&&only(x,includeWorkerURLs?['state','scriptURL']:['state'])&&[null,'installing','installed','activating','activated','redundant'].includes(x.state)&&(!includeWorkerURLs||str(x.scriptURL)));
  const reason=x=>['unsupported','timeout','rejected','invalid-result'].includes(x);
- const section=(x,entry)=>plain(x)&&only(x,['state','reason','count','entries','nextOffset'])&&Array.isArray(x.entries)&&x.entries.length<=limit&&x.entries.every(entry)&&(x.state==='unavailable'?reason(x.reason)&&x.count===null&&x.entries.length===0&&x.nextOffset===null:x.state==='observed'&&x.reason===null&&integer(x.count,0,Number.MAX_SAFE_INTEGER)&&(x.nextOffset===null||integer(x.nextOffset,0,1000500)));
+ const section=(x,entry,cache=false)=>plain(x)&&only(x,['state','reason','count','entries','nextOffset',...(cache&&includeCacheNames?['inventoryDigest']:[])])&&
+  (x.inventoryDigest==null||typeof x.inventoryDigest==='string'&&/^[a-f0-9]{64}$/.test(x.inventoryDigest))&&
+  Array.isArray(x.entries)&&x.entries.length<=limit&&x.entries.every(entry)&&(x.state==='unavailable'?reason(x.reason)&&x.count===null&&x.entries.length===0&&x.nextOffset===null:x.state==='observed'&&x.reason===null&&integer(x.count,0,Number.MAX_SAFE_INTEGER)&&(x.nextOffset===null||integer(x.nextOffset,0,1000500)));
  if(!plain(result)||!only(result,['document','secureContext','onlineHint','controller','registrations','caches'])||typeof result.document!=='string'||result.document.length>128||typeof result.secureContext!=='boolean'||![true,false,null].includes(result.onlineHint))fail();
  const c=result.controller;
  if(!plain(c)||!only(c,['state','reason','present','worker'])||!(c.state==='unavailable'?reason(c.reason)&&c.present===null&&c.worker===null:c.state==='observed'&&c.reason===null&&typeof c.present==='boolean'&&worker(c.worker)&&c.present===(c.worker!==null)))fail();
  if(!section(result.registrations,x=>plain(x)&&only(x,includeWorkerURLs?['installing','waiting','active','scope']:['installing','waiting','active'])&&worker(x.installing)&&worker(x.waiting)&&worker(x.active)&&(!includeWorkerURLs||str(x.scope))))fail();
- if(!section(result.caches,x=>includeCacheNames&&str(x)&&x!==null))fail();
+ if(!section(result.caches,x=>includeCacheNames&&str(x)&&x!==null,true))fail();
  return result;
 }
 export const offline071Methods={
  async offlineSnapshot071(tabId,options={}){
-  if(!obj(options)||!only(options,['limit','registrationOffset','cacheOffset','includeCacheNames','includeWorkerURLs','acknowledgeSensitiveNames']))throw Error('Invalid offline snapshot options');
-  const {limit=20,registrationOffset=0,cacheOffset=0,includeCacheNames=false,includeWorkerURLs=false,acknowledgeSensitiveNames=false}=options;
+  if(!obj(options)||!only(options,['limit','registrationOffset','cacheOffset','expectedCacheInventory','includeCacheNames','includeWorkerURLs','acknowledgeSensitiveNames']))throw Error('Invalid offline snapshot options');
+  const {limit=20,registrationOffset=0,cacheOffset=0,expectedCacheInventory,includeCacheNames=false,includeWorkerURLs=false,acknowledgeSensitiveNames=false}=options;
   if(!integer(limit,1,500)||!integer(registrationOffset,0,1000000)||!integer(cacheOffset,0,1000000)||typeof includeCacheNames!=='boolean'||typeof includeWorkerURLs!=='boolean'||typeof acknowledgeSensitiveNames!=='boolean')throw Error('Invalid offline snapshot options');
   if((includeCacheNames||includeWorkerURLs)&&!acknowledgeSensitiveNames)throw Error('Cache names and worker URLs may contain sensitive data; acknowledgeSensitiveNames:true required');
+  if(expectedCacheInventory!==undefined&&(!includeCacheNames||typeof expectedCacheInventory!=='string'||!/^[a-f0-9]{64}$/.test(expectedCacheInventory)))throw Error('Expected cache inventory requires includeCacheNames and a previous inventory digest');
   const lease=this.leases?.get(tabId);if(!lease)throw Error('Explicit active claim required');
   const checkLease=()=>{if(this.leases?.get(tabId)!==lease)throw Error('Offline snapshot lease changed');};
   const before=await this.identity(tabId);checkLease();
@@ -92,6 +115,10 @@ export const offline071Methods={
   const result=checkedSnapshot(await this.run(await this.targetCode(tabId,`return target.evaluate(args=>(${offlineSnapshotRuntime071.toString()})(args,(${prefixUTF16.toString()})),${scriptValue(args)});`)),limit,includeCacheNames,includeWorkerURLs);
   checkLease();const after=await this.identity(tabId);checkLease();
   if(before.url!==after.url||before.document!==after.document||result.document!==before.document)throw Error('Offline snapshot document changed');
+  if(expectedCacheInventory!==undefined&&result.caches.inventoryDigest!==expectedCacheInventory)
+   throw Object.assign(Error('Cache inventory changed or could not be verified; start from offset zero'),{
+    code:result.caches.inventoryDigest?'OFFLINE_CACHE_INVENTORY_CHANGED':'OFFLINE_CACHE_INVENTORY_UNVERIFIED',effectUnknown:false
+   });
   return {kind:'offline-snapshot071',source:{tabId,document:before.document,scope:'claimed main document'},...result,meaning:'Page-realm API snapshot; page code can alter APIs or values. Online is a browser hint, not endpoint connectivity. Registration is not proof it handled a request; see existing network trace fromServiceWorker and cache evidence. Counts include only what this document can see. Pagination is a fresh snapshot on each call; changes can cause omissions or duplicates.',limits:'Native registration and cache name lists are returned in full to the page realm before projection; acquisition cannot be bounded in advance. Optional URLs and names may contain secrets, including in paths or queries, and are previewed up to 2048 UTF-16 code units; truncated entries are unsuitable as exact identities. No cache entries, bodies, queue contents, headers, cookies, or token APIs were read; no service worker, cache, network request or registration was changed. Unavailable is not zero. No replay or server effect verified.'};
  }
 };

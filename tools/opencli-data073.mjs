@@ -67,6 +67,9 @@ function indexResponseStructureImpl073({value,maxNodes=1000,maxDepth=32,maxBytes
   }
   if(ordinal>=continuation)checkpoints.push({selected:selected.length,depthOmitted});
  }
+ if(continuation>visited)throw Object.assign(RangeError('Continuation is beyond the end of this traversal'),{
+  code:'STRUCTURE_CONTINUATION_OUT_OF_RANGE',dispatch:'not-attempted',effectUnknown:false
+ });
  const report=reportFor(stack.length?visited:null);if(blocked)Object.assign(report.coverage,blocked);
  if(fits(report))return report;
  // Account for the full envelope without repeatedly measuring large output

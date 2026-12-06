@@ -18,6 +18,10 @@ export const export053Methods={
   const hashMatches=expectedSha256===undefined||!artifact.sha256?null:artifact.sha256.toLowerCase()===expectedSha256.toLowerCase();
   return {kind:'download-artifact-reconciliation',guid,path,observation,artifact,sizeMatches,hashMatches,
    state:sizeMatches===false||hashMatches===false?'mismatch':artifact.valid?'artifact-checked':'artifact-unverified',
+   fileValidation:artifact.valid?'passed':'unverified',
+   sizeVerification:sizeMatches===null?'unverified':sizeMatches?'matched':'mismatch',
+   contentVerification:hashMatches===null?'unverified':hashMatches?'matches-expected-sha256':'mismatch',
+   downloadAttribution:'not-established',
    attribution:'Caller-selected local file; even matching size does not prove this download created it.',
    replay:'No action replayed. Missing events or an unknown format do not prove a failed download.',
    limits:'Signature/boundary checks and hash are local evidence, not full format decoding, rendered output or server truth.'};

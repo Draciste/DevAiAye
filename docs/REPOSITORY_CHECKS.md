@@ -8,6 +8,13 @@ After `npm run setup`, use `npm test` in the source checkout or extracted
 release ZIP. The smaller npm package includes smoke tests for its distributed
 entry points and guides. The current regression cases live in `tests/`.
 
+The 0.5.41 audit regression checks typed PDF navigation evidence, archive
+matching at the exact limit, source-bound JSON offsets, fractional timestamp
+comparison and the boundaries of selected record actions. The disposable
+Chrome case exercises a recycled record, an inert control and an unchanged
+cache count with a changed inventory. Offer workflow cases verify whether
+the dependent step actually ran in all three text representations.
+
 To reproduce the hosted qualification, install Google Chrome, set
 `DEVAIAYE_TEST_RELEASE_ZIP` and `DEVAIAYE_TEST_GUIDE_PACK` to the paths of
 the matching source and guides ZIPs, then run `npm test -- --full --serial`.
