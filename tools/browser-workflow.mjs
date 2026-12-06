@@ -400,6 +400,10 @@ export const workflowMethods={
    throw e;
   }
   const nextSteps=[];const coverage=result?.coverage;
+  if(coverage){
+   coverage.scope='selected-light-dom-at-sample';
+   coverage.datasetCompleteness='not-established';
+  }
   const controlsRetry=controlBudgetRecovery(coverage,'browser.readPage');
   if(controlsRetry)nextSteps.push(controlsRetry);
   if(coverage?.controlsOmitted)nextSteps.push({method:'browser.semanticControls',surface:'developer and library',reason:'Control metadata omitted; inspect the selected control scope without repeating all prose.',optionsHint:'Choose selectorDetail hints/none and includeContext/includeCandidates only when needed.',detail:'catalog --method browser.semanticControls'});

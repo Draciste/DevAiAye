@@ -42,14 +42,16 @@ function hlsURI(value,base){
  return absolute(value,base);
 }
 function parseProgramDateTime(value){
- const match=/^(\d{4})-(\d{2})-(\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)?$/u.exec(value);
+ const match=/^(\d{4})-(\d{2})-(\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.(\d{1,9}))?(Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)?$/u.exec(value);
  if(!match)return {state:'invalid'};
- const [,year,month,day,zone]=match.map((part,index)=>index>=1&&index<=3?Number(part):part);
+ const [,year,month,day,fraction='',zone]=match.map((part,index)=>index>=1&&index<=3?Number(part):part);
  const leap=year%4===0&&(year%100!==0||year%400===0);
  if(!month||month>12||!day||day>[31,leap?29:28,31,30,31,30,31,31,30,31,30,31][month-1])return {state:'invalid'};
  if(!zone||zone==='-00:00'||zone==='-0000')return {state:'timezone-unverified'};
- const epoch=Date.parse(value);
- return Number.isFinite(epoch)?{state:'declared',epoch}:{state:'invalid'};
+ const epoch=Date.parse(value.slice(0,19)+zone);
+ if(!Number.isFinite(epoch))return {state:'invalid'};
+ const utc=new Date(epoch).toISOString().replace(/\.000Z$/,'.'+fraction.padEnd(3,'0')+'Z');
+ return {state:'declared',epoch:BigInt(epoch)*1000000n+BigInt(fraction.padEnd(9,'0')),utc};
 }
 export function parseHLS(text,base,{maxEntries=10000}={}){
  if(typeof text!=='string'||Buffer.byteLength(text)>2097152||!/^\s*#EXTM3U(?:\r?\n|$)/.test(text)||!Number.isSafeInteger(maxEntries)||maxEntries<1||maxEntries>100000)throw Error('Invalid HLS input/budget');
@@ -61,7 +63,7 @@ export function parseHLS(text,base,{maxEntries=10000}={}){
  const timeline={declarations:0,truncated:false,issues:[],anchors:[]};
  const anchorEpochs=new Set(), anchoredIntervals=[];let pendingDate=null,previousAnchor=null,issueCount=0;
  const dateIssue=(reason,line,sequence)=>{issueCount++;if(timeline.issues.length<32)timeline.issues.push({reason,line,sequence});};
- let previousSegment=null,previousPart=null,masterTag,mediaTag,durationLine=null;
+ let previousSegment=null,previousPart=null,masterTag,mediaTag,durationLine=null,durationNanoseconds=null;
  let targetLine=null,targetDuration=null,duplicateTarget=false,roundedDuration=null,playlistType=null,version=null;
  let mapContext=null,invalidMap=false,keyContext=null,keyContextSha256=null,partTarget=null,partHoldBack=null,iframeOnly=false,seenHeader=false;
  let minimumVersion=1,hasMap=false;
@@ -233,6 +235,8 @@ export function parseHLS(text,base,{maxEntries=10000}={}){
    duration=Number(rawDuration);
    if(!Number.isFinite(duration)||duration<0)throw Error('Invalid segment duration');
    const [integer,fraction]=rawDuration.split('.',2),whole=integer.replace(/^0+(?=\d)/,'');
+   durationNanoseconds=/[1-9]/.test(fraction?.slice(9)??'')?null:
+    BigInt(whole)*1000000000n+BigInt((fraction??'').slice(0,9).padEnd(9,'0'));
    // Compare decimal declarations exactly, including values just below the half-second boundary.
    roundedDuration=whole.length>20?maxHlsDecimalInteger+1n:BigInt(whole)+(fraction?.[0]>='5'?1n:0n);
    durationLine=lineNumber;
@@ -342,18 +346,21 @@ export function parseHLS(text,base,{maxEntries=10000}={}){
    if(pendingDate){
     const {epoch,...declaration}=pendingDate;
     if(declaration.state==='declared'&&timeline.anchors.length<128){
-     if(anchorEpochs.has(epoch)||previousAnchor?.discontinuity===discontinuity&&Math.abs(epoch-previousAnchor.epoch-(time-previousAnchor.start)*1000)>1){
+     if(anchorEpochs.has(epoch)||previousAnchor?.discontinuity===discontinuity&&Math.abs(Number(epoch-previousAnchor.epoch)/1e6-(time-previousAnchor.start)*1000)>1){
       declaration.state='conflict';dateIssue('conflicting-segment-anchor',declaration.line,currentSequence);
      }
-     const end=epoch+duration*1000;
-     if(anchoredIntervals.some(interval=>interval.discontinuity!==discontinuity&&
-       Math.min(end,interval.end)-Math.max(epoch,interval.start)>0.001)){
-      declaration.state='conflict';dateIssue('overlapping-program-intervals',declaration.line,currentSequence);
+     if(durationNanoseconds===null){
+      dateIssue('segment-duration-precision-unverified',declaration.line,currentSequence);
+     }else{
+      const end=epoch+durationNanoseconds;
+      if(end>epoch&&anchoredIntervals.some(interval=>interval.discontinuity!==discontinuity&&
+        interval.end>interval.start&&interval.start<end&&epoch<interval.end)){
+       declaration.state='conflict';dateIssue('overlapping-program-intervals',declaration.line,currentSequence);
+      }
+      anchoredIntervals.push({start:epoch,end,discontinuity});
      }
-     anchoredIntervals.push({start:epoch,end,discontinuity});
      anchorEpochs.add(epoch);
      previousAnchor={epoch,start:time,discontinuity};
-     declaration.utc=new Date(epoch).toISOString();
     }
     if(timeline.anchors.length<128)timeline.anchors.push({...declaration,sequence:currentSequence,discontinuity:discontinuityBase+discontinuity});
     else timeline.truncated=true;
@@ -366,7 +373,7 @@ export function parseHLS(text,base,{maxEntries=10000}={}){
    previousSegment={url,end:r?.end,ambiguousRange};
    previousPart=null;
    range=null;
-   duration=durationLine=null;
+   duration=durationLine=durationNanoseconds=null;
    nextGap=false;
    pendingPartDuration=0;
    pendingParts=0;

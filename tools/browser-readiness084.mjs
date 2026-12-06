@@ -254,7 +254,7 @@ export function createReadiness084Coordinator({now=()=>performance.now(),sleep=m
   else if(verification){state=graceRemaining>0?'pending':explicitVerification?'needs-interaction':'usable-provisional';reason=graceRemaining>0?'verification-grace':explicitVerification?'verification-grace-ended':'verification-candidate-unresolved';wait=graceRemaining>0;}
   else if(active.includes('login')){state='needs-interaction';reason='explicit-login-marker';}
   else if(refusal&&!pending){state='failed-observed';reason=refusal;terminal=true;}
-  else if(accessInQuestion&&!pending&&!incomplete){reason='access-surface-candidate';}
+  else if(accessInQuestion&&!pending&&!incomplete){state='pending';reason='access-surface-candidate';}
   else if(active.includes('empty')&&!contentGoalSpecified&&!incomplete&&!pending){
    reason=urlMatched?'explicit-empty-marker':'empty-marker-other-route';
    if(!urlMatched&&s.options.policy==='until-goal'){state='pending';wait=true;}
@@ -406,8 +406,13 @@ export function createReadiness084Coordinator({now=()=>performance.now(),sleep=m
    if(now()>=s.deadline){decision={...decision,state:'budget-exhausted',reason:'total-budget'};terminal=true;}
   }catch(e){
    const code=boundedCode(e);s.uncertain=!(e?.dispatch==='not-attempted'&&e?.effectUnknown===false);terminal=true;
+   const transportDeadline=code==='TRANSPORT_RESULT_UNAVAILABLE'&&now()>=callEnd&&
+    e?.diagnostic?.reason==='transport_timeout_effect_unknown';
    const missedAdmission=['READINESS_BUDGET_ADMISSION','READINESS_DEADLINE'].includes(code);
    if(missedAdmission&&now()<s.deadline){terminal=false;decision={state:'pending',reason:'insufficient-command-budget',task:{state:'unknown'}};}
+   else if(transportDeadline){decision={state:'budget-exhausted',reason:'call-budget-during-transport',
+    failure:{phase:s.phase,code,upstreamCommandMayStillRun:s.uncertain,siteFailure:'not-established',
+     next:'Reconcile the original operation, then use a larger passive observation budget on the same tab if needed.'},task:{state:'unknown'}};}
    else decision={state:code==='READINESS_EXPIRED'||code==='READINESS_DEADLINE'?'budget-exhausted':'observation-unavailable',reason:code,failure:{phase:s.phase,code,upstreamCommandMayStillRun:s.uncertain,siteFailure:'not-established'},task:{state:'unknown'}};
    if(content?.state==='captured'){
     s.assessment=null;

@@ -33,6 +33,13 @@ test('HLS program date times distinguish timeline evidence from resource complet
  assert.equal(overlapping.programTimeline.issues[0].reason,'overlapping-program-intervals');
  const contiguous=parse('2024-02-29T12:00:00+01:00','2024-02-29T11:00:06Z',['#EXT-X-DISCONTINUITY']);
  assert.equal(contiguous.programTimeline.state,'declared');
+ const precise=(second,duration='1.000400')=>parseHLS([
+  '#EXTM3U','#EXT-X-TARGETDURATION:1','#EXT-X-PROGRAM-DATE-TIME:2026-10-25T02:30:00.000100Z',
+  '#EXTINF:'+duration+',','a.ts','#EXT-X-DISCONTINUITY',
+  ...section(second,'b.ts'),'#EXT-X-ENDLIST'].join('\n'),'https://fixture.invalid/list.m3u8');
+ assert.equal(precise('2026-10-25T02:30:01.000500Z').programTimeline.state,'declared');
+ assert.equal(precise('2026-10-25T02:30:01.000499999Z').programTimeline.issues[0].reason,'overlapping-program-intervals');
+ assert.equal(precise('2026-10-25T02:30:01.000500Z','1.0004000001').programTimeline.issues[0].reason,'segment-duration-precision-unverified');
 });
 
 const require=createRequire(new URL('../runtime/package.json',import.meta.url));

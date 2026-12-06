@@ -39,6 +39,11 @@ function safeError(raw){
  }
  if(e.diagnostic.kind==='action-command'&&get(diagnostic,'preflightCenterHit')===false)e.diagnostic.preflightCenterHit=false;
  if(e.diagnostic.kind==='routine-input')Object.assign(e.diagnostic,fields(get(raw,'diagnostic'),['visibility','hasFocus','visible','inViewport','hitState','stability'],64));
+ if(['routine-input','data-boundary066','action-command'].includes(e.diagnostic.kind)){
+  const providerStage=get(diagnostic,'providerStage'),nextMethod=get(diagnostic,'nextMethod');
+  if(['locator-wait-reported','locator-ambiguity-reported'].includes(providerStage))e.diagnostic.providerStage=providerStage;
+  if(['browser.controlCandidates','browser.readPage'].includes(nextMethod))e.diagnostic.nextMethod=nextMethod;
+ }
  const systemCode=get(get(raw,'diagnostic'),'systemCode');
  if(e.diagnostic.kind==='data-boundary066'&&e.diagnostic.phase==='transport'&&typeof systemCode==='string'&&/^[A-Z][A-Z0-9_]{1,39}$/.test(systemCode))e.diagnostic.systemCode=systemCode;
  e.ownedCloseReceipt=fields(get(raw,'ownedCloseReceipt'),['tabId','creationId','closeRequest','verificationState','leasePersistence'],128);

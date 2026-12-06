@@ -59,11 +59,15 @@ test('actual stdio MCP returns qualified contracts and rejects missing or mispla
  }
  const open=value(await call('devaiaye_catalog',{id:'browser.open',minimal:true})).item.invoke.mcp;
  assert.ok(open.optionalWrapperFields.includes('navigationTimeoutMs'));assert.ok(!open.optionalWrapperFields.includes('timeoutMs'));
+ assert.ok(open.optionalWrapperFields.includes('background'));
+ assert.equal(validate({session:'audit085',action:'open',url:'https://example.test/',background:true}),true);
+ assert.equal(validate({session:'audit085',action:'open',url:'https://example.test/',background:true,progressive:true}),false);
  await call('devaiaye_browser',{session:'audit085',action:'attach'});
  const status=value(await call('devaiaye_catalog',{id:'browser.sessionStatus',minimal:true})).item;
  assert.equal(status.invoke.mcp.action,'sessionStatus');
  const idle=value(await call('devaiaye_browser',{session:'audit085',action:'sessionStatus'}));
  assert.equal(idle.state,'idle');
+ assert.match(idle.concurrency,/One ordinary operation per named session/);
  assert.equal(idle.attachment.consentPrompt,'unverified');
  assert.equal(idle.lastOperation.action,'attach');
  assert.match(idle.lastOperation.id,/^[a-f0-9-]{36}$/);
@@ -93,6 +97,39 @@ test('actual stdio MCP returns qualified contracts and rejects missing or mispla
  assert.equal(value(continued).state,'observed');
  for(const a of [{action:'open'},{action:'open',url:'https://example.test/',timeoutMs:1500},{action:'claim'},{action:'closeOwned'},{action:'dev'},{action:'tabs',url:'https://example.test/'}]){r=await call('devaiaye_browser',{session:'audit085',...a});assert.equal(r.isError,true);assert.equal(value(r).code,'INVALID_MCP_INPUT');assert.equal(value(r).effectUnknown,false);}
  r=await call('devaiaye_browser',{session:'audit085',action:'tabs'});assert.equal(value(r).effects,0);r=await call('devaiaye_browser',{session:'audit085',action:'open',url:'https://example.test/'});assert.equal(value(r).effects,1);
+ const browser=(session,action,options={})=>call('devaiaye_browser',{session,action,...options});
+ await browser('audit085-other','attach');
+ const held=browser('audit085','open',{url:'https://example.test/held',background:true});
+ try{
+  let busy;
+  for(let poll=0;poll<30;poll++){
+   busy=value(await browser('audit085','sessionStatus'));
+   if(busy.state==='busy')break;
+   await new Promise(resolve=>setTimeout(resolve,10));
+  }
+  assert.equal(busy.state,'busy');
+  assert.equal(busy.operation.action,'open');
+  const overlap=value(await browser('audit085','closeOwned',{tabId:1}));
+  assert.equal(overlap.code,'SESSION_BUSY');
+  assert.equal(overlap.effectUnknown,false);
+  assert.equal(overlap.blockingOperation.id,busy.operation.id);
+  assert.equal(value(await browser('audit085-other','tabs')).effects,1);
+  assert.equal(value(await held).background,true);
+  assert.equal(value(await browser('audit085','sessionStatus')).state,'idle');
+ }finally{await browser('audit085-other','tabs');await held;}
+ for(const method of ['readProductOffer','map053State','readFrame050']){
+  const typed=value(await call('devaiaye_schema',{method:'browser.'+method}));
+  if(method==='readFrame050'){
+   assert.equal(typed.mcp.exampleKind,'request-template');
+   assert.ok(typed.mcp.requiredOptions.includes('target'));
+  }else{
+   assert.equal(typed.mcp.exampleKind,'example-with-target-placeholders');
+   assert.equal(ajv.compile(typed.inputSchema)(typed.mcp.exampleArguments.request.options),true);
+  }
+ }
+ for(const [query,id] of [['beforeunload?','browser.closeOwned'],['compare screenshots','local.compareVisual']]){
+  assert.ok(value(await call('devaiaye_catalog',{query})).items.some(item=>item.id===id),query);
+ }
  const modal=(action,args={})=>call('devaiaye_browser',{session:'modal-recovery',action,...args});
  await modal('attach');
  assert.equal(value(await modal('detach')).complete,false);

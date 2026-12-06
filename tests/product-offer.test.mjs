@@ -2,11 +2,81 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {runInNewContext} from 'node:vm';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {BrowserAccess} from '../tools/browser-access.mjs';
 import {describeCatalogue} from '../tools/function-catalogue.mjs';
 import {priceCandidates} from '../tools/offer-money.mjs';
 
 const require=createRequire(new URL('../runtime/package.json',import.meta.url));
+
+test('localized offer terms and conflicting tax bases block the actual dependent read',async t=>{
+ const directory=await mkdtemp(join(tmpdir(),'devaiaye-offer-terms-'));
+ t.after(()=>rm(directory,{recursive:true,force:true}));
+ const browser=await require('playwright').chromium.launch({channel:'chrome',headless:true});
+ t.after(()=>browser.close());
+ const page=await browser.newPage();
+ const address='https://offer.test/current';
+ await page.route(address,route=>route.fulfill({contentType:'text/html; charset=utf-8',body:
+  '<article><span class="sku">A-42</span><span class="iso">EUR</span><span class="price" role="img"></span><span class="tax"></span><span class="minimum"></span><p>Dependent read</p></article>'}));
+ await page.goto(address);
+ const env={...process.env,DEVAIAYE_STATE_DIR:directory,LOCALAPPDATA:directory,XDG_STATE_HOME:directory};
+ const client=new BrowserAccess('price-conditions',{env});
+ await client.ensureSessionOrigin();
+ client.leases.set(1,{owned:true,tabId:1,creationId:'original',claimGeneration:'generation',connectionDocument:'source'});
+ client.info=async()=>({extensionVersion:'0.0.0',connectionDocument:'source'});
+ client.identity=()=>page.evaluate(()=>({url:location.href,document:String(performance.timeOrigin)}));
+ client.targetCode=async(_tab,body)=>body;
+ client.run=async code=>JSON.parse(JSON.stringify(await runInNewContext('(async target=>{'+code+'})')(page)));
+ let dependentReads=0;
+ const realRead=client.readPage.bind(client);
+ client.readPage=(...args)=>{dependentReads++;return realRead(...args);};
+ const cases=[
+  {prefix:'After trade-in '},{prefix:'Avec reprise de votre ancien appareil '},
+  {prefix:'Only with voucher code '},{prefix:'First order only '},{prefix:'Pouze pro nové zákazníky '},
+  ...[' / day',' per night',' za hodinu',' pro Tag',' par jour',' za godzinę',' par personne',
+   ' za osobę',' dès 2 boîtes',' przy zakupie 2 opakowań',' aux titulaires de la carte',' pendant la précommande'].map(suffix=>({suffix})),
+  {suffix:' inkl. 20% MwSt.',tax:'ohne MwSt.'},{suffix:' vč. DPH',tax:'bez DPH'},
+  {suffix:' w tym VAT',tax:'bez VAT'},{suffix:' ohne 20% MwSt.',tax:'inkl. MwSt.'},
+  {suffix:' ab 2 Packungen, ab 8 Packungen',minimum:'ab 2 Packungen'},
+  {suffix:' ab 2 Packungen, ab 2 Packungen',minimum:'ab 2 Packungen',allowed:true},
+  {suffix:' inkl. 20% MwSt.',tax:'inkl. MwSt.',allowed:true},
+  {suffix:' sans carte de fidélité',allowed:true},{suffix:' par carte bancaire',allowed:true},
+  {prefix:'Den otevřených dveří · ',allowed:true},{allowed:true}
+ ];
+ for(const [index,{prefix='',suffix='',tax,minimum,allowed=false}] of cases.entries()){
+  await page.evaluate(({prefix,suffix,tax,minimum})=>{
+   const price=document.querySelector('.price');
+   price.replaceChildren(prefix);
+   for(const [cls,text] of [['whole','8'],['fraction','90'],['currency',' €']]){
+    if(cls==='fraction')price.append(',');
+    const part=document.createElement('span');part.className=cls;part.textContent=text;price.append(part);
+   }
+   price.append(suffix);
+   price.setAttribute('aria-label',price.textContent);
+   document.querySelector('.tax').textContent=tax??'';
+   document.querySelector('.minimum').textContent=minimum??'';
+  },{prefix,suffix,tax,minimum});
+  for(const source of ['rendered-text','native-aria','price-parts']){
+   const args={selector:'article',priceLocale:'de-DE',
+    fields:[{kind:'sku',selector:'.sku'},{kind:'currency-code',selector:'.iso'},
+     {kind:'current-price',selector:'.price',source,...(source==='price-parts'?{parts:{major:'.whole',minor:'.fraction',currency:'.currency'}}:{})},
+     ...(tax?[{kind:'tax',selector:'.tax'}]:[]),...(minimum?[{kind:'price-condition',selector:'.minimum'}]:[])],
+    verifyOffer:{expected:{sku:'A-42',...(tax?{tax}:{}),...(minimum?{'price-condition':minimum}:{})},currencyCode:'EUR',acceptQualifiedPrice:!!(tax||minimum)}};
+   const description=JSON.stringify({prefix,suffix,tax,minimum,source});
+   const offer=await client.readProductOffer(1,args);
+   assert.equal(offer.verification.comparable,allowed,description+' '+offer.verification.blockers.join(', '));
+   const previousReads=dependentReads;
+   const result=await client.runWorkflow(1,{runId:'price-terms-'+index+'-'+source,acceptPartialSteps:['offer'],plan:{preset:'read',steps:[
+    {id:'offer',kind:'read',method:'readProductOffer',args},
+    {id:'result',kind:'read',method:'readPage',dependsOn:['offer'],args:{selector:'p',collectControls:false}}
+   ]}});
+   assert.equal(result.steps[1].status,allowed?'completed':'skipped-dependency',description);
+   assert.equal(dependentReads-previousReads,allowed?1:0,description);
+  }
+ }
+});
 
 test('locale formats preserve evidence, ambiguous amounts and range boundaries',()=>{
  for(const [text,locale,amount,currency] of [

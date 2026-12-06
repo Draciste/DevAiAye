@@ -301,7 +301,7 @@ const valueKey=({currency,amount,qualifier})=>JSON.stringify([currencyCode(curre
 const sharedCurrencies={'$':['USD','CAD','AUD','NZD','SGD','HKD','MXN','ARS','CLP','COP','UYU','TWD','BND','FJD','JMD','NAD','BSD','BBD','BMD','BZD','SBD','TTD','XCD'],
  '¥':['JPY','CNY'],kr:['SEK','NOK','DKK','ISK'],'Fr.':['CHF']};
 const compatibleCurrency=(symbol,code)=>Object.hasOwn(sharedCurrencies,symbol)&&sharedCurrencies[symbol].includes(code);
-const couponTerm=/(?<!\p{L})(?:coupon|kup[oó]n|kupon|s\s+kódem|s\s+kódom|mit\s+code)(?!\p{L})/iu;
+const couponTerm=/(?<!\p{L})(?:coupon|voucher(?:\s+code)?|kup[oó]n|kupon|s\s+kódem|s\s+kódom|mit\s+code)(?!\p{L})/iu;
 const membershipTerm=/\bmember(?:s\s+only|\s+price|ship)\b|\bclubcard\s+price\b|\b(?:with\s+prime|prime\s+exclusive(?:\s+price)?)\b|\bnur\s+(?:für\s+mitglieder|mit\s+(?:der\s+)?app)\b|\bmit\s+kundenkarte\b|věrnostní\s+kart|vernostn[áeou]+\s+kart|\bs\s+(?:penny|klubovou)\s+kartou\b|klub\s+bez\s+starost[ií]|(?:tylko\s+)?(?:cena\s+)?dla\s+klubowiczów|réserv[ée]e?\s+aux\s+(?:membres|adhérents)|(?:prix\s+avec\s+la\s+carte|avec\s+(?:(?:la|une)\s+)?carte\s+de\s+fidélité)|tikai\s+biedriem|kun\s+for\s+medlemmer|slechts\s+voor\s+leden/iu;
 const label=(s='')=>s.normalize('NFKC').replace(/\s+/gu,' ').trim();
 const couponCode=new RegExp(String.raw`(?:${couponTerm.source})\s*[:=]?\s*(?<code>[\p{L}\d_-]{2,64})(?![\p{L}\d_.,-]|\s*\p{Sc})`,'giu');
@@ -309,12 +309,12 @@ const quantityConditions=[
  /(?:při\s+koupi|pri\s+kúpe|\bod)\s+(\d+)\s*(ks|kus\p{L}*)(?![\p{L}\p{N}])/iu,
  /(?:when you buy|with purchase of)\s+(\d+)(?![\d.,])(?:\s+(items?|packs?))?/iu,
  /\bab\s+(\d+)\s+(packungen?|stück|tassen?|becher|flaschen?|dosen?)(?!\p{L})/iu,
- /(?:przy\s+zakupie|\bod)\s+(\d+)\s*(szt\.?|sztuk\p{L}*)(?!\p{L})/iu,
- /(?:dès|à\s+partir\s+de)\s+(\d+)\s+(articles?|pièces?|paquets?|bouteilles?)(?!\p{L})/iu,
+ /(?:przy\s+zakupie|\bod)\s+(\d+)\s*(szt\.?|sztuk\p{L}*|opakowa\p{L}+)(?!\p{L})/iu,
+ /(?:dès|à\s+partir\s+de)\s+(\d+)\s+(articles?|pièces?|paquets?|bouteilles?|boîtes?)(?!\p{L})/iu,
 ];
-const eligibilityTerm=/pouze\s+pro\s+zaměstnance|nur\s+für\s+mitarbeiter|employees\s+only/iu;
-const netTax=/bez\s+dph|ex(?:cl(?:uding)?)?\.?\s*vat|vat\s+excluded|ohne\s+mwst|\bnetto\b|ekskl\.?\s*moms|hors\s+taxes|\d\s*\p{Sc}\s*HT\b|\bHT\s+\p{Sc}?\s*\d/iu;
-const grossTax=/včetně\s+dph|vrátane\s+dph|s\s+dph|incl(?:uding)?\.?\s*vat|vat\s+included|inkl\.?\s*(?:mwst|moms)|\bbrutto\b|\bTTC\b|toutes\s+taxes\s+comprises/iu;
+const eligibilityTerm=/pouze\s+pro\s+(?:zaměstnance|nové\s+zákazníky)|nur\s+für\s+mitarbeiter|employees\s+only|first\s+order\s+only|new\s+customers\s+only|aux\s+titulaires\s+d(?:e\s+|['’])(?:une\s+|la\s+)?carte/iu;
+const netTax=/bez\s+(?:dph|vat)|ex(?:cl(?:uding)?)?\.?\s*vat|vat\s+excluded|ohne\s+(?:\d+(?:[.,]\d+)?\s*%\s*)?mwst|\bnetto\b|ekskl\.?\s*moms|hors\s+taxes|\d\s*\p{Sc}\s*HT\b|\bHT\s+\p{Sc}?\s*\d/iu;
+const grossTax=/včetně\s+dph|vč\.?\s*dph|vrátane\s+dph|\bs\s+dph|incl(?:uding)?\.?\s*vat|vat\s+included|inkl\.?\s*(?:\d+(?:[.,]\d+)?\s*%\s*)?(?:mwst|moms)|w\s+tym\s+vat|\bbrutto\b|\bTTC\b|toutes\s+taxes\s+comprises/iu;
 const taxBases=value=>[netTax.test(value)?'net':null,grossTax.test(value)?'gross':null].filter(Boolean);
 const unitPattern=String.raw`(\d+(?:[.,]\d+)?)?\s*(kg|g|l|ml|cl|ks|liter|litr|(?:cm|m)[23]|kwh)`;
 const unitRate=new RegExp(String.raw`(?:/\s*|\b(?:pro|za|per|je)\s+)`+unitPattern+String.raw`(?![\p{L}\p{N}])`,'giu');
@@ -336,10 +336,11 @@ function withoutDeliveryClause(value){
 function observedPriceConditions(value){
  const generic=/^(?:required|code|discount|only|price|nutný|povinný)$/iu;
  const codes=Array.from(value.matchAll(couponCode),match=>match.groups.code).filter(code=>!generic.test(code));
- const quantities=quantityConditions.flatMap(pattern=>{
-  const found=pattern.exec(value);
-  return found?[{kind:'quantity',value:found[1].replace(/^0+(?=\d)/u,''),...(found[2]?{unit:found[2].toLowerCase().replace(/\.$/u,'')}:{})}]:[];
- });
+ const quantities=quantityConditions.flatMap(pattern=>Array.from(
+  value.matchAll(new RegExp(pattern.source,pattern.flags+'g')),found=>({
+   kind:'quantity',value:found[1].replace(/^0+(?=\d)/u,''),
+   ...(found[2]?{unit:found[2].toLowerCase().replace(/\.$/u,'')}:{})
+  })));
  return [
   ...(couponTerm.test(value)?(codes.length?codes:[null]).map(code=>({kind:'coupon',value:code})):[]),
   ...(membershipTerm.test(value)?[{kind:'membership',value:membershipTerm.exec(value)[0].toLowerCase()}]:[]),
@@ -363,6 +364,10 @@ function priceRoles(field){
  const adjacentShipping=/^(?:(?:cena|poplatek\s+za)\s+doprav[yu]|versandkosten|lieferkosten|(?:shipping|delivery)\s+(?:cost|fee)|koszty\s+dostawy)\s*[:：]?$/iu.test(label(field.roleEvidence?.nearbyLabel));
  const roles=[...new Set([...(field.structuralPriceRole?[field.structuralPriceRole]:[]),...(adjacentShipping?['shipping']:[]),...(conditions.length?['conditional']:[]),...(units.length?['unit']:[]),...[
   ['financing',/payment-option|installment|instalment|monatlich|měsíčně|mesačne|miesięcznie|spl[aá]tk|erste\s+rate|\b(?:rata|rat)\b|\d\s*[×x]\s*[$€£]|\ben\s+\d+\s+fois\b|(?:\/|per\s+|pro\s+|je\s+|za\s+|par\s+|\ba\s+)\s*(?:months?\b|mo\b|mois\b|mesia[cč]\b|měsíc\b|monate?\b|jahr\b|woche\b|years?\b|weeks?\b)/iu],
+  ['time-rate',/(?:\/\s*|(?<!\p{L})(?:per|pro|je|za|par)\s+)(?:days?|nights?|hours?|den|deň|noc|hodin[auy]|doba|dzien|dzień|dobę|noce?|godzinę|tag(?:e)?|nacht|stunden?|jours?|nuits?|heures?)(?!\p{L})/iu],
+  ['person-rate',/(?:\/\s*|(?<!\p{L})(?:per|pro|je|za|par)\s+)(?:persons?|people|guests?|osob[ęuay]|personen?|personnes?)(?!\p{L})/iu],
+  ['trade-in',/po\s+(?:výkupu\s+starého|odkupie\s+starego)|(?:nur\s+)?bei\s+inzahlungnahme|avec\s+reprise\s+de\s+votre|after\s+trade[- ]in/iu],
+  ['preorder',/pendant\s+la\s+précommande|pre[- ]order\s+(?:price|only)|nur\s+bei\s+vorbestellung|pouze\s+(?:při\s+předobjednávce|na\s+předobjednávku)/iu],
   ['shipping',deliveryTerm],
   ['deposit',/(?<!\p{L})(?:pfand(?:betrag)?|anzahlung|deposit|záloha|kauce|kaucia|kaucja|acompte|dépôt\s+de\s+garantie)(?!\p{L})/iu],
   ['credit',/(?<!\p{L})(?:počáteční\s+kredit|počiatočný\s+kredit|startguthaben|initial\s+credit|store\s+credit)(?!\p{L})/iu],

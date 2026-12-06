@@ -195,6 +195,8 @@ test('Chrome observes localized interstitials and correct frame provenance throu
   const observation=()=>client.pageReadiness(1,{budgetMs:300,detail:'compact'});
   await page.setContent('<title>Webová ochrana od společnosti Bitdefender</title><main><h1>Podezřelá stránka zablokována pro vaši ochranu</h1></main>');
   const warning=await observation();
+  assert.equal(warning.state,'pending');
+  assert.equal(warning.stopReason,'access-surface-candidate');
   assert.equal(warning.interstitial.kind,'client-warning-candidate');
   assert.equal(warning.interstitial.taskEffect,'unverified');
   assert.equal(warning.task.state,'unknown');

@@ -63,3 +63,31 @@ ARIA or DOM snapshot, look up the typed developer route
 `browser.observeRetained082` in `devaiaye_catalog`. This route requests a
 bounded retained original in addition to the snapshot. Its handle belongs to
 that MCP session. See [snapshot options](guides/observation-evidence.md#scoped-observation).
+
+## Concurrency
+
+Browser MCP admits one ordinary operation at a time per named session in
+the current server process, even across different tabs. An overlapping call
+returns `SESSION_BUSY` without dispatch. There is no implicit queue. Use
+an ordered workflow or wait for the active call. `sessionStatus` reads
+in-flight state outside that operation gate. After a timeout, check the
+original session and effect before retrying or detaching. A different process
+cannot observe the old in-memory operation through `sessionStatus`.
+When the server receives MCP cancellation, the operation records
+`clientCancellationObserved`. The gate stays held until the provider call
+settles. Cancellation or an expired client timeout alone cannot establish
+whether Chrome acted. Use the original release and persisted owned-target
+receipts for recovery after a process exit. Report unresolved ownership when
+these receipts cannot establish the target.
+
+Independent sessions can overlap within the server limit of four ordinary tool
+calls. Assign disjoint targets and keep one owner
+per action sequence. In a shared browser, focus, extensions, connection
+resources, profile settings and application state can interact. A session
+name is a coordination label. Separate profiles or browser processes can
+provide additional isolation when needed. The MCP operation gate does not
+serialize direct CLI, library, DevTools or manual browser activity.
+
+An ordinary MCP `open` accepts `background:true` where the provider supports
+it. Treat this as a request, and observe actual focus separately when it
+matters. Progressive `open` has its own navigation and readiness contract.

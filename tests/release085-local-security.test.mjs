@@ -114,6 +114,7 @@ test('extraction worker preserves record values, source, draft 7 diagnostics and
  const result=await pending;
  assert.equal(result.state,'incomplete');
  assert.deepEqual(result.source,source);
+ assert.equal(result.recordCount,2);
  assert.deepEqual(result.results,[
   {index:0,raw:{label:'ABC'},valid:true,errors:[]},
   {index:1,raw:{label:'42'},valid:false,errors:[{
@@ -126,6 +127,13 @@ test('extraction worker preserves record values, source, draft 7 diagnostics and
   assert.equal(error.dispatch,'not-attempted');
   return true;
  });
+ const empty={schema:{type:'string'},source,records:[]};
+ assert.equal((await validateExtracted(empty)).state,'valid');
+ const required=await validateExtracted({...empty,minRecords:1});
+ assert.equal(required.state,'incomplete');
+ assert.equal(required.recordCount,0);
+ assert.equal(required.reason,'minimum-records-not-met');
+ assert.equal((await validateExtracted({...empty,minRecords:1,records:['valid']})).state,'valid');
 });
 
 test('extraction worker has a deadline and both schema-validation routes remain usable afterward',{timeout:10000},async t=>{

@@ -50,6 +50,8 @@ function sessionStatus(session){
  const attempt=current?.attachAttempt077;
  return {kind:'mcp-session-status',state:operation?'busy':current?'idle':'unattached',
   scope:'This MCP process and named session',operation:operation?{...operation}:null,
+  concurrency:'One ordinary operation per named session. Other sessions may share the same browser and profile.',
+  ...(!current&&!operation?{recovery:'No session is recorded in this process. This does not establish that a previous process closed its browser tabs. Check the original session receipts and owned-target inventory.'}:{}),
   attachment:attempt?{phase:attempt.phase??'unknown',state:attempt.state,consentPrompt:'unverified'}:null,
   lastOperation:current?operationReceipts.get(current)??null:null,
   lastCapture:current?captureReceipts.get(current)??null:null};
@@ -75,7 +77,7 @@ const server=new Server({name:'devaiaye',version:DEVAIAYE_VERSION},{capabilities
 let stopUpdateMonitor=()=>{};
 server.oninitialized=async()=>{stopUpdateMonitor=await monitor(note=>server.sendLoggingMessage({level:'notice',logger:'updates',data:note}),updateNotice).catch(()=>()=>{});};
 const tools=[{name:'devaiaye_catalog',description:'Small task-family index by default; bounded search/list, exact route and schema detail on demand. full=true is HIGH OUTPUT. No browser access.',inputSchema:catalogueInputSchema},{name:'devaiaye_schema',description:'Small index or one exact JSON input contract by unique bare name or qualified schema ID, including catalogue invoke.mcp.schemaId; full=true lists typed contracts when method is omitted. No browser action.',inputSchema:structuredClone(parityQuerySchema)},
- {name:'devaiaye_browser',description:'Existing Chrome session: attach, open or close an owned page, release a borrowed claim, run a dev method or detach. sessionStatus reads local in-flight state even when all regular tool slots are in use. Inspect the exact MCP action with devaiaye_schema. Requires current authorization. No implicit attach/profile/cloud transfer.',inputSchema:browserMcpInputSchema085()},
+ {name:'devaiaye_browser',description:'Existing Chrome session: attach, open or close an owned page, release a borrowed claim, run a dev method or detach. Await each ordinary call on the same session, even across tabs. Overlap returns SESSION_BUSY without dispatch. sessionStatus observes the original operation during a call. Separate sessions can overlap and may share profile and focus. Inspect actions with devaiaye_schema. Requires current authorization.',inputSchema:browserMcpInputSchema085()},
  {name:'devaiaye_artifact',description:'Read installed documentation with readGuide, or use local artifacts and explicitly selected browser diagnostics. Consult method schema: Lighthouse and heap capture contact an authorized provider and can affect it; offline analysis does not.',inputSchema:{type:'object',required:['method','request'],properties:{method:{enum:Object.keys(parityArtifactDispatch)},request:{type:'object'}},additionalProperties:false}}];
 tools.push({name:'devaiaye_result',description:'Retained output: show process retention usage (mode:stats), read original JSON chunks, inspect shape, select path/fields/filter with bounded paging, export complete JSON to explicit fresh local output, or release. No operation replay/browser call. Process-local 10-minute TTL. Queries parse the retained JSON locally; full original remains available.',inputSchema:resultToolSchema});
 tools.push({name:'devaiaye_update_status',description:'Read the cached product and dependency update status. No network or browser access.',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true,openWorldHint:false}});
@@ -136,6 +138,9 @@ server.setRequestHandler(CallToolRequestSchema,async({params},{signal})=>{
   else await withBrowserAdmission(signal,async()=>{
    const leave=enterSession(a);
    const operation=sessionCalls.get(a.session);
+   const noticeCancellation=()=>{operation.clientCancellationObserved=true;};
+   signal.addEventListener('abort',noticeCancellation,{once:true});
+   if(signal.aborted)noticeCancellation();
    try{
    let client=clients.get(a.session);
    if(a.action==='attach'){
@@ -151,7 +156,7 @@ server.setRequestHandler(CallToolRequestSchema,async({params},{signal})=>{
    }
    else{if(!client)throw Error('Attach this session explicitly first');
     if(a.action!=='detach'&&client.attachAttempt077?.state!=='ready')throw Object.assign(Error('Attachment is incomplete. Reconcile this session before opening or controlling tabs.'),{code:'ATTACH_RECOVERY_REQUIRED',dispatch:'not-attempted',effectUnknown:false});
-    if(a.action==='open'){if(typeof a.url!=='string')throw Error('URL required');result=a.progressive===true?await client.openProgressive({url:a.url,readiness:a.readiness??{},...(a.dispatchBudgetMs!==undefined?{dispatchBudgetMs:a.dispatchBudgetMs}:{})}):await client.open(a.url,{waitUntil:a.waitUntil??'load',...(a.navigationTimeoutMs!==undefined?{timeoutMs:a.navigationTimeoutMs}:{})});}
+    if(a.action==='open'){if(typeof a.url!=='string')throw Error('URL required');result=a.progressive===true?await client.openProgressive({url:a.url,readiness:a.readiness??{},...(a.dispatchBudgetMs!==undefined?{dispatchBudgetMs:a.dispatchBudgetMs}:{})}):await client.open(a.url,{waitUntil:a.waitUntil??'load',background:a.background??false,...(a.navigationTimeoutMs!==undefined?{timeoutMs:a.navigationTimeoutMs}:{})});}
     else if(a.action==='tabs')result=await client.discover();
     else if(a.action==='claim'){
      if(!Number.isSafeInteger(a.tabId))throw Error('Tab id required');
@@ -163,7 +168,7 @@ server.setRequestHandler(CallToolRequestSchema,async({params},{signal})=>{
      }
     }
     else if(a.action==='detach'){result=await client.detach();if(result?.complete===true&&clients.get(a.session)===client)clients.delete(a.session);}
-    else if(a.action==='dev'&&developerRegistry[a.request?.method]?.kind==='global')result=await client.developerFeature(a.tabId,a.request);
+    else if(a.action==='dev'&&developerRegistry[a.request?.method]?.kind==='global')result=await client.developerFeature(a.tabId,a.request,{signal});
     else {
      if(!Number.isSafeInteger(a.tabId)||(!client.leases.has(a.tabId)&&!(a.action==='dev'&&originalHandleRecovery.has(a.request?.method))))throw Error('Use an explicitly claimed or MCP-opened tab');
      if(a.action==='closeOwned')result=await client.closeOwned(a.tabId,{verifyAbsent:a.verifyAbsent??false,...(a.closeDialog?{closeDialog:a.closeDialog}:{}),...(a.controlTabIndex!==undefined?{controlTabIndex:a.controlTabIndex}:{})});
@@ -182,7 +187,7 @@ server.setRequestHandler(CallToolRequestSchema,async({params},{signal})=>{
       dispatch:dispatch??'unknown',effectUnknown,...(commandObservation?.modal?{modal:commandObservation.modal}:{})});
     }
     throw error;
-   }finally{leave();}
+   }finally{signal.removeEventListener('abort',noticeCancellation);leave();}
   });
   const delivered=delivery.deliver(result,deliveryPolicy,{retainedRequest:params.name==='devaiaye_result'});if(!delivered.isError)delivered.content.push({type:'text',text:JSON.stringify(conventions.block(conventionMode))});return delivered;
  }catch(e){return {isError:true,content:[{type:'text',text:JSON.stringify(mcpErrorResult(e))}]};}finally{activeRequests.delete(promise);resolve();}

@@ -339,14 +339,24 @@ function methodWarning(row) {
  return row.limits;
 }
 const normalize=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-const queryWords=value=>normalize(value).trim().split(/\s+/).filter(Boolean);
+const queryWords=value=>normalize(value).match(/[\p{L}\p{N}]+/gu)??[];
 function matchesQuery(query,value){
  const normalized=normalize(value+' '+value.replace(/([a-z0-9])([A-Z])/g,'$1 $2'));
  const words=new Set(normalized.split(/[^\p{L}\p{N}]+/u));
- return queryWords(query).every(term=>term.length<=3?words.has(term):normalized.includes(term));
+ const terms=queryWords(query);
+ return terms.length>0&&terms.every(term=>term.length<=3?words.has(term):normalized.includes(term));
 }
 const intentHints=[
- {all:[/\b(?:cist|prect\w*|cteni|read)\b/,/\b(?:ramec|ramc\w*|iframes?|frames?)\b/],ids:['browser.readFrame050','browser.frameSummary']},
+ {all:[/\b(?:compare|porovnat|porovnej|porovnani|vergleichen|comparer|porownac)\b/,/\b(?:screenshots?|snimk\w*|captures?|bildschirmfotos?|zrzut\w*)\b/],ids:['local.compareVisual'],prefer:true},
+ {all:[/\b(?:beforeunload|unsaved|neulozen\w*)\b/,/\b(?:close|closing|zavrit|zavren\w*|beforeunload)\b/],ids:['browser.closeOwned','browser.sessionStatus']},
+ {all:[/\b(?:vide[ou]|medii|media|hls)\b/,/\b(?:buffer\w*|seek\w*|nacten\w*|puffer\w*)\b/],ids:['browser.mediaInfo']},
+ {all:[/\b(?:cist|prect\w*|cteni|read|nacti|nested|lesen)\b/,/\b(?:ramec|ramc\w*|iframes?|frames?)\b/],ids:['browser.readFrame050','browser.frameSummary']},
+ {all:[/\b(?:stran\w*|page|document)\b/,/\b(?:priprav\w*|ready|shell)\b/],ids:['browser.pageReadiness','browser.observeContent']},
+ {all:[/\b(?:chrome|browser|prohlizec\w*)\b/,/\b(?:blok\w*|stuck|blocked|unresponsive|dialog)\b/],ids:['browser.sessionStatus','browser.recoverySummary','browser.pageReadiness']},
+ {all:[/\b(?:datum|cas|timestamp|time)\b/,/\b(?:timezone|zimni|letni|daylight|overlap)\b/],ids:['local.inspectValueContext066']},
+ {all:[/\b(?:table\w*|tabel\w*|tabulk\w*)\b/,/(?:\b(?:headers?|zahlav\w*)\b|nag[łl]owk\w*)/u],ids:['browser.readPage','browser.inspectDOMHazards']},
+ {all:[/\b(?:verify|reconcile|over\w*)\b/,/\b(?:retry\w*|repeat|opakov\w*)\b/,/\b(?:change|effect|action|zmen\w*|ucinek)\b/],ids:['browser.reconcileOperation'],recipe:'same-tab-recheck'},
+ {all:[/\b(?:cen\w*|price|prix|preis)\b/,/\b(?:person|personne|osob\w*)\b/],ids:['browser.readProductOffer'],recipe:'compare-product-offers'},
  {all:[/\b(?:viditeln\w*|visible)\b/,/\b(?:odkaz\w*|links?)\b/],ids:['browser.readPage','browser.controlCandidates']},
  {all:[/\b(?:cist|prect\w*|cteni|read)\b/,/\b(?:obsah\w*|stran\w*|content|page)\b/],ids:['browser.readPage']},
  {all:[/\b(?:cekat|pock\w*|wait)\b/,/\b(?:nacteni|obsah\w*|content|loading)\b/],ids:['browser.pageReadiness','browser.waitForState'],recipe:'delayed-content'},
@@ -366,7 +376,7 @@ function registry(){
    const action=browserActionForMethod(name);
    const contract=action?describeParityContract('browser.'+action):null;
    const d=developerRegistry[name],family=action?'gateway':['valueEnvironment066','applicationState','waitApplicationState','virtualViewSummary','auditAgentReadiness','auditDiagnosticWindow'].includes(name)?'diagnostics':classify(name),schema=d?.inputSchema??contract?.inputSchema;
-   const mcp=d?browserMcpInvocation085('dev',{method:name,kind:d.kind}):action?browserMcpInvocation085(action):null;
+   const mcp=d?browserMcpInvocation085('dev',{method:name,kind:d.kind,inputSchema:schema,schemaArgument:d.schemaArgument}):action?browserMcpInvocation085(action):null;
    const id='browser.'+name;
    const capability=requiredCapability(id);
    return {id,name,family,surface:d?'dev':'library',guide:contract?.guide??(['scriptSources','sourceMapInfo'].includes(name)?d.guide:name==='valueEnvironment066'?'docs/HARDENING066.md':['applicationState','waitApplicationState','virtualViewSummary'].includes(name)?'docs/PEER065.md':['auditAgentReadiness','auditDiagnosticWindow'].includes(name)?'docs/LIGHTHOUSE064.md':expansion062Browser.has(name)?'docs/EXPANSION062.md':adoption061Browser.has(name)?'docs/ADOPTION061.md':d?.guide??(name==='readingSession'?'docs/READING053.md':guidance[family])),...(capability?{requiredCapability:capability}:{}),schemaAvailable:!!schema,role:internals.has(name)?'internal-low-level':'operation',scope:d?.kind??'method-specific',inputSchema:schema,...(schema?{schemaArgument:d?.schemaArgument??contract?.schemaArgument??'options'}:{}),
@@ -500,15 +510,15 @@ function describeCatalogueCore083(o={}){
  const inScope=all.filter(x=>(!o.family||x.family===o.family)&&(!o.surface||matchesSurface(x,o.surface)));
  const filtered=inScope.filter(x=>!o.query||matchesQuery(o.query,`${x.id} ${x.family} ${x.guide?.split('/').at(-1)} ${x.guideId??''} ${x.guideAnchor??''} ${families[x.family].purpose} ${aliases[x.id]??''}`));
  const normalizedQuery=o.query?normalize(o.query):'';
- const inferred=!filtered.length&&normalizedQuery?intentHints.filter(hint=>hint.all.every(pattern=>pattern.test(normalizedQuery))):[];
+ const inferred=normalizedQuery?intentHints.filter(hint=>(!filtered.length||hint.prefer)&&hint.all.every(pattern=>pattern.test(normalizedQuery))):[];
  const inferredIds=new Set(inferred.flatMap(hint=>hint.ids));
- if(inferredIds.size)filtered.push(...inScope.filter(row=>inferredIds.has(row.id)));
+ if(inferredIds.size){const matchedIds=new Set(filtered.map(row=>row.id));filtered.push(...inScope.filter(row=>inferredIds.has(row.id)&&!matchedIds.has(row.id)));}
  if(o.surface==='mcp'||o.query){
   const priority=new Map(mcpEntrypoints.map((id,index)=>[id,index]));
   const rank=row=>priority.get(row.id)??mcpEntrypoints.length;
   const relevance=row=>o.query?queryWords(o.query).reduce((score,term)=>
    score+(matchesQuery(term,row.id)?3:matchesQuery(term,aliases[row.id]??'')?2:0),0):0;
-  filtered.sort((a,b)=>rank(a)-rank(b)||relevance(b)-relevance(a));
+  filtered.sort((a,b)=>Number(inferredIds.has(b.id))-Number(inferredIds.has(a.id))||rank(a)-rank(b)||relevance(b)-relevance(a));
  }
  const words=o.query?queryWords(o.query).filter(word=>word.length>2):[];
  const suggestions=words.length&&!filtered.length?inScope.map(x=>({x,score:words.reduce((score,word)=>score+

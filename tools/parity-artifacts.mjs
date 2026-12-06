@@ -47,10 +47,14 @@ export async function compareVisual({baseline,current,baselineEnvironment,curren
  const artifact=await withArtifact(output,async fh=>{await writeAll(fh,bytes);return {bytes:bytes.length,sha256:hash(bytes)};});return {state:'compared',width:w,height:h,pixels:w*h,changedPixels:changed,changedFraction:changed/(w*h),threshold,includeAA,measurement:includeAA?'pixelmatch threshold, anti-aliased pixels included':'pixelmatch threshold, anti-aliased pixels excluded',...(exactRGBA?{exactChangedPixels,exactComparison:'any RGBA channel differs'}:{}),artifact,pngPreflight,warnings:['Pixel differences do not establish semantic correctness or saved state.','Environment metadata is caller supplied and cannot establish exact font/rendering equivalence.']};
 }
 const extractionSchemaContract='Strict Ajv JSON Schema draft 7. Omit $schema or use http://json-schema.org/draft-07/schema or its Ajv alias http://json-schema.org/schema, with optional # at the root. Named formats are unsupported. Use pattern, type and other supported draft 7 keywords. Caller-provided schema compilation and validation run in a bounded worker.';
-export async function validateExtracted({schema,records,source,truncated=false}={}){
- if(!obj(schema)||!Array.isArray(records)||records.length>10000||!obj(source)||typeof truncated!=='boolean')throw Error('Schema, records, source and valid truncation required');
+export async function validateExtracted({schema,records,source,truncated=false,minRecords}={}){
+ if(!obj(schema)||!Array.isArray(records)||records.length>10000||!obj(source)||typeof truncated!=='boolean'||
+  minRecords!==undefined&&(!Number.isSafeInteger(minRecords)||minRecords<0||minRecords>10000))throw Error('Schema, records, source and valid coverage requirements expected');
  const results=await validateExtractedRecords062(schema,records);
- return {kind:'schema-validation',source,truncated,state:truncated?'incomplete':results.every(r=>r.valid)?'valid':'invalid',results,warnings:['Validation does not prove source truth; raw values are preserved without conversion or guessing.']};
+ const belowMinimum=minRecords!==undefined&&records.length<minRecords;
+ return {kind:'schema-validation',source,truncated,state:truncated||belowMinimum?'incomplete':results.every(r=>r.valid)?'valid':'invalid',
+  recordCount:records.length,...(minRecords!==undefined?{minRecords}:{}),...(belowMinimum?{reason:'minimum-records-not-met'}:{}),
+  results,warnings:['Validation does not prove source truth; raw values are preserved without conversion or guessing.']};
 }
 export async function writeRunManifest({output,runId,operations,artifacts,clockDomains,events,maxBytes=1048576}={}){
  if(typeof runId!=='string'||!runId||!Array.isArray(operations)||!Array.isArray(artifacts)||!Array.isArray(clockDomains)||operations.length>10000||artifacts.length>10000)throw Error('Invalid run manifest');bound(maxBytes,8388608,'maxBytes');
@@ -76,7 +80,7 @@ export async function auditAccessibilityPage({page,...input}={}){
 }
 export const parityArtifactSchemas={
  compareVisual:{type:'object',required:['baseline','current','baselineEnvironment','currentEnvironment','output'],properties:{baseline:{type:'string'},current:{type:'string'},baselineEnvironment:{type:'object'},currentEnvironment:{type:'object'},output:{type:'string'},threshold:{type:'number',minimum:0,maximum:1},includeAA:{type:'boolean'},exactRGBA:{type:'boolean'},maxPixels:{type:'integer',minimum:1,maximum:64000000},maxBytes:{type:'integer',minimum:1,maximum:67108864}},additionalProperties:false},
- validateExtracted:{type:'object',required:['schema','records','source'],properties:{schema:{type:'object',description:extractionSchemaContract},records:{type:'array',maxItems:10000},source:{type:'object'},truncated:{type:'boolean'}},additionalProperties:false},
+ validateExtracted:{type:'object',required:['schema','records','source'],properties:{schema:{type:'object',description:extractionSchemaContract},records:{type:'array',maxItems:10000},source:{type:'object'},truncated:{type:'boolean'},minRecords:{type:'integer',minimum:0,maximum:10000,description:'Optional minimum number of extracted rows needed for the task.'}},additionalProperties:false},
  writeRunManifest:{type:'object',required:['output','runId','operations','artifacts','clockDomains'],properties:{output:{type:'string'},runId:{type:'string',minLength:1},operations:{type:'array',maxItems:10000},artifacts:{type:'array',maxItems:10000},clockDomains:{type:'array'},events:workflowLocal056Schemas.summarizeWorkflowEvents.properties.events,maxBytes:{type:'integer',minimum:1,maximum:8388608}},additionalProperties:false}
 };
 

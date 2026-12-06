@@ -442,6 +442,19 @@ test('Battleground controls separate provider result, document, target, and effe
   assert.equal((await client.readFrame050(7, { target: frames[2].readTarget })).state, 'source-changed');
   assert.equal((await client.readFrame050(7, { target: frames[1].readTarget })).state, 'observed');
 
+  await open('/frames');
+  const twins=(await client.frameSummary(7,{includeReadTargets:true})).frames;
+  const intact=twins[2].readTarget, removed=twins[1].readTarget;
+  const firstOwner=await page.frames()[1].frameElement();
+  await firstOwner.evaluate(element=>element.remove());
+  await firstOwner.dispose();
+  const reordered=await client.readFrame050(7,{target:intact});
+  assert.equal(reordered.state,'observed');
+  assert.equal(reordered.framePosition.state,'changed-before-read');
+  assert.match(reordered.read.text,/Frame content/);
+  assert.equal((await client.readFrame050(7,{target:removed})).state,'source-changed');
+  assert.equal((await client.readFrame050(7,{target:{...intact,path:[2]}})).state,'source-changed');
+
   await open('/refresh-base');
   const preLineGoal={selector:'#status',text:'READY NOW'};
   const ready=await client.pageReadiness(7,{watch:false,budgetMs:500,goal:preLineGoal});

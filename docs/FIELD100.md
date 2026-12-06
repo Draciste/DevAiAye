@@ -69,6 +69,16 @@ pixels, and check camera and imagery dates as separate fields.
   same-tab `readBatch` for grouped observations. Truly independent tab
   tasks can use separately authorized sessions if their scope and resource
   budget permit that.
+- For a short read of a long document, give `readPage` an explicit content
+  selector and use `collectControls:false`. Set `compactWhitespace:true`
+  when the task can tolerate normalized spacing. Read the original formatting
+  separately if needed. `end-of-scope` applies to the selected light DOM at the
+  observed moment. Validate virtual row coverage, frames and shadow content
+  separately when they can change the result.
+- `formSummary` can read external associated controls using
+  `scopeMode:"form-associated"` for a unique form. `validateExtracted`
+  reports the number of records and accepts a task-specific `minRecords`
+  when a valid empty input would be insufficient.
 - The `geospatial-fieldwork` recipe combines existing map, discovery,
   observation and asset transfer functions. Record the service protocol,
   layer, time dimension, CRS, extent, dimensions and expected media type

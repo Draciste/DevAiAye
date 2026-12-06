@@ -72,7 +72,9 @@ export function describeParityContract(method){
   if(!found)throw unknownSchema(method,browser,local);
   const scope=browserContract?'browser':'local';
   if(browserContract)name=browserName;
-  const mcp=scope==='browser'?browserMcpInvocation085(found.entry,found.kind==='lifecycle'?{}:{method:name,kind:found.kind}):null;
+  const mcp=scope==='browser'?browserMcpInvocation085(found.entry,found.kind==='lifecycle'?{}:{
+   method:name,kind:found.kind,inputSchema:found.inputSchema,schemaArgument:found.schemaArgument
+  }):null;
   return structuredClone({method:name,id:scope+'.'+name,...found,...(mcp?{mcp}:{}),limits:scope==='local'?'Schema shape is enforced at offline dispatch. Formats are annotations; file, bounds and cross-field checks remain authoritative.':browserLimits});
  }
  const methods=[...Object.entries(browser).map(([method,v])=>({method,id:'browser.'+method,kind:v.kind,entry:v.entry})),...Object.entries(local).map(([method,v])=>({method,id:'local.'+method,kind:v.kind,entry:v.entry,...(v.activity?{activity:v.activity}:{})}))];

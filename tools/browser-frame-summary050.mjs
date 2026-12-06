@@ -15,7 +15,8 @@ const natural=(n,max)=>Number.isSafeInteger(n)&&n>=0&&n<=max;
 const frameDocument=`()=>String(performance.timeOrigin)`;
 const frameReadPath=`frame=>{const path=[];for(let child=frame,parent=child.parentFrame();parent;child=parent,parent=child.parentFrame()){const index=parent.childFrames().indexOf(child);if(index<0||index>1000||path.length===16)return null;path.unshift(index);}return path;}`;
 const frameRegistry=`const registryKey=Symbol.for('DevAiAye.frame-read050');
- const registry=target.context()[registryKey]??=( {ids:new WeakMap(),next:1} );`;
+ const registry=target.context()[registryKey]??=( {ids:new WeakMap(),next:1} );
+ const issuedPaths=registry.issuedPaths??=new WeakMap();`;
 const frameInputFailure=(instancePath,keyword='type',params={},schemaId='browser.readFrame050')=>
  schemaFailure082([{instancePath,keyword,params}],{schemaId});
 
@@ -65,8 +66,15 @@ export async function runSelectedFrame(client,tabId,selected,request,collect,{ve
   const identify=${frameDocument},top=target.mainFrame(),topUrl=top.url();
   if(await top.evaluate(identify)!==expected.topDocument)return {state:'source-changed'};
   let frame=top;
-  for(const index of expected.path){frame=frame.childFrames()[index];if(!frame)return {state:'source-changed'};}
-  if(registry.ids.get(frame)!==expected.frameRef)return {state:'source-changed'};
+  for(const index of expected.path){frame=frame?.childFrames()[index];if(!frame)break;}
+  const requestedPath=JSON.stringify(expected.path);
+  if(registry.ids.get(frame)!==expected.frameRef){
+   frame=target.frames().slice(0,1000).find(candidate=>registry.ids.get(candidate)===expected.frameRef&&issuedPaths.get(candidate)===requestedPath);
+   if(!frame)return {state:'source-changed',reason:'issued-frame-reference-unavailable'};
+  }
+  const resolvedPath=pathOf(frame);
+  if(!resolvedPath?.length||frame.isDetached())return {state:'source-changed'};
+  const resolvedPathKey=JSON.stringify(resolvedPath);
   const originalUrl=frame.url();
   let geometryRoot=null;
   try{
@@ -84,7 +92,8 @@ export async function runSelectedFrame(client,tabId,selected,request,collect,{ve
      {state:'unavailable',reason:'panel-not-measurable'};
     delete sample.geometryEligible;
    }`:''}
-   if(frame.isDetached()||frame.url()!==originalUrl||top.url()!==topUrl||JSON.stringify(pathOf(frame))!==JSON.stringify(expected.path)||await top.evaluate(identify)!==expected.topDocument||await frame.evaluate(identify)!==expected.document)return {state:'source-changed'};
+   if(frame.isDetached()||frame.url()!==originalUrl||top.url()!==topUrl||JSON.stringify(pathOf(frame))!==resolvedPathKey||await top.evaluate(identify)!==expected.topDocument||await frame.evaluate(identify)!==expected.document)return {state:'source-changed'};
+   if(resolvedPathKey!==requestedPath)sample.framePosition={state:'changed-before-read',basis:'same-provider-frame-and-document',path:resolvedPath};
    return ${verifyTop}?{sample,topIdentity:{url:topUrl.length<=8192?topUrl:null,document:expected.topDocument}}:sample;
   }catch(error){if(frame.isDetached()||frame.url()!==originalUrl||top.url()!==topUrl)return {state:'source-changed'};throw error;}
   finally{if(geometryRoot)await geometryRoot.dispose().catch(()=>{});}`,{admissionGuard:guard.check,timeoutMs:12000});
@@ -116,6 +125,7 @@ export const frameSummaryMethods={
       const document=await frame.evaluate(${frameDocument});
       if(!frame.isDetached()&&frame.url()===url&&JSON.stringify(pathOf(frame))===JSON.stringify(path)){
        if(!registry.ids.has(frame))registry.ids.set(frame,registry.next++);
+       issuedPaths.set(frame,JSON.stringify(path));
        frames[i].readTarget={tabId:${tabId},frameRef:registry.ids.get(frame),path,document,topDocument:before.document};
       }
      }catch{}

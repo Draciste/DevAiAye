@@ -13,12 +13,16 @@ function safeInput(input){
 }
 function validDate(y,m,d){return y>=1&&m>=1&&m<=12&&d>=1&&d<=[31,(y%4===0&&(y%100!==0||y%400===0))?29:28,31,30,31,30,31,31,30,31,30,31][m-1];}
 function utc(y,m,d,h=0,mi=0,s=0){const t=new Date(0);t.setUTCFullYear(y,m-1,d);t.setUTCHours(h,mi,s,0);return t.getTime();}
-function zoneCandidates(p,zone){
+function formatInstant(epoch, fraction){
+ const base=new Date(epoch).toISOString();
+ return fraction?base.replace(/\.000Z$/,'.'+fraction.padEnd(3,'0')+'Z'):base;
+}
+function zoneCandidates(p,zone,fraction){
  let f;try{f=new Intl.DateTimeFormat('en-CA-u-ca-gregory-nu-latn',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});}catch{return null;}
  const target=utc(...p), offsets=new Set();
  const fields=(t)=>{const a=Object.fromEntries(f.formatToParts(t).filter(x=>x.type!=='literal').map(x=>[x.type,Number(x.value)]));return [a.year,a.month,a.day,a.hour,a.minute,a.second];};
  for(let h=-48;h<=48;h+=6){const t=target+h*3600000;offsets.add(utc(...fields(t))-t);}
- const candidates=[];for(const offset of offsets){const t=target-offset;if(fields(t).every((v,i)=>v===p[i]))candidates.push(new Date(t).toISOString());}
+ const candidates=[];for(const offset of offsets){const t=target-offset;if(fields(t).every((v,i)=>v===p[i]))candidates.push(formatInstant(t,fraction));}
  return [...new Set(candidates)].sort();
 }
 export function inspectValueContext066(input){
@@ -35,18 +39,19 @@ export function inspectValueContext066(input){
   const n=Number(s),ms=o.epochUnit==='seconds'?n*1000:n;if(!Number.isSafeInteger(n)||!Number.isSafeInteger(ms)||Math.abs(ms)>8640000000000000)return result('invalid','epoch outside safe supported range');
   return result('identified','explicit Unix epoch', {instant:new Date(ms).toISOString(),origin:o.epochOrigin,unit:o.epochUnit});
  }
- const iso=/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:\d{2})?)?$/.exec(s);
+ const iso=/^(\d{4})-(\d{2})-(\d{2})(?:[Tt](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?([Zz]|[+-]\d{2}:\d{2})?)?$/.exec(s);
  if((kind==='auto'||kind==='date'||kind==='datetime')&&iso){
   const [y,m,d]=iso.slice(1,4).map(Number);if(!validDate(y,m,d))return result('invalid','invalid Gregorian date');
   if(!iso[4])return kind==='datetime'?result('invalid','datetime requires time'):result('identified','calendar date without time zone',{calendar:'gregory'});
   if(kind==='date')return result('invalid','date must not include time');
   const h=Number(iso[4]),mi=Number(iso[5]),sec=Number(iso[6]||0);if(h>23||mi>59||sec>60)return result('invalid','invalid clock time');if(sec===60)return result('unknown','leap second validity is not checked');
-  const z=iso[7],parts=[y,m,d,h,mi,sec];
-  if(z){let offset=0;if(z!=='Z'){const zh=Number(z.slice(1,3)),zm=Number(z.slice(4,6));if(zh>23||zm>59)return result('invalid','invalid UTC offset');offset=(zh*60+zm)*(z[0]==='-'?-1:1);}if(z==='-00:00')return result('ambiguous','negative zero offset may denote an unknown local offset');if(o.timeZone)return result('ambiguous','offset and named zone supplied; consistency not checked');return result('identified','explicit UTC offset',{instant:new Date(utc(...parts)-offset*60000).toISOString(),offset:z});}
+  const fraction=iso[7],z=iso[8]?.toUpperCase(),parts=[y,m,d,h,mi,sec];
+  const precision=fraction?{fractionalSecondDigits:fraction.length}:{};
+  if(z){let offset=0;if(z!=='Z'){const zh=Number(z.slice(1,3)),zm=Number(z.slice(4,6));if(zh>23||zm>59)return result('invalid','invalid UTC offset');offset=(zh*60+zm)*(z[0]==='-'?-1:1);}if(z==='-00:00')return result('ambiguous','negative zero offset may denote an unknown local offset',precision);if(o.timeZone)return result('ambiguous','offset and named zone supplied; consistency not checked',precision);return result('identified','explicit UTC offset',{instant:formatInstant(utc(...parts)-offset*60000,fraction),offset:z,...precision});}
   if(!o.timeZone)return result('ambiguous','local datetime has no time zone');
   if(y===1||y===9999)return result('unknown','named-zone evaluation near supported year boundary is unavailable',{timeZone:o.timeZone});
-  const candidates=zoneCandidates(parts,o.timeZone);if(candidates===null)return result('unknown','time zone unavailable or unsupported in this runtime',{timeZone:o.timeZone});
-  return result(candidates.length>1?'ambiguous':'unknown',candidates.length===0?'no matching local time found (possible clock gap)':candidates.length>1?'multiple matching instants (clock overlap)':'one matching instant found; uniqueness not established',{timeZone:o.timeZone,candidates,candidateCoverage:'sampled offsets; not exhaustive'});
+  const candidates=zoneCandidates(parts,o.timeZone,fraction);if(candidates===null)return result('unknown','time zone unavailable or unsupported in this runtime',{timeZone:o.timeZone,...precision});
+  return result(candidates.length>1?'ambiguous':'unknown',candidates.length===0?'no matching local time found (possible clock gap)':candidates.length>1?'multiple matching instants (clock overlap)':'one matching instant found; uniqueness not established',{timeZone:o.timeZone,candidates,...precision,candidateCoverage:'sampled offsets; not exhaustive'});
  }
  const separated=/^(\d{1,2})([/.-])(\d{1,2})\2(\d{2}|\d{4})$/.exec(s);
  if((kind==='auto'||kind==='date'||kind==='datetime')&&separated){

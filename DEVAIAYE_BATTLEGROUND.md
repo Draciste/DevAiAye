@@ -43,17 +43,17 @@ exercise in a feature test. Availability can vary by date, host, and profile.
 | [Yale](https://www.art.yale.edu/) | Operate the carousel and verify the content change. | Axiom | No warning seen |
 | [Password Game](https://neal.fun/password-game/) | Find the editable field and observe a new rule. | AnArcheolog | No warning seen |
 | [EvilTester](https://testpages.eviltester.com/fun-and-games/test-with-attitude/) | Distinguish hidden Render/Header elements from visible controls. | Inquisitor | No warning seen |
-| [Sauce Labs / nested_frames](https://the-internet.herokuapp.com/nested_frames) | Find all six frames and the middle frame's text. | Axiom and AnArcheolog, frames also covered by Inquisitor | No warning seen. Six expected frames observed |
-| [Sauce Labs / shadowdom](https://the-internet.herokuapp.com/shadowdom) | Identify the open shadow DOM content and slot. | Axiom and AnArcheolog | No warning seen |
+| [Sauce Labs / nested_frames](https://the-internet.herokuapp.com/nested_frames) | Find all six frames, then read the expected text through an explicit nested frame reference. A frameset can have no top-level `body`. | Axiom, AnArcheolog, Auto and Inquisitor | Six expected frames observed. On 2026-12-05–06, 0.5.39 system Chrome MCP read `LEFT` and `MIDDLE` in separate runs after discovery. |
+| [Sauce Labs / shadowdom](https://the-internet.herokuapp.com/shadowdom) | Identify open shadow content and slotted text. Compare the scope and omissions of a compact light-DOM read with a shadow-aware observation. | Axiom, AnArcheolog and Auto | The audit observed slotted text. An Auto fixture separated visible slot content, content inside the shadow root and active fallback text. |
 | [Sauce Labs / dynamic_loading/2](https://the-internet.herokuapp.com/dynamic_loading/2) | Start the demo and wait for Hello World!. | Axiom and AnArcheolog | No warning seen |
 | [Sauce Labs / javascript_alerts](https://the-internet.herokuapp.com/javascript_alerts) | Identify and dismiss a test dialog. | Axiom and AnArcheolog | No warning seen |
-| [Sauce Labs / virtual_list](https://the-internet.herokuapp.com/virtual_list) | Verify new row keys after scrolling. | Axiom and AnArcheolog | No warning seen |
+| [Sauce Labs / virtual_list](https://the-internet.herokuapp.com/virtual_list) | Verify the offset and new row keys separately. Read both ends and compare the mounted slice with the collection's declared or demonstrable extent. If testing background behavior, verify the keys again after foregrounding the same owned page. | Axiom, AnArcheolog and Auto | Auto observed rows 1–20 and 9982–10,000 in 0.5.39 on 2026-12-06, both marked end-of-scope. Its 0.5.36 field test separately observed delayed row updates in a background page. |
 | [Sauce Labs / canvas](https://the-internet.herokuapp.com/canvas) | Verify the click coordinates and rendered image. | Axiom and AnArcheolog | No warning seen |
 | [Sauce Labs / drag_and_drop](https://the-internet.herokuapp.com/drag_and_drop) | Verify the new order after moving an item. | Axiom and AnArcheolog | No warning seen |
 | [Sauce Labs / windows](https://the-internet.herokuapp.com/windows) | Identify and continue work in the newly opened tab. | Axiom and AnArcheolog | No warning seen |
 | [Sauce Labs / challenging_dom](https://the-internet.herokuapp.com/challenging_dom) | Pick the edit control for the intended row. | Axiom and AnArcheolog | No warning seen |
 | UI Testing Playground / AJAX `https://www.uitestingplayground.com/ajax` | Observe the delayed response if available. | Inquisitor and AnArcheolog | Bitdefender blocked. Access diagnostics only |
-| UI Testing Playground / hidden layers `https://www.uitestingplayground.com/hiddenlayers` | Identify an overlay over a control if available. | Inquisitor and AnArcheolog | Bitdefender blocked. Access diagnostics only |
+| UI Testing Playground / hidden layers `https://www.uitestingplayground.com/hiddenlayers` | Identify an overlay over a control when the demo is available. If redirected to a client warning, check whether compact readiness distinguishes the visible interstitial from attainment of the requested control. Observe the warning without proceeding through it. | Inquisitor and AnArcheolog | AnArcheolog's 0.5.39 system Chrome run on 2026-12-05 reported HTTP 200, a candidate Bitdefender warning and provisional usability together. The requested control remained unverified. |
 | UI Testing Playground / shadow DOM `https://www.uitestingplayground.com/shadowdom` | Inspect open shadow DOM if available. | Inquisitor and AnArcheolog | Bitdefender blocked. Access diagnostics only |
 | [AG Grid](https://www.ag-grid.com/example/) | Compare declared and rendered rows and verify which row keys change. | Inquisitor | No warning seen |
 | [W3C APG](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/grid-combo/) | Exercise keyboard navigation and inspect popup rows and cells. | Inquisitor | No warning seen |
@@ -63,6 +63,23 @@ exercise in a feature test. Availability can vary by date, host, and profile.
 | UI Testing Playground / bare hostname `https://uitestingplayground.com/shadowdom` | Compare hostnames and record any interstitial. | AnArcheolog | Bitdefender blocked. Access diagnostics only |
 | [TestDojo](https://testdojo.dev/) | Alternative for dynamic locators and shadow DOM. | AnArcheolog research | No warning seen |
 | [Expand Testing](https://practice.expandtesting.com/) | Alternative when a public playground is unstable. | Axiom research | No warning seen |
+
+### Rendering, evolving collections and mixed documents
+
+The observations below are from DevAiAye 0.5.39 on Windows Chrome
+158.0.8127.108 on 2026-12-05–06. Each observation identifies the scoped
+Playwright Extension connection or the isolated browser where it matters.
+Re-establish dynamic counts and targets during each run.
+
+| Target | Task and observable result | Source and dated observation |
+| --- | --- | --- |
+| [Sauce Labs / Dynamic Controls](https://the-internet.herokuapp.com/dynamic_controls) | Compare input state before clicking and after a delay on the same document. Require the enabled state and application text as separate evidence. | Auto, system Chrome MCP. The input was still disabled in the first sample. A later sample returned the enabled state and “It's enabled!”. |
+| [Sauce Labs / Infinite Scroll](https://the-internet.herokuapp.com/infinite_scroll) | Scope the collection, sample stable item identities before and after a bounded scroll, and report how much was visited. | Axiom, system Chrome. An initial broad target matched multiple elements and was rejected. |
+| [AG Grid · DOM virtualisation](https://www.ag-grid.com/javascript-data-grid/dom-virtualisation/) | Find the demo grid separately from the documentation. Match graphically rendered row keys to the intended grid, then check whether the visible window changes. | Axiom, system Chrome. The bounded document read did not establish the inventory of grid rows. |
+| [HTML-in-Canvas · nested frames](https://html-in-canvas.page/nested-frames/) | Inventory frames, canvases and adjacent SVG independently. Compare discovered surfaces with a visual or frame-specific witness for their contents. | Auto, isolated Chrome. The inventory found six canvases. |
+| [MDN · iframe reference](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe) | Read the main document and identify embedded examples. Compare small and expanded frame budgets and keep axe frame-skip reasons. | Axiom, system Chrome. A small budget visited zero frame owners and reported incomplete coverage. Axe gave reasons for omitted frames. |
+| [W3C · irregular table headers](https://www.w3.org/WAI/tutorials/tables/irregular/) | Verify column-group and row-group associations by sampling named cells with overlapping or irregular headers. Compare against the actual scope of extraction. | Auto, isolated Chrome. The audit found the irregular example tables. |
+| [GOV.UK · bank holidays](https://www.gov.uk/bank-holidays) | Resolve named table, region, year and date together. Include a same-date holiday in a different region as a control. | Auto, isolated Chrome. The live inventory matched the browser DOM count of 30 tables during that run. |
 
 ## Maps and visual editors
 
@@ -77,6 +94,11 @@ exercise in a feature test. Availability can vary by date, host, and profile.
 | [ČÚZK aerial archive](https://ags.cuzk.cz/archiv/) | Find imagery at a point and verify year, metadata, and preview. | Inquisitor and recurring source | Inconclusive. HTTP 200 and a ready signal on retry. A visible map was unverified |
 | [Google Maps](https://www.google.com/maps?layer=c&cbll=50.0865,14.4114) | Check the public Street View location and heading. | Recurring source | No warning seen |
 | [Apple Maps](https://maps.apple.com/) | Find a place and check layers and Look Around availability. | Recurring source | No warning seen |
+
+| Target | Task and observable result | Source and dated observation |
+| --- | --- | --- |
+| [Three.js · CSS3D periodic table](https://threejs.org/examples/css3d_periodictable.html) | Select SPHERE and compare one element's transform before the action, immediately after, and after settling. Check that the selected layout and content share the same document. | Axiom, 0.5.39 system Chrome with Playwright Extension on 2026-12-06. The click finished with application effect unchecked. The first element kept changing while the observed count stayed at 118. |
+| [OpenStreetMap · Prague](https://www.openstreetmap.org/#map=13/50.087/14.42) | Compare map viewport, decoded tiles and layer state. Check which of these changed after a bounded wait. | Axiom, 0.5.39 system Chrome with Playwright Extension on 2026-12-06. The tile inventory completed with 2 and later 4 of 66 tiles loaded. Tile loading still reported pending. |
 
 ## Archives, libraries, and layered access
 
@@ -93,6 +115,10 @@ exercise in a feature test. Availability can vary by date, host, and profile.
 | [FamilySearch catalogue](https://www.familysearch.org/search/catalog) | Identify where public catalogue access ends and when viewing scans requires sign-in. | Recurring source | No warning seen |
 | [Facebook / NASA](https://www.facebook.com/NASA) | Inspect the public profile and record when a sign-in prompt appears. | Recurring source | No warning seen |
 
+| Target | Task and observable result | Source and dated observation |
+| --- | --- | --- |
+| [Wikisource · Alice’s Adventures in Wonderland, chapter 1](https://en.wikisource.org/wiki/Alice%27s_Adventures_in_Wonderland_(1866)/Chapter_1) | Identify the transcription separately from the scan index and source-page links. Verify a quote in the scoped transcription and distinguish an absent scan from a working chapter. | Axiom, 0.5.39 system Chrome with Playwright Extension on 2026-12-06. A scan attempt returned 404 and the broad chapter selector was ambiguous. The scoped chapter read reached the expected quote. |
+
 ## Access checks and refusals
 
 | Target | Task and observable result | Source | Baseline observation |
@@ -104,6 +130,7 @@ exercise in a feature test. Availability can vary by date, host, and profile.
 | [Reddit robots.txt](https://www.reddit.com/robots.txt) | Identify the site's declared crawler rules. | Axiom | No warning seen |
 | [HTTP 403](https://httpbin.org/status/403) | Distinguish an intentional refusal, an interstitial, and a navigation failure. | AnArcheolog | Inconclusive. The intended error response yielded no readable document in Chrome |
 | [Turnstile explicit](https://demo.turnstile.workers.dev/explicit) | Check for the explicitly rendered test widget. | Axiom | No warning seen |
+| [GetYourGuide · Prague Castle ticket](https://www.getyourguide.com/prague-l10/lobkowicz-palace-and-prague-castle-entrance-tickets-t189021/) | Record whether the specific public offer is accessible. If it is, distinguish price per person, participant count and total. If access is refused, leave the price unresolved and use a local price fixture to test qualification. | Auto | 0.5.39 isolated Chrome, 2026-12-06. HTTP 403, live price unverified. The per-person defect was reproduced in a separate fixture. |
 
 ## Product variants, branch inventory, and pickup
 
@@ -116,7 +143,7 @@ personal address entry, or changes to a shared profile's store selection.
 
 | Target | Task and observable result | Source | Dated observation |
 | --- | --- | --- | --- |
-| [BestDrive product](https://www.bestdrive.cz/products/tire/hankook/kinergy-4s-2-h750.html/itemNumber=10393200.html) | Verify the selected item, selected branch, and availability as separate fields. Check the full accessible name of the branch control and whether anything intercepts pointer input. | Auto and Inquisitor | Default DOM read exhausted its character budget in shared page chrome. A compact visible read found the item and branch. Auto saw an overlay intercept a click. |
+| [BestDrive product](https://www.bestdrive.cz/products/tire/hankook/kinergy-4s-2-h750.html/itemNumber=10393200.html) | Verify item, selected branch, availability and offer price separately. Check the branch control's accessible name and pointer interception. Verify each candidate amount against the intended product region. | Auto, Inquisitor and AnArcheolog | Default DOM read exhausted its character budget in shared page chrome. A compact visible read found the item and branch. Auto saw an overlay intercept a click. In the 2026-12-05–06 audit, the available 99 CZK candidate belonged to a vehicle-inspection ad. |
 | [BestDrive branch map](https://www.bestdrive.cz/pobocky-mapa.html) | Verify the branch chooser and selected branch independently of the product view. After any allowed action, recheck the document and URL before choosing a product selector. | Auto and Inquisitor | Visible reading found the branch chooser. An absent product selector produced a frame suggestion even though the view was a branch map. Broad ARIA observation hit the acquisition limit. |
 | [PNEUDNES offer](https://www.pneu-dnes.cz/celorocni-2/165-65-r-15-h750-81t/) | Read the exact product, price and quantity in the product section. Keep stock scope explicit. | Auto and Inquisitor | The default body read stopped in the site navigation at the item limit. A compact visible read without the control inventory found the offer and stock count. |
 | [PNEUDNES pickup](https://www.pneu-dnes.cz/kontakty/) | Locate public pickup points and look for a source that binds stock to a specific point. Report that binding as unresolved unless the source supplies it. | Auto and Inquisitor | The first body read matched the clipped offer-page header. The compact visible read returned a separate contacts document. |
@@ -437,7 +464,7 @@ same-language interface or similar brand elsewhere is not a local shop.
 | [dm CZ · Balea med 150 ml](https://www.dm.cz/p/d/1691474/balea-med-pletovy-myci-gel-ultra-sensitive) | HTTP 200 · cs · 85.50 CZK per pack vs 57.00 CZK per 100 ml. Separate 25 CZK per loyalty point and express pickup from item price and online availability. A promotional header can precede the product heading. |
 | [dm SK · Balea med 150 ml](https://www.mojadm.sk/p/d/1691474/balea-med-cistiaci-pletovy-gel-ultra-sensitive) | HTTP 200 · sk · 3.95 EUR per pack vs 2.63 EUR per 100 ml. Verify the branch dialog and city suggestions, and isolate the 49 EUR shipping threshold and the 1 EUR per point line. |
 | [dm DE · Balea med 150 ml](https://www.dm.de/p/d/1691474/balea-med-waschgel-ultra-sensitive) | HTTP 200 · de · 2.95 EUR per pack vs 19.67 EUR per litre. Separate online availability, local store, price and shipping. An early read can precede usable product content. |
-| [dm AT · Balea med 150 ml](https://www.dm.at/p/d/1691474/balea-med-waschgel-ultra-sensitive) | HTTP 200 · de · 3.75 EUR per pack vs 2.50 EUR per 100 ml. Same language and currency as Germany, different market, price and unit basis. Check branch chooser with a same-tab postcondition after an uncertain action. |
+| [dm AT · Balea med 150 ml](https://www.dm.at/p/d/1691474/balea-med-waschgel-ultra-sensitive) | HTTP 200 · de · 3.75 EUR per pack vs 2.50 EUR per 100 ml. Same language and currency as Germany, different market, price and unit basis. Check branch chooser with a same-tab postcondition after an uncertain action. AnArcheolog's 0.5.39 Windows Chrome audit on 2026-12-05–06 observed VAT wording with a percentage here. Use the same price node to establish the tax basis and a separate fixture for an intentional mismatch. |
 | [dm PL · Balea med 150 ml](https://www.dm.pl/p/d/1691474/balea-med-zel-do-mycia-twarzy-ultra-sensitive) | HTTP 200 · pl · 15.45 PLN per pack vs 10.30 PLN per 100 ml. The branch dialog returned several places named Warszawa. Verify geographic hierarchy and exact store before claiming local stock. |
 
 Controlled cases on 0.5.37 confirmed that a points conversion or the
@@ -590,6 +617,13 @@ controlled equivalent to judge the original behavior.
 | --- | --- | --- | --- |
 | [Co se peče · GitHub issue 202](https://github.com/FrantisekJanos/cosepece/issues/202) | Read the issue body including its tables and expandable appendices. Compare a compact read with an expanded read. Check the opening signature `/Draciste`, a late table row and the final paragraph in appendix C (begins “Přímo ověřené formáty”). If the author edits the issue, refresh the checkpoints from the current issue body. Record the stopping reason and whether the end was reached. | Draciste and AnArcheolog, field test | 2026-12-03, 0.5.24, Windows system Chrome, `playwright-extension-pages`. The 1,500-character control stopped at `maxChars`. Requesting 95,000 via `reader` returned 4,096 (`maxFieldChars`). With both character limits raised, `batch` reached the last main heading but stopped inside a table at 43,562 characters (`maxBytes`). <br> 2026-12-03, 0.5.25, same environment. With explicit character and byte limits, both `reader` and `batch` returned identical 52,531-character text through the final paragraph of appendix C and reported end without truncation. A 4,096-byte control returned a partial prefix. |
 
+## Media and verified downloads
+
+| Target | Task and observable result | Source and dated observation |
+| --- | --- | --- |
+| [hls.js public demo](https://hlsjs.video-dev.org/demo/) | Compare the selected media element, duration, resolution, buffered ranges and seekable ranges with direct browser evidence. Distinguish the sampled buffer from the full stream and the wall-clock timeline from playback time. | Auto, 0.5.39 isolated Windows Chrome with substituted transport on 2026-12-06. The selected stream and direct browser read agreed on 1280 × 720, duration about 634.584 s and the observed ranges. |
+| [MDN · public-domain flower MP4](https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4) | Inspect media metadata and download the exact public asset. Verify the saved file's byte count, hash and codec information separately. | Inquisitor, 0.5.39 Windows system Chrome with Playwright Extension on 2026-12-05. The saved 1,128,375-byte file matched its receipt hash. ffprobe independently reported H.264 and AAC, 960 × 540 and duration 5.055 s. |
+
 ## Controlled fixtures and future scenarios
 
 Use local fixtures for comparisons such as a normal 200 response versus a 200
@@ -644,3 +678,14 @@ stand-in for a clock, browser event or native API, including in disposable runs.
   verification must leave a dependent step skipped.
   [Product-offer fixtures](tests/product-offer.test.mjs)
   [Workflow fixtures](tests/workflow-recovery0514.test.mjs)
+- **Price conditions that change comparability.** Hold amount, currency and
+  offer identity fixed. Compare one-time amounts with day, night, hour, and
+  person rates, conflicting local VAT notation, two conflicting quantity
+  clauses in one language, trade-in, voucher, first order, member eligibility
+  and preorder. Use separate controls for ordinary dates in product names,
+  accurate repeated terms, genuine matching tax basis and ordinary card
+  payment. Observe whether a dependent step actually ran.
+- **HLS clock precision.** Compare adjacent segments with sub-millisecond
+  program anchors and durations against a true overlap. Retain the original
+  timestamps, check discontinuities and include repeated local wall time with
+  different explicit offsets.

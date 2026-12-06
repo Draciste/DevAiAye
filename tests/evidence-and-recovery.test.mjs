@@ -154,6 +154,11 @@ test('calendar, time-zone and epoch evidence distinguishes missing context from 
   const gap = inspect('2024-03-31T02:30', zone);
   assert.equal(gap.status, 'unknown');
   assert.deepEqual(gap.candidates, []);
+  assert.equal(inspect('2026-12-06t10:20:30.019000001z').instant,'2026-12-06T10:20:30.019000001Z');
+  assert.equal(inspect('2026-10-25T02:30:18.250+02:00').instant,'2026-10-25T00:30:18.250Z');
+  assert.equal(inspect('2026-12-06t10:20:30.019-00:00').status,'ambiguous');
+  assert.deepEqual(inspect('2024-10-27T02:30:00.25',zone).candidates,
+   ['2024-10-27T00:30:00.250Z','2024-10-27T01:30:00.250Z']);
   assert.equal(inspect(1, { kind: 'epoch' }).status, 'ambiguous');
   for (const [epochUnit, instant] of [['seconds', '1970-01-01T00:00:01.000Z'], ['milliseconds', '1970-01-01T00:00:00.001Z']]) {
     assert.equal(inspect(1, { kind: 'epoch', epochOrigin: 'unix', epochUnit }).instant, instant);

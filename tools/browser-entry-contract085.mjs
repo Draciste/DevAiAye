@@ -2,7 +2,7 @@
 // Browser/implementation rights remain authoritative; this is not a new grant.
 export const browserActions085=Object.freeze(Object.fromEntries(Object.entries({
  attach:{required:[],optional:['interactiveConsent','timeoutMs']},
- open:{required:['url'],optional:['waitUntil','progressive','readiness','dispatchBudgetMs','navigationTimeoutMs']},
+ open:{required:['url'],optional:['waitUntil','progressive','readiness','dispatchBudgetMs','navigationTimeoutMs','background']},
  tabs:{required:[],optional:[]},sessionStatus:{required:[],optional:[]},claim:{required:['tabId'],optional:[]},
  dev:{required:['request'],optional:['tabId']},
  closeOwned:{required:['tabId'],optional:['verifyAbsent','closeDialog','controlTabIndex']},release:{required:['tabId'],optional:['preserveOwned']},detach:{required:[],optional:[]}
@@ -26,7 +26,7 @@ export const browserActionSchema085={allOf:[
  })),
  {if:{required:['action'],properties:{action:{const:'open'}}},then:{
   if:{required:['progressive'],properties:{progressive:{const:true}}},
-  then:{not:{anyOf:[{required:['waitUntil']},{required:['navigationTimeoutMs']}]}},
+  then:{not:{anyOf:[{required:['waitUntil']},{required:['navigationTimeoutMs']},{required:['background']}]}},
   else:{not:{anyOf:[{required:['readiness']},{required:['dispatchBudgetMs']}]}}
  }}
 ]};
@@ -34,6 +34,7 @@ const wrapperProperties={
  session:{type:'string',pattern:'^[A-Za-z0-9_-]{1,96}$'},
  action:{enum:Object.keys(browserActions085)},tabId:{type:'integer',minimum:0},url:{type:'string'},
  waitUntil:{enum:['commit','domcontentloaded','load']},progressive:{type:'boolean'},readiness:{type:'object'},
+ background:{type:'boolean',description:'Request background creation for ordinary open. Provider support varies. Verify focus separately if it matters.'},
  dispatchBudgetMs:{type:'integer',minimum:1,maximum:180000},
  navigationTimeoutMs:{type:'integer',minimum:1,maximum:300000},
  verifyAbsent:{type:'boolean'},preserveOwned:{const:true,description:'Explicitly relinquish an owned tab without closing it, for example to preserve unsaved work. Detach the session to end extension access.'},interactiveConsent:{type:'boolean'},
@@ -56,7 +57,7 @@ export function browserMcpActionInputSchema085(action){
   additionalProperties:false,...(action==='open'?{allOf:[browserActionSchema085.allOf.at(-1)]}:{})
  });
 }
-export function browserMcpInvocation085(action,{method,kind}={}){
+export function browserMcpInvocation085(action,{method,kind,inputSchema,schemaArgument}={}){
  const contract=browserActions085[action];
  const requiredWrapperFields=[...contract.required];
  if(action==='dev'&&kind!==undefined&&kind!=='global')requiredWrapperFields.splice(2,0,'tabId');
@@ -65,8 +66,10 @@ export function browserMcpInvocation085(action,{method,kind}={}){
  if(action==='attach')exampleArguments.timeoutMs=45000;
  if(action==='open')Object.assign(exampleArguments,{url:'https://example.test/',navigationTimeoutMs:30000});
  if(['claim','closeOwned','release'].includes(action)||action==='dev'&&kind!=='global')exampleArguments.tabId=1;
- if(action==='dev')exampleArguments.request={method:method??'readPage',
-  options:!method||method==='readPage'?{selector:'main',collectControls:false,urlMode:'path'}:{}};
+ const optionsExample=method==='readProductOffer'?{selector:'article',fields:[{kind:'current-price',selector:'.price'}]}:
+  method==='map053State'?{fields:{layer:{selector:'#selected-layer',read:'text'}}}:
+  !method||method==='readPage'?{selector:'main',collectControls:false,urlMode:'path'}:null;
+ if(action==='dev')exampleArguments.request={method:method??'readPage',options:optionsExample??{}};
  const needsHandle=action==='dev'&&kind==='handle';
  const handleSource=['continueContent','closeContentObservation'].includes(method)?'continuation.handle from the latest observation': 'handle from the method that created or continued this operation';
  if(needsHandle)exampleArguments.request.handle={tabId:exampleArguments.tabId};
@@ -74,6 +77,10 @@ export function browserMcpInvocation085(action,{method,kind}={}){
   tool:'devaiaye_browser',action,...(method?{requestMethod:method}:{}),
   ...(!method?{schemaId:action==='attach'?attachMcpSchemaId085:'browser.'+action}:{}),
   requiredWrapperFields,optionalWrapperFields,exampleArguments,
+  ...(action==='dev'?{
+   exampleKind:optionsExample&&!needsHandle?'example-with-target-placeholders':'request-template',
+   ...(inputSchema&&schemaArgument==='options'&&inputSchema.required?.length?{requiredOptions:[...inputSchema.required]}:{})
+  }:{}),
   ...(needsHandle?{requiredRequestFields:['method','handle'],exampleBindings:{
    'request.handle':'Replace the entire placeholder with the exact '+handleSource+' in this same session. Use its tabId as the wrapper tabId.'
   }}:{}),
@@ -83,5 +90,5 @@ export function browserMcpInvocation085(action,{method,kind}={}){
  };
 }
 export function validateBrowserAction085(a){
- const contract=Object.hasOwn(browserActions085,a.action)?browserActions085[a.action]:null;if(!contract||Object.keys(a).some(k=>!contract.allowed.includes(k))||contract.required.some(k=>a[k]===undefined)||(a.action==='open'&&(a.progressive===true?(a.waitUntil!==undefined||a.navigationTimeoutMs!==undefined):(a.readiness!==undefined||a.dispatchBudgetMs!==undefined))))throw Object.assign(Error('Missing or unrelated fields for this browser action; consult its action contract'),{code:'INVALID_MCP_INPUT',dispatch:'not-attempted',effectUnknown:false});
+ const contract=Object.hasOwn(browserActions085,a.action)?browserActions085[a.action]:null;if(!contract||Object.keys(a).some(k=>!contract.allowed.includes(k))||contract.required.some(k=>a[k]===undefined)||(a.action==='open'&&(a.progressive===true?(a.waitUntil!==undefined||a.navigationTimeoutMs!==undefined||a.background!==undefined):(a.readiness!==undefined||a.dispatchBudgetMs!==undefined))))throw Object.assign(Error('Missing or unrelated fields for this browser action; consult its action contract'),{code:'INVALID_MCP_INPUT',dispatch:'not-attempted',effectUnknown:false});
 }
