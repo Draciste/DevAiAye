@@ -252,9 +252,22 @@ function sampleOffer(request,inspectSource){
     const match=/^["']([^"'\\]{1,128})["']$/u.exec(style.content);
     return match?[match[1]]:[];
    });
-   const prior=field.node.previousElementSibling;
-   const nearbyLabel=prior?visibleText(prior):null;
-   descriptor.roleEvidence={rendered:visibleText(field.node),declaredLabel:declaredRoleLabel(field.node),
+   const rendered=visibleText(field.node);
+   let nearbyLabel=null;
+   for(let price=field.node,depth=0;depth<=2&&price!==card.node;depth++){
+    const sibling=price.previousSibling;
+    const prior=price.previousElementSibling;
+    if(sibling?.nodeType===3&&sibling.length<=80&&sibling.nodeValue.trim()){
+     nearbyLabel=bounded(sibling.nodeValue);break;
+    }
+    if(prior){nearbyLabel=visibleText(prior);break;}
+    const parent=price.parentElement;
+    if(!parent||parent===card.node||parent.childElementCount!==1||rendered.state!=='observed')break;
+    const parentText=visibleText(parent);
+    if(parentText.state!=='observed'||parentText.text.trim()!==rendered.text.trim())break;
+    price=parent;
+   }
+   descriptor.roleEvidence={rendered,declaredLabel:declaredRoleLabel(field.node),
     ...(generated.length?{generated}:{}),...(nearbyLabel?.state==='observed'&&nearbyLabel.text.length<=80?{nearbyLabel:nearbyLabel.text}:{})};
    const style=getComputedStyle(field.node);
    if(field.node.closest('del,s,strike')||style.textDecorationLine.includes('line-through'))descriptor.structuralPriceRole='former';
@@ -345,6 +358,9 @@ const quantityWords=[
 const netTax=/bez\s+(?:dph|vat)|ex(?:cl(?:uding)?)?\.?\s*vat|vat\s+excluded|ohne\s+(?:\d+(?:[.,]\d+)?\s*%\s*)?(?:mwst|ust)\.?\b|\bnetto\b|ekskl\.?\s*moms|hors\s+taxes|\d\s*\p{Sc}\s*HT\b|\bHT\s+\p{Sc}?\s*\d|\b(?:sin|sem)\s+IVA\b|\bIVA\s+esclusa\b/iu;
 const grossTax=/včetně\s+dph|vč\.?\s*dph|vrátane\s+dph|\bs\s+dph|incl(?:uding)?\.?\s*vat|vat\s+included|inkl\.?\s*(?:\d+(?:[.,]\d+)?\s*%\s*)?(?:mwst|moms|ust)\.?\b|\b(?:w\s+tym|z)\s+vat\b|\bbrutto\b|\bT\.?T\.?C\b|toutes\s+taxes\s+comprises|\bIVA\s+inclu(?:s[ao]|id[ao]|íd[ao])\b/iu;
 const taxBases=value=>[netTax.test(value)?'net':null,grossTax.test(value)?'gross':null].filter(Boolean);
+const czechFormerLabel=String.raw`(?:běžná\s+cena|nejnižší\s+cena\s+(?:za|z)\s+(?:(?:posledních|předchozích)\s+)?30\s+d[nň][íiůu](?:\s+před\s+poskytnutím\s+slevy)?)`;
+const adjacentCzechFormer=new RegExp(`^${czechFormerLabel}\\s*[:：]?$`,'iu');
+const inlineCzechFormer=new RegExp(String.raw`(?<!\p{L})${czechFormerLabel}(?!\p{L})`,'iu');
 const unitPattern=String.raw`(\d+(?:[.,]\d+)?)?\s*(kg|g|l|ml|cl|dl|ks|liter|litr|(?:cm|m)[23]|kwh)`;
 const unitRate=new RegExp(String.raw`(?:/\s*|\b(?:pro|za|per|je)\s+)`+unitPattern+String.raw`(?![\p{L}\p{N}])`,'giu');
 const exactUnit=new RegExp('^'+unitPattern+'$','iu');
@@ -400,7 +416,7 @@ function priceRoles(field){
   ...(/\b(?:le|au)\s+kilo\b/iu.test(value)?['1 kg']:[]),
  ]))];
  const adjacentShipping=/^(?:(?:cena|poplatek\s+za)\s+doprav[yu]|versandkosten|lieferkosten|(?:shipping|delivery)\s+(?:cost|fee)|koszty\s+dostawy)\s*[:：]?$/iu.test(label(field.roleEvidence?.nearbyLabel));
- const adjacentFormer=/^(?:běžná\s+cena|nejnižší\s+cena\s+(?:za|z)\s+(?:posledních\s+)?30\s+d[nň][íiůu])\s*[:：]?$/iu.test(label(field.roleEvidence?.nearbyLabel));
+ const adjacentFormer=adjacentCzechFormer.test(label(field.roleEvidence?.nearbyLabel));
  const roles=[...new Set([...(field.structuralPriceRole?[field.structuralPriceRole]:[]),...(adjacentShipping?['shipping']:[]),...(adjacentFormer?['former']:[]),...(conditions.length?['conditional']:[]),...(units.length?['unit']:[]),...[
   ['financing',/payment-option|installment|instalment|monatlich|měsíčně|mesačne|miesięcznie|spl[aá]tk|erste\s+rate|\b(?:rata|rat)\b|\d\s*[×x]\s*[$€£]|\ben\s+\d+\s+fois\b|(?:\/|per\s+|pro\s+|je\s+|za\s+|par\s+|\ba\s+)\s*(?:months?\b|mo\b|mois\b|mesia[cč]\b|měsíc\b|monate?\b|jahr\b|woche\b|years?\b|weeks?\b)/iu],
   ['time-rate',/(?:\/\s*|(?<!\p{L})(?:per|pro|je|za|na|par)\s+)(?:days?|nights?|hours?|den|deň|noc|hodin[auy]|doba|dzien|dzień|dobę|noce?|godzinę|tag(?:e)?|nacht|stunden?|jours?|nuits?|heures?)(?!\p{L})|(?<!\p{L})à\s+la\s+(?:journée|nuit)(?!\p{L})/iu],
@@ -421,7 +437,8 @@ function priceRoles(field){
   ['loyalty-conversion',/(?:za\s+každých|za\s+každ[ée])\s+\d.+(?:bod|penn[ií]k)|[=]\s*\d+\s+.*(?:active\s+beauty|body|bod|punkte?)|\d+\s*(?:kč|€|zł|eur)\s+(?:za|per)\s+(?:bod|point|punkt)/iu],
   ['order-threshold',/minim[aá]ln[íay]\s+(?:hodnota|cena|výška)\s+objedn[aá]vky|mindestbestellwert|minimum\s+order(?:\s+value)?|minimalna\s+wartość\s+zamówienia|minimum\s+d['’]achat/iu],
   ['net',netTax],
-  ['former',/presavingsprice|vergleichspreis|\buvp\b|prix\s+de\s+référence|najniższa\s+cena\s+z\s+ostatnich|(?<!\p{L})(?:běžná\s+cena|nejnižší\s+cena\s+(?:za|z)\s+(?:posledních\s+)?30\s+d[nň][íiůu])(?!\p{L})|\b(?:was|původně|pôvodne)\s+(?:[$€£]|\d)/iu],
+  ['former',inlineCzechFormer],
+  ['former',/presavingsprice|vergleichspreis|\buvp\b|prix\s+de\s+référence|najniższa\s+cena\s+z\s+ostatnich|\b(?:was|původně|pôvodne)\s+(?:[$€£]|\d)/iu],
   ['discount',/(?:^|\s)(?:save|ušetříte|ušetríte|oszczędzasz|économisez)\s+(?:[$€£]|\d)|\d\s*(?:€|£|\$)\s+off\b|mail[-\s]in\s+rebate/iu],
   ['approximate',/^(?:\s*(?:cca|ca\.?|approx\.?|environ)\s+)(?:\p{Sc}\s*)?\d/iu],
   ['lower-bound',/^(?:price\s+)?(?:from|starting at|od|ab|desde|vanaf|à partir de|a partire da)$/iu],
@@ -624,6 +641,10 @@ export const productOfferMethods={
   });
   const prices=Object.fromEntries(priceKinds.filter(kind=>fields.some(field=>field.kind===kind)).map(kind=>{
    const amounts=fields.filter(field=>field.kind===kind);
+   // A selected field containing multiple distinct amounts remains ambiguous.
+   // A nearby label cannot attribute each amount in that field separately.
+   if(kind==='current-price'&&amounts.some(field=>field.priceRoles?.includes('former')&&new Set(field.candidates.map(valueKey)).size===1))
+    return [kind,{state:'role-mismatch',values:[],observedRole:'former'}];
    const declared=new Set(fields.filter(f=>f.kind==='currency-code'&&f.state==='observed'&&amounts.every(amount=>amount.owner===f.owner))
     .map(f=>currencyCode(label(f.text))).filter(Boolean));
    const code=declared.size===1?[...declared][0]:null;
@@ -648,7 +669,8 @@ export const productOfferMethods={
    options:{selector:'body',visibility:'css-visible',collectControls:false,urlMode:'path',maxNodes:500,maxChars:1500},
    reason:'If the card scope is unclear, inspect this bounded view of the current document before selecting another scope. Check separately for loading or a visible access marker.'}:
    {method:'browser.readProductOffer',tabId,reuseClaim:true,options:request,
-    reason:verification?.blockers.includes('offer-owner-unverified')?'Narrow the card to one product or specify offerOwnerSelector. A shared outer container does not establish a shared offer.':
+    reason:prices['current-price']?.state==='role-mismatch'?'Select the current amount separately. The observed former amount remains in its field evidence; request it with kind former-price if needed.':
+     verification?.blockers.includes('offer-owner-unverified')?'Narrow the card to one product or specify offerOwnerSelector. A shared outer container does not establish a shared offer.':
      fields.some(field=>field.candidateState==='native-aria-nested-scope')?
      'The native snapshot has nested entries and no top-level price candidate. Select the intended price node within the same card and read it directly.':
      sample.state==='observed'?'Check the same card and variant. If the displayed locale is known, supply priceLocale. For split amounts, compare explicit major/minor/currency parts or read the price node through native ARIA.':'Check the selected card in the same claimed tab. If the intended card is still loading, re-read only that scope when it is present.'};

@@ -86,6 +86,19 @@ test('live renderer separates textual, price, stock and verification evidence',{
    else assert.equal(verification.state,'matched-requested-evidence',`${source}: ${text}`);
   }
  }
+ await page.locator('article').evaluate(node=>node.insertAdjacentHTML('beforeend',
+  '<div><span>Aktuální cena:</span> <b class="current">2 699 Kč</b></div>'+
+  '<div>Běžná cena: <b class="regular">3 889 Kč</b></div>'+
+  '<div><span>Nejnižší cena za posledních 30 dnů před poskytnutím slevy:</span><span><b class="reference">2 999 Kč</b></span></div>'));
+ const priceOnly=(selector,kind='current-price')=>client.readProductOffer(1,{selector:'article',priceLocale:'cs-CZ',fields:[{kind,selector}]});
+ assert.deepEqual((await priceOnly('.current')).prices['current-price'],{state:'candidate-observed',values:[{amount:'2699',currency:'Kč'}]});
+ for(const [selector,amount] of [['.regular','3889'],['.reference','2999']]){
+  const result=await priceOnly(selector);
+  assert.equal(result.state,'partial');
+  assert.deepEqual(result.prices['current-price'],{state:'role-mismatch',values:[],observedRole:'former'});
+  assert.equal(result.fields[0].candidates[0].amount,amount);
+  assert.deepEqual((await priceOnly(selector,'former-price')).prices['former-price'],{state:'candidate-observed',values:[{amount,currency:'Kč'}]});
+ }
 
  const assess=()=>client.pageReadiness(1,{detail:'compact',watch:false,budgetMs:300});
  await page.evaluate(()=>{document.title='Verifying your browser | OpenReview';document.querySelector('main').innerHTML='<h1>Verifying your browser</h1>';});

@@ -15,11 +15,14 @@ Chrome case exercises a recycled record, an inert control and an unchanged
 cache count with a changed inventory. Offer workflow cases verify whether
 the dependent step actually ran in all three text representations.
 
-The 0.5.42 audit regression additionally checks former-price labels and
+The 0.5.43 audit regression additionally checks former-price labels and
 qualified rates across all three representations, a free-delivery positive
 control, selected-stock record boundaries, UTF-16 spans, an ignorable-text
-placeholder and copied verification prose. It also checks the effect state
-shown at the MCP boundary and catalogue resolution for research documents.
+placeholder and copied verification prose. An observation without verification
+preserves former amounts in their field evidence and rejects the current-price
+summary, while explicitly selecting the former price still works. The suite
+also checks the effect state shown at the MCP boundary and catalogue
+resolution for research documents.
 
 To reproduce the hosted qualification, install Google Chrome, set
 `DEVAIAYE_TEST_RELEASE_ZIP` and `DEVAIAYE_TEST_GUIDE_PACK` to the paths of

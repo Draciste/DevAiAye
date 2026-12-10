@@ -9,6 +9,11 @@ implementation notes and verification records.
 
 ## Local builds and qualification tags
 
+The [0.5.42 qualification tag](https://github.com/Draciste/DevAiAye/tree/v0.5.42)
+was superseded before publication. Its changes ship in
+[0.5.43](docs/releases/0.5.md#v0-5-43), which also separates former amounts
+from an unverified current-price result.
+
 The [0.5.33 qualification tag](https://github.com/Draciste/DevAiAye/tree/v0.5.33)
 was superseded before publication. Its updater changes and the follow-up fix
 for first installation ship in [0.5.34](docs/releases/0.5.md#v0-5-34).
@@ -28,7 +33,7 @@ and [test improvements](docs/releases/0.5.md#v0-5-22) ship in 0.5.23.
 
 | Version | Published (UTC) | Main changes |
 | --- | --- | --- |
-| [0.5.42](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.42) | 2026-12-10 | Improve price, variant, stock and verification evidence. Add text-node spans and exact-document guidance. [Notes](docs/releases/0.5.md#v0-5-42) |
+| [0.5.43](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.43) | 2026-12-10 | Improve price, variant, stock and verification evidence. Add text-node spans and exact-document guidance. [Notes](docs/releases/0.5.md#v0-5-43) |
 | [0.5.41](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.41) | 2026-12-06 | Improve offer admission, record identity, PDF and provider evidence, and data continuation. [Notes](docs/releases/0.5.md#v0-5-41) |
 | [0.5.40](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.40) | 2026-12-06 | Explain MCP concurrency and improve offer qualification, browser evidence, discovery and media clock precision. [Notes](docs/releases/0.5.md#v0-5-40) |
 | [0.5.39](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.39) | 2026-12-05 | Recover owned Chrome tabs after beforeunload and separate dialog, attachment and cleanup evidence. [Notes](docs/releases/0.5.md#v0-5-39) |
