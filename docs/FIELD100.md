@@ -392,3 +392,10 @@ can identify the active node even when its ID is duplicated. Inspect the
 locator evidence and recovery advice before using the ID downstream.
 `relatedContext` can include same-tree
 object references set through `ariaDescribedByElements`, with explicit provenance.
+## Checking offer and document identity
+
+Treat the current offer, former price, delivery cost and buying conditions as separate fields. A unit, currency, tax label or stock quote can describe a neighboring amount or another variant. If the displayed price loses a fractional boundary, `readPage` can deliver `textSegments` (up to 128) as UTF-16 offsets into the returned text. Use those spans to identify the relevant nodes and verify the amount with `readProductOffer` using `price-parts` or `native-aria`. Spans preserve node boundaries and leave the returned text untouched. They do not reconstruct an amount.
+
+For `readProductOffer`, `verifyOffer.minimumStock` accepts `kind` (`branch-stock`, `seller-stock` or `supplier-stock`) and `units`. Point `stockRecordSelector` at the record that owns the count and the observed `stock-source`. Supply the expected variant and source and, for branch stock, the expected `branch` in the same record. A matching displayed count qualifies only that record at the observation time. For a native input radio, `source: "checked-radio"` reads one explicitly selected input's checked value and reports whether it is disabled. Read quantity, branch, checkout total, and availability as separate evidence.
+
+Use the `verify-public-document` recipe to compare requested research records and attached files. Bind the identifier and revision to the actual selected link. Use `urlMode: "raw"` only for known public URLs when their query distinguishes exports. Check the retrieval receipt, byte budget, and format before using the local artifact. A matching name or common Handle can refer to several files.

@@ -265,7 +265,8 @@ export function validateWaitForState(options={}){
 export const workflowSchemas={scrollPage:{type:'object',additionalProperties:false,properties:{id:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,96}$'},selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},rowWitness:{type:'object',additionalProperties:false,required:['selector','keyAttribute'],properties:{selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},keyAttribute:{type:'string',pattern:'^(?:id|aria-rowindex|data-[a-zA-Z0-9_-]{1,64})$'}}},deltaX:{type:'integer',minimum:-100000,maximum:100000},deltaY:{type:'integer',minimum:-100000,maximum:100000},timeoutMs:{type:'integer',minimum:1,maximum:30000},postcondition:postconditionSchema078},anyOf:[{required:['deltaX'],properties:{deltaX:{not:{const:0}}}},{required:['deltaY'],properties:{deltaY:{not:{const:0}}}}]}};
 export function validateReadPageOptions(options={}){
  validateAudit078('readPage',options);
- const {selector:sel='body',target:spec,exclude=[],includeFormValues=false,gridPage=null,collectControls=gridPage===null,maxNodes=10000,maxChars=16000,maxItems=100,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,visualInventory=0,visualTypes,widgetState=false,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw',textBlocks=false,compactWhitespace=false,requireResolved=[]}=options;
+ const {selector:sel='body',target:spec,exclude=[],includeFormValues=false,gridPage=null,collectControls=gridPage===null,maxNodes=10000,maxChars=16000,maxItems=100,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,visualInventory=0,visualTypes,widgetState=false,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw',textBlocks=false,textSegments=0,compactWhitespace=false,requireResolved=[]}=options;
+ if(!Number.isInteger(textSegments)||textSegments<0||textSegments>128||textSegments&&gridPage)throw Object.assign(new Error('textSegments must be 0–128 and requires an unpaged readPage'),{code:'INVALID_REQUEST',dispatch:'not-attempted',effectUnknown:false});
  selector(sel);
  if(!Array.isArray(exclude)||exclude.length>50)throw Error('Invalid exclude');
  exclude.forEach(s=>selector(s,'exclude'));
@@ -285,7 +286,7 @@ export function validateReadPageOptions(options={}){
    visibility,frameOwnerHint,visualContentHint,visualInventory,visualTypes,gridPage,gridBinding,
    widgetState:widgetState||requireResolved.includes('widget')||gridPage===null&&requireResolved.includes('active-option'),
    relatedContext:relatedContext||requireResolved.includes('description'),maxContextNodes,maxContextChars,
-   urlMode,textBlocks,compactWhitespace,requireResolved}};
+   urlMode,textBlocks,textSegments,compactWhitespace,requireResolved}};
 }
 export const workflowMethods={
  async preflight(tabId,options={},guard){
@@ -417,6 +418,7 @@ export const workflowMethods={
   else if(paging)nextSteps.push(paging);
   else if(coverage?.representations?.grid?.complete===false||coverage?.representations?.listbox?.complete===false)nextSteps.push({method:'browser.readPage',reason:'Selected rows or options are incomplete. Review the coverage reasons and inspect a narrower scope or increase the relevant budget.'});
   if(req.relatedContext)nextSteps.push({method:'browser.observeAria',reason:'For the browser-derived accessible name, set the selector for this same control and inspect the ARIA snapshot separately.'});
+  if(coverage?.endReason==='maxItems'&&!req.independentBudgets)nextSteps.push({method:'browser.readPage',reason:'The control limit may also have ended the text scan. Use independentBudgets or collectControls:false with the same scope.'});
   if(result?.visualInventory?.items?.length)nextSteps.push({method:'browser.captureVisual',reason:'Capture the current viewport or target for pixel evidence. Use diagnoseRoutes for passive resource observations.'});
   const output={kind:'page-read',...result,scopeChoice:acquired.scopeChoice,contentTrust:pageContentTrust108(result.text),...(nextSteps.length?{coverage:{...coverage,nextSteps}}:{})};
   if(publicResearch)output.publicResearch={scope:'explicit content locator with navigation exclusions and no form values',personalizedContent:'possible'};

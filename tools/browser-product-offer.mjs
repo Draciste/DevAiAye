@@ -25,6 +25,7 @@ export const productOfferSchema=typedObject({
  accountingNegative:{type:'boolean',description:'Interpret parentheses as negative only for an explicitly established accounting convention.'},
  verifyOffer:typedObject({
   expected:typedObject(Object.fromEntries(evidenceKinds.map(kind=>[kind,{type:'string',minLength:1,maxLength:256}]))),
+  minimumStock:typedObject({kind:{enum:['branch-stock','seller-stock','supplier-stock']},units:{type:'integer',minimum:1,maximum:1000000000}},['kind','units']),
   currencyCode:{type:'string',pattern:'^[A-Z]{3}$'},
   expectedPublicVariant:{type:'string',minLength:1,maxLength:256,description:'Expected value of the explicitly selected public variant query key. It may differ from the displayed variant value.'},
   resumePolicy:{enum:['historical','revalidate'],description:'Revalidate a completed price read before pending workflow dependents resume. Changed or unresolved evidence requires invalidating the earlier read.'},
@@ -34,13 +35,13 @@ export const productOfferSchema=typedObject({
   kind:{enum:[...evidenceKinds,...priceKinds,'discount','order-limit','loyalty-points','seller-stock','supplier-stock','pickup','access-marker']},
   selector:selectorText,
   currencyHint:{type:'string',pattern:'^[A-Z]{3}$',description:'Caller-supplied currency for a price field without a printed currency. Independent currency evidence is still required for verification.'},
-  source:{enum:['rendered-text','native-aria','price-parts','selected-option']},
+  source:{enum:['rendered-text','native-aria','price-parts','selected-option','checked-radio']},
   parts:priceParts
  },['kind','selector']),allOf:[
   {if:{required:['source'],properties:{source:{enum:['price-parts','native-aria']}}},then:{properties:{kind:{enum:priceKinds}}}},
   {if:{required:['source'],properties:{source:{const:'price-parts'}}},then:{required:['parts']},else:{not:{required:['parts']}}},
   {if:{required:['currencyHint']},then:{properties:{kind:{enum:priceKinds},source:{enum:['rendered-text','native-aria']}}}},
-  {if:{required:['source'],properties:{source:{const:'selected-option'}}},then:{properties:{kind:{const:'variant'}}}}
+  {if:{required:['source'],properties:{source:{enum:['selected-option','checked-radio']}}},then:{properties:{kind:{const:'variant'}}}}
  ]}},
  publicVariantQueryKey:{type:'string',maxLength:64,pattern:'^[A-Za-z0-9_.-]+$',description:'One explicitly selected public variant key. Omit for sensitive or unknown query state.'}
 },['selector','fields']);
@@ -58,6 +59,10 @@ export function validateProductOffer(request){
   throw Object.assign(Error('verifyOffer.currencyCode must be a recognized ISO currency'),{code:'INVALID_ARGUMENT',dispatch:'not-attempted',effectUnknown:false});
  if(request.fields.some(field=>field.currencyHint&&!currencyCode(field.currencyHint)))
   throw Object.assign(Error('currencyHint must be a recognized ISO currency'),{code:'INVALID_ARGUMENT',dispatch:'not-attempted',effectUnknown:false});
+ const stock=request.verifyOffer?.minimumStock;
+ const expected=request.verifyOffer?.expected;
+ if(stock&&(!request.stockRecordSelector||!expected?.['stock-source']||!expected.variant||stock.kind==='branch-stock'&&!expected.branch))
+  throw Object.assign(Error('minimumStock requires stockRecordSelector, expected variant and stock-source, and the expected branch for branch stock'),{code:'INVALID_ARGUMENT',dispatch:'not-attempted',effectUnknown:false});
  return request;
 }
 
@@ -226,7 +231,7 @@ function sampleOffer(request,inspectSource){
   const field=select(card.node,selector);
   if(!field.node)return {...descriptor,...field};
   descriptor.owner=ownerFor(field.node);
-  if(['branch','branch-stock','stock-source','fulfilment','pickup'].includes(kind)){
+  if(['branch','branch-stock','stock-source','fulfilment','pickup','seller-stock','supplier-stock'].includes(kind)){
    descriptor.stockRecord=stockRecordFor(field.node);
    if(kind==='branch-stock'){
     const adjacent=field.node.previousElementSibling?visibleText(field.node.previousElementSibling):null;
@@ -268,6 +273,14 @@ function sampleOffer(request,inspectSource){
    if(option.value.length>256)return {...descriptor,state:'field-text-limit'};
    return {...descriptor,...bounded(option.label),selectedValue:option.value};
   }
+  if(source==='checked-radio'){
+   const radio=field.node;
+   if(radio.tagName!=='INPUT'||radio.type!=='radio'||!radio.checked||!radio.hasAttribute('value'))return {...descriptor,state:'checked-radio-unavailable'};
+   const controlLabel=declaredRoleLabel(radio);
+   if(!visible(radio)&&controlLabel.state!=='observed')return {...descriptor,state:'not-css-visible'};
+   if(!radio.value.trim()||radio.value.length>256)return {...descriptor,state:'field-text-limit'};
+   return {...descriptor,...bounded(controlLabel.text??radio.value),selectedValue:radio.value,controlDisabled:radio.matches(':disabled')};
+  }
   if(source==='price-parts'){
    const fragments={};
    for(const [part,selector] of Object.entries(parts)){
@@ -306,6 +319,7 @@ const membershipTerm=/\bmember(?:s\s+only|\s+price|ship)\b|\bclubcard\s+price\b|
 const label=(s='')=>s.normalize('NFKC').replace(/\s+/gu,' ').trim();
 const couponCode=new RegExp(String.raw`(?:${couponTerm.source})\s*[:=]?\s*(?<code>[\p{L}\d_-]{2,64})(?![\p{L}\d_.,-]|\s*\p{Sc})`,'giu');
 const quantityConditions=[
+ /(?:při\s+odběru|pri\s+odbere)\s+(?:(?:nejméně|najmenej|minimálně|minimálne|min\.)\s+)?(\d+)\s*(ks|kus\p{L}*)(?![\p{L}\p{N}])/iu,
  /(?:při\s+koupi|pri\s+kúpe|\bod)\s+(\d+)\s*(ks|kus\p{L}*)(?![\p{L}\p{N}])/iu,
  /(?:when you buy|with purchase of)\s+(\d+)(?![\d.,])(?:\s+(items?|packs?))?/iu,
  /\bab\s+(\d+)\s+(packungen?|stück|tassen?|becher|flaschen?|dosen?)(?!\p{L})/iu,
@@ -314,7 +328,7 @@ const quantityConditions=[
 ];
 const eligibilityTerm=/pouze\s+pro\s+(?:zaměstnance|nové\s+zákazníky)|nur\s+für\s+mitarbeiter|employees\s+only|first\s+order\s+only|new\s+customers\s+only|aux\s+titulaires\s+d(?:e\s+|['’])(?:une\s+|la\s+)?carte/iu;
 const localMembership=/(?<!\p{L})pro\s+členy\s+(?:[\p{L}\p{N}-]+\s+)?klubu(?!\p{L})/iu;
-const localEligibility=/(?<!\p{L})(?:platí\s+pouze\s+s\s+(?:mobilní\s+)?aplikací|při\s+osobním\s+odběru)(?!\p{L})/iu;
+const localEligibility=/(?<!\p{L})(?:(?:platí\s+pouze\s+)?s\s+(?:mobilní\s+)?aplikací|pro\s+držitele\s+karty|při\s+osobním\s+odběru)(?!\p{L})/iu;
 const wordQuantity=new Map(Object.entries({
  dvě:2,dvou:2,tři:3,tří:3,čtyři:4,čtyř:4,pět:5,pěti:5,
  dva:2,dvoch:2,tri:3,troch:3,štyri:4,štyroch:4,päť:5,piatich:5,
@@ -329,9 +343,9 @@ const quantityWords=[
  /przy\s+zakupie\s+(\p{L}+)\s+(sztuk\p{L}*|opakowa\p{L}+)(?!\p{L})/giu,
 ];
 const netTax=/bez\s+(?:dph|vat)|ex(?:cl(?:uding)?)?\.?\s*vat|vat\s+excluded|ohne\s+(?:\d+(?:[.,]\d+)?\s*%\s*)?(?:mwst|ust)\.?\b|\bnetto\b|ekskl\.?\s*moms|hors\s+taxes|\d\s*\p{Sc}\s*HT\b|\bHT\s+\p{Sc}?\s*\d|\b(?:sin|sem)\s+IVA\b|\bIVA\s+esclusa\b/iu;
-const grossTax=/včetně\s+dph|vč\.?\s*dph|vrátane\s+dph|\bs\s+dph|incl(?:uding)?\.?\s*vat|vat\s+included|inkl\.?\s*(?:\d+(?:[.,]\d+)?\s*%\s*)?(?:mwst|moms|ust)\.?\b|\b(?:w\s+tym|z)\s+vat\b|\bbrutto\b|\bT\.?T\.?C\b|toutes\s+taxes\s+comprises|\bIVA\s+inclu[sd][ao]\b/iu;
+const grossTax=/včetně\s+dph|vč\.?\s*dph|vrátane\s+dph|\bs\s+dph|incl(?:uding)?\.?\s*vat|vat\s+included|inkl\.?\s*(?:\d+(?:[.,]\d+)?\s*%\s*)?(?:mwst|moms|ust)\.?\b|\b(?:w\s+tym|z)\s+vat\b|\bbrutto\b|\bT\.?T\.?C\b|toutes\s+taxes\s+comprises|\bIVA\s+inclu(?:s[ao]|id[ao]|íd[ao])\b/iu;
 const taxBases=value=>[netTax.test(value)?'net':null,grossTax.test(value)?'gross':null].filter(Boolean);
-const unitPattern=String.raw`(\d+(?:[.,]\d+)?)?\s*(kg|g|l|ml|cl|ks|liter|litr|(?:cm|m)[23]|kwh)`;
+const unitPattern=String.raw`(\d+(?:[.,]\d+)?)?\s*(kg|g|l|ml|cl|dl|ks|liter|litr|(?:cm|m)[23]|kwh)`;
 const unitRate=new RegExp(String.raw`(?:/\s*|\b(?:pro|za|per|je)\s+)`+unitPattern+String.raw`(?![\p{L}\p{N}])`,'giu');
 const exactUnit=new RegExp('^'+unitPattern+'$','iu');
 function normalizedUnit(match){
@@ -340,10 +354,13 @@ function normalizedUnit(match){
  const count=(match[1]??'1').replace(',','.').replace(/^0+(?=\d)/u,'').replace(/(\.\d*?)0+$/u,'$1').replace(/\.$/u,'');
  return `${count} ${['liter','litr'].includes(name)?'l':name}`;
 }
-const deliveryTerm=/(?<![\p{L}\p{N}])(?:shipping|delivery|versand(?:kosten|gebühr(?:en)?)?|lieferkosten|doprav[ayu]|doručen[íi]e?|poštovné\s+a\s+balné|dostawa|koszty\s+dostawy|livraison|frais\s+de\s+port)(?![\p{L}\p{N}])/iu;
+const deliveryTerm=/(?<![\p{L}\p{N}])(?:shipping|delivery|versand(?:kosten|gebühr(?:en)?)?|lieferkosten|doprav[ayu]|doručen[íi]e?|poštovné\s+a\s+balné|za\s+zaslání|dostawa|koszty\s+dostawy|livraison|frais\s+de\s+port)(?![\p{L}\p{N}])/iu;
 const includedDelivery=/(?<![\p{L}\p{N}])(?:(?:inkl(?:usive)?[.\s]+|einschließlich\s+)(?:versand(?:kosten)?|lieferkosten)|(?:including|incl[.]?)\s+(?:shipping|delivery)|(?:shipping|delivery)\s+included|(?:včetně|vrátane)\s+(?:dopravy|doručení|doručenia)|(?:doprava|doručen[íi]e?)\s+v\s+cen[ěe]|dostawa\s+w\s+cenie|livraison\s+incluse)(?![\p{L}\p{N}])/giu;
 const excludedDelivery=/(?<![\p{L}\p{N}])(?:(?:zzgl[.]?|zuzüglich|excl(?:uding)?[.]?|plus)\s+(?:shipping|delivery|versand(?:kosten)?|lieferkosten)|bez\s+(?:dopravy|doručení|doručenia)|hors\s+livraison)(?![\p{L}\p{N}])/giu;
 function withoutDeliveryClause(value){
+ // Remove only a standalone benefit. A label such as "shipping fee 8 €"
+ // must still describe the amount even if another benefit appears nearby.
+ value=value.replace(/(?:^|\s+[·•|]\s+)(?:doprava\s+zdarma|free\s+shipping|kostenloser\s+versand|darmowa\s+dostawa|livraison\s+gratuite)(?=\s*(?:"?$|[·•|]))/giu,' ');
  const included=value.replace(includedDelivery,' ');
  const excluded=value.replace(excludedDelivery,' ');
  return included!==value&&excluded!==value?value:included!==value?included:excluded;
@@ -383,9 +400,10 @@ function priceRoles(field){
   ...(/\b(?:le|au)\s+kilo\b/iu.test(value)?['1 kg']:[]),
  ]))];
  const adjacentShipping=/^(?:(?:cena|poplatek\s+za)\s+doprav[yu]|versandkosten|lieferkosten|(?:shipping|delivery)\s+(?:cost|fee)|koszty\s+dostawy)\s*[:：]?$/iu.test(label(field.roleEvidence?.nearbyLabel));
- const roles=[...new Set([...(field.structuralPriceRole?[field.structuralPriceRole]:[]),...(adjacentShipping?['shipping']:[]),...(conditions.length?['conditional']:[]),...(units.length?['unit']:[]),...[
+ const adjacentFormer=/^(?:běžná\s+cena|nejnižší\s+cena\s+(?:za|z)\s+(?:posledních\s+)?30\s+d[nň][íiůu])\s*[:：]?$/iu.test(label(field.roleEvidence?.nearbyLabel));
+ const roles=[...new Set([...(field.structuralPriceRole?[field.structuralPriceRole]:[]),...(adjacentShipping?['shipping']:[]),...(adjacentFormer?['former']:[]),...(conditions.length?['conditional']:[]),...(units.length?['unit']:[]),...[
   ['financing',/payment-option|installment|instalment|monatlich|měsíčně|mesačne|miesięcznie|spl[aá]tk|erste\s+rate|\b(?:rata|rat)\b|\d\s*[×x]\s*[$€£]|\ben\s+\d+\s+fois\b|(?:\/|per\s+|pro\s+|je\s+|za\s+|par\s+|\ba\s+)\s*(?:months?\b|mo\b|mois\b|mesia[cč]\b|měsíc\b|monate?\b|jahr\b|woche\b|years?\b|weeks?\b)/iu],
-  ['time-rate',/(?:\/\s*|(?<!\p{L})(?:per|pro|je|za|par)\s+)(?:days?|nights?|hours?|den|deň|noc|hodin[auy]|doba|dzien|dzień|dobę|noce?|godzinę|tag(?:e)?|nacht|stunden?|jours?|nuits?|heures?)(?!\p{L})/iu],
+  ['time-rate',/(?:\/\s*|(?<!\p{L})(?:per|pro|je|za|na|par)\s+)(?:days?|nights?|hours?|den|deň|noc|hodin[auy]|doba|dzien|dzień|dobę|noce?|godzinę|tag(?:e)?|nacht|stunden?|jours?|nuits?|heures?)(?!\p{L})|(?<!\p{L})à\s+la\s+(?:journée|nuit)(?!\p{L})/iu],
   ['person-rate',/(?:\/\s*|(?<!\p{L})(?:per|pro|je|za|par)\s+)(?:persons?|people|guests?|osob[ęuay]|personen?|personnes?)(?!\p{L})/iu],
   ['trade-in',/po\s+(?:výkupu\s+starého|odkupie\s+starego)|(?:nur\s+)?bei\s+inzahlungnahme|avec\s+reprise\s+de\s+votre|after\s+trade[- ]in/iu],
   ['trade-in',/(?:cena\s+s\s+výkupním\s+bonusem|sleva\s+při\s+vrácení\s+starého\s+zařízení)/iu],
@@ -393,8 +411,8 @@ function priceRoles(field){
   ['cashback',/\bcena\s+s\s+cashback\b/iu],
   ['rental',/(?<!\p{L})(?:pronajmout\s+za|cena\s+pronájmu)(?!\p{L})/iu],
   ['time-rate',/(?:\/\s*|(?<!\p{L})(?:per|pro|je|za|par)\s+)(?:\d+(?:[.,]\d+)?\s*)?(?:noc|nacht|minut[auy]?|min\.?|hodin[auy]|h)(?![\p{L}\p{N}])|\bbilled\s+daily\b/iu],
-  ['person-rate',/(?<!\p{L})(?:p\.p\.(?!\p{L})|(?:per|pour|na|za)\s+(?:1\s+)?(?:adults?|personnes?|osob[ęuay])(?!\p{L}))/iu],
-  ['preorder',/pendant\s+la\s+précommande|pre[- ]order\s+(?:price|only)|nur\s+bei\s+vorbestellung|pouze\s+(?:při\s+předobjednávce|na\s+předobjednávku)/iu],
+  ['person-rate',/(?<!\p{L})(?:p\.\s*p\.(?!\p{L})|(?:per|pour|na|za)\s+(?:1\s+)?(?:adults?|personnes?|osob[ęuay])(?!\p{L}))/iu],
+  ['preorder',/pendant\s+la\s+précommande|pre[- ]order\s+(?:price|only)|nur\s+bei\s+vorbestellung|pouze\s+(?:při\s+předobjednávce|na\s+předobjednávku)|cena\s+při\s+předobjedn[aá]n[íi]/iu],
   ['shipping',deliveryTerm],
   ['deposit',/(?<!\p{L})(?:pfand(?:betrag)?|anzahlung|deposit|záloha|kauce|kaucia|kaucja|acompte|dépôt\s+de\s+garantie)(?!\p{L})/iu],
   ['credit',/(?<!\p{L})(?:počáteční\s+kredit|počiatočný\s+kredit|startguthaben|initial\s+credit|store\s+credit)(?!\p{L})/iu],
@@ -403,7 +421,7 @@ function priceRoles(field){
   ['loyalty-conversion',/(?:za\s+každých|za\s+každ[ée])\s+\d.+(?:bod|penn[ií]k)|[=]\s*\d+\s+.*(?:active\s+beauty|body|bod|punkte?)|\d+\s*(?:kč|€|zł|eur)\s+(?:za|per)\s+(?:bod|point|punkt)/iu],
   ['order-threshold',/minim[aá]ln[íay]\s+(?:hodnota|cena|výška)\s+objedn[aá]vky|mindestbestellwert|minimum\s+order(?:\s+value)?|minimalna\s+wartość\s+zamówienia|minimum\s+d['’]achat/iu],
   ['net',netTax],
-  ['former',/presavingsprice|vergleichspreis|\buvp\b|prix\s+de\s+référence|najniższa\s+cena\s+z\s+ostatnich|\b(?:was|původně|pôvodne)\s+(?:[$€£]|\d)/iu],
+  ['former',/presavingsprice|vergleichspreis|\buvp\b|prix\s+de\s+référence|najniższa\s+cena\s+z\s+ostatnich|(?<!\p{L})(?:běžná\s+cena|nejnižší\s+cena\s+(?:za|z)\s+(?:posledních\s+)?30\s+d[nň][íiůu])(?!\p{L})|\b(?:was|původně|pôvodne)\s+(?:[$€£]|\d)/iu],
   ['discount',/(?:^|\s)(?:save|ušetříte|ušetríte|oszczędzasz|économisez)\s+(?:[$€£]|\d)|\d\s*(?:€|£|\$)\s+off\b|mail[-\s]in\s+rebate/iu],
   ['approximate',/^(?:\s*(?:cca|ca\.?|approx\.?|environ)\s+)(?:\p{Sc}\s*)?\d/iu],
   ['lower-bound',/^(?:price\s+)?(?:from|starting at|od|ab|desde|vanaf|à partir de|a partire da)$/iu],
@@ -423,6 +441,20 @@ function agreesWithPriceConditions(selected, expected){
  // cannot establish that value or override a contradictory specific one.
  return expected.every(term=>selected.some(item=>matches(item,term)))&&selected.every(item=>
   expected.some(term=>matches(item,term)||item.kind===term.kind&&item.value===null));
+}
+function verifyMinimumStock(stock,fields,owners,expected){
+ const quantities=fields.filter(field=>field.kind===stock.kind);
+ const evidence=fields.filter(field=>['stock-source',...(stock.kind==='branch-stock'?['branch']:[])].includes(field.kind));
+ const [quantity]=quantities;
+ const sameRecord=field=>field.state==='observed'&&owners.has(field.owner)&&field.stockRecord===quantity.stockRecord;
+ const amount=quantity?.state==='observed'?/^(\d{1,10})\s*(?:ks|kus(?:y|ů|ov)?|szt\.?|stück|pcs\.?|units?|pièces?)$/iu.exec(label(quantity.text)):null;
+ const recordVerified=quantities.length===1&&quantity.stockRecord!=null&&owners.size===1&&owners.has(quantity.owner)&&
+  evidence.length>0&&evidence.every(field=>sameRecord(field)&&label(field.text)===label(expected[field.kind]))&&
+  evidence.some(field=>field.kind==='stock-source')&&
+  (stock.kind!=='branch-stock'||evidence.some(field=>field.kind==='branch')&&quantity.stockSourceHint!=='outside-branch');
+ const observedUnits=amount?Number(amount[1]):null;
+ return {kind:'minimum-stock',stockKind:stock.kind,minimumUnits:stock.units,observedUnits,
+  state:!amount||!recordVerified?'unverified':observedUnits>=stock.units?'matched':'insufficient'};
 }
 function verifyOffer(request,fields,price,publicVariant){
  const expected=request.expected??{};
@@ -451,6 +483,12 @@ function verifyOffer(request,fields,price,publicVariant){
   if(!checks.some(check=>check.kind==='branch'&&check.state==='matched')||
      records.size!==1||records.has(null)||records.has(undefined))blockers.push('branch-stock-record-unverified');
   if(relevant.some(field=>field.stockSourceHint==='outside-branch'))blockers.push('branch-stock-source-conflict');
+ }
+ if(request.minimumStock){
+  const check=verifyMinimumStock(request.minimumStock,fields,owners,expected);
+  checks.push(check);
+  if(check.state!=='matched')blockers.push(`minimum-stock-${check.state}`);
+  if(fields.some(field=>field.kind==='variant'&&field.controlDisabled===true))blockers.push('variant-control-disabled');
  }
  const roles=new Set(amounts.flatMap(f=>f.priceRoles??[]));
  if(amounts.some(f=>f.priceFragment))blockers.push('price-fragment');
@@ -508,7 +546,7 @@ export function comparableOfferSnapshot(offer){
   const text=label(field.selectedValue??field.text);
   const parsed=field.kind==='delivery-charge'&&field.state==='observed'?priceCandidates({...field,text}):null;
   const value=parsed?.candidates.length===1&&!parsed.unresolved?valueKey(parsed.candidates[0]):text;
-  return [field.kind,field.state,value,field.stockSourceHint??null];
+  return [field.kind,field.state,value,field.stockSourceHint??null,field.controlDisabled??null];
  });
  const terms=fields.filter(field=>field.kind==='current-price').map(field=>[
   field.shipping??null,ordered(field.priceConditions??[]),ordered(field.priceConditionEvidence??[]),

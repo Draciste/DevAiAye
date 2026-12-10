@@ -552,7 +552,9 @@ export const routineMethods={
   }
   const counts={completed:0,uncertain:0,'not-attempted':0};for(const result of results)counts[result.state]++;
   const status=counts.uncertain?'uncertain':counts.completed===results.length?'completed':counts.completed?'partial':'not-attempted';
-  return {kind:'form-batch',batchId,results,status,counts,stopCode,valueVerification,atomic:false,applicationValidation:'not-checked',meaning:'Command, source and value are separate observations. A matched value does not prove application acceptance or persistence. Reconcile before any replay.'};
+  const sourceRecovery=stopCode==='FORM_SOURCE_CHANGED_AFTER_DISPATCH'||stopCode==='FORM_SOURCE_UNVERIFIED_AFTER_DISPATCH'?
+   {state:'observe-original-tab',remainingFields:counts['not-attempted'],next:'Verify the current document, intended form and the last attempted field on the original claimed tab. If the intended form and its current state are established, make a fresh request for the outstanding fields only.'}:null;
+  return {kind:'form-batch',batchId,results,status,counts,stopCode,valueVerification,atomic:false,applicationValidation:'not-checked',...(sourceRecovery?{sourceRecovery}:{}),meaning:'Command, source and value are separate observations. A matched value does not prove application acceptance or persistence. Reconcile before any replay.'};
  },
  async armDialog(tabId,{ttlMs=300000}={}){
   integer(ttlMs,'ttlMs',3600000);
@@ -611,7 +613,14 @@ export function routineValidate(name,value){
  const schema=routineSchemas[name];if(!schema)throw Error('Unknown routine method');
  if(!ajv){const Ajv=requireRuntime('ajv');ajv=new Ajv({strict:false,allErrors:true});}
  let validate=compiled.get(name);if(!validate){validate=ajv.compile(schema);compiled.set(name,validate);}
- if(!validate(value)){const e=Error('Invalid '+name+' input');e.code='INVALID_REQUEST';e.validationErrors=(validate.errors||[]).map(({instancePath,keyword})=>({instancePath,keyword}));throw e;}
+ if(!validate(value)){
+  const error=new Error(`Invalid ${name} input`);
+  error.code='INVALID_REQUEST';
+  error.dispatch='not-attempted';
+  error.effectUnknown=false;
+  error.validationErrors=(validate.errors||[]).map(({instancePath,keyword})=>({instancePath,keyword}));
+  throw error;
+ }
  return value;
 }
 export const routineValidators=Object.freeze(Object.fromEntries(routineMethodNames.map(name=>[name,value=>routineValidate(name,value)])));

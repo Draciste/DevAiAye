@@ -10,7 +10,7 @@ export const fieldRuntimeSource=`((request,root)=>(${fieldRuntime.toString()})(r
 
 // Runs in the page: never builds whole-region text before applying bounds.
 export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
- const {selector,exclude,maxNodes,maxChars,maxItems,includeFormValues,collectControls=true,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,visualInventory=0,visualTypes,gridPage=null,gridBinding,widgetState=false,listboxOptions=false,activeOptionId=null,activeOptionElement=null,controlledGridSource=null,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw',textBlocks=false,compactWhitespace=false,requireResolved=[],tableInventory=false,linkContext=false}=request;
+ const {selector,exclude,maxNodes,maxChars,maxItems,includeFormValues,collectControls=true,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,visualInventory=0,visualTypes,gridPage=null,gridBinding,widgetState=false,listboxOptions=false,activeOptionId=null,activeOptionElement=null,controlledGridSource=null,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw',textBlocks=false,textSegments=0,compactWhitespace=false,requireResolved=[],tableInventory=false,linkContext=false}=request;
  let root=suppliedRoot;
  if(!root)try{root=document.querySelector(selector);}catch{return {error:'invalid_selector',selectorField:'selector'};}
  for(const [index,s] of exclude.entries())try{document.querySelector(s);}catch{return {error:'invalid_selector',selectorField:'exclude/'+index};}
@@ -232,6 +232,18 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
  const blockTags=/^(?:A|ARTICLE|ASIDE|BLOCKQUOTE|BUTTON|DD|DIV|DL|DT|FIGCAPTION|FIGURE|FOOTER|H[1-6]|HEADER|LI|MAIN|NAV|OL|P|PRE|SECTION|SUMMARY|TD|TH|UL)$/;
  const blockOwners=textBlocks?new WeakMap():null;
  let previousBlock=null,pendingBreaks=0;
+ const spans=[];
+ let spanLimitReached=false;
+ let textOffset=0;
+ function appendText(part,fromTextNode=false){
+  if(!part)return;
+  if(textSegments&&fromTextNode){
+   if(spans.length<textSegments)spans.push({start:textOffset,end:textOffset+part.length});
+   else spanLimitReached=true;
+  }
+  textParts.push(part);
+  textOffset+=part.length;
+ }
  const scopedBreaks=new WeakMap(),whitespacePolicy=new WeakMap();
  function compactText(raw,afterSpace){
   let output='',length=0;
@@ -520,12 +532,12 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
      let separator='';
      if(textBlocks&&/\S/.test(raw.slice(0,remaining(true)))){
       const owner=blockOwner(p);
-      if(pendingBreaks){separator=clip('\n'.repeat(pendingBreaks),true);textParts.push(separator);pendingBreaks=0;}
-      else if(previousBlock&&owner!==previousBlock&&!/\s$/.test(textParts.at(-1)??'')&&!/^\s/.test(raw))textParts.push(clip('\n',true));
+      if(pendingBreaks){separator=clip('\n'.repeat(pendingBreaks),true);appendText(separator);pendingBreaks=0;}
+      else if(previousBlock&&owner!==previousBlock&&!/\s$/.test(textParts.at(-1)??'')&&!/^\s/.test(raw))appendText(clip('\n',true));
       previousBlock=owner;
      }
      const v=clip(raw,true);
-     if(v)textParts.push(v);
+     appendText(v,true);
      if(cell){cell.text+=(breaks?separator.slice(-breaks):'')+v;if(v!==raw||breaks>separator.length)gridTextOmitted=true;}
     }
    }
@@ -589,7 +601,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
   if(node===root)break;node=node?.nextSibling;
  }
  if(textBlocks&&!gridPage&&pendingBreaks){
-  textParts.push(clip('\n'.repeat(pendingBreaks),true));
+  appendText(clip('\n'.repeat(pendingBreaks),true));
   if(textOmitted&&endReason==='end-of-scope'&&!independentBudgets)endReason='maxChars';
  }
  if(gridPage?.cursor&&!cursorMatched)return {error:endReason==='maxNodes'||!witnessComplete?'grid_continuation_unverified':'grid_continuation_changed'};
@@ -737,7 +749,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
      activeElementIdentity:'same observed target node in the current document realm'}:{}),liveElementIdentity:'unverified'},...(nextOffset!==null&&(!gridScope||nextPrefix===null)?{cursorUnavailable:'witness-budget'}:{})}:{}),
   ...(gridTruncated?{continuationUnavailable:'incomplete-page',reasons:gridReasons}:moreRows&&nextOffset===null?{continuationUnavailable:'offset-limit'}:{}),
   completeWithinPage:!gridTruncated,scope:listbox?'Ordered DOM options under the selected listbox. Labels are DOM text or aria-label. Only mounted options and local ARIA state are observed.':'Ordered eligible DOM rows within the selected scope and visibility policy. Reuse the same scope/options on continuation. Same-document mutations may change row order. Virtual or server-side rows were not enumerated.'}}:{};
- const inventory=visualInventory?{visualInventory:{items:visuals,complete:!visualOmitted&&!traversalStop,
+ const inventory=visualInventory?{visualInventory:{items:visuals,complete:!visualOmitted&&!traversalStop,...(visualTypes?{selectedTypes:visualTypes}:{}),
   reasons:[...(visualOmitted?['item-limit']:[]),...(traversalStop?[traversalStop]:[])],
   scope:'Selected light DOM. CSS viewport boxes and canvas backing dimensions are separate observations. Painted pixels, loaded resources and interaction are unverified.'}}:{};
  let httpStatus;
@@ -749,7 +761,10 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
     httpStatus=entry.responseStatus;
   }catch{}
  }
- return {identity:sourceIdentity,...(httpStatus!==undefined?{navigationTiming:{status:httpStatus,source:'current-document-navigation-timing'}}:{}),text:textParts.join(''),...grid,...pagination,...inventory,...(listbox?{listboxOptions:optionRows,listboxActiveReference:activeReference,...(activeOption?{activeOption}:{})}:{}),...(widget?{widget}:{}),items,...(relatedContext?{relatedContext:context}:{}),coverage:{visited,chars,truncated:truncated||gridStructure&&gridTruncated,representations,...(requireResolved.length?{required}:{}),omissions:['excluded nodes','script/style/template','password values','child frames','shadow roots'],formValues:includeFormValues?'included except passwords':'omitted',endReason,...urlCoverage, ...(independentBudgets?{textChars,controlChars,controlsOmitted,textOmitted,budgetPolicy:'independent text and control character budgets; maxItems bounds controls and each requested grid collection'}:{}),...(textBlocks?{textBoundaries:'Newlines between observed DOM blocks and controls, preserving explicit HTML line breaks within budget.'}:{}),...(compactWhitespace?{whitespace:'HTML whitespace runs compacted outside computed preformatted text.'}:{}),textPolicy:visibility==='dom'?'DOM text, including hidden text':'CSS layout-visible approximation including selected-root ancestors and closed details; aria-hidden and inert do not establish visual hiding; viewport intersection, occlusion, opacity, content-visibility:auto and accessibility are not established',...visualHint,...(frameOwnerHint?{frameOwnerHint:{count:frameOwners,layoutVisibleCount:visibleFrameOwners,scope:'visited selected DOM under current exclusion and visibility policy only',complete:endReason==='end-of-scope',nextMethods:[{method:'frameSummary',surface:'library and developer feature'},{method:'targetGraph',surface:'library and developer feature'},{method:'inspectFrames',surface:'library and developer feature'}],limits:'Counts do not bind owners to frames or establish frame content, accessibility, viewport intersection or OOPIF coverage.'}}:{})}};
+ const text=textParts.join('');
+ const textSegmentResult=textSegments?{textSegments:{spans,offsetUnit:'utf16-code-unit',complete:!spanLimitReached&&!textOmitted&&!traversalStop}}:{};
+ const noSubstantiveText=text.length>0&&/^[\s\p{Default_Ignorable_Code_Point}]+$/u.test(text);
+ return {identity:sourceIdentity,...(httpStatus!==undefined?{navigationTiming:{status:httpStatus,source:'current-document-navigation-timing'}}:{}),text,...textSegmentResult,...(noSubstantiveText?{textSignal:'whitespace-or-default-ignorable-only'}:{}),...grid,...pagination,...inventory,...(listbox?{listboxOptions:optionRows,listboxActiveReference:activeReference,...(activeOption?{activeOption}:{})}:{}),...(widget?{widget}:{}),items,...(relatedContext?{relatedContext:context}:{}),coverage:{visited,chars,truncated:truncated||gridStructure&&gridTruncated,representations,...(requireResolved.length?{required}:{}),omissions:['excluded nodes','script/style/template','password values','child frames','shadow roots'],formValues:includeFormValues?'included except passwords':'omitted',endReason,...urlCoverage, ...(independentBudgets?{textChars,controlChars,controlsOmitted,textOmitted,budgetPolicy:'independent text and control character budgets; maxItems bounds controls and each requested grid collection'}:{}),...(textBlocks?{textBoundaries:'Newlines between observed DOM blocks and controls, preserving explicit HTML line breaks within budget.'}:{}),...(compactWhitespace?{whitespace:'HTML whitespace runs compacted outside computed preformatted text.'}:{}),textPolicy:visibility==='dom'?'DOM text, including hidden text':'CSS layout-visible approximation including selected-root ancestors and closed details; aria-hidden and inert do not establish visual hiding; viewport intersection, occlusion, opacity, content-visibility:auto and accessibility are not established',...visualHint,...(frameOwnerHint?{frameOwnerHint:{count:frameOwners,layoutVisibleCount:visibleFrameOwners,scope:'visited selected DOM under current exclusion and visibility policy only',complete:endReason==='end-of-scope',nextMethods:[{method:'frameSummary',surface:'library and developer feature'},{method:'targetGraph',surface:'library and developer feature'},{method:'inspectFrames',surface:'library and developer feature'}],limits:'Counts do not bind owners to frames or establish frame content, accessibility, viewport intersection or OOPIF coverage.'}}:{})}};
 }
 
 // Serialized into the page. Conservative rendered-text policy, not an accessibility tree.

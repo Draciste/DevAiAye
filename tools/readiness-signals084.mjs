@@ -43,13 +43,14 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
   }else if(entry)navigationTiming={...navigationTiming,reason:'navigation-entry-url-mismatch'};
  }catch{}
  const title=typeof document.title==='string'&&document.title.length<=256?document.title.trim():'';
- const titleLanguage=verification.phrase('title',title);
+ const titleLanguage=verification.phrase('title',title)??verification.phrase('status',title.split(/\s+[|–—]\s+/u,1)[0]);
  const providerPath=verification.route(before.url);
  // Leave room for an interstitial observation even if ordinary hints fill up.
  const recordHint=hint=>{if(!hints.some(item=>item.kind===hint.kind&&item.basis?.provider===hint.basis?.provider&&
   item.basis?.surface===hint.basis?.surface&&item.basis?.language===hint.basis?.language))hints.push(hint);};
  const walker=document.documentElement?document.createTreeWalker(document.documentElement,NodeFilter.SHOW_ELEMENT):null;
  let node=document.documentElement,marketSelection=false,clientWarning=false,clientWarningBrand=false,loginHeading=false;
+ let anubisCredit=false,anubisDenied=false;
  const passwordForms=new Set(),identityForms=new Set();
  function interstitialLabel(element){
   const text=[];
@@ -71,6 +72,12 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
    for(const k of markerKeys)if(markers[k]&&node.matches(p.markers[k])){const m=markers[k];m.count++;if(m.count<=20){const v=visibleTextPredicate(node);if(v.visible)m.matched=true;if(v.incomplete)m.incomplete=true;}else m.incomplete=true;}
   }catch{invalidSelector=true;reason='selector-or-sample-error';break;}
   const tag=String(node.tagName||'').toLowerCase();
+  if((!anubisCredit||!anubisDenied)&&['h1','h2','p'].includes(tag)&&node.closest('main')&&
+     !node.closest('blockquote,q,pre,code,article')&&verification.visible(node)){
+   const label=interstitialLabel(node);
+   if(/^(?:protected by anubis from techaro|chráněno pomocí anubis od techaro)[.!]?$/iu.test(label))anubisCredit=true;
+   if(/^(?:access denied(?:: error code(?: [\w-]+)?)?|přístup zamítnut)[.!]?$/iu.test(label))anubisDenied=true;
+  }
   if((!marketSelection||!clientWarning||!clientWarningBrand||!loginHeading)&&node.matches('h1,h2,[role="heading"],[role="alert"]')&&verification.visible(node)){
    const label=interstitialLabel(node);
    if(/^(?:choose|select)(?: your| a)? (?:country|region)(?: or region)?[.!:]?$/iu.test(label)||
@@ -112,8 +119,9 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
  const errorResponse=navigationTiming.status>=400;
  const headingInstruction=checkingLanguage?.kind==='heading-instruction'?checkingLanguage:null;
  if(headingInstruction)checkingLanguage=(errorResponse&&titleLanguage)||providerPath||providerFrame?headingInstruction.language:null;
+ if(anubisCredit&&anubisDenied&&/^(?:oh noes|jejda)[.!]?$/iu.test(title))hints.push({kind:'checking-interstitial-candidate',strength:'heuristic',source:'visible-provider-denial-and-title',basis:{provider:'anubis',visibleStatus:true},interaction:'unresolved'});
  if(checkingLanguage&&(titleLanguage||providerPath||providerFrame||errorResponse))hints.push({kind:'checking-interstitial-candidate',strength:'heuristic',source:titleLanguage?'visible-status-and-title':providerPath?'visible-status-and-provider-path':providerFrame?'visible-status-and-provider-frame':'visible-status-and-http-error',basis:{checkingTitle:!!titleLanguage,providerPath,providerFrame,errorResponse,visibleStatus:true,language:checkingLanguage},interaction:'unresolved'});
- else if(checkingLanguage&&hints.length<12)hints.push({kind:'verification-status-text',strength:'heuristic',source:'visible-status-only',basis:{language:checkingLanguage},interaction:'unresolved'});
+ else if((checkingLanguage||headingInstruction)&&hints.length<12)hints.push({kind:'verification-status-text',strength:'heuristic',source:'visible-status-only',basis:{language:checkingLanguage??headingInstruction.language},interaction:'unresolved'});
  if(document.title.length<=256&&/\bbitdefender(?:u)?\b/iu.test(document.title))clientWarningBrand=true;
  const interstitial=clientWarning&&clientWarningBrand?{kind:'client-warning-candidate',source:'visible-warning-heading-and-brand',provider:'bitdefender'}:
   marketSelection?{kind:'market-selection-candidate',source:'visible-country-or-region-heading'}:null;

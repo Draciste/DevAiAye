@@ -24,6 +24,7 @@ export const audit078Schemas={
   tableInventory:{type:'boolean',description:'Include table owners and bounded header samples from the selected DOM traversal.'},
   publicResearch:{type:'boolean',description:'Requires an explicit content selector. Excludes ordinary navigation and account headings and omits form values. Inspect remaining results for profile-specific content.'},
   textBlocks:{type:'boolean',description:'Preserve boundaries between selected DOM blocks and controls with newlines within the text budget.'},
+  textSegments:{type:'integer',minimum:0,maximum:128,description:'Report up to this many text-node spans as UTF-16 offsets into returned text. Zero disables it. Spans do not reconstruct prices or word spacing.'},
   compactWhitespace:{type:'boolean',description:'Compact HTML whitespace outside preformatted text. Explicit HTML line breaks are kept when textBlocks is enabled.'},
   requireResolved:{type:'array',minItems:1,maxItems:3,uniqueItems:true,items:{enum:['description','widget','active-option']},description:'Report unresolved requested values as partial in composed reads. Ordinary diagnostic reads can omit this option.'},
   visualInventory:{type:'integer',minimum:0,maximum:24,description:'Opt-in bounded list of visual elements and frame owners with CSS boxes; zero disables it.'},

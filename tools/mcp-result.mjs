@@ -168,6 +168,10 @@ export function mcpErrorResult(raw){
  if(e.phase==='effect-or-journal'&&e.dispatch==='attempted-effect-unknown'&&e.effectUnknown===true&&
     Number.isSafeInteger(recovery.tabId)&&recovery.operationId&&!recovery.next)
   recovery.next='Inspect the operation record and use a passive check of the intended result on the original claimed tab. If the original source is unavailable, preserve the uncertainty before deciding whether to repeat.';
+ if(e.code==='OPEN_NAVIGATION_UNCERTAIN'&&Number.isSafeInteger(recovery.tabId)){
+  out.tabId=recovery.tabId;
+  recovery.next??='Use readPage or inspectReadiness on the original tab if its claim is still valid. Check HTTP status and the requested content separately before considering another navigation.';
+ }
  if(Object.keys(recovery).length)out.reconciliation=recovery;
  const targetDiagnostic=targetFailure050(e.message)||targetFailure050(e.cause?.message);if(targetDiagnostic)out.targetDiagnostic=targetDiagnostic;
  const sample=fields(get(raw,'targetDiagnostic'),['stage','reason','count','visible','enabled','inViewport','centerHit','documentFocused','width','height'],96);

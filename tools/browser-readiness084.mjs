@@ -21,7 +21,7 @@ const goal={...object({selector,text:{type:'string',minLength:1,maxLength:4096},
 const markerNames=['ready','empty','error','login','challenge','loading'];
 const verificationLabelSources=new Set(['aria-labelledby','aria-label','button-value-attribute','associated-label','visible-control-text']);
 const verificationKinds=new Set(['verification-control-candidate','verification-frame-candidate','checking-interstitial-candidate']);
-const verificationProviders=new Set(['cloudflare-turnstile','google-recaptcha','hcaptcha','datadome']);
+const verificationProviders=new Set(['cloudflare-turnstile','google-recaptcha','hcaptcha','datadome','anubis']);
 const verificationGraceMs=6000;
 const nativePendingState=native=>native?.status==='loading'||!!native?.pendingUrl;
 const nativeBinding=(s,url)=>!s.native?.url?'scope-unverified':s.native.url===url?'same-url-document-unverified':
@@ -219,7 +219,7 @@ export function createReadiness084Coordinator({now=()=>performance.now(),sleep=m
   const integrations=[...new Set((a.hints??[]).filter(h=>h.kind==='verification-integration-present'&&verificationProviders.has(h.basis?.provider)).map(h=>h.basis.provider))];
   const providerFrames=a.providerFrameInventory;
   const candidateEvidence=observedCandidate?{kind:observedCandidate.kind,
-   ...(['visible-status-and-title','visible-status-and-http-error','visible-status-and-provider-path','visible-status-and-provider-frame','visible-status-and-frame-inventory'].includes(observedCandidate.source)?{corroboration:observedCandidate.source}:{}),
+   ...(['visible-status-and-title','visible-status-and-http-error','visible-status-and-provider-path','visible-status-and-provider-frame','visible-status-and-frame-inventory','visible-provider-denial-and-title'].includes(observedCandidate.source)?{corroboration:observedCandidate.source}:{}),
    ...(verificationProviders.has(basis?.provider)?{provider:basis.provider}:{}),
    ...(typeof basis?.language==='string'&&/^[a-z]{2}$/.test(basis.language)?{language:basis.language}:{})}:null;
   const verification=explicitVerification||verificationCandidate;

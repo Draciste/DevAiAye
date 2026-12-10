@@ -170,7 +170,9 @@ server.setRequestHandler(CallToolRequestSchema,async({params},{signal})=>{
     else if(a.action==='detach'){result=await client.detach();if(result?.complete===true&&clients.get(a.session)===client)clients.delete(a.session);}
     else if(a.action==='dev'&&developerRegistry[a.request?.method]?.kind==='global')result=await client.developerFeature(a.tabId,a.request,{signal});
     else {
-     if(!Number.isSafeInteger(a.tabId)||(!client.leases.has(a.tabId)&&!(a.action==='dev'&&originalHandleRecovery.has(a.request?.method))))throw Error('Use an explicitly claimed or MCP-opened tab');
+     if(!Number.isSafeInteger(a.tabId)||(!client.leases.has(a.tabId)&&!(a.action==='dev'&&originalHandleRecovery.has(a.request?.method))))
+      throw Object.assign(new Error('No matching tab claim in this MCP session. If a close was previously requested, consult its original receipt.'),
+       {code:'TARGET_CLAIM_REQUIRED',dispatch:'not-attempted',effectUnknown:false});
      if(a.action==='closeOwned')result=await client.closeOwned(a.tabId,{verifyAbsent:a.verifyAbsent??false,...(a.closeDialog?{closeDialog:a.closeDialog}:{}),...(a.controlTabIndex!==undefined?{controlTabIndex:a.controlTabIndex}:{})});
      else if(a.action==='release')result=await client.release(a.tabId,{borrowedOnly:a.preserveOwned!==true});
      else if(['captureVisual','captureParityVisual'].includes(a.request?.method))result=await browserCapture(client,a.tabId,a.request,signal);

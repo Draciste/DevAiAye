@@ -1,12 +1,12 @@
 {
   "name": "DevAiAye",
-  "version": "0.5.41",
+  "version": "0.5.42",
   "state": "qualified-scoped",
-  "date": "2026-12-06",
+  "date": "2026-12-10",
   "entry": "tools/devaiaye.mjs",
   "library": "tools/browser-access.mjs",
   "vendorPins": "runtime/package-lock.json",
-  "scope": "Offer admission, scoped record identity and evidence continuity",
+  "scope": "Price and stock admission, scoped reading, verification observations and recovery",
   "verification": "docs/REPOSITORY_CHECKS.md",
   "sessionOriginsVersion": 1,
   "changes": "docs/releases/0.5.md",
@@ -18,5 +18,5 @@
     "ffmpeg": "n9.1-7-gb19b76de55",
     "qualification": "Windows checkout regression suite and local runtime checks"
   },
-  "changesAnchor": "v0-5-41"
+  "changesAnchor": "v0-5-42"
 }
