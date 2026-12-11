@@ -125,12 +125,21 @@ test('live renderer separates textual, price, stock and verification evidence',{
  await page.locator('.context').evaluate(node=>node.insertAdjacentHTML('beforeend',' <span>270 Kč</span>'));
  assert.equal((await readContext()).prices['current-price'].state,'role-context-unverified');
 
- const assess=()=>client.pageReadiness(1,{detail:'compact',watch:false,budgetMs:300});
+ const assess=options=>client.pageReadiness(1,{detail:'compact',watch:false,budgetMs:300,...options});
  await page.evaluate(()=>{document.title='Verifying your browser | OpenReview';document.querySelector('main').innerHTML='<h1>Verifying your browser</h1>';});
  const review=await assess();
  assert.equal(review.verification.candidateEvidence?.corroboration,'visible-status-and-title',JSON.stringify(review));
  await page.evaluate(()=>{document.title='Jejda!';document.querySelector('main').innerHTML='<h1>Jejda!</h1><p>Přístup zamítnut</p><p>Chráněno pomocí Anubis od Techaro.</p>';});
  assert.equal((await assess()).verification.candidateEvidence?.provider,'anubis');
+ await page.evaluate(()=>{
+  document.title='Oups !';
+  document.querySelector('main').innerHTML='<div>Accès refusé</div><div>Protégé par <a>Anubis</a> de <a>Techaro</a>.</div>';
+ });
+ const denied=await assess({verificationGraceMs:0});
+ assert.equal(denied.verification.candidateEvidence?.provider,'anubis');
+ assert.equal(denied.state,'needs-interaction');
+ assert.equal(denied.stopReason,'visible-access-denial');
+ assert.equal(denied.task.state,'unknown');
  await page.evaluate(()=>{
   document.title='Oh nein!';
   document.querySelector('main').innerHTML='<p>Zugriff verweigert</p>';
@@ -159,6 +168,36 @@ test('live renderer separates textual, price, stock and verification evidence',{
  assert.notEqual(complete.items[1].resolvedHref,complete.items[2].resolvedHref);
  const projected=await client.readPage(1,{...links,urlMode:'path'});
  assert.equal(projected.items[1].resolvedHref,projected.items[2].resolvedHref);
+ await page.locator('main').evaluate(main=>main.innerHTML='<iframe title="Example" srcdoc="<h1>One</h1>"></iframe><iframe title="Example" hidden srcdoc="<h1>Two</h1>"></iframe>');
+ const scoped=await client.frameSummary(1,{ownerSelector:'iframe[title="Example"]:visible',includeReadTargets:true});
+ assert.equal(scoped.selection.state,'bound');
+ assert.equal(scoped.frames.length,1);
+ const frame=await client.readFrame050(1,{target:scoped.frames[0].readTarget,selector:'h1'});
+ assert.match(frame.read?.text,/One/,JSON.stringify(frame));
+ const both=await client.frameSummary(1,{ownerSelector:'iframe[title="Example"]',includeReadTargets:true});
+ assert.equal(both.selection.readTargetIssued,false);
+ assert.equal(both.frames.length,0);
+ await page.locator('main').evaluate(main=>main.innerHTML='<h1>Wanted</h1>'+('<div></div>'.repeat(40))+'<h1>Wanted</h1>');
+ const limitedGoal=await assess({maxNodes:12,goal:{selector:'main h1',text:'Wanted'}});
+ assert.equal(limitedGoal.goalEvidence?.uniqueness,'unverified');
+ assert.notEqual(limitedGoal.task.state,'matched-at-sample');
+ const duplicateGoal=await assess({goal:{selector:'main h1',text:'Wanted'}});
+ assert.equal(duplicateGoal.goalEvidence?.uniqueness,'multiple-observed');
+ assert.notEqual(duplicateGoal.task.state,'matched-at-sample');
+ await page.locator('main').evaluate(main=>{
+  const cells='<td>'+('<span>V</span>'.repeat(60))+'</td>';
+  main.innerHTML='<table id="dense"><tbody>'+Array.from({length:80},(_,i)=>'<tr><td>'+i+'</td>'+cells+'</tr>').join('')+'</tbody></table>';
+ });
+ const grid=cursor=>client.readPage(1,{selector:'#dense',maxNodes:20000,maxItems:80,maxChars:20000,
+  gridPage:{rows:16,guardContinuation:true,...(cursor?{cursor}:{})}});
+ let cursor;
+ for(let offset=16;offset<=80;offset+=16){
+  const result=await grid(cursor);
+  assert.equal(result.gridPage.returned,16,JSON.stringify(result.gridPage));
+  assert.equal(result.gridPage.nextOffset,offset<80?offset:null);
+  cursor=result.gridPage.nextCursor;
+  assert.equal(cursor!==null,offset<80);
+ }
 });
 
 test('routine validation and original navigation claim keep different effect states',()=>{
@@ -209,5 +248,13 @@ test('local artifact identity and protocol outcome are independent of format and
  assert.deepEqual((await read(sample('<o:request>https://example.test/</o:request><o:error code="badVerb"/>'))).errorCodes,['badVerb']);
  assert.equal((await read(sample('<o:request verb="Identify"/><o:Identify xmlns:o="urn:other"/>'))).state,'unverified');
  assert.equal((await read(sample('<o:request verb="Identify"/><o:Identify/><o:error code="badVerb"/>'))).state,'unverified');
+ const list=records=>read(sample('<o:request verb="ListRecords"/><o:ListRecords>'+records+'</o:ListRecords>'));
+ const records='<o:record><o:header status="deleted"/></o:record><o:record><o:header/></o:record><o:record/>';
+ const ambiguous=await list(records+'<o:resumptionToken>one</o:resumptionToken><o:resumptionToken>two</o:resumptionToken>');
+ assert.deepEqual(ambiguous.recordStatus,{active:1,deleted:1,unverified:1});
+ assert.deepEqual(ambiguous.continuation,{state:'ambiguous',declarations:2,serverAcceptance:'unverified'});
+ const terminal=await list(records+'<o:resumptionToken cursor="3" completeListSize="3"/>');
+ assert.equal(terminal.continuation.state,'empty');
+ assert.deepEqual(terminal.continuation.declaredAttributes,{cursor:'3',completeListSize:'3'});
  assert.equal((await read('<!DOCTYPE research>'+sample(''))).reason,'xml_dtd_unsupported');
 });

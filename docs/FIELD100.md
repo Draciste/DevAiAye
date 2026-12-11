@@ -4,6 +4,46 @@ AnArcheolog reported these cases while using DevAiAye 0.4.58 on Copernicus,
 EUMETSAT and ČHMÚ. The changes below apply to the scoped Playwright provider
 and reuse the existing browser permissions and ownership records.
 
+## Choosing the next observation
+
+- Read a primary publication or correction by its exact identifier and revision,
+  then verify the link's role and the bytes separately. A PDF navigation
+  receipt can return `documentHandoff` even if the viewer Page disappeared.
+  The handoff identifies the recorded response through URL hashes and its
+  declared type. It requires an authorized local copy for
+  `local.inspectBrowserArtifact`. If a download observer is unavailable,
+  inspect a direct public link in a verified record scope. This does not cover
+  browser-created Blobs, private requests or native Save As.
+- For OAI-PMH, distinguish record header status, token declarations, observed
+  items and server acceptance. An empty token can end a sequence. Multiple
+  token declarations do not select a continuation. For Crossref and publisher
+  notices, cross-check the exact DOI on both sides, the direction of
+  `updated-by` or `update-to`, the authority and the date. A review is a
+  different relation.
+- When a specific iframe owner is visible but a full frame summary fails,
+  use `frameSummary` with `ownerSelector` and `includeReadTargets:true`.
+  For repeated frame owners a selector can include Playwright's `:visible`.
+  Read only its returned frame target and reacquire it after frame navigation
+  or replacement. For a canvas or media element, sample the relevant visual
+  region or playback state. Native caption tracks and a page transcript
+  exposed by player controls are separate representations.
+- Use `verification.candidateEvidence` for a visible denial and
+  `goalEvidence` for a concrete target match even when further scanning was
+  bounded. A first match need not be unique. For a late result, use the
+  original owned tab and observe the expected marker without loading a second
+  copy. `navigationTiming` separates tab setup and time through the local
+  navigation receipt from the Playwright `goto` timeout.
+- Read-only or disabled native controls can stop a Playwright form fill before
+  dispatch. If the operation changed the route or remains uncertain, inspect
+  the last attempted field and the intended result on the original tab. Resume
+  only the fields never attempted, with a new explicit request. A workflow
+  checkpoint can preserve partial evidence and skip its dependants. Resume
+  alone does not refresh that evidence.
+- For public research in a signed-in tab, verify one content region, such as
+  `main`, `[role=main]`, `article` or a site-specific record. Check its
+  descendants for personal context. If there is no suitable public region,
+  use a separate signed-out profile where available.
+
 ## Actions and controls
 
 For a click on a recycled row, `browser.semanticAction` accepts an optional

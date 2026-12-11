@@ -105,10 +105,29 @@ export async function runSelectedFrame(client,tabId,selected,request,collect,{ve
 // targetCode preserves the existing claimed-tab/native mapping. Both document checks
 // and the Playwright frame snapshot execute in the same target run.
 export const frameSummaryMethods={
- async frameSummary(tabId,{provider='playwright',includeReadTargets=false,maxFrames=includeReadTargets?16:200}={}){
+ async frameSummary(tabId,{provider='playwright',includeReadTargets=false,maxFrames=includeReadTargets?16:200,ownerSelector}={}){
   if(!['playwright','both'].includes(provider)||typeof includeReadTargets!=='boolean'||!natural(maxFrames,includeReadTargets?24:1000)||maxFrames===0)throw Error('Invalid frame summary options');
+  if(ownerSelector!==undefined&&(provider!=='playwright'||typeof ownerSelector!=='string'||!ownerSelector.trim()||ownerSelector.length>4096))
+   throw frameInputFailure('/ownerSelector','type',{},'browser.frameSummary');
   const code=`const before=await target.evaluate(()=>({url:location.href,document:String(performance.timeOrigin)}));
-   const all=target.frames(),selected=all.slice(0,${maxFrames}),index=new Map(selected.map((f,i)=>[f,i]));
+   const ownerSelector=${scriptValue(ownerSelector??null)},all=target.frames();
+   let scopedFrame=null,ownerState=null;
+   if(ownerSelector){
+    const locator=target.locator(ownerSelector),count=await locator.count();
+    ownerState=count===0?'not-found':count!==1?'ambiguous':'unverified';
+    if(count===1){
+     const owner=await locator.elementHandle({timeout:2000});
+     try{
+      if(await owner.evaluate(el=>el.localName==='iframe'||el.localName==='frame')){
+       const child=await owner.contentFrame();
+       if(child&&!child.isDetached()&&await locator.count()===1&&await locator.evaluate((el,original)=>el===original,owner,{timeout:2000})){
+        scopedFrame=child;ownerState='bound';
+       }
+      }else ownerState='not-frame';
+     }finally{await owner.dispose().catch(()=>{});}
+    }
+   }
+   const selected=ownerSelector?(scopedFrame?[scopedFrame]:[]):all.slice(0,${maxFrames}),index=new Map(selected.map((f,i)=>[f,i]));
    const clip=(${prefixUTF16.toString()});
    const frames=selected.map((f,i)=>{
     const name=String(f.name()||''), namePrefix=clip(name,128), url=String(f.url()||'');
@@ -137,12 +156,17 @@ export const frameSummaryMethods={
     }));
    }
    const after=await target.evaluate(()=>({url:location.href,document:String(performance.timeOrigin)}));
-   return {before,after,total:all.length,frames};`;
-  const value=await runTargetRead(this,tabId,code);
+   return {before,after,total:all.length,frames,ownerState};`;
+  const value=await runTargetRead(this,tabId,code,ownerSelector?{timeoutMs:8000}:undefined);
   if(!value?.before||!value.after||value.before.document!==value.after.document||value.before.url!==value.after.url)throw Error('Frame summary source document changed');
   const frames=value.frames.map(({url,transportUrlTruncated,...frame})=>({...frame,
    ...(transportUrlTruncated?{url:null,urlTruncated:true,urlState:'transport-limit'}:projectResourceURL(url))}));
   const out={kind:'frame-summary',provider:'playwright',identity:{...projectResourceURL(value.before.url),document:value.before.document},count:value.total,frames,truncated:value.total>frames.length,coverage:{scope:'Playwright page.frames() as seen in this claimed target at collection time.',limits:'Frame content, owner-element binding, permissions, sandbox, workers and universal out-of-process coverage are not established. Parent index is null for the main frame or a parent omitted by the limit. Names and URLs are bounded; URL paths may contain secrets.',requestsMade:0}};
+  if(ownerSelector){
+   out.selection={state:value.ownerState,scope:'one explicit top-page frame owner',readTargetIssued:frames.some(frame=>frame.readTarget)};
+   out.coverage.scope='Explicit frame owner and its bound provider Page frame at collection time.';
+   out.coverage.limits='Unselected frames are outside this result. A bound owner does not establish access to its child document.';
+  }
   if(provider==='both'){
    const tree=await this.cdp(tabId,'Page.getResourceTree'),after=await this.identity(tabId);if(after.document!==value.before.document||after.url!==value.before.url)throw Error('Frame summary source document changed during provider comparison');
    if(!tree?.frameTree?.frame){out.provider='both';out.comparison={state:'unavailable',cdpFrameCount:null,cdpCountTruncated:null,countRelation:'unknown',meaning:'CDP frame tree was unavailable.'};return out;}
@@ -191,6 +215,6 @@ export const frameSummaryMethods={
 export const frameReadTarget={type:'object',additionalProperties:false,required:['tabId','frameRef','path','document','topDocument'],properties:{tabId:{type:'integer',minimum:0},frameRef:{type:'integer',minimum:1,maximum:Number.MAX_SAFE_INTEGER},path:{type:'array',minItems:1,maxItems:16,items:{type:'integer',minimum:0,maximum:1000}},document:{type:'string',minLength:1,maxLength:128},topDocument:{type:'string',minLength:1,maxLength:128}}};
 const frameBound=maximum=>({type:'integer',minimum:1,maximum});
 export const frameSummarySchemas={
- frameSummary:{type:'object',properties:{provider:{enum:['playwright','both']},maxFrames:frameBound(1000),includeReadTargets:{type:'boolean'}},allOf:[{if:{properties:{includeReadTargets:{const:true}},required:['includeReadTargets']},then:{properties:{maxFrames:frameBound(24)}}}],additionalProperties:false},
+ frameSummary:{type:'object',properties:{provider:{enum:['playwright','both']},maxFrames:frameBound(1000),includeReadTargets:{type:'boolean'},ownerSelector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'}},allOf:[{if:{properties:{includeReadTargets:{const:true}},required:['includeReadTargets']},then:{properties:{maxFrames:frameBound(24)}}},{if:{required:['ownerSelector']},then:{properties:{provider:{const:'playwright'}}}}],additionalProperties:false},
  readFrame050:{type:'object',properties:{target:frameReadTarget,selector:{type:'string',minLength:1,maxLength:1024,pattern:'\\S'},viewportGeometry:{type:'boolean',description:'Measure one explicit CSS-selected panel for a screenshot in main-viewport CSS pixels.'},maxNodes:frameBound(10000),maxChars:frameBound(32000),maxItems:frameBound(200),gridStructure:{type:'boolean'},collectControls:{type:'boolean'},independentBudgets:{type:'boolean'},visibility:{enum:['dom','css-visible']},visualInventory:audit078Schemas.readPage.properties.visualInventory,visualTypes:audit078Schemas.readPage.properties.visualTypes,gridPage:audit078Schemas.readPage.properties.gridPage,widgetState:{type:'boolean'},textBlocks:audit078Schemas.readPage.properties.textBlocks,exclude:audit078Schemas.readPage.properties.exclude,relatedContext:audit078Schemas.readPage.properties.relatedContext,requireResolved:audit078Schemas.readPage.properties.requireResolved,compactWhitespace:audit078Schemas.readPage.properties.compactWhitespace},required:['target'],allOf:[{if:{properties:{viewportGeometry:{const:true}},required:['viewportGeometry']},then:{required:['selector']}}],additionalProperties:false}
 };

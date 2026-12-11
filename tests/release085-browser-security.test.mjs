@@ -307,6 +307,15 @@ test('disposable Chrome requests the initial resource and leaves a different-ori
   const form=await accessClient.fillForm(2,fill);
   assert.equal(form.status,'completed');
   assert.equal(await page.locator('#field').inputValue(),'fixture');
+  await page.locator('#field').evaluate(node=>node.readOnly=true);
+  const readonly=await accessClient.fillForm(2,{...fill,stages:[[
+   {target:{selector:'#field'},kind:'fill',value:'ignored'},
+   {target:{selector:'#last'},kind:'fill',value:'unused'}
+  ]]});
+  assert.equal(readonly.stopCode,'FIELD_READ_ONLY',JSON.stringify(readonly));
+  assert.equal(readonly.results[1].commandState,'not-attempted');
+  assert.equal(await page.locator('#field').inputValue(),'fixture');
+  await page.locator('#field').evaluate(node=>node.readOnly=false);
   const field = (selector, value) => ({ target: { selector }, kind: 'fill', value });
   const partial = await accessClient.fillForm(2, { scope: '#form', stages: [[
    field('#field','first'), field('.duplicate','ambiguous'), field('#last','later'),

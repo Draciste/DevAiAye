@@ -66,7 +66,29 @@ export function inspectOaiPmh(text){
  const operation=operations[0];
  const items=elements(operation.children,operation.namespaces).filter(child=>child.namespace===protocolNamespace);
  const itemName={GetRecord:'record',ListRecords:'record',ListIdentifiers:'header',ListSets:'set',ListMetadataFormats:'metadataFormat'}[requestVerb];
+ const selected=items.filter(item=>item.localName===itemName);
+ const tokens=items.filter(item=>item.localName==='resumptionToken');
+ const hasToken=tokens.some(item=>item.children.some(part=>typeof part['#text']==='string'&&part['#text'].trim()));
+ const continuation={declarations:tokens.length,state:tokens.length>1?'ambiguous':!tokens.length?'not-declared':hasToken?'single-observed':'empty',
+  serverAcceptance:'unverified'};
+ if(tokens.length===1){
+  const {attributes}=tokens[0];
+  for(const name of ['cursor','completeListSize','expirationDate']){
+   const value=attributes['@_'+name];
+   if(typeof value==='string'&&value.length<=64) (continuation.declaredAttributes??={})[name]=value;
+  }
+ }
+ let recordStatus;
+ if(['GetRecord','ListRecords','ListIdentifiers'].includes(requestVerb)){
+  recordStatus={active:0,deleted:0,unverified:0};
+  for(const item of selected){
+   const headers=item.localName==='header'?[item]:elements(item.children,item.namespaces)
+    .filter(child=>child.namespace===protocolNamespace&&child.localName==='header');
+   const status=headers[0]?.attributes['@_status'];
+   recordStatus[headers.length!==1?'unverified':status===undefined?'active':status==='deleted'?'deleted':'unverified']++;
+  }
+ }
  return {...result,state:'operation-envelope-observed',...binding,
-  ...(itemName?{observedItems:items.filter(item=>item.localName===itemName).length}:{}),
-  continuationDeclared:items.some(item=>item.localName==='resumptionToken'&&item.children.some(part=>typeof part['#text']==='string'&&part['#text'].trim()))};
+  ...(itemName?{observedItems:selected.length}:{}),...(recordStatus?{recordStatus}:{}),
+  continuationDeclared:hasToken,continuation};
 }

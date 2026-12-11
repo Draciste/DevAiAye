@@ -21,7 +21,7 @@ import {commandObservation072,projectCommandObservation072} from './command-obse
 import {makeNavigationReceipt072,saveNavigationReceipt072} from './navigation-receipt072.mjs';
 import {runTargetRead} from './browser-read-failure.mjs';
 import {openResponse072} from './open-response072.mjs';
-import {downloadHandoff072} from './navigation-assessment072.mjs';
+import {downloadHandoff072,pdfHandoff072} from './navigation-assessment072.mjs';
 import {googleChrome071Methods,cleanupVitals071} from './googlechrome071.mjs';
 import {fieldDownload069Methods} from './browser-field-download069.mjs';
 import {closureEvidence070,ownedLifecycle070Methods} from './owned-lifecycle070.mjs';
@@ -704,6 +704,7 @@ export class BrowserAccess {
   }finally{await flight.release().catch(e=>this.warn('Claims single-flight cleanup failed: '+e.code));}
  }
  async open(url,{id=randomUUID(),timeoutMs=30000,background=false,waitUntil='load'}={}){
+  const openedAt=performance.now();
   const u=new URL(url);if(!['http:','https:','about:'].includes(u.protocol)||u.username||u.password)throw new Error('Unsupported tab URL');
   if(typeof background!=='boolean'||!idOK(id)||!Number.isSafeInteger(timeoutMs)||timeoutMs<1||timeoutMs>300000||!['commit','domcontentloaded','load'].includes(waitUntil))throw new Error('Invalid open operation/budget');
   await this.ensureSessionOrigin?.();
@@ -735,7 +736,10 @@ export class BrowserAccess {
   if(!lease.enrolled)throw Object.assign(Error('Own tab created but enrollment unavailable; exact ownership retained.'),{code:'CREATED_NOT_ENROLLED',tabId:lease.tabId,creationId:id,lease,creationDispatch:'command-completed',navigationDispatch:'not-attempted',navigation:'not-dispatched',currentDispatch:'none'});
   const guard=originalClaimGuard083(this,lease.tabId,{requireOwned:true});
   const originalLease={...lease};
-  const startedAtUTC=now();let navResult,navigationStarted=false;
+  const startedAtUTC=now(),navigationAt=performance.now();let navResult,navigationStarted=false;
+  const timings=()=>({navigationTimeoutMs:timeoutMs,providerExecutionTimeoutMs:timeoutMs+3000,
+   setupMs:Math.round(navigationAt-openedAt),navigationAndReceiptMs:Math.round(performance.now()-navigationAt),
+   totalUntilReceiptMs:Math.round(performance.now()-openedAt),meaning:'Local elapsed time through receipt handling. The navigation timeout governs goto only.'});
    try{const navigationCode=await this.targetCode(lease.tabId,`return await (${openResponse072.toString()})(target,${scriptValue(url,json)},${scriptValue({timeout:timeoutMs,waitUntil},json)});`);guard.check();navigationStarted=true;navResult=await this.run(navigationCode,{timeoutMs:timeoutMs+3000,admissionGuard:guard.check});
    if(navResult?.navigated===false&&(navResult.targetAccess==='provider-page-lost'||navResult.mainResponse?.source==='same-page-navigation-event')){
     const code=typeof navResult.navigationErrorCode==='string'&&/^ERR_[A-Z0-9_]{1,100}$/.test(navResult.navigationErrorCode)?navResult.navigationErrorCode:null;
@@ -760,9 +764,11 @@ export class BrowserAccess {
     creationDispatch:'command-completed',navigationDispatch:refused?'not-attempted':'attempted-effect-unknown',
     navigation:refused?'not-dispatched':'failed-or-unknown',effectUnknown:!refused,commandObservation:cause.commandObservation,
     ...(['TRANSPORT_PREPARATION_FAILED','TRANSPORT_START_FAILED'].includes(cause.code)?{diagnostic:cause.diagnostic}:{}),
-    navigationReceipt:receipt,navigationReceiptPersistence:saved,cause});
+    navigationReceipt:receipt,navigationReceiptPersistence:saved,navigationTiming:timings(),cause});
    e.dispatch=e.navigationDispatch;
    if(download)e.download=download;
+   const pdf=pdfHandoff072(receipt,receipt);
+   if(pdf)e.documentHandoff=pdf;
    throw e;
   }
   const receipt=makeNavigationReceipt072({session:guard.session,lease:originalLease,requestedUrl:url,startedAtUTC,result:navResult});
@@ -779,7 +785,8 @@ export class BrowserAccess {
     receipt.targetAccess==='provider-page-lost'?{method:'browser.navigationStatus072',tabId:originalLease.tabId,options:{includePage:false},
     reason:'The provider lost the original Playwright Page. Inspect the saved attempt before another navigation. Native tab state and task success are unverified.'}:
     receipt.snapshotState==='unavailable'?{method:'browser.readPage',tabId:originalLease.tabId,reason:'Read the current document on the same tab. The navigation command completed but a subsequent document snapshot was unavailable.'}:null;
-   return {...originalLease,navigation:'succeeded',...(nextStep?{nextStep}:{}),waitUntil,navigationReceipt:receipt,navigationReceiptPersistence:saved,taskPostcondition:'not-checked'};
+   const pdf=pdfHandoff072(receipt,receipt);
+   return {...originalLease,navigation:'succeeded',...(nextStep?{nextStep}:{}),...(pdf?{documentHandoff:pdf}:{}),waitUntil,navigationReceipt:receipt,navigationReceiptPersistence:saved,navigationTiming:timings(),taskPostcondition:'not-checked'};
   };
   } finally { await flight.release().catch(e=>this.warn?.('Tab lifecycle single-flight cleanup failed: '+e.code)); }
   return finishNavigation();
@@ -1284,7 +1291,7 @@ export class BrowserAccess {
   }
   return [...this.leases.values()].filter(lease=>lease.owned===true&&lease.connectionDocument===document);
  }
- async #unresolvedCreations(attempt,targets,registered,ownedTabs){
+ async #unresolvedCreations(attempt,targets,registered,ownedTabs,rememberNativeUnverified){
   const names=(await readdir(this.dir)).filter(name=>/^open-[A-Za-z0-9_-]{1,96}\.json$/.test(name));
   if(names.length>4096)throw Error('Owned creation inventory exceeds the inspection bound');
   const accounted=new Map(targets.map(lease=>[lease.creationId,lease]));
@@ -1300,6 +1307,7 @@ export class BrowserAccess {
       ['absent-observed','page-closure-observed'].includes(prior)){
     ownedTabs.priorObservedClosures??={nativeAbsentObserved:0,providerPageClosureOnly:0};
     ownedTabs.priorObservedClosures[prior==='absent-observed'?'nativeAbsentObserved':'providerPageClosureOnly']++;
+    if(prior==='page-closure-observed')rememberNativeUnverified(record.tabId,creationId);
    }
    if(record?.connectionDocument===document&&['prepared','ownership-persistence-failed'].includes(record.state)){
     if(record.id!==creationId)throw Error('Creation receipt identity differs from its filename');
@@ -1321,7 +1329,8 @@ export class BrowserAccess {
        }
        await persistOpenReceipt(path.join(this.dir,name),{...record,tabId:known.tabId,state:'closed-verified',verification:v.state});
        ownedTabs.observedClosed++;
-       if(v.state==='absent-observed')ownedTabs.nativeAbsentObserved++;else ownedTabs.providerPageClosureOnly++;
+       if(v.state==='absent-observed')ownedTabs.nativeAbsentObserved++;
+       else {ownedTabs.providerPageClosureOnly++;rememberNativeUnverified(known.tabId,creationId);}
        continue;
       }
      }
@@ -1365,9 +1374,13 @@ export class BrowserAccess {
    this.attachAttempt077=attempt;
    let targets,remaining;
    const ownedTabs={observedClosed:0,nativeAbsentObserved:0,providerPageClosureOnly:0,unresolved:0,groupStatus:'not-observed'};
+   const nativeUnverifiedCreations=[];
+   const rememberNativeUnverified=(tabId,creationId)=>{
+    if(nativeUnverifiedCreations.length<16)nativeUnverifiedCreations.push({tabId,creationId});
+   };
    try{
     targets=await this.#ownedTabsForDetach(attempt);
-    remaining=await this.#unresolvedCreations(attempt,targets,async()=>(await lookup()).identity===attempt.registration,ownedTabs);
+    remaining=await this.#unresolvedCreations(attempt,targets,async()=>(await lookup()).identity===attempt.registration,ownedTabs,rememberNativeUnverified);
    }
    catch{return incomplete('owned-claims-unverified');}
    for(const lease of targets){
@@ -1380,7 +1393,7 @@ export class BrowserAccess {
       if(['absent-observed','page-closure-observed'].includes(closed?.verification?.state)){
        ownedTabs.observedClosed++;
        if(closed.verification.state==='absent-observed')ownedTabs.nativeAbsentObserved++;
-       else ownedTabs.providerPageClosureOnly++;
+       else {ownedTabs.providerPageClosureOnly++;rememberNativeUnverified(lease.tabId,lease.creationId);}
        current=await lookup();
        continue;
       }
@@ -1479,10 +1492,16 @@ export class BrowserAccess {
    }
    const bridgeUnresolved=!['not-applicable-page-provider','completed'].includes(cleanup.bridgeCleanup);
    const welcomeUnresolved=!attempt.pageBinding&&cleanup.welcome?.state!=='not-owned-no-close'&&cleanup.welcome?.verifiedClosed!==true;
-   const detachment={provider:daemon,originalAttachmentReady:attempt.state==='ready',bootstrap,bridgeCleanup:cleanup.bridgeCleanup??null,claimPersistence:claimPersistence.state,ownedTabs,groupCleanup,componentCleanup:cleanup.componentCleanup??[],
+   const nativeUnverified=ownedTabs.providerPageClosureOnly+(ownedTabs.priorObservedClosures?.providerPageClosureOnly??0);
+   const nativeCleanup={state:nativeUnverified?'unverified':ownedTabs.nativeAbsentObserved||ownedTabs.priorObservedClosures?.nativeAbsentObserved?'observed-for-recorded-closures':'not-observed',
+    providerPageClosureWithoutNativeProof:nativeUnverified,
+    ...(nativeUnverified?{creations:nativeUnverifiedCreations,truncated:nativeUnverified>nativeUnverifiedCreations.length,
+     next:'Independently verify native tabs. Creation IDs identify DevAiAye receipts, and tab IDs may be provider-local. Never close another tab based on a matching URL alone.'}:{}),
+    meaning:'The complete flag describes transport detach and provider cleanup. Native tab and group removal have separate evidence.'};
+   const detachment={provider:daemon,originalAttachmentReady:attempt.state==='ready',bootstrap,bridgeCleanup:cleanup.bridgeCleanup??null,claimPersistence:claimPersistence.state,ownedTabs,groupCleanup,nativeCleanup,componentCleanup:cleanup.componentCleanup??[],
     complete:!cleanup.componentCleanup?.length&&attempt.state==='ready'&&claimPersistence.state!=='unavailable'&&!bridgeUnresolved&&!welcomeUnresolved&&!['close-pending','cleanup-unverified','initial-page-unverified','ownership-unverified'].includes(bootstrap?.state)};
    try{await this.#recordAttachment({...attempt,state:'disconnected',phase:'transport-detach',detachment});}catch{attachmentPersistence={state:'unavailable'};}
-   return {...cleanup,result,claimPersistence,attachmentPersistence,ownedTabs,groupCleanup,detachment,kind:'connection-recovery077',complete:detachment.complete&&attachmentPersistence.state==='saved',daemon};
+   return {...cleanup,result,claimPersistence,attachmentPersistence,ownedTabs,groupCleanup,nativeCleanup,detachment,kind:'connection-recovery077',complete:detachment.complete&&attachmentPersistence.state==='saved',daemon};
    } finally { await flight.release().catch(e=>this.warn('Tab lifecycle single-flight cleanup failed: '+e.code)); }
   });
  }

@@ -78,6 +78,19 @@ export function downloadHandoff072(attempt,receipt){
   startedAtUTC:receipt.startedAtUTC,observedAtUTC:receipt.finishedAtUTC,
   next:'Inspect the matching Chrome Downloads entry or an already armed observer. Use inspectFieldDownload069 with the expected absolute file path, size, format or hash. Reconcile before requesting again.'};
 }
+export function pdfHandoff072(attempt,receipt){
+ const source=attempt?.recordedResponseSource??receipt?.response?.source??'goto-response';
+ if(receipt?.response?.contentType!=='application/pdf'||!['goto-response','same-page-navigation-event'].includes(source)||
+    !['attempt-only','document-correlated','document-mismatch','partial-error-frame-match',undefined].includes(attempt?.state)||
+    !['reported-error','completed'].includes(receipt.commandOutcome)||attempt?.attemptId!==receipt.attemptId||
+    !hex(receipt.requestedUrlHash)||!hex(receipt.response.urlHash)||!Number.isInteger(receipt.response.status)||
+    receipt.response.status<200||receipt.response.status>=300)return null;
+ if(attempt?.source==='caller-supplied')return null;
+ return {state:'pdf-response-observed',source,scope:'original-attempt',requestUrlHash:receipt.requestedUrlHash,
+  responseUrlHash:receipt.response.urlHash,contentType:'application/pdf',bytes:'unverified',
+  method:'local.inspectBrowserArtifact',options:{kind:'pdf'},
+  next:'Use an authorized local copy of the exact document. Check the original response URL and revision, then verify the bytes and use a PDF reader for text. Viewer text, filename and MIME alone are insufficient.'};
+}
 export function projectNavigationSourceChange072(value){
  const stage=dataProperty066(value,'stage');
  if(dataProperty066(value,'state')!=='source-changed'||!['native-tab-identity','isolated-navigation-timing','page-sample','final-identity'].includes(stage))return undefined;

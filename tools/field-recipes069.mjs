@@ -162,9 +162,22 @@ fieldRecipes069['verify-public-document']={purpose:'Bind a publication, patent o
  {method:'browser.prepareDownload',why:'When an authorized download is needed, prepare a receipt before selecting the exact public file for the verified record and revision. Preserve a distinct receipt for each export or bitstream.'},
  {method:'local.inspectBrowserArtifact',why:'Use pdf for bounded PDF inspection, fingerprint for large-file byte identity, or oai-pmh for a local UTF-8 protocol response. Bind the receipt and exact public revision to the SHA-256. A viewer, transport status or matching MIME alone cannot prove file contents or API success.'}
 ],limits:'A citation or canonical URL can point to the newest version even when a historical record is visible. Shared title, DOI or Handle does not select a specific attached file. Do not retain private query values.'};
+fieldRecipes069['verify-publication-relation']={purpose:'Verify the direction and authority of a correction, retraction, or review',guide:'docs/FIELD100.md',
+ tags:'crossref doi updated-by update-to has-review retraction correction erratum oprava stazeni',
+ steps:[
+  {method:'browser.readPage',why:'Read the exact DOI record and identify the asserted relation, related DOI, relation date and source. If the record is raw JSON, read the selected response region without combining it with unrelated search results.'},
+  {method:'browser.readPage',why:'Independently read the related DOI and the publisher notice. Compare claimed direction, both titles and identifiers, date and authority. Treat an absent relation as unverified, and distinguish review from correction or retraction.'}
+ ]};
+fieldRecipes069['inspect-player-transcript']={purpose:'Check native captions and page-rendered transcripts as different sources',guide:'docs/RICH040_WORKFLOWS.md',
+ tags:'transcript caption youtube video prepis titulky untertitel',
+ steps:[
+  {method:'browser.mediaInfo',why:'Inspect the selected media element and its sampled playback and native text track state.'},
+  {method:'browser.readPage',why:'If the player exposes a transcript or captions through its UI, inspect the specific visible control and associated panel. Record language, scope and partial results. A missing native track does not decide whether a page transcript exists.'}
+ ]};
 fieldResultHints069['browser.readPage']+=' relatedContext:true optionally reads the selected root title/direct aria-describedby with separate limits; nextSteps labels targeted routes when text/control coverage is incomplete.';
 fieldResultHints069['browser.readPage']+=' urlMode:path strips query, fragment and userinfo from structured URL fields. For prose alone set collectControls:false.';
 fieldResultHints069['browser.fillForm']+=' selection.match compares requested and observed single-option readback only; mismatch/unavailable does not undo a completed command.';
+fieldResultHints069['browser.semanticOptions']='If a custom control owns a popup, inspect the current associated popup with probePopupOptions. For key-driven widgets, type text only when meaningful input events are needed and verify the selected option independently.';
 fieldResultHints069['browser.waitForState']='Ready/empty/loading are observations of caller-selected markers, not universal task completion. Check actual result identity, required fields and coverage through verify-result; a transient zero is not final absence.';
 fieldResultHints069['browser.frameAccessibility073']='HIGH ACQUISITION OVERHEAD: full selected-frame AX tree is acquired before local bounds. OBSERVATION_BYTE_LIMIT reports output bytes/limit; choose frame, node budget or explicit byte allowance. No automatic full-frame retry.';
 fieldResultHints069['local.validateOutputContract073']='rowsPath selects acquired rows; each field path is relative to one row. Validation does not acquire source data, prove freshness or establish server/task completion.';
@@ -300,6 +313,7 @@ export const scopedFieldRecipes069={
   {method:'browser.routineAction',why:'Use an explicit observePopupMs on the one intended action. Reconcile an uncertain outcome before repeating.'},
   {method:'browser.claimScopedPopup',when:'only-with-a-current-returned-reference',why:'Pass the selected popupObservation.references[].ref on the original opener claim.'},
   {method:'browser.readPage',when:'only-on-borrowed-popup',tabIdFrom:'/lease/tabId',why:'Use /lease/tabId from claimScopedPopup to read the borrowed window.'},
-  {method:'browser.release',when:'when-done-with-the-borrowed-popup',tabIdFrom:'/lease/tabId',why:'Release that borrowed claim on the same session and leave its Page open. Other claims remain active.'}
+  {method:'browser.closeScopedPopup',when:'only-if-closure-is-intended-and-the-opener-reference-is-current',why:'Use the original opener tab and its current popup reference, with acknowledgeClose:true and closeBorrowed:true, before releasing the borrowed claim. An expired or ambiguous reference calls for independent verification, never closing a tab by URL match.'},
+  {method:'browser.release',when:'when-done-and-the-borrowed-claim-is-still-active',tabIdFrom:'/lease/tabId',why:'Release that borrowed claim on the same session and leave its Page open. Other claims remain active.'}
  ]}
 };

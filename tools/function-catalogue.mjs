@@ -270,6 +270,9 @@ const domReadFallback={
  scope:'Bounded main-document text and controls. No native DOM snapshot, layout or flattened shadow tree.'
 };
 const resourceInventoryRequirement={capability:'cdp.send',commands:['Page.getResourceTree'],fallback:resourceDiscoveryFallback};
+const pageDownloadRequirement={capability:'watch.open',commands:['Page.enable'],fallback:{method:'browser.readPage',
+ requires:['session','tabId','a visible public direct link or authorized saved bytes'],preserves:['exact link in the selected document'],
+ omits:['download events','Blob contents','Save As UI','proof of local file completion']}};
 const nativeRequirements={
  'browser.loadedResources':resourceInventoryRequirement,
  'browser.searchLoadedResource':{capability:'cdp.send',commands:['Page.getResourceTree','Page.searchInResource']},
@@ -277,6 +280,9 @@ const nativeRequirements={
  'browser.captureDOM':{capability:'cdp.send',commands:['DOMSnapshot.captureSnapshot'],fallback:domReadFallback},
  'browser.captureArchive':{capability:'cdp.send',commands:['Page.captureSnapshot']},
  'browser.capturePDF':{capability:'cdp.send',commands:['Page.printToPDF','IO.read']},
+ 'browser.prepareDownload':pageDownloadRequirement,
+ 'browser.prepareFieldDownload069':pageDownloadRequirement,
+ 'browser.extractSubtree':{capability:'cdp.send',commands:['Page.getFrameTree','Page.createIsolatedWorld','Runtime.evaluate'],fallback:domReadFallback},
  'browser.startParityActionTrace':{capability:'legacy-connection-page'},
  'browser.stopParityActionTrace':{capability:'legacy-connection-page'},
  'browser.retrieveResource':{capability:'cdp.send',commands:['Page.getFrameTree','Runtime.evaluate']},
@@ -355,6 +361,9 @@ const intentHints=[
  {all:[/\b(?:compare|porovnat|porovnej|porovnani|vergleichen|comparer|porownac)\b/,/\b(?:screenshots?|snimk\w*|captures?|bildschirmfotos?|zrzut\w*)\b/],ids:['local.compareVisual'],prefer:true},
  {all:[/\b(?:beforeunload|unsaved|neulozen\w*)\b/,/\b(?:close|closing|zavrit|zavren\w*|beforeunload)\b/],ids:['browser.closeOwned','browser.sessionStatus']},
  {all:[/\b(?:vide[ou]|medii|media|hls)\b/,/\b(?:buffer\w*|seek\w*|nacten\w*|puffer\w*)\b/],ids:['browser.mediaInfo']},
+ {all:[/\b(?:video|media|youtube|player)\b/,/\b(?:transcript\w*|prepis\w*|titulky|captions?|untertitel|sous.titres)\b/],ids:['browser.mediaInfo','browser.readPage'],recipe:'inspect-player-transcript'},
+ {all:[/\b(?:oai[ -]?pmh|listrecords|listidentifiers|listmetadataformats|resumptiontoken|badverb|badargument)\b/],ids:['local.inspectBrowserArtifact'],recipe:'verify-public-document'},
+ {all:[/\b(?:doi|crossref|article|clank\w*)\b/,/\b(?:retract\w*|correct\w*|oprav\w*|stazen\w*|erratum|updated.by|update.to)\b/],ids:['browser.readPage','local.inspectBrowserArtifact'],recipe:'verify-publication-relation'},
  {all:[/\b(?:cist|prect\w*|cteni|read|nacti|nested|lesen)\b/,/\b(?:ramec|ramc\w*|iframes?|frames?)\b/],ids:['browser.readFrame050','browser.frameSummary']},
  {all:[/\b(?:stran\w*|page|document)\b/,/\b(?:priprav\w*|ready|shell)\b/],ids:['browser.pageReadiness','browser.observeContent']},
  {all:[/\b(?:chrome|browser|prohlizec\w*)\b/,/\b(?:blok\w*|stuck|blocked|unresponsive|dialog)\b/],ids:['browser.sessionStatus','browser.recoverySummary','browser.pageReadiness']},

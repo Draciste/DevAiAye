@@ -180,6 +180,10 @@ function compact(state){
    }
   }
   if(storedBatchResultArtifact(s))row.resultArtifact=s.result;
+  if(!row.readRecovery&&s.kind==='read'&&s.status==='partial'){
+   row.readRecovery={reason:'partial-evidence',
+    next:'Inspect the retained result or checkpoint for the limiting observation. Verify the original claim and current document before a new targeted read. Resume preserves the checkpoint and does not by itself refresh this result.'};
+  }
   if(s.delivery==='unavailable'||(s.delivery===undefined&&(s.result?.truncated||s.result?.unserializable))){
    row.resultOmitted=true;
    row.delivery='unavailable';

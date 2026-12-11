@@ -7,7 +7,7 @@ import {surfaceRecovery060} from './surface-recovery060.mjs';
 import {targetFailure050} from './target-failure050.mjs';
 import {redactError} from './error-redaction.mjs';
 import {browserActions085} from './browser-entry-contract085.mjs';
-import {downloadHandoff072} from './navigation-assessment072.mjs';
+import {downloadHandoff072,pdfHandoff072} from './navigation-assessment072.mjs';
 import {projectOperationVerification} from './operation-journal.mjs';
 // Read each field independently: corrupt errors must not suppress other recovery data.
 const get=(v,k)=>dataProperty066(v,k,{inherit:true});
@@ -114,6 +114,11 @@ export function mcpErrorResult(raw){
  if(['saved','not-saved'].includes(setupPersistence.state))out.setupNavigationReceiptPersistence=setupPersistence;
  if(e.navigationReceipt){
   out.navigationReceipt=e.navigationReceipt;
+  const pdf=pdfHandoff072(e.navigationReceipt,e.navigationReceipt);
+  if(pdf)out.documentHandoff=pdf;
+  const timing=fields(get(raw,'navigationTiming'),['navigationTimeoutMs','providerExecutionTimeoutMs','setupMs','navigationAndReceiptMs','totalUntilReceiptMs']);
+  if(Object.keys(timing).length===5&&Object.values(timing).every(value=>Number.isSafeInteger(value)&&value>=0))
+   out.navigationTiming={...timing,meaning:'Local elapsed time through receipt handling. The navigation timeout governs goto only.'};
   if(e.navigationReceipt.targetAccess==='provider-page-lost'&&Number.isSafeInteger(e.navigationReceipt.tabId))
    out.navigationRecovery={method:'browser.navigationStatus072',tabId:e.navigationReceipt.tabId,options:{includePage:false},
     reason:'The provider lost the original Playwright Page. Inspect its attempt without reloading. Native tab state and task success are unverified.'};

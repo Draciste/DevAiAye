@@ -12,7 +12,7 @@ import { extensionPageProvider092 } from '../tools/extension-page-provider092.mj
 import { describeCatalogue } from '../tools/function-catalogue.mjs';
 import { createReadiness084Coordinator } from '../tools/browser-readiness084.mjs';
 import { openResponse072 } from '../tools/open-response072.mjs';
-import { projectNavigationSourceChange072, receiptAssessment } from '../tools/navigation-assessment072.mjs';
+import { pdfHandoff072, projectNavigationSourceChange072, receiptAssessment } from '../tools/navigation-assessment072.mjs';
 import { observePostcondition075 } from '../tools/browser-workflow.mjs';
 import { commandObservation072 } from '../tools/command-observation072.mjs';
 
@@ -30,6 +30,21 @@ test('explicit origin-path postconditions ignore tracking but keep origin and it
   const target={evaluate:async()=>({url:observed,document:'same'})};
   assert.equal((await observePostcondition075(target,{url,urlMatch:mode})).matched,matched);
  }
+});
+
+test('PDF handoff follows the recorded representation, with no byte or native closure claim',()=>{
+ const receipt=makeNavigationReceipt072({
+  session:'s',lease:{creationId:'original',tabId:7,connectionDocument:'c'},
+  requestedUrl:'https://example.test/record.html',startedAtUTC:'2026-01-01T00:00:00.000Z',
+  result:{mainResponse:{url:'https://example.test/document.html',status:200,contentType:'application/pdf'}}
+ });
+ const handoff=pdfHandoff072(receipt,projectNavigationReceipt072(receipt));
+ assert.equal(handoff?.method,'local.inspectBrowserArtifact');
+ assert.equal(handoff.bytes,'unverified');
+ assert.notEqual(handoff.requestUrlHash,handoff.responseUrlHash);
+ assert.equal(pdfHandoff072({...receipt,source:'caller-supplied'},receipt),null);
+ assert.equal(pdfHandoff072(receipt,{...receipt,response:{...receipt.response,status:403}}),null);
+ assert.equal(pdfHandoff072(receipt,{...receipt,response:{...receipt.response,contentType:'text/html'}}),null);
 });
 
 test('scoped close reports a pending dialog and can reconcile native closure without replay', async () => {
@@ -573,7 +588,11 @@ test('Battleground controls separate provider result, document, target, and effe
   assert.notEqual(handoffA.lease.tabId,handoffB.lease.tabId);
   assert.equal(handoffA.lease.owned,false);
   await assert.rejects(client.closeScopedPopup(7,{ref:firstRef,acknowledgeClose:true}),{code:'POPUP_ALREADY_CLAIMED'});
-  await firstPage.close();
+  const borrowedClose=await client.closeScopedPopup(7,{ref:firstRef,acknowledgeClose:true,closeBorrowed:true});
+  assert.equal(borrowedClose.borrowedClaim,'removed');
+  assert.equal(firstPage.isClosed(),true);
+  assert.equal(secondPage.isClosed(),false);
+  assert.equal(client.leases.has(handoffA.lease.tabId),false);
   await assert.rejects(client.claimScopedPopup(7,{ref:firstRef}),{code:'POPUP_NOT_CURRENT'});
   await assert.rejects(client.claimScopedPopup(handoffB.lease.tabId,{ref:secondRef}),{code:'POPUP_NOT_CURRENT'});
   await secondPage.close();
@@ -743,11 +762,15 @@ test('scoped recipes compose ordinary navigation and explicit borrowed popup han
   const observe=describeCatalogue({provider,recipe:'delayed-content'});
   assert.deepEqual(observe.steps.slice(0,2).map(step=>step.method),['browser.open','browser.observeContent']);
   const popup=describeCatalogue({provider,recipe:'popup-continuation'});
-  assert.deepEqual(popup.steps.map(step=>step.method),['browser.routineAction','browser.claimScopedPopup','browser.readPage','browser.release']);
+  assert.deepEqual(popup.steps.map(step=>step.method),['browser.routineAction','browser.claimScopedPopup','browser.readPage','browser.closeScopedPopup','browser.release']);
   assert.ok([...popup.steps,...observe.steps].every(step=>step.availableInCatalogue&&step.providerFit?.state==='scoped-page-route'));
-  assert.equal(popup.steps[3].invoke.mcp.action,'release');
-  assert.equal(popup.steps[3].tabIdFrom,'/lease/tabId');
+  assert.equal(popup.steps[4].invoke.mcp.action,'release');
+  assert.equal(popup.steps[4].tabIdFrom,'/lease/tabId');
   assert.equal(describeCatalogue({provider,id:'browser.claimScopedPopup'}).item.guide,'docs/EXTENSION092.md');
+  for(const id of ['browser.prepareDownload','browser.prepareFieldDownload069','browser.extractSubtree'])
+    assert.equal(describeCatalogue({provider,id}).item.providerFit.state,'native-route-unavailable');
+  assert.ok(describeCatalogue({query:'ověř odpověď OAI-PMH ListRecords'}).relatedRecipes.items.some(row=>row.id==='verify-public-document'));
+  assert.ok(describeCatalogue({query:'ověř opravu článku podle DOI Crossref'}).relatedRecipes.items.some(row=>row.id==='verify-publication-relation'));
   assert.equal(describeCatalogue({provider,recipe:'understand-control'}).steps.find(s=>s.method==='browser.frameAccessibility073').providerFit.state,'native-route-unavailable');
   assert.equal(describeCatalogue({recipe:'delayed-content'}).steps[0].method,'browser.openProgressive');
 });

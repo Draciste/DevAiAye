@@ -93,3 +93,18 @@ issuing a page command solely to verify an already empty connection.
 
 Sources: [Extension connection and tab assignment](https://github.com/microsoft/playwright/blob/51d5cd20bb1654713353bf40c674533227d7e22b/packages/extension/README.md)
 · [Extension CDP policy](https://github.com/microsoft/playwright/blob/51d5cd20bb1654713353bf40c674533227d7e22b/packages/extension/src/cdpPolicy.ts).
+
+## Scoped popup and native closure evidence
+
+An unclaimed popup can be closed explicitly from its original opener using its
+current reference and `acknowledgeClose:true`. After reading a popup through
+`claimScopedPopup`, add `closeBorrowed:true` to close the exact active
+handoff before releasing it. Save any intended work first. A released,
+stale or independently claimed popup does not qualify as that handoff.
+
+`closeOwned` distinguishes Page closure from native tab absence.
+`detach.nativeCleanup` includes bounded creation references where only Page
+closure was seen. Its creation IDs identify DevAiAye receipts and the tab IDs
+can be provider-local. Use a native observation with its own identity when
+possible. A successful transport detach does not verify native tab or group
+cleanup.

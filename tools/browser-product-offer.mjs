@@ -351,7 +351,7 @@ const quantityConditions=[
  /(?:dès|à\s+partir\s+de)\s+(\d+)\s+(articles?|pièces?|paquets?|bouteilles?|boîtes?)(?!\p{L})/iu,
 ];
 const eligibilityTerm=/pouze\s+pro\s+(?:zaměstnance|nové\s+zákazníky)|nur\s+für\s+mitarbeiter|employees\s+only|first\s+order\s+only|new\s+customers\s+only|aux\s+titulaires\s+d(?:e\s+|['’])(?:une\s+|la\s+)?carte/iu;
-const localMembership=/(?<!\p{L})pro\s+členy\s+(?:[\p{L}\p{N}-]+\s+)?klubu(?!\p{L})/iu;
+const localMembership=/(?<!\p{L})(?:pro\s+členy\s+(?:[\p{L}\p{N}-]+\s+)?klubu|tylko\s+z\s+kartą\s+lojalnościową)(?!\p{L})/iu;
 const localEligibility=/(?<!\p{L})(?:(?:platí\s+pouze\s+)?s\s+(?:mobilní\s+)?aplikací|pro\s+držitele\s+karty|při\s+osobním\s+odběru)(?!\p{L})/iu;
 const wordQuantity=new Map(Object.entries({
  dvě:2,dvou:2,tři:3,tří:3,čtyři:4,čtyř:4,pět:5,pěti:5,
@@ -441,6 +441,8 @@ function priceRoles(field,contextText){
   ['time-rate',/(?:\/\s*|(?<!\p{L})(?:per|pro|je|za|na|par)\s+)(?:days?|nights?|hours?|den|deň|noc|hodin[auy]|doba|dzien|dzień|dobę|noce?|godzinę|tag(?:e)?|nacht|stunden?|jours?|nuits?|heures?)(?!\p{L})|(?<!\p{L})à\s+la\s+(?:journée|nuit)(?!\p{L})/iu],
   ['person-rate',/(?:\/\s*|(?<!\p{L})(?:per|pro|je|za|par)\s+)(?:persons?|people|guests?|osob[ęuay]|personen?|personnes?)(?!\p{L})/iu],
   ['trade-in',/po\s+(?:výkupu\s+starého|odkupie\s+starego)|(?:nur\s+)?bei\s+inzahlungnahme|avec\s+reprise\s+de\s+votre|after\s+trade[- ]in/iu],
+  ['trade-in',/(?<!\p{L})(?:len\s+)?pri\s+výkupe\s+starého\s+zariadenia(?!\p{L})/iu],
+  ['bundle',/(?<!\p{L})(?:při\s+nákupu\s+(?:druhého|třetího|čtvrtého)\s+kusu|pri\s+nákupe\s+(?:druhého|tretieho|štvrtého)\s+kusu|przy\s+zakupie\s+(?:drugiej|trzeciej)\s+sztuki)(?!\p{L})/iu],
   ['trade-in',/(?:cena\s+s\s+výkupním\s+bonusem|sleva\s+při\s+vrácení\s+starého\s+zařízení)/iu],
   ['financing',/\/\s*m[ěe]s\.?(?!\p{L})/iu],
   ['cashback',/\bcena\s+s\s+cashback\b/iu],

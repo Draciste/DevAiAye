@@ -45,7 +45,7 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
  const title=typeof document.title==='string'&&document.title.length<=256?document.title.trim():'';
  const titlePrefix=title.split(/\s+[|–—]\s+/u,1)[0];
  const titleLanguage=verification.phrase('title',title)??verification.phrase('status',titlePrefix);
- const anubisTitle=/^(?:oh noes|jejda|oh nein)[.!]?$/iu.test(titlePrefix);
+ const anubisTitle=/^(?:oh noes|jejda|oh nein|oh non|oups) ?[.!]?$/iu.test(titlePrefix);
  const providerPath=verification.route(before.url);
  // Leave room for an interstitial observation even if ordinary hints fill up.
  const recordHint=hint=>{if(!hints.some(item=>item.kind===hint.kind&&item.basis?.provider===hint.basis?.provider&&
@@ -69,16 +69,16 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
   visited++;
   try{
    if(goal&&node.matches(p.goal.selector)){
-    goal.count++;if(goal.count===1){const result=visibleTextPredicate(node,{...p.goal,textMode:p.goal.textMode??'rendered',source:before});goal.matched=result.matched;goal.incomplete=result.incomplete===true;}else {goal.matched=null;goal.incomplete=true;}
+    goal.count++;if(goal.count===1){const result=visibleTextPredicate(node,{...p.goal,textMode:p.goal.textMode??'rendered',source:before});goal.matched=result.matched;goal.firstMatchObserved=result.matched===true&&result.incomplete!==true;goal.incomplete=result.incomplete===true;}else {goal.matched=null;goal.incomplete=true;}
    }
    for(const k of markerKeys)if(markers[k]&&node.matches(p.markers[k])){const m=markers[k];m.count++;if(m.count<=20){const v=visibleTextPredicate(node);if(v.visible)m.matched=true;if(v.incomplete)m.incomplete=true;}else m.incomplete=true;}
   }catch{invalidSelector=true;reason='selector-or-sample-error';break;}
   const tag=String(node.tagName||'').toLowerCase();
-  if(anubisTitle&&(!anubisCredit||!anubisDenied)&&['h1','h2','p'].includes(tag)&&node.closest('main,footer')&&
+  if(anubisTitle&&(!anubisCredit||!anubisDenied)&&['h1','h2','p','div'].includes(tag)&&node.closest('main,footer')&&
      !node.closest('blockquote,q,pre,code,article')&&verification.visible(node)){
    const label=interstitialLabel(node);
-   if(/^(?:(?:protected by anubis from techaro|chráněno pomocí anubis od techaro|geschützt durch anubis von techaro)(?:[.!](?: made with .{1,100})?)?|\[\s*techaro anubis\s*\])$/iu.test(label))anubisCredit=true;
-   if(node.closest('main')&&/^(?:(?:access denied|přístup zamítnut|zugriff verweigert)(?:: (?:error code|kód chyby|fehlercode)(?: [\w-]+)?)?)[.!]?$/iu.test(label))anubisDenied=true;
+   if(/^(?:(?:protected by anubis from techaro|chráněno pomocí anubis od techaro|geschützt durch anubis von techaro|protégé par anubis de techaro)(?:[.!](?: (?:made with|vytvořeno s|erstellt mit|fait avec) .{1,100})?)?|\[\s*techaro anubis\s*\])$/iu.test(label))anubisCredit=true;
+   if(node.closest('main')&&/^(?:(?:access denied|přístup zamítnut|zugriff verweigert|accès refusé)(?:: (?:error code|kód chyby|fehlercode|code d['’]erreur)(?: [\w-]+)?)?)[.!]?$/iu.test(label))anubisDenied=true;
   }
   if((!marketSelection||!clientWarning||!clientWarningBrand||!loginHeading)&&node.matches('h1,h2,[role="heading"],[role="alert"]')&&verification.visible(node)){
    const label=interstitialLabel(node);

@@ -324,7 +324,7 @@ export const workflowMethods={
   req.linkContext=linkContext;
   if(publicResearch){
    if(defaultScope||['html','body',':root','*'].includes(req.selector.trim().toLowerCase())&&options?.target===undefined||req.includeFormValues)
-    throw Object.assign(Error('Public research requires an explicit content scope and omits form values'),{code:'READ_PUBLIC_SCOPE_REQUIRED',dispatch:'not-attempted',effectUnknown:false});
+    throw Object.assign(Error('Public research requires an explicit content scope and omits form values. Inspect the layout and supply one verified public section, for example main, [role=main], article or the exact site-specific content selector. Check for personalized descendants before reading.'),{code:'READ_PUBLIC_SCOPE_REQUIRED',dispatch:'not-attempted',effectUnknown:false});
    req.exclude=[...req.exclude,'header, nav, [role=banner], [role=navigation]'];
   }
   if(tableInventory){req.gridStructure=true;req.tableInventory=true;}

@@ -1,4 +1,4 @@
-import {assessNavigation072,downloadHandoff072,receiptAssessment,accessObservation072,httpNavigationState072} from './navigation-assessment072.mjs';
+import {assessNavigation072,downloadHandoff072,pdfHandoff072,receiptAssessment,accessObservation072,httpNavigationState072} from './navigation-assessment072.mjs';
 import {readBoundedJSON} from './bounded-json.mjs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
@@ -47,13 +47,14 @@ export const navigation072Methods={
    guard.check();
    const attempt=receiptAssessment(receipt,context,identity,null,requestedUrl,receiptSource);
    const download=downloadHandoff072(attempt,receipt);
+   const pdf=pdfHandoff072(attempt,receipt);
    const status=Number.isInteger(page?.status)&&page.status>=100&&page.status<=599?page.status:null;
    const result={kind:'navigation-assessment072',version:1,
     navigationOutcome:{state:identity?(identity.url==='about:blank'?'blank-document':'document-observed'):'current-document-unavailable',
-     source:identity?'scoped-playwright-page':sensor?'current-observation-unavailable':'saved-navigation-attempt',attempt,download,
+     source:identity?'scoped-playwright-page':sensor?'current-observation-unavailable':'saved-navigation-attempt',attempt,download,...(pdf?{documentHandoff:pdf}:{}),
      transport:{state:httpNavigationState072(status),status,source:status===null?'native-observation-unavailable':'scoped-page-navigation-timing'}},
     contentGate:accessObservation072({page,status,attempt}),taskPostcondition:page?.goal??{state:'not-checked'},
-    next:[...(download?[download.next]:[]),attempt.targetAccess==='provider-page-lost'?
+    next:[...(download?[download.next]:[]),...(pdf?[pdf.next]:[]),attempt.targetAccess==='provider-page-lost'?
      'The provider lost the original Playwright Page. The recorded response is scoped to the prior attempt. Native tab state and task success are unverified.':
      'Inspect the current scoped page on the same tab if available; the receipt describes only the original attempt.'],
     coverage:{receiptRead,nativeUI:'not-observed',httpStatus:status===null?'not-observed':'scoped-page-navigation-timing',navigationAttempt:attempt.state,networkErrors:'not-consulted',
@@ -125,6 +126,8 @@ export const navigation072Methods={
   const result=assessNavigation072({identity:before,tab,frame,page,requestedUrl,receipt,receiptSource,currentResponse,context});
   const download=downloadHandoff072(result.navigationOutcome.attempt,receipt);
   if(download){result.navigationOutcome.download=download;result.next.unshift(download.next);}
+  const pdf=pdfHandoff072(result.navigationOutcome.attempt,receipt);
+  if(pdf){result.navigationOutcome.documentHandoff=pdf;result.next.unshift(pdf.next);}
   result.coverage.receiptRead=receiptRead;
   result.source={tabId,session,connectionDocument:lease.connectionDocument,document:before.document,frameId:frame.id,loaderId:frame.loaderId};
   if(full){inspectData066({identity:before,tab,frameTree:tree,page,requestedUrl,receipt,timing:timingRaw},{maxBytes,maxNodes:200000,maxDepth:64,phase:'output'});result.raw={identity:before,tab,frameTree:tree,page,requestedUrl,receipt,timing:timingRaw};}

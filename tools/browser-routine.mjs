@@ -200,7 +200,7 @@ export function nativeFormFill(node,{expected,original,remainingMs,scope,scopeMo
 const nativeFormPreDispatch=['FORM_SOURCE_CHANGED','FORM_DEADLINE_EXPIRED','FIELD_OWNER_OR_SOURCE_CHANGED',
  'FIELD_NATIVE_FILL_UNSUPPORTED','FIELD_NATIVE_FILL_NOT_EDITABLE','FIELD_NATIVE_FILL_MAX_LENGTH'];
 const formPreDispatch=new Set([...nativeFormPreDispatch,'FORM_SCOPE_NOT_UNIQUE','FORM_SCOPE_NOT_FOUND','FIELD_SCAN_LIMIT',
- 'FIELD_NOT_FOUND','FIELD_COMMAND_TARGET_UNRESOLVED','FIELD_NOT_UNIQUE','FIELD_NOT_UNIQUE_OR_NOT_OWNED','FORM_SCOPE_NOT_FORM_OR_STALE','FIELD_RESOLUTION_FAILED','FORM_SOURCE_UNAVAILABLE_BEFORE_DISPATCH']);
+ 'FIELD_NOT_FOUND','FIELD_COMMAND_TARGET_UNRESOLVED','FIELD_NOT_UNIQUE','FIELD_NOT_UNIQUE_OR_NOT_OWNED','FORM_SCOPE_NOT_FORM_OR_STALE','FIELD_RESOLUTION_FAILED','FORM_SOURCE_UNAVAILABLE_BEFORE_DISPATCH','FIELD_READ_ONLY','FIELD_DISABLED']);
 async function observeFormSource(client,tabId,original,guard,deadline){
  const remaining=deadline-performance.now();
  if(!guard||remaining<50)return 'unavailable';
@@ -302,6 +302,7 @@ export const routineMethods={
    throw fail('POPUP_NOT_CURRENT','Popup handoff is unavailable for this claim');
   const previous=this.leases.get(association.tabId);
   const lease=await this.claim(association.tabId,{owned:false},guard.check);
+  if(!previous)lease.scopedPopup={ref,openerTabId:tabId,openerGeneration:guard.generation};
   try{await this.persistLeases(association.tabId);}catch(error){
    if(this.leases.get(association.tabId)===lease){
     if(previous)this.leases.set(association.tabId,previous);
@@ -311,8 +312,8 @@ export const routineMethods={
   }
   return {kind:'routine-popup-handoff',association,lease,ownership:'borrowed'};
  },
- async closeScopedPopup(tabId,{ref,acknowledgeClose}={}){
-  if(acknowledgeClose!==true||typeof ref!=='string'||!/^[a-f0-9-]{36}:[0-7]$/.test(ref))
+ async closeScopedPopup(tabId,{ref,acknowledgeClose,closeBorrowed=false}={}){
+  if(typeof closeBorrowed!=='boolean'||acknowledgeClose!==true||typeof ref!=='string'||!/^[a-f0-9-]{36}:[0-7]$/.test(ref))
    throw fail('POPUP_CLOSE_INVALID','Supply the observed popup ref and acknowledgeClose:true');
   const guard=originalClaimGuard083(this,tabId);
   await this.verifyOriginalWatchClaim(guard);
@@ -321,14 +322,28 @@ export const routineMethods={
    throw fail('PROVIDER_CAPABILITY_UNAVAILABLE','Scoped popup close requires the original Playwright connection and opener claim');
   const request={tabId,popupRef:ref,claimGeneration:guard.generation};
   const association=await this.pageProviderCall092('popup.resolve',binding,request,{admissionGuard:guard.check});
+  const child=this.leases.get(association.tabId);
+  const provenance=child?.scopedPopup;
+  const borrowed=closeBorrowed&&child?.owned===false&&child.connectionDocument===binding&&
+   provenance?.ref===ref&&provenance.openerTabId===tabId&&provenance.openerGeneration===guard.generation?
+   originalClaimGuard083(this,association.tabId):null;
   const admit=()=>{
    guard.check();
+   borrowed?.check();
    if(association.openerTabId!==tabId||association.connectionDocument!==binding||
-      !Number.isSafeInteger(association.tabId)||this.leases.has(association.tabId))
-    throw fail('POPUP_ALREADY_CLAIMED','Popup closure requires an unclaimed, precisely identified Page');
+      !Number.isSafeInteger(association.tabId)||this.leases.has(association.tabId)&&!borrowed)
+    throw fail('POPUP_ALREADY_CLAIMED','Use an unclaimed Page or explicitly close the exact active popup handoff');
   };
   admit();
-  return this.pageProviderCall092('popup.close',binding,request,{admissionGuard:admit});
+  if(borrowed)await this.verifyOriginalWatchClaim(borrowed);
+  const closed=await this.pageProviderCall092('popup.close',binding,request,{admissionGuard:admit});
+  if(!borrowed||closed?.closed!==true||closed.tabId!==association.tabId)return closed;
+  try{
+   borrowed.check();
+   this.leases.delete(closed.tabId);
+   await this.persistLeases();
+   return {...closed,borrowedClaim:'removed'};
+  }catch{return {...closed,borrowedClaim:'local-reconciliation-required'};}
  },
  async fillForm(tabId,options={}){
   allowed(options,['id','scope','stages','timeoutMs','scopeMode','valueVerification']);
@@ -411,7 +426,7 @@ export const routineMethods={
        const sourceAtSample=()=>(${formSourceRelation.toString()})(${scriptValue(original)},{document:String(performance.timeOrigin),url:location.href});
        const sourceBefore=sourceAtSample();
        if(sourceBefore!=='unchanged')return {sourceRelation:sourceBefore,ownerIntact:false};
-       let ownerIntact=false,valueMatch='unavailable',optionState=null;
+       let ownerIntact=false,valueMatch='unavailable',optionState=null,notEditable=null;
        try{
         const within=(${formSubtreeContains.toString()});
         if(bound)ownerIntact=within(node,form)&&within(bound,form)&&(${subtreeFormTarget.toString()})(node,${scriptValue(x.kind)})===bound;
@@ -421,14 +436,20 @@ export const routineMethods={
          const type={INPUT:HTMLInputElement,SELECT:HTMLSelectElement,TEXTAREA:HTMLTextAreaElement,BUTTON:HTMLButtonElement}[tag];
          ownerIntact=connected.call(node)&&connected.call(form)&&!!type&&Object.getOwnPropertyDescriptor(type.prototype,'form').get.call(node)===form;
         }else ownerIntact=within(node,form);
+        const field=bound??node;
+        if(ownerIntact&&!readValue){
+         const matches=Element.prototype.matches;
+         if(matches.call(field,':disabled'))notEditable='FIELD_DISABLED';
+         else if(${scriptValue(x.kind)}==='fill'&&matches.call(field,'textarea[readonly], input[readonly]:read-only')&&
+           !matches.call(field,'input:is([type=button],[type=checkbox],[type=radio],[type=submit],[type=reset],[type=file],[type=image],[type=range],[type=color],[type=hidden])'))notEditable='FIELD_READ_ONLY';
+        }
         if(ownerIntact&&readValue){
-         const field=bound??node;
          ${x.selection?`optionState=(${selectedOptions057.toString()})(field,true);`:`valueMatch=(${formValueMatch.toString()})(field,${scriptValue({kind:x.kind,expected:x.value})});`}
         }
        }catch{}
        const sourceRelation=sourceAtSample();
        if(sourceRelation!=='unchanged')return {sourceRelation,ownerIntact:false};
-       return {sourceRelation,ownerIntact,valueMatch,optionState};
+       return {sourceRelation,ownerIntact,valueMatch,optionState,notEditable};
       },{form:formHandle,bound:selected?loc:null,readValue});
       const after=await trustedSource();
       return after.sourceRelation==='unchanged'?sample:{...after,ownerIntact:false};
@@ -436,6 +457,7 @@ export const routineMethods={
      const atDispatch=await inspectField(false);
      if(atDispatch.sourceRelation!=='unchanged')return sourceFailure(atDispatch);
      if(!atDispatch.ownerIntact)return pre('FIELD_OWNER_OR_SOURCE_CHANGED');
+     if(${scriptValue(x.fillMethod??null)}!=='native-dom'&&['FIELD_READ_ONLY','FIELD_DISABLED'].includes(atDispatch.notEditable))return pre(atDispatch.notEditable);
      if(remaining()<=0)return pre('FORM_DEADLINE_EXPIRED');
      try{
       ${x.fillMethod==='native-dom'?
@@ -552,8 +574,11 @@ export const routineMethods={
   }
   const counts={completed:0,uncertain:0,'not-attempted':0};for(const result of results)counts[result.state]++;
   const status=counts.uncertain?'uncertain':counts.completed===results.length?'completed':counts.completed?'partial':'not-attempted';
+  const firstNeverDispatched=results.findIndex(row=>row.state==='not-attempted');
   const sourceRecovery=stopCode==='FORM_SOURCE_CHANGED_AFTER_DISPATCH'||stopCode==='FORM_SOURCE_UNVERIFIED_AFTER_DISPATCH'?
-   {state:'observe-original-tab',remainingFields:counts['not-attempted'],next:'Verify the current document, intended form and the last attempted field on the original claimed tab. If the intended form and its current state are established, make a fresh request for the outstanding fields only.'}:null;
+   {state:'observe-original-tab',remainingFields:counts['not-attempted'],
+    firstNeverDispatchedIndex:firstNeverDispatched<0?null:firstNeverDispatched,
+    next:'Verify the current document, intended form and the last attempted field on the original claimed tab, including after a fragment change. Wait for the intended application result if needed. If the intended form and its current state are established, make a fresh request for the outstanding fields only.'}:null;
   return {kind:'form-batch',batchId,results,status,counts,stopCode,valueVerification,atomic:false,applicationValidation:'not-checked',...(sourceRecovery?{sourceRecovery}:{}),meaning:'Command, source and value are separate observations. A matched value does not prove application acceptance or persistence. Reconcile before any replay.'};
  },
  async armDialog(tabId,{ttlMs=300000}={}){
@@ -601,7 +626,7 @@ const duration=obj({ttlMs:positive(3600000)});
 export const routineSchemas=Object.freeze({
  routineAction:action,
  claimScopedPopup:obj({ref:{type:'string',pattern:'^[a-f0-9-]{36}:[0-7]$'}},['ref'],false),
- closeScopedPopup:obj({ref:{type:'string',pattern:'^[a-f0-9-]{36}:[0-7]$'},acknowledgeClose:{const:true}},['ref','acknowledgeClose'],false),
+ closeScopedPopup:obj({ref:{type:'string',pattern:'^[a-f0-9-]{36}:[0-7]$'},acknowledgeClose:{const:true},closeBorrowed:{type:'boolean',description:'Explicitly close a still-active claim created by this exact popup handoff.'}},['ref','acknowledgeClose'],false),
  fillForm:obj({scopeMode:{enum:['subtree','form-associated'],description:'Native form-associated listed controls only, excluding input type=image; target nth applies after owner filtering.'},valueVerification:{enum:['observe','require-match'],description:'Observe immediate field readback or stop if it cannot be matched. Neither mode verifies persistence.'},id:{type:'string',pattern:'^[A-Za-z0-9_-]{1,90}$'},scope:str(),stages:{type:'array',minItems:1,maxItems:10,items:{type:'array',minItems:1,maxItems:50,items:field}},timeoutMs:positive(30000)},['scope','stages'],false),
  armDialog:duration,dialogStatus:handle,resolveDialog:obj({seq:positive(Number.MAX_SAFE_INTEGER),action:{enum:['accept','dismiss']},promptText:{type:'string',maxLength:10000}},['seq','action']),closeDialogWatch:handle,
  findTargets:obj({selector:{anyOf:[str(512),{type:'null'}]},scope:str(512),frameId:str(),field:{type:'string',pattern:'^(text|value|attr:[A-Za-z_:][A-Za-z0-9_.:-]{0,127})$'},match:{type:['string','null']},role:{anyOf:[str(64),{type:'null'}]},name:{anyOf:[str(2048),{type:'null'}]},depth:{type:'integer',minimum:0,maximum:100},boxes:{type:'boolean'},maxItems:{...positive(100),default:25},scanLimit:positive(10000),maxMs:positive(5000),maxValueChars:positive(10000),ttlMs:{type:'integer',minimum:1000,maximum:3600000}},[],false),

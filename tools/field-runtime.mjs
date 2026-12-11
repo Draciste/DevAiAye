@@ -575,7 +575,9 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
    if(fields?.some(value=>typeof value==='string'&&value.length>1024))witnessComplete=false;
    const value=fields?(witnessComplete?JSON.stringify(fields):''):node.nodeType===3?node.nodeValue:'';
    witnessChars+=value.length;
-   if(++witnessNodes>4096||witnessChars>100000)witnessComplete=false;
+   // Large tables need a cumulative prefix well beyond the first few pages.
+   // The existing traversal cap still bounds each acquisition.
+   if(++witnessNodes>32768||witnessChars>786432)witnessComplete=false;
    else prefix=fingerprint(prefix,value);
   }
   if(collectControls&&!omitted&&node.nodeType===1&&(/^(A|INPUT|TEXTAREA|SELECT|BUTTON)$/.test(node.tagName)||node.isContentEditable===true&&node.hasAttribute('contenteditable'))&&(visibility==='dom'||layoutVisible(node))){

@@ -237,6 +237,54 @@ reserves its research GUIs for human use.
 | [Dimensions publication search](https://app.dimensions.ai/discover/publication) · literature and grants | Distinguish a 202 holding page from scholarly results. Check the effect of localized detection against a trustworthy result identifier. | Isolated 202 returned an explicit human verification screen after the first empty read; the first compact readiness did not recognise verification. |
 | [The Lens scholarly search](https://www.lens.org/lens/search/scholar/list) · patent and scholarly index | Compare pending text with actually present result/filter UI on the same tab. Neither phrase nor presence of the toolbar alone qualifies a named record. | Isolated 202 went from empty to a mixed view with “Verifying you are a valid user” and scholarly search controls. A scoped target record was not verified. |
 
+### Patent and scholarly retest · 0.5.44 · 2026-12-11
+
+Windows and Chrome 159.0.8154.59. Isolated cases use the installed DevAiAye
+implementation with disposable Chrome and substituted transport. System
+cases use the Playwright Extension via MCP.
+
+- **Existing gate cases.** In isolation TIB and HAL now report Anubis
+  verification candidates with explicit `access-denial` evidence. ASEP,
+  BASE and the French Recherche Data Gouv repository still miss a Czech
+  provider footer whose credit continues with “Vytvořeno s…”. Preserve
+  an ordinary article quoting the language and a visible exact goal
+  as controls. Expiring or setting zero grace can leave a recognized
+  denial accompanied by `usable-provisional`; inspect both fields.
+- **Existing exact-file cases.** On PLOS, raw wide read returned 131 of 207
+  visited href-bearing anchors and now explicitly marked the link inventory
+  partial. Reading the one visible printable anchor with raw URLs returned
+  the exact DOI and printable option. On arXiv v1 the citation metadata
+  still pointed at the unversioned PDF while the visible link and byte
+  identity correctly selected v1.
+- **Existing large-file cases.** The 11,569,496-byte Slovak Vestník and
+  13,831,195-byte French BOPI both exceeded the 8 MiB parse cap. With an
+  explicit larger input allowance, the new streaming fingerprint matched
+  both independently calculated hashes and reported the PDF header hint.
+- **Existing OAI controls.** Retest Identify and no-verb in the local
+  OAI-PMH inspector after acquiring the documented public response. Both
+  still return HTTP 200. The inspector now distinguishes the operation
+  envelope from `badVerb`. A separate controlled list with a deleted
+  record still contributes one to `observedItems`: envelope records are
+  a different count from usable metadata.
+
+| Target and provenance | Task and observable result | Observation on 2026-12-11 |
+| --- | --- | --- |
+| [DPMA · online file inspection guide](https://register.dpma.de/register/htdocs/test/en/hilfe/online-akteneinsicht/wiefunktioniertonline-akteneinsicht/index.html) · official | Identify the original declared MIME and verify bytes independently. Compare the `.html` address, viewer availability and PDF signature. | Isolated HTTP 200 declared `application/pdf` and yielded zero body text. System navigation was uncertain with the original 200 PDF receipt preserved. The linked file was a 1,782,015-byte PDF, with a matching streaming fingerprint. |
+| [Austrian Patent Office · digital historical privileges](https://privilegien.patentamt.at/index/) · [official collection introduction](https://www.patentamt.at/recherche/erfindungen/historische-patente-privilegiendatenbank) | Distinguish the published 1852–1899 scope from accessible actual records. Match a privilege, the historical authority and year before selecting a scan. | Isolated introduction was readable and linked the database. The database route returned HTTP 403 with a denial page. |
+| [INPI · patents 1791–1901](https://en-archives.inpi.fr/patents) · official historical archive | Search `photographie`; require selected historical collection and individual result ID, dates and an image-link role. Keep obsolete and modern identifier formats separate. | Isolated search exposed the archival result table and 3,721 results at the observation. The form labels patent number as applicable from 1844 onwards. |
+| [J-PlatPat](https://www.j-platpat.inpit.go.jp/) · official INPIT Japan | Distinguish maintenance from an empty patent search. Verify the exact observed interface and locale. | Isolated HTTP 200 served Japanese and English maintenance text. No patent record was confirmed. |
+| [ÖNB legacy electronic-resources route](https://www.onb.ac.at/bibliothek/recherche/elektronische-ressourcen) · Austrian National Library | Compare the content-rich 404 and the documented [research and search tips](https://www.onb.ac.at/bibliothek/recherche-und-suchtipps) page. Require working links to the catalogue rather than shared menus. | The old route rendered institutional navigation inside HTTP 404. Following the visible catalogue guidance reached a 200 page with real research links. |
+| [LINDAT · Czech Latin Documents](https://lindat.mff.cuni.cz/repository/items/41fe8eab-e6f1-4cf0-ba80-63c5ba0dfc9d) · Czech repository | Check displayed title, UUID route and Handle `11234/1-6250`. Distinguish data files, thumbnail or licence labels, and social links. | Isolated page exposed title, separate file section and Handle, while the initial link set also carried share links and search routes. |
+| [GESIS Search · EN](https://search.gesis.org/?lang=en) · German empirical research | Verify language independently from the search result and dataset identity. Classify a refusal separately from a zero-results page. | Isolated HTTP 403 with “Sorry, you have been blocked.” System Chrome HTTP 200 and English search content. |
+| [Jagiellonian University RUJ](https://ruj.uj.edu.pl/) · Polish institutional repository | Observe access and settled presentation before attributing ID or the full text of a thesis. | Isolated HTTP 403 from nginx. System Chrome HTTP 200 and collection categories. |
+| [ISIDORE](https://isidore.science/) · French research search | Distinguish network failure, readable service and a resolved publication at its provider. | Isolated and system Chrome received `ERR_CONNECTION_RESET`; no readable result in these attempts. |
+| [White Rose eTheses](https://etheses.whiterose.ac.uk/) · Leeds, Sheffield and York repository | Search `archaeology` and distinguish current page, total, source record, file and export metadata. Compare exact citation types before acquiring a file. | Isolated read found 1–20 of 1,776 results and the separate citation/export formats. Export completion is a separate observation. |
+| [CERN Repository](https://repository.cern/) · CERN Document Server | Recover the original Page after a navigation deadline and distinguish the Publications, Datasets, Models and Preprints collections. | System navigation returned `OPEN_NAVIGATION_UNCERTAIN`; same-Page reading recovered the institutional repository and categories. Isolated navigation returned 200. |
+| [Crossref · original article with a retraction](https://api.crossref.org/works?filter=doi:10.1126/science.1256151&rows=1) · public metadata | Bind exact original DOI and `updated-by`. Compare the related notice direction, source and same broad type. | Public 200 JSON and structured DevAiAye selection showed `updated-by` with retraction DOI 10.1126/science.aac6638. Both entries share type `journal-article`. |
+| [Crossref · related retraction notice](https://api.crossref.org/works?filter=doi:10.1126/science.aac6638&rows=1) · public metadata | Bind exact notice DOI and `update-to`, compare with the original. Do not lose the DOI filter by projecting distinct queries onto one path. | Public 200 JSON gave the reverse `update-to` edge. An independent unrelated DOI exposed a review relation rather than a retraction. |
+| [NDLTD OAI-PMH ListMetadataFormats](https://union.ndltd.org/oai-pmh/?verb=ListMetadataFormats) · [official protocol guide](https://union.ndltd.org/docs/oai-pmh) | Compare a known operation envelope with an HTTP-200 protocol error. Verify namespace and bound request verb. | DevAiAye confirmed `operation-envelope-observed` with one metadata format in the public sample. |
+| [NDLTD OAI-PMH GetRecord without identifier](https://union.ndltd.org/oai-pmh/?verb=GetRecord) · negative control documented by provider | Separate transport success from protocol validation. Compare exact verb and expected message. | Public 200 XML. DevAiAye reported `protocol-error-observed` and `badArgument`, with no qualified record. |
+
 ## Access checks and refusals
 
 | Target | Task and observable result | Source | Baseline observation |
@@ -873,6 +921,60 @@ points separate from exact product pages, searches and paper records.
   canvas and map controls alongside profile-history UI. For public research use
   the target layer or content scope. Record only the presence of unrelated
   profile context in shared test evidence.
+
+## Browser-agent needs · 2026-12-11
+
+Axiom community research and Windows Chrome 159.0.8154.59, DevAiAye
+0.5.44, `playwright-extension-pages`. Check the expected result separately
+from the observation and retain the same tab where follow-up matters.
+Inquisitor extended the live checks on the same release with keyboard,
+file selection, field encoding, public download and frame comparisons.
+
+| Case | Expected check | 0.5.44 observation |
+| --- | --- | --- |
+| [Mapbox interactive popup example](https://docs.mapbox.com/mapbox-gl-js/example/popup-on-click/) | Discover the visible demo iframe, then inspect that exact frame. If enumeration fails, keep the visible owner witness. Compare equal owner labels with different visibility and a separate readable iframe. | The outer reader saw a visible 885 × 400 demo. Repeated `frameSummary` calls returned `READ_OPERATION_FAILED`. Three.js exposed the inner heading in its viewer frame. An isolated Chrome run sampled four frames including the main frame and two same-title iframe owners with different visibility. |
+| [UK legislation · Data Protection Act contents](https://www.legislation.gov.uk/ukpga/2018/12/contents) | Read the exact current page title and a table-of-contents link. On an uncertain close, distinguish provider Page release from native tab closure. | DevAiAye read attempts failed. Native Chrome showed the heading, table of contents and alternate formats. The tab was still present after the provider reported cleanup. A separate direct DevTools diagnostic prompted for remote debugging during cleanup. Timing leaves the earlier read failure unattributed. |
+| W3C sample PDF, existing entry under Media and verified downloads | Expect public PDF response, distinguish Chrome viewer from browser error, then confirm document text and the intended closure independently. | 0.5.44 received 200 application/pdf and reported `provider-page-lost`. Independent PDF read confirmed Dummy PDF file. The native tab survived provider cleanup and was closed independently. |
+| Sauce Labs popup continuation, existing entry near the top | Verify child identity from the opener event, inspect its exact heading, then account for the borrowed child separately from the owned opener. Check whether the chosen release or close order still permits closing the child. | Axiom and Auto claimed a borrowed child and read New Window. Native Chrome retained the children after release; Auto's later scoped close returned `POPUP_NOT_CURRENT`. |
+| Sauce Labs JavaScript alerts, existing entry near the top | Dismiss only the known confirm prompt, verify the page changed to Cancel and distinguish an unresolved transport result from a failed action. | Initial shared Chrome attempt lacked a result. Sequential Axiom and Inquisitor runs observed You clicked: Cancel. |
+| [The Internet · downloads](https://the-internet.herokuapp.com/download) | Query download observation before click. Keep an observed link separate from a browser event and a verified local file. | Provider returned `PROVIDER_CAPABILITY_UNAVAILABLE`. The test ended at capability detection. |
+| [Wikipedia · populations table](https://en.wikipedia.org/wiki/List_of_countries_and_dependencies_by_population) | With small and larger item budgets, verify cursor issuance, row overlap and exact prefix. Continue far enough to detect loss of the cursor after several successful pages. Count stable keys and contrast a same-document reorder before using unguarded offsets. | Axiom got a cursor with the larger item budget. Auto counted 242 DOM rows, including 241 layout-visible rows. Verified continuation stopped at 64 under two node budgets. Offset traversal returned 242 unique rows from one observed document. |
+| [Playwright MCP large-snapshot report](https://github.com/microsoft/playwright-mcp/issues/1329) | Compare a short focused read with expanded text from the same document. Preserve explicit truncation and the ability to narrow scope. | Returned 577 and 5668 characters respectively. Both runs reported partial coverage. |
+| Sportisimo CZ running category, existing entry under Fashion, footwear and sports retailers | Align readiness for the exact `main h1` with the transition to catalogue. Distinguish a detected verification frame, a confirmed blocking interstitial and a DOM budget cap. | Later catalogue read found one visible heading and `goal.matched=true`. The overall result was `observation-unavailable` at `maxNodes`. |
+| Sauce Labs virtual list, existing entry near the top | Check visible row keys after a verified container scroll. Reserve whole-dataset coverage for independent proof. | Label moved from 1–20 to 3329–3353 of 10,000. The latter slice began Item 3329. `end-of-scope` retained `datasetCompleteness=not-established`. |
+| W3C APG grid combobox, existing entry near the top | Compare direct fill and sequential typing. Check popup visibility, active option and committed value as separate results. | Filling `Ban` left the popup closed. Typing the same text opened it. Arrow Down selected Banana and Enter committed it. Playwright in disposable Chrome independently showed that contrast. |
+| Sauce Labs closed shadow example, existing entry near the top | Separate visible output, light DOM, the ARIA representation and native tree access. Look for the precise closed-root control in each offered representation. | Light DOM and scoped ARIA omitted the closed-root text and input. Native extraction reported that `cdp.send` was unavailable in the scoped Playwright connection. |
+| [Selenium Web Form](https://www.selenium.dev/selenium/web/web-form.html) | Verify exact editor input with mixed scripts, combining marks, emoji and multiple lines. Use a disposable file and check local selection separately from submission. Compare a readonly text box against a writable one and inspect the reason for refused input. | Inquisitor verified the exact input and a 47-byte fixture selection. Auto confirmed the readonly field stayed unchanged; its reported transport result did not identify readonly as the reason. |
+| [Selenium download links](https://www.selenium.dev/selenium/web/downloads/download.html) | Compare public URL availability and browser download observation. Include a filename with spaces and punctuation. | All three hrefs were returned. A direct HTTP control retrieved the first 14-byte fixture. The scoped browser provider reported missing `watch.open` before an action. |
+| [Prague daylight-saving changes in 2026](https://www.timeanddate.com/time/change/czech-republic/prague?year=2026) | Read the year, local-time statement, date and direction together. Keep the date language independent from the meaning of the column and the timezone. | Readback retained English headings, Czech dates and the Prague local-time statement. Raw text leaves UTC offsets for separate verification. |
+
+### Auto workflow and source controls · 0.5.44 audit round
+
+Logs use system Chrome 159.0.8154.59 through the Playwright Extension.
+Rows with an earlier observation identify its version. Outcome tests use
+public content or harmless demo actions. Keep any interstitial in its
+original warning state and record diagnosis separately from page content.
+
+| Case | Expected check | Dated observation |
+| --- | --- | --- |
+| [IANA reserved domains](https://www.iana.org/domains/reserved) | Start with a deliberately short retained read. Confirm what resumed, which steps remain blocked and whether a targeted reread of the same original document satisfies the dependency. | Auto 0.5.44. The 400-character read remained partial after `resume:true`. The two dependencies stayed skipped and the stored state stayed accessible. |
+| [W3C APG select-only combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-select-only/) | Compare `semanticOptions` with the declared `aria-controls`, visible popup contents and the value committed by keyboard. | Auto 0.5.44 could read the explicit popup and select Apple with keys. `semanticOptions` returned a generic read error on the control and popup. |
+| [MUI React autocomplete](https://mui.com/material-ui/react-autocomplete/) | Resolve a specific example by visible section, label and expected options. Use an obsolete fixture selector and a neighboring combobox as controls. | Auto 0.5.44 found 56 comboboxes. The old selector failed, and the fallback did not identify the intended movie example. This tests selector drift and scope, with the original fixture assumption explicitly uncertain. |
+| [Wikipedia · Districts of Prague](https://en.wikipedia.org/wiki/Districts_of_Prague) | A small stable table is a positive control for prefix-guarded cursor delivery. Compare stable keys on page 2 and preserve the original document identity. | Auto 0.5.44 returned a different second page with the correct cursor. The similarly named `List_of_districts_of_Prague` route returned 404 in the first attempt. |
+| [AG Grid · row pagination documentation](https://www.ag-grid.com/javascript-data-grid/row-pagination/) | Bind the frame with the grid to its owner then read the current child. Compare the public demo with a shell-only top-level read and the Mapbox enumeration failure. | Auto 0.5.44 read the embedded grid through `frameSummary` and `readFrame050`. |
+| [Sauce Labs · dynamically added element](https://the-internet.herokuapp.com/dynamic_loading/1) | Observe loading and then the intended result after a single click. Compare a one-shot snapshot with an explicit wait for the goal. | Auto 0.5.44 observed Loading and the later Hello World result. The first run had treated a one-shot snapshot as a wait. |
+| [YouTube · playback and text representations](https://www.youtube.com/watch?v=aqz-KE-bpKQ) | Compare sequential media observations, rendered video state and generic document readiness. Check the custom transcript separately from native text tracks. | Auto 0.5.44 measured advancing playback, a blob source and 1920 × 1080 frames while generic readiness was incomplete. No native text tracks were reported in that sample. |
+| [Sportisimo CZ · men's winter jackets](https://www.sportisimo.cz/panske-zimni-bundy/) | Distinguish an observed refusal or visitor check from a later readable catalogue on the original route. Match an offer payload as a separate outcome. | Auto 0.5.43 saw verification and later retrieved the catalogue. In 0.5.44 an HTTP 403 was associated with an empty body and limited access classification in another attempt. |
+| [EPREL · Czech tyre product sheet](https://eprel.ec.europa.eu/fiches/tyres/Fiche_526187_CS.pdf) | Preserve the PDF response and confirm the exact document, identifier, tyre size, displayed brand and supplier. Contrast the Chrome viewer Page with independent PDF text. | Auto 0.5.43 observed PDF HTTP 200 but could not read the viewer Page. The verified PDF named Laufenn i FIT+ while Hankook was the supplier. The 0.5.44 W3C viewer reproduces the route-level obstacle. |
+
+- **Existing GOV.UK JSON control.** Auto 0.5.44 read the three regions, then
+  used a smaller inline limit to produce a retained result. Metadata and
+  its first chunk were readable and the result could be released. Check
+  full collection and process-restart recovery as separate outcomes.
+- **Existing W3C PDF control.** Auto and Inquisitor independently saw the
+  native PDF tab survive Page closure in 0.5.44. The serial Inquisitor run
+  identified the original native URL after detach and closed that tab
+  through Chrome. This is separate from the borrowed popup case.
 
 ## Price normalization regressions
 
