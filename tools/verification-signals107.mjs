@@ -84,7 +84,8 @@ export function verificationSignals107(){
   const role=(node.getAttribute('role')||'').slice(0,32).trim().toLowerCase();
   const live=(node.getAttribute('aria-live')||'').slice(0,16).trim().toLowerCase();
   if(!(corroboratedParagraph&&node.localName==='p')&&!['h1','h2'].includes(node.localName)&&!['status','alert'].includes(role)&&!['polite','assertive'].includes(live))return null;
-  if(!node.closest('main,body')||node.closest('blockquote,q,pre,code')||!visible(node))return null;
+  const declaredSurface=['status','alert'].includes(role)||['polite','assertive'].includes(live);
+  if(!node.closest('main,body')||node.closest('blockquote,q,pre,code')||(!declaredSurface&&node.closest('article'))||!visible(node))return null;
   let text='',count=0,n=node.firstChild;
   while(n){
    if(count++>=32||performance.now()>=deadline)return null;

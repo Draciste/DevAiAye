@@ -419,9 +419,11 @@ export const workflowMethods={
   else if(coverage?.representations?.grid?.complete===false||coverage?.representations?.listbox?.complete===false)nextSteps.push({method:'browser.readPage',reason:'Selected rows or options are incomplete. Review the coverage reasons and inspect a narrower scope or increase the relevant budget.'});
   if(req.relatedContext)nextSteps.push({method:'browser.observeAria',reason:'For the browser-derived accessible name, set the selector for this same control and inspect the ARIA snapshot separately.'});
   if(coverage?.endReason==='maxItems'&&!req.independentBudgets)nextSteps.push({method:'browser.readPage',reason:'The control limit may also have ended the text scan. Use independentBudgets or collectControls:false with the same scope.'});
+  if(coverage?.representations?.links?.complete===false)nextSteps.push({method:'browser.readPage',reason:'The selected link inventory is incomplete. Refine the scope to the intended file or result list and compare returned targets and observed identifiers before drawing conclusions.'});
   if(result?.visualInventory?.items?.length)nextSteps.push({method:'browser.captureVisual',reason:'Capture the current viewport or target for pixel evidence. Use diagnoseRoutes for passive resource observations.'});
   const output={kind:'page-read',...result,scopeChoice:acquired.scopeChoice,contentTrust:pageContentTrust108(result.text),...(nextSteps.length?{coverage:{...coverage,nextSteps}}:{})};
-  if(publicResearch)output.publicResearch={scope:'explicit content locator with navigation exclusions and no form values',personalizedContent:'possible'};
+  if(publicResearch)output.publicResearch={scope:'explicit content locator with navigation exclusions and no form values',personalizedContent:'possible',
+   followUp:'Before sharing, check the selected content and link targets for profile-specific history or identifiers.'};
   if(readinessHint){
    const sample=acquired.readiness,orig=acquired.sources?.[0],end=acquired.sources?.[1];
    if(sample&&orig?.document===sample.before?.document&&end?.document===sample.after?.document&&

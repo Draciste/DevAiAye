@@ -221,6 +221,7 @@ export function createReadiness084Coordinator({now=()=>performance.now(),sleep=m
   const candidateEvidence=observedCandidate?{kind:observedCandidate.kind,
    ...(['visible-status-and-title','visible-status-and-http-error','visible-status-and-provider-path','visible-status-and-provider-frame','visible-status-and-frame-inventory','visible-provider-denial-and-title'].includes(observedCandidate.source)?{corroboration:observedCandidate.source}:{}),
    ...(verificationProviders.has(basis?.provider)?{provider:basis.provider}:{}),
+   ...(basis?.presentation==='access-denial'?{presentation:'access-denial',followUp:'Check access and the exact requested content on the same tab. This is a visible denial, not evidence that a check is progressing.'}:{}),
    ...(typeof basis?.language==='string'&&/^[a-z]{2}$/.test(basis.language)?{language:basis.language}:{})}:null;
   const verification=explicitVerification||verificationCandidate;
   const observedAt=now(),observedElapsedMs=Math.max(0,observedAt-s.started);

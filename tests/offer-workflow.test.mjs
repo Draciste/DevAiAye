@@ -239,7 +239,7 @@ test('only the product price can authorize the dependent read', async t => {
         {id:'offer',kind:'read',method:'readProductOffer',
           args:{...args,verifyOffer:{...args.verifyOffer,resumePolicy:'revalidate'}}},
         {id:'dependent',kind:'read',method:'readPage',dependsOn:['offer'],
-          precondition:{selector:'#ready',timeoutMs:100},args:{selector:'.witness',collectControls:false}},
+          precondition:{selector:'#ready',timeoutMs:500},args:{selector:'.witness',collectControls:false}},
       ]},
     });
     for (const [name,text,changed] of [

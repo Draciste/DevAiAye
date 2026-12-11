@@ -33,6 +33,7 @@ and [test improvements](docs/releases/0.5.md#v0-5-22) ship in 0.5.23.
 
 | Version | Published (UTC) | Main changes |
 | --- | --- | --- |
+| [0.5.44](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.44) | 2026-12-11 | Qualify variant-specific stock and price context, improve readiness and link coverage, and add local file and OAI-PMH evidence. [Notes](docs/releases/0.5.md#v0-5-44) |
 | [0.5.43](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.43) | 2026-12-10 | Improve price, variant, stock and verification evidence. Add text-node spans and exact-document guidance. [Notes](docs/releases/0.5.md#v0-5-43) |
 | [0.5.41](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.41) | 2026-12-06 | Improve offer admission, record identity, PDF and provider evidence, and data continuation. [Notes](docs/releases/0.5.md#v0-5-41) |
 | [0.5.40](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.40) | 2026-12-06 | Explain MCP concurrency and improve offer qualification, browser evidence, discovery and media clock precision. [Notes](docs/releases/0.5.md#v0-5-40) |

@@ -495,9 +495,12 @@ function describeCatalogueCore083(o={}){
    if(!row)return {...step,availableInCatalogue:false};
    const route=variant&&step.method==='browser.open'?{providerFit:{provider:o.provider,state:'scoped-page-route',
     meaning:'This recipe uses ordinary open, followed by a separate Page observation.'}}:providerRoute(row,o.provider);
+   const invoke=structuredClone(row.invoke);
+   if(step.exampleOptions&&invoke?.mcp?.exampleArguments?.request?.options)
+    invoke.mcp.exampleArguments.request.options=structuredClone(step.exampleOptions);
    return {...step,availableInCatalogue:true,via:row.surface,typed:row.schemaAvailable,
     ...(row.inputSchema?{schemaArgument:row.schemaArgument,inputFields:Object.keys(row.inputSchema.properties??{}),requiredFields:[...new Set([...(row.inputSchema.required??[]),...(step.requiredFields??[])])]}:{}),
-    detail:'catalog --method '+row.id,invoke:structuredClone(row.invoke),...route,
+    detail:'catalog --method '+row.id,invoke,...route,
     ...(row.resultHint?{resultHint:row.resultHint}:{}),...(row.resultContract?{resultContract:row.resultContract}:{})};
   });
   const excluded=o.recipeSurface==='mcp'?steps.filter(step=>step.method&&!step.invoke?.mcp):[];

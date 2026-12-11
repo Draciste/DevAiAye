@@ -49,7 +49,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
  const rendered=e=>{if(!e)return false;for(let n=e;n;n=parent(n)){const s=getComputedStyle(n);if(s.display==='none'||s.contentVisibility==='hidden')return false;if(s.display!=='contents'&&typeof n.checkVisibility==='function'&&!n.checkVisibility({contentVisibilityAuto:true,visibilityProperty:false,opacityProperty:false}))return false;if(n!==e&&n.tagName==='DETAILS'&&!n.open){let child=e;while(child&&parent(child)!==n)child=parent(child);if(!child||child!==Array.from(n.children||[]).find(c=>c.tagName==='SUMMARY'))return false;}}return true;};
  const layoutVisible=el=>{if(!el||!rendered(el))return false;const style=getComputedStyle(el),r=el.getBoundingClientRect();return style.visibility!=='hidden'&&style.visibility!=='collapse'&&(style.display==='contents'||r.width>0&&r.height>0);};
  const excludedAncestor=start=>{let n=start;const seen=new Set();while(n&&!seen.has(n)){seen.add(n);if(n.nodeType===1&&exclude.some(s=>n.matches(s)))return true;n=n.assignedSlot||n.parentNode||(n.getRootNode?.().host)||null;}return false;};
- let linkContextSamples=0;
+ let linkContextSamples=0,linkCount=0,linkTargetsReturned=0;
  // This hint is attached to one observed anchor. It never substitutes for
  // its browser-derived accessible name or a verified item association.
  function sampleLinkContext(item,node){
@@ -579,6 +579,8 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
    else prefix=fingerprint(prefix,value);
   }
   if(collectControls&&!omitted&&node.nodeType===1&&(/^(A|INPUT|TEXTAREA|SELECT|BUTTON)$/.test(node.tagName)||node.isContentEditable===true&&node.hasAttribute('contenteditable'))&&(visibility==='dom'||layoutVisible(node))){
+   const link=linkContext&&node.tagName==='A'&&node.hasAttribute('href');
+   if(link)linkCount++;
    if(items.length>=maxItems){truncated=true;controlsOmitted=true;controlsCountOmitted=true;if(!independentBudgets){endReason='maxItems';break;}}else{
    const o={tag:node.tagName.toLowerCase(),...(node.isContentEditable===true&&node.hasAttribute('contenteditable')?{contentEditable:true}:{})};
    for(const key of ['id','name','type','role','aria-label','href','title']){
@@ -590,6 +592,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
     controlField(o,'resolvedHref',urlValue(node.href));
     if(linkContext)sampleLinkContext(o,node);
    }
+   if(link&&typeof o.resolvedHref==='string')linkTargetsReturned++;
    if(includeFormValues&&/^(INPUT|TEXTAREA|SELECT)$/.test(node.tagName)&&String(node.getAttribute('type')||'').toLowerCase()!=='password')o.value=clip(node.value);
    items.push(o);}
   }
@@ -737,7 +740,12 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
    :name==='widget'&&references.length>0&&references.every(row=>row.state==='observed'&&row.coverage?.truncated!==true)&&!widget.refsOmitted&&widgetSourcesAdmitted;
   required[name]={state:resolved?'resolved':'unresolved'};
  }
+ const linkCoverage=linkContext?{links:{complete:!traversalStop&&!moreRows&&linkCount===linkTargetsReturned,
+  visitedAnchorsWithHref:linkCount,returnedTargets:linkTargetsReturned,traversalComplete:!traversalStop&&!moreRows,
+  urlMode,scope:'Selected light DOM under the chosen visibility and exclusion policy. Counts are anchors, not distinct documents. URL projection and link role are separate.'}}:{};
  const representations={dom:{complete:!truncated&&!moreRows,reason:domReasons[0]??null,...(gridPage?{scope:'Grid page only. General DOM prose omitted.'}:{}),...(domReasons.length>1?{reasons:domReasons}:{})},
+  ...linkCoverage,
+  ...(linkContext?{text:{complete:!traversalStop&&!textOmitted&&!gridPage,scope:'Selected light DOM text under the current exclusion and visibility policy.'}}:{}),
   ...(gridStructure||listbox?{[listbox?'listbox':'grid']:{complete:!gridTruncated,reasons:gridReasons}}:{})};
  const returned=(listbox?optionRows:rows).length;
  const nextOffset=!gridTruncated&&moreRows&&rowOffset+returned<=100000?rowOffset+returned:null;

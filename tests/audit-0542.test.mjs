@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import { BrowserAccess } from '../tools/browser-access.mjs';
+import { inspectBrowserArtifact } from '../tools/artifact-inspect059.mjs';
 import { mcpErrorResult } from '../tools/mcp-result.mjs';
 import { routineValidate } from '../tools/browser-routine.mjs';
 import { describeCatalogue } from '../tools/function-catalogue.mjs';
@@ -41,15 +43,24 @@ test('live renderer separates textual, price, stock and verification evidence',{
  assert.equal(placeholder.text,'\u200b\u2060');
  assert.equal(placeholder.textSignal,'whitespace-or-default-ignorable-only');
 
- const stock='<div class="stock"><span class="branch">Praha</span> <span class="source">Prodejna</span> <span class="count">4 ks</span></div>';
+ const stock='<div class="stock"><span class="branch">Praha</span> <span class="source">Prodejna</span> <span class="stockSize">L</span> <span class="count">4 ks</span></div>';
  await page.locator('main').evaluate((main,stock)=>main.innerHTML=`<article><span class="sku">A42</span> <label><input class="variant" type="radio" checked value="L">Large</label> <span class="price">8,90 EUR</span>${stock}</article>`,stock);
  const offer={selector:'article',offerOwnerSelector:'article',stockRecordSelector:'.stock',priceLocale:'cs-CZ',
   fields:[{kind:'sku',selector:'.sku'},{kind:'variant',selector:'.variant',source:'checked-radio'},
    {kind:'current-price',selector:'.price'},{kind:'branch',selector:'.branch'},{kind:'branch-stock',selector:'.count'},
-   {kind:'stock-source',selector:'.source'}],verifyOffer:{currencyCode:'EUR',
+   {kind:'stock-source',selector:'.source'},{kind:'stock-variant',selector:'.stockSize'}],verifyOffer:{currencyCode:'EUR',
    expected:{sku:'A42',variant:'L',branch:'Praha','stock-source':'Prodejna'},minimumStock:{kind:'branch-stock',units:3}}};
  const read=()=>client.readProductOffer(1,offer);
  assert.equal((await read()).verification.state,'matched-requested-evidence');
+ const setText=(selector,value)=>page.locator(selector).evaluate((node,value)=>node.textContent=value,value);
+ await setText('.stockSize','M');
+ assert.ok((await read()).verification.blockers.includes('minimum-stock-unverified'));
+ await setText('.stockSize','L');
+ const {fields}=offer;
+ assert.ok((await client.readProductOffer(1,{...offer,fields:fields.filter(({kind})=>kind!=='stock-variant')})).verification.blockers.includes('minimum-stock-unverified'));
+ await setText('.count','4+ ks');
+ assert.equal((await read()).verification.state,'matched-requested-evidence');
+ assert.ok((await client.readProductOffer(1,{...offer,verifyOffer:{...offer.verifyOffer,minimumStock:{kind:'branch-stock',units:5}}})).verification.blockers.includes('minimum-stock-unverified'));
  await page.locator('.count').evaluate(node=>node.textContent='2 ks');
  assert.ok((await read()).verification.blockers.includes('minimum-stock-insufficient'));
  await page.locator('.count').evaluate(node=>node.textContent='3–8 ks');
@@ -60,12 +71,19 @@ test('live renderer separates textual, price, stock and verification evidence',{
  await page.locator('.variant').evaluate(node=>node.disabled=true);
  assert.ok((await read()).verification.blockers.includes('variant-control-disabled'));
  await page.locator('.variant').evaluate(node=>node.disabled=false);
+ await page.locator('.variant').evaluate(node=>node.removeAttribute('value'));
+ const valueLess=(await read()).fields.find(field=>field.kind==='variant');
+ assert.equal(valueLess.checked,true);
+ assert.equal(valueLess.state,'checked-radio-unavailable');
+ assert.equal(valueLess.selectedValue,undefined);
+ await page.locator('.variant').evaluate(node=>node.setAttribute('value','L'));
  const price=page.locator('.price');
  for(const [text,role] of [['8,90 EUR na noc','time-rate'],['8,90 EUR à la journée','time-rate'],['8,90 EUR p. P.','person-rate'],['8,90 EUR na godzinę','time-rate'],
   ['8,90 EUR s aplikací','conditional'],['Za zaslání 8,90 EUR','shipping'],['Cena při předobjednání 8,90 EUR','preorder'],
   ['8,90 EUR pro držitele karty','conditional'],['8,90 EUR při odběru nejméně 3 ks','conditional'],
   ['8,90 EUR za 1 dl','unit'],['Běžná cena 8,90 EUR','former'],['Nejnižší cena za posledních 30 dnů 8,90 EUR','former'],
-  ['Za zaslání 8,90 EUR · Doprava zdarma','shipping'],['8,90 EUR · Doprava zdarma',null],['8,90 EUR · Držitel karty A42',null]]){
+  ['8,90 EUR / hr','time-rate'],['8,90 EUR à la minute','time-rate'],
+  ['Za zaslání 8,90 EUR · Doprava zdarma','shipping'],['8,90 EUR · Doprava zdarma',null],['8,90 EUR (free delivery)',null],['8,90 EUR · Držitel karty A42',null]]){
   await price.evaluate((node,text)=>{
    node.setAttribute('role','img');
    node.setAttribute('aria-label',text);
@@ -99,6 +117,13 @@ test('live renderer separates textual, price, stock and verification evidence',{
   assert.equal(result.fields[0].candidates[0].amount,amount);
   assert.deepEqual((await priceOnly(selector,'former-price')).prices['former-price'],{state:'candidate-observed',values:[{amount,currency:'Kč'}]});
  }
+ await page.locator('article').evaluate(node=>node.insertAdjacentHTML('beforeend',
+  '<div class="context"><b class="target">270 Kč</b> odložte na další nákup</div>'));
+ const readContext=()=>client.readProductOffer(1,{selector:'article',priceLocale:'cs-CZ',
+  fields:[{kind:'current-price',selector:'.target',priceContextSelector:'.context'}]});
+ assert.equal((await readContext()).prices['current-price'].observedRole,'credit');
+ await page.locator('.context').evaluate(node=>node.insertAdjacentHTML('beforeend',' <span>270 Kč</span>'));
+ assert.equal((await readContext()).prices['current-price'].state,'role-context-unverified');
 
  const assess=()=>client.pageReadiness(1,{detail:'compact',watch:false,budgetMs:300});
  await page.evaluate(()=>{document.title='Verifying your browser | OpenReview';document.querySelector('main').innerHTML='<h1>Verifying your browser</h1>';});
@@ -106,8 +131,34 @@ test('live renderer separates textual, price, stock and verification evidence',{
  assert.equal(review.verification.candidateEvidence?.corroboration,'visible-status-and-title',JSON.stringify(review));
  await page.evaluate(()=>{document.title='Jejda!';document.querySelector('main').innerHTML='<h1>Jejda!</h1><p>Přístup zamítnut</p><p>Chráněno pomocí Anubis od Techaro.</p>';});
  assert.equal((await assess()).verification.candidateEvidence?.provider,'anubis');
+ await page.evaluate(()=>{
+  document.title='Oh nein!';
+  document.querySelector('main').innerHTML='<p>Zugriff verweigert</p>';
+  document.body.insertAdjacentHTML('beforeend','<footer><p>Geschützt durch <a>Anubis</a> von Techaro.</p></footer>');
+ });
+ assert.equal((await assess()).verification.candidateEvidence?.presentation,'access-denial');
+ await page.evaluate(()=>{
+  document.title='Oh noes!';
+  document.querySelector('main').innerHTML='<p>Access Denied: error code 1234abcd</p>';
+  document.querySelector('footer').innerHTML='<p>Protected by <a>Anubis</a> from <a>Techaro</a>. Made with ❤️ in 🇨🇦.</p>';
+ });
+ assert.equal((await assess()).verification.candidateEvidence?.provider,'anubis');
+ await page.evaluate(()=>{document.querySelector('footer').remove();document.title='Verifying your browser | textbook';});
+ await page.locator('main').evaluate(main=>main.innerHTML='<article><h1>Verifying your browser</h1><p>How a verification interstitial works.</p></article>');
+ assert.equal((await assess()).verification.candidateObserved,false);
  await page.locator('main').evaluate(main=>main.innerHTML='<article><blockquote><p>Přístup zamítnut</p><p>Chráněno pomocí Anubis od Techaro.</p></blockquote></article>');
  assert.equal((await assess()).verification.candidateObserved,false);
+ await page.locator('main').evaluate(main=>main.innerHTML='<button>Results</button><a href="/export?revision=1">PDF 1</a><a href="/export?revision=2">PDF 2</a>');
+ const links={selector:'main',linkContext:true,independentBudgets:true,urlMode:'raw'};
+ const limited=await client.readPage(1,{...links,maxItems:2});
+ assert.equal(limited.coverage.representations.links.complete,false);
+ assert.equal(limited.coverage.representations.links.visitedAnchorsWithHref,2);
+ assert.equal(limited.coverage.representations.links.returnedTargets,1);
+ const complete=await client.readPage(1,links);
+ assert.equal(complete.coverage.representations.links.complete,true);
+ assert.notEqual(complete.items[1].resolvedHref,complete.items[2].resolvedHref);
+ const projected=await client.readPage(1,{...links,urlMode:'path'});
+ assert.equal(projected.items[1].resolvedHref,projected.items[2].resolvedHref);
 });
 
 test('routine validation and original navigation claim keep different effect states',()=>{
@@ -126,5 +177,37 @@ test('public document recipe links real operations and is discoverable in Czech'
  const result=describeCatalogue({recipe:'verify-public-document'});
  assert.equal(result.steps.length,4);
  assert.ok(result.steps.every(step=>step.invoke));
- assert.ok(describeCatalogue({query:'diplomová práce repozitář'}).relatedRecipes.items.some(recipe=>recipe.id==='verify-public-document'));
+ const options=result.steps[0].invoke.mcp.exampleArguments.request.options;
+ assert.equal(options.urlMode,'raw');
+ assert.equal(options.linkContext,true);
+ for(const query of ['diplomová práce repozitář','přílohy diplomové práce','annexe thèse'])
+  assert.ok(describeCatalogue({query}).relatedRecipes.items.some(recipe=>recipe.id==='verify-public-document'),query);
+});
+
+test('local artifact identity and protocol outcome are independent of format and transport claims',async t=>{
+ const directory=await mkdtemp(join(tmpdir(),'devaiaye-document-'));
+ t.after(()=>rm(directory,{recursive:true,force:true}));
+ const path=join(directory,'test.pdf');
+ const bytes=Buffer.alloc(8388610,32);
+ bytes.write('%PDF-');
+ await writeFile(path,bytes);
+ await assert.rejects(inspectBrowserArtifact({path,kind:'pdf',maxInputBytes:8388608}),/8388610 observed bytes; 8388608 allowed/);
+ const result=await inspectBrowserArtifact({path,kind:'fingerprint',maxInputBytes:bytes.length});
+ assert.equal(result.source.sha256,createHash('sha256').update(bytes).digest('hex'));
+ assert.equal(result.analysis.signature,'pdf-header');
+ assert.equal(result.source.bytes,bytes.length);
+ const read=async xml=>{
+  await writeFile(path,xml);
+  return (await inspectBrowserArtifact({path,kind:'oai-pmh'})).analysis;
+ };
+ const oai='http://www.openarchives.org/OAI/2.0/';
+ const sample=contents=>`<o:OAI-PMH xmlns:o="${oai}"><o:responseDate>2026-01-01T00:00:00Z</o:responseDate>${contents}</o:OAI-PMH>`;
+ assert.equal((await read(sample('<o:request verb="Identify">https://example.test/</o:request><o:Identify/>'))).state,'operation-envelope-observed');
+ assert.equal((await read(sample('<o:request>https://example.test/?verb=Identify</o:request><o:Identify/>'))).requestVerbSource,'echoed-url-query');
+ assert.equal((await read(sample('<o:request verb="Identify">https://example.test/?verb=ListRecords</o:request><o:Identify/>'))).state,'unverified');
+ assert.equal((await read(sample('<o:request>https://example.test/?verb=Identify&amp;verb=Identify</o:request><o:Identify/>'))).state,'unverified');
+ assert.deepEqual((await read(sample('<o:request>https://example.test/</o:request><o:error code="badVerb"/>'))).errorCodes,['badVerb']);
+ assert.equal((await read(sample('<o:request verb="Identify"/><o:Identify xmlns:o="urn:other"/>'))).state,'unverified');
+ assert.equal((await read(sample('<o:request verb="Identify"/><o:Identify/><o:error code="badVerb"/>'))).state,'unverified');
+ assert.equal((await read('<!DOCTYPE research>'+sample(''))).reason,'xml_dtd_unsupported');
 });

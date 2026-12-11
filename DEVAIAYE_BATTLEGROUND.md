@@ -190,6 +190,53 @@ the neighboring version, another row, or another attachment of the same record.
 | [Google Scholar · exact title](https://scholar.google.com/scholar?q=%22attention+is+all+you+need%22) · secondary search | Distinguish paper, commentary, all-version group, and citation count. Preserve exact quoting and compare with publisher/arXiv. | Isolated HTTP 429. System rendered results including a later paper with a similar question-form title above the target. |
 | [GBIF · Pica pica occurrences](https://www.gbif.org/occurrence/search?scientific_name=Pica%20pica) · international biodiversity infrastructure | Verify applied species filter and distinguish occurrence ID, taxonomy and dataset. Exercise access diagnostics before a fallback to documented public endpoints. | Isolated and system HTTP 403, system verification candidate. No occurrence count qualified. |
 
+### Patent and scholarly retest · 2026-12-11
+
+DevAiAye 0.5.43, Windows, Chrome 159.0.8154.59 in the isolated comparison and
+the system Playwright Extension for the explicitly labelled system cases.
+Use documented machine routes for automated EPO work. The
+[EPO fair-use charter](https://www.epo.org/en/service-support/ordering/fair-use)
+reserves its research GUIs for human use.
+
+- **Existing gate cases.** OpenReview now gave a verification candidate both
+  in isolated Chrome and through system Chrome. ASEP, BASE, HAL and TIB still
+  returned readable denial text with unrecognized Anubis in the isolated
+  comparison. Reproduce with the denial code in the Czech paragraph and a
+  split or extended provider credit. Keep a negative control where ordinary
+  scholarly content quotes the same phrases.
+- **Existing result cases.** ISDV 308645 and CRZP archeológia were rechecked
+  successfully through system Chrome. CRZP was first pending and later exposed
+  127 records on the same Page. Both page-size controls again reached the
+  expected unique results: theses.fr 10 → 50 and Biblioteka Nauki 20 → 50.
+- **Existing file cases.** The new public-document recipe helped find scoped
+  reads. For PLOS, the wide raw extraction returned four supplementary
+  URLs while the main printable PDF fell outside the control budget. The
+  narrowly scoped anchor returned the correct full DOI query in raw mode.
+  The arXiv v1 and unversioned PDF again had distinct confirmed hashes.
+
+| Target and provenance | Task and observable result | Observation on 2026-12-11 |
+| --- | --- | --- |
+| [Czech ÚPV · list of gazettes](https://isdv.upv.cz/webapp/resdb.vestnik.seznam) · [official entry](https://www.upv.gov.cz/informacni-zdroje/vestnik-upv) | Observe the document index after following the official link. Verify year and issue before opening its public PDF. | Isolated agency page read and supplied the link. The disclosed older list route timed out at the bounded navigation deadline; no issue verified from that route. |
+| [Slovak ÚPV · Vestník](https://www.indprop.gov.sk/produkty-a-sluzby/vestnik-upv-sr) · official | Select a year and verify issue, link and document. Compare the [1/2026 PDF](https://www.indprop.gov.sk/swift_data/source/pdf/vestnik_upv_sr/2026/202601_v.pdf) with a shorter PDF in the same verification workflow. | Exact links 1/2026 onward observed. 1/2026 returned 11,569,496 bytes and PDF magic; independent reader counted 242 pages. File exceeds the DevAiAye 8 MiB input ceiling. |
+| [UPRP external API documentation](https://api.uprp.gov.pl/doc/ewyszukiwarka) · official | Use the DOM after Swagger hydration. Distinguish the OpenAPI document and authorisation requirements from a successful authorised query. | Isolated initially empty, later 1,442 characters and documented operations. System showed the same Swagger UI; the [published API specification](https://api.uprp.gov.pl/ewyszukiwarka/api/doc/external/config) was publicly readable. |
+| [Austrian Patentblatt 2026/11, part II](https://www.patentamt.at/fileadmin/Patentamt/Patente/Patentblatt/PB2026011II.pdf) · official | Observe original response type and then verify the exact PDF independently. Distinguish viewer DOM availability from document bytes. | Isolated HTTP 200 with PDF type and zero body characters. System navigation was uncertain, but the original same-Page response receipt preserved HTTP 200 and `application/pdf`; the viewer DOM remained unavailable. An independent reader counted 746 pages in the verified 6,796,441-byte file. |
+| [French INPI · searchable BOPI list](https://www.inpi.fr/rechercher-un-bulletin) · official | Match the issue identifier to an exact file link; displayed rounded size is not a byte claim. | The visible list included issue 2649. Its public PDF was 13,831,195 bytes and 407 pages, beyond the DevAiAye inspection ceiling, with file identity independently verified. |
+| [USPTO · Patent Official Gazettes dataset](https://data.uspto.gov/bulkdata/datasets/gzlst) · [official gazette entry](https://www.uspto.gov/learning-and-resources/official-gazette/official-gazette-patents?MURL=PatentsOfficialGazette) | Follow the named archive link and look for the actual issue list rather than accepting a successful shell response. | Agency entry was readable in both surfaces; the dataset route had HTTP 200 but remained empty at the bounded isolated read. |
+| [USPTO · Patent Public Search landing](https://ppubs.uspto.gov/pubwebapp/static/pages/landing.html) · official | Compare informative landing with the initial empty workspace and its separate Find Within field. Verify the selected actual search control. | Isolated entry was readable and identified operators, keyboard instructions and application paths. The original workspace still had a zero-char first read in both Chrome surfaces. |
+| [EOSC CZ · National Metadata Directory](https://nma.eosc.cz/) · research datasets | Submit `archeologie` and distinguish metadata result, origin repository and downloadable dataset. | Isolated and system reached the query/result; system showed one result for the chosen query. The count applies to the sampled query and date. |
+| [Masaryk University · thesis search](https://is.muni.cz/thesis/) · institutional | Wait for the form. After a broad query check reported total, imposed list limit and actual displayed IDs. | First isolated read was empty; later reached the form. Searching `archeologie` reported 4,583 matches and explicitly limited display to the first 1,000. |
+| [RepOD](https://repod.icm.edu.pl/) · Polish research datasets | Compare the repository entry with a real dataset/DOI and the access page. Do not equate 200 with a usable repository. | Isolated Anubis denial with 200 and provisional readiness. System exposed a short intermediate state; no settled dataset was proven in that probe. |
+| [ARCHE](https://arche.acdh.oeaw.ac.at/browser/) · Austrian Academy of Sciences | Use the designated search form and a settled record identifier. Distinguish visible search duplicates and consent panel. | Isolated home exposed two search controls. The chosen search changed route and exposed filter/list UI; the intended result identity remained unverified. |
+| [Gallica](https://gallica.bnf.fr/) · Bibliothèque nationale de France | Distinguish homepage access, item ARK and the referenced digitised representation. | Isolated HTTP 403; system HTTP 200 and normal Gallica home. Item content remains a separate postcondition. |
+| [Recherche Data Gouv](https://entrepot.recherche.data.gouv.fr/) · French research repository | Verify a title/DOI and record type when accessible. Classify localized explicit denial separately from slow catalogue content. | Isolated explicit Czech Anubis denial with 200 and no verification candidate. System first body read unavailable, provisional. |
+| [Portable Antiquities Scheme](https://finds.org.uk/database) · public finds database in England and Wales | Verify public find record rather than a navigation heading; compare isolation with system Chrome. | Isolated HTTP 403. System HTTP 200 and readable search entry; no individual find qualified in that pass. |
+| [UK Data Service catalogue](https://datacatalogue.ukdataservice.ac.uk/) · public catalogue | Compare first shell, cookies/news banner and settled catalogue controls. Verify the requested item before invoking any data-access action. | Isolated from 0 to 2,157 characters on the same document. No data entitlement was inferred. |
+| [NDLTD Global ETD Search](https://search.ndltd.org/) · international thesis aggregator | Search `archaeology`; bind a result to the original repository and preserve declared degree level or unknown. Distinguish discovery from a PDF. | Browser search returned about 14,065 records at the observed time and exposed named repository entries. Both browser surfaces reached the query result in the deeper test. |
+| [NDLTD OAI-PMH Identify](https://union.ndltd.org/oai-pmh/?verb=Identify) · [official OAI-PMH guide](https://union.ndltd.org/docs/oai-pmh) | Compare exact Identify with the `badVerb` control. Preserve the query and verify XML namespace, response kind and repository identity. | Readable 200 XML. Independently parsed as NDLTD Union Catalog, OAI-PMH 2.0. |
+| [NDLTD OAI-PMH without a verb](https://union.ndltd.org/oai-pmh/) · protocol control documented by provider | Use as the neighboring negative control for Identify. Require a protocol-level result rather than treating HTTP success or the XML viewer shell as success. | Both sources returned 200 and the same XML media type. Namespace-aware inspection found `badVerb` on this route. |
+| [Dimensions publication search](https://app.dimensions.ai/discover/publication) · literature and grants | Distinguish a 202 holding page from scholarly results. Check the effect of localized detection against a trustworthy result identifier. | Isolated 202 returned an explicit human verification screen after the first empty read; the first compact readiness did not recognise verification. |
+| [The Lens scholarly search](https://www.lens.org/lens/search/scholar/list) · patent and scholarly index | Compare pending text with actually present result/filter UI on the same tab. Neither phrase nor presence of the toolbar alone qualifies a named record. | Isolated 202 went from empty to a mixed view with “Verifying you are a valid user” and scholarly search controls. A scoped target record was not verified. |
+
 ## Access checks and refusals
 
 | Target | Task and observable result | Source | Baseline observation |
@@ -752,6 +799,81 @@ research, with a DevAiAye replay still pending.
 | [F&F at OC Letňany](https://www.oc-letnany.cz/obchody-a-sluzby/ff) | Read the hours of the named department rather than a mall or hypermarket header. If comparing a promoted jacket, independently bind SKU, size and stock to this branch. | The F&F department's own directory page reported a late closing time. A separate seasonal catalogue established a product offer at another scope. |
 | [Sportisimo holiday hours](https://www.sportisimo.cz/oteviraci-doba-nasich-prodejen-o-svatcich/) | Match the holiday row to its local date and precise store. Compare it to that branch's ordinary schedule and preserve any conflict. | Auto found a dated late-opening exception for Černý Most. The exception did not apply to the December 10 lookup. |
 
+## Fashion, footwear and sports retailers · 2026-12-11
+
+Retest on DevAiAye 0.5.43, system Chrome 159.0.8154.59 on Windows,
+`playwright-extension-pages`. Prices and sizes below are observations from
+this run. The two comparison days have separate evidence.
+
+### Rechecks of the 2026-12-10 entries
+
+- **Answear Guess BRENTON.** Ask separately for the visible current amount
+  (2 699 Kč), the regular amount (3 889 Kč), the 30-day reference (2 999 Kč),
+  and the adjacent club benefit (270 Kč), using each exact node as
+  `current-price`. In 0.5.43, the regular amount correctly became
+  `role-mismatch`. The current amount remained readable. The nested reference
+  and club amount were still promoted to current-price candidates. Preserve
+  their distinct roles and exercise the selected-node and enclosing-price
+  layouts. A candidate is weaker than a verified offer.
+- **Decathlon CZ Kipcore.** Verify that 42 is reported out of stock even
+  with native `disabled=false`. Probe 44 with an exact radio or label,
+  then read the current checked state. On this run the label click timed
+  out with reported pointer interception and the independent DOM read found
+  44 unchecked. A group selector matching several radios correctly returned
+  ambiguous. On a separate pass, a DevTools click selected 44 in the same document. The exact checked input still returned checked-radio-unavailable because the markup has no value attribute. Preserve the observed checked state and accessible label separately from any canonical variant value.
+- **Sportisimo CZ/SK.** CZ again initially displayed security verification,
+  while SK rendered the product. The CSS-visible read of SK omitted the
+  inactive raw-DOM compare messages. Use an actual transition to prove
+  any compare or filter action.
+- **Intersport CZ/AT and Footshop EU.** The CZ shoe still lists half sizes
+  and requires a store for local stock. The AT price remains a ski-and-binding
+  set. The Footshop EU exact product returned normally at €112 on this
+  pass. Keep the 0.5.41 timeout as a recovery regression.
+
+### New entry points
+
+| Starting point | Exercise and acceptance | Dated observation |
+| --- | --- | --- |
+| [Top4Running CZ Nike Pegasus 41](https://top4running.cz/p/nike-air-zoom-pegasus-41-running-shoe-fd2722-120) | Distinguish the requested model from a substitute, discount, shipping/gift threshold and displayed size. Verify exact SKU and whether the requested product is still offered. | Explicit main was absent. The body explicitly marked Pegasus 41 unavailable and offered Pegasus 42 at 2 800 Kč or 2 624 Kč under a separate offer. Never attach these prices to the unavailable predecessor. |
+| [Sportano CZ Salomon Speedcross 6](https://sportano.cz/p/856857/panske-bezecke-boty-salomon-speedcross-6-black-fiery-red-almond-milk) | Recover actual purchase section from a description-heavy main read. Match L49225100, colour, current size and local price. | A 6 500-character CSS-visible main read captured media and descriptions, without a CZK price in the sample. |
+| [Sportano PL same Salomon](https://sportano.pl/p/856857/buty-do-biegania-meskie-salomon-speedcross-6-black-fiery-red-almond-milk) | Use the same product ID as CZ to compare price, fulfilment and size independently across PL and CZ. | Same numeric route ID 856857, Polish-localized description. The initial visible read was description-first. |
+| [UNIQLO CZ English AIRism](https://www.uniqlo.com/eu-cz/en/products/E482522-000/00) | Keep country, display language, currency, route identifier, displayed product ID, colour code and size code separate. Verify a size change by rendered size plus public query state. | Route E482522-000 resolved with colour 00 and size code 004. English UI showed Men M, in stock, 14,90 € and Product ID 490748. A verified click changed the UI to Men L and the URL size code from 004 to 005 while colour stayed 00. |
+| [Deichmann CZ men's Chelsea category](https://www.deichmann.com/cs-cz/c/pani/chelsea-obuv-246) | Bind each price to one product card. Split online-only, price with coupon, reference price and availability. | Repeated Chelsea names with different brands and prices. Explicit OUTLET codes and 30-day reference appeared near current prices in one flattened read. |
+| [HUDY CZ Mammut 60 m](https://www.hudy.cz/lano-mammut-9-0-crag-sender-dry-rope-60m) | Distinguish regular price, conditional coupon, subgroup price per metre, reward and store channel. Require the exact 60 m and colour before certifying stock. | 5 699 Kč regular offer, 4 844 Kč with PROLEZCE15, 97 Kč / 1m also displayed, last one online and pickup at one store. An exact leaf read still returned the 4 844 Kč coupon amount as a current-price candidate without a price-role qualifier. |
+| [Bergfreunde EU Edelrid rope](https://www.bergfreunde.eu/edelrid-boa-98-mm-single-rope/) | Select a given length before reporting concrete price or base price. Keep the shipping country separate from the .eu host. | From €99,96, original €124,95, lengths 40–200 m, base price only after selection and shipping information for DE. |
+| [ABOUT YOU CZ Tommy Hilfiger bags](https://www.aboutyou.cz/c/zeny/doplnky/tasky-batohy/tasky/kabelky-20404?brand=tommy-hilfiger-364) | Associate each current, previous and campaign amount with its own item. Verify the brand filter independently of generic headers. | Price summary contained sequences of multiple distinct prices with Původně labels, after extensive common navigation. |
+| [Sports Direct GB Karrimor](https://www.sportsdirect.com/karrimor-herren-hot-rock-wanderschuh-182045) | Price is £54.99 in the observed GB document. Exclude RRP, £0 due today and the separate instalment amount. Carry the exact colour fragment. | German-looking slug, English GB offer, `#colcode=18204502`, £109.99 RRP and financing message with 3 × £18.33. The reader rejected RRP as former and kept the finance amounts marked financing and competing. |
+| [Sports Direct IE Karrimor category](https://ie.sportsdirect.com/outdoor/outdoor-footwear/mens-outdoor-footwear/karrimor) | Distinguish a valid empty main, populated body and actual rendered offer. Treat price filter ranges in EUR as filters only. | Scoped main returned blank; body showed the expected category and price-filter ranges. Later the same route showed Access Denied. Record the access state for each run separately. |
+| [REI US New Balance running](https://www.rei.com/b/new-balance/c/running-shoes) | Initial main scope absence must not imply a lack of wide-size offers. Look for actual listing and check width independently of length. | HTTP 200 with main absent and privacy copy at the start of the body. The width filter was unverified. |
+| [New Balance US wide 1080v15](https://www.newbalance.com/pd/1080v15/M10805WX-2E-08.html) | Recover the original document after an early blank read. Verify colour, size and 2E width from the UI; the SKU-shaped URL alone is insufficient. | Initial main absent and CSS-visible body empty despite HTTP 200. A later open surfaced $169.99 and width controls in body. A ready h1 existence check coexisted with an ambiguous h1 detail read. |
+| [New Balance US second 1080v15 SKU](https://www.newbalance.com/pd/1080v15/M10805BC-B-10.html) | A category-level name match must not join different colour/width/size combinations. Compare independently with the 2E SKU. | Main also absent. Body exposed US store and promotions, plus size 10 selected and Narrow (B) selected. B is not the Standard (D) stock option. |
+| [Decathlon DE Kipcore](https://www.decathlon.de/p/laufschuhe-strassenlauf-herren-vielseitig-cushion-500-premium-schwarz/_/R-p-353370) | Validate displayed colour after canonical redirection and compare with CZ/SK/PL/FR. | Incoming schwarz slug resolved to grey/green colour-model 8958672. The visible page showed 59,99 €. |
+| [Intersport DE Nike Court Borough](https://www.intersport.de/p/nike-kinder-freizeitschuhe-court-borough-mid-2-boot-bg-p1064051?articleId=a100934863) | Keep article ID and market separate. A visible price and size list cannot certify sale availability when the same offer says sold out. | Size list including half sizes, 74,99 € before shipping, “Leider ausverkauft”. |
+| [Adidas CZ Samba category](https://www.adidas.cz/samba) | Bind nearby price, model family and colour while ignoring identical wishlist and price labels on subsequent cards. | Multiple Samba OG and Samba variants had 3 099, 3 399 and 3 899 Kč in one visible stream. |
+
+## Cross-audit readiness and result controls · 2026-12-11
+
+Inquisitor tested DevAiAye 0.5.43 through the system Chrome Playwright
+Extension on Windows 11 Pro 26H2 build 26300.10248. Keep these starting
+points separate from exact product pages, searches and paper records.
+
+| Starting point and provenance | Exercise and acceptance | Dated observation |
+| --- | --- | --- |
+| [OpenReview home](https://openreview.net/) · official entry | Compare the public home page with a known forum record. Record access, the intended scope and the validation of the requested content separately. | The bounded home-page read returned part of a 200 document. The readiness probe stayed `incomplete-probe` in the focused recheck. This observation is for the home route. |
+| [IKEA CZ home](https://www.ikea.com/cz/cs/) · Czech market entry | Compare a broad entry read with one visible heading and an exact product route. A ready heading establishes the entry marker only. | The broad read hit `maxNodes` on HTTP 200. A later probe with a narrower goal and larger budget matched the heading. Product identity and stock require their own checks. |
+| [Heureka CZ home](https://www.heureka.cz/) · comparison entry | Check when entry content is available, then bind any offer or search result to its own destination. Keep the homepage, product query and seller result distinct. | The initial broad 200 read hit `maxNodes`. The supported expanded probe matched an entry heading. |
+| [Wikizdroje · Máj negative URL control](https://cs.wikisource.org/wiki/M%C3%A1j_(Karel_Hynek_M%C3%A1cha)) · Czech Wikisource | The page heading can repeat the requested title on a client error. Require the actual work text or a separate verified source identity. | Read produced the expected-looking heading. Same-tab readiness reported `failed-observed` and `http-client-error`, with the goal unconfirmed. |
+
+- **Retests of existing routes.** Sauce Labs dynamic loading produced `Hello World!`
+  after the selected action. The arXiv v1 abstract scope omitted the PDF link;
+  selecting the full-text panel exposed `1706.03762v1` in the link path. On
+  Answear, the selected current amount was 2 699 Kč. Keep the neighboring
+  reference amounts and rewards as separate candidates for the checks above.
+- **Public versus profile-specific content.** The broad Mapy.com read found a
+  canvas and map controls alongside profile-history UI. For public research use
+  the target layer or content scope. Record only the presence of unrelated
+  profile context in shared test evidence.
+
 ## Price normalization regressions
 
 Observed by Inquisitor on 2026-12-03 UTC in Windows system Chrome through
@@ -822,6 +944,11 @@ stand-in for a clock, browser event or native API, including in disposable runs.
   redirected target. Pair the same HTTP status with different visible documents
   and the same body with and without the relevant response marker. Include an
   embedded widget on a usable page. Observe the original tab between steps.
+- **Readiness cost and corroboration.** Use a long ordinary section and an
+  article with matching text as a comparison. Put the required marker at the
+  end and record whether it was reached under the given probe budget. Pair a
+  verification heading in a tutorial with a supported denial and provider
+  credit in the rendered status page.
 - **Frames and representations.** In a frameset, identify a nested document and
   actually read its expected text. Include same-URL siblings and a replaced
   frame when identity matters. Use bounded visual evidence for controls for
