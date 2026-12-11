@@ -253,7 +253,7 @@ export function createReadiness084Coordinator({now=()=>performance.now(),sleep=m
   else if(conflicts.length){state='pending';reason='marker-conflict';wait=true;}
   else if(active.includes('error')){state='failed-observed';reason='explicit-error-marker';terminal=true;}
   else if(candidate?.basis?.presentation==='access-denial'&&graceRemaining<=0){state='needs-interaction';reason='visible-access-denial';terminal=true;}
-  else if(verification){state=graceRemaining>0?'pending':explicitVerification?'needs-interaction':'usable-provisional';reason=graceRemaining>0?'verification-grace':explicitVerification?'verification-grace-ended':'verification-candidate-unresolved';wait=graceRemaining>0;}
+  else if(verification){state=graceRemaining>0||!explicitVerification?'pending':'needs-interaction';reason=graceRemaining>0?'verification-grace':explicitVerification?'verification-grace-ended':'verification-candidate-unresolved';wait=graceRemaining>0;}
   else if(active.includes('login')){state='needs-interaction';reason='explicit-login-marker';}
   else if(refusal&&!pending){state='failed-observed';reason=refusal;terminal=true;}
   else if(accessInQuestion&&!pending&&!incomplete){state='pending';reason='access-surface-candidate';}

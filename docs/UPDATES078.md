@@ -126,6 +126,10 @@ best container automatically. Revalidate the source and use an application
 postcondition for subsequent scrolling. No assumption about AG Grid class names,
 server row count or hidden frames is made. Traversal limits do not bound the
 native CSS selector engine, layout work or all renderer peak allocations.
+Use standard DOM CSS here and in the semantic readers. A Playwright-only
+locator is rejected as input before any action. Native `select` options
+use `semanticOptions`; an explicitly associated custom popup has a separate
+`probePopupOptions` route.
 
 MCP still exposes five facade tools. Full value conventions remain the default.
 For clients retaining connection-local context, the full metadata includes

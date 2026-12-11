@@ -236,6 +236,38 @@ test('only the product price can authorize the dependent read', async t => {
       assert.equal(run.steps[1].status,expected?'completed':'skipped-dependency');
     }
   });
+  await t.test('game ISK and fiat ISK authorize different downstream decisions', async () => {
+    for (const [id,text,locale,expected,unit,currency] of [
+      ['game-label','4500 ISK (Interstellar Kredits)','is-IS',false,'game-unit-observed','ISK'],
+      ['game-plain','4500 ISK','en-GB',false,'ambiguous-unit','ISK'],
+      ['game-scale','458.86M ISK (Interstellar Kredits)','en-GB',false,'game-unit-observed','ISK'],
+      ['game-mixed','4500 ISK (Interstellar Kredits) / €30','en-GB',false,'game-unit-observed','EUR'],
+      ['fiat','4500 ISK','is-IS',true,'fiat-unit-inferred','ISK'],
+      ['fiat-label','4500 ISK (Icelandic króna)','en-GB',true,'fiat-unit-observed','ISK'],
+      ['bundle-charge','€30','en-GB',true,undefined,'EUR'],
+    ]){
+      await page.evaluate(({text,currency})=>{
+        const price=document.querySelector('.value');
+        price.className='value';
+        price.removeAttribute('aria-label');
+        price.removeAttribute('aria-labelledby');
+        price.textContent=text;
+        document.querySelector('.iso').textContent=currency;
+      },{text,currency});
+      const request={...args,priceLocale:locale,fields:args.fields.filter(field=>field.kind!=='price-condition'),
+        verifyOffer:{expected:{sku:'A-42'},currencyCode:currency}};
+      const before=dispatched;
+      const offer=await client.readProductOffer(1,request);
+      assert.equal(offer.fields.find(field=>field.kind==='current-price').amountUnit?.state,unit,id);
+      assert.equal(offer.verification.comparable,expected,id);
+      const run=await client.runWorkflow(1,{runId:'isk-'+id,acceptPartialSteps:['offer'],
+        plan:{preset:'read',steps:[{id:'offer',kind:'read',method:'readProductOffer',args:request},
+          {id:'dependent',kind:'read',method:'readPage',dependsOn:['offer'],args:{selector:'.witness'}}]}});
+      assert.equal(run.steps[1].status,expected?'completed':'skipped-dependency',id);
+      assert.equal(dispatched-before,expected?1:0,id);
+    }
+    await page.evaluate(()=>{document.querySelector('.iso').textContent='EUR';});
+  });
   await t.test('fresh resume compares current amount and delivery semantics', async () => {
     const makePlan=runId=>({
       runId,persist:true,

@@ -163,9 +163,10 @@ fieldRecipes069['verify-public-document']={purpose:'Bind a publication, patent o
  {method:'local.inspectBrowserArtifact',why:'Use pdf for bounded PDF inspection, fingerprint for large-file byte identity, or oai-pmh for a local UTF-8 protocol response. Bind the receipt and exact public revision to the SHA-256. A viewer, transport status or matching MIME alone cannot prove file contents or API success.'}
 ],limits:'A citation or canonical URL can point to the newest version even when a historical record is visible. Shared title, DOI or Handle does not select a specific attached file. Do not retain private query values.'};
 fieldRecipes069['verify-publication-relation']={purpose:'Verify the direction and authority of a correction, retraction, or review',guide:'docs/FIELD100.md',
- tags:'crossref doi updated-by update-to has-review retraction correction erratum oprava stazeni',
+ tags:'crossref doi updated-by update-to has-review retraction correction erratum oprava stazeni wycofanie artykułu Widerruf Publikation',
  steps:[
-  {method:'browser.readPage',why:'Read the exact DOI record and identify the asserted relation, related DOI, relation date and source. If the record is raw JSON, read the selected response region without combining it with unrelated search results.'},
+  {method:'browser.readPage',why:'Read the exact public DOI record or publisher notice. Bind the asserted direction, related DOI, relation date and source. If main is missing, verify the expected heading, preformatted record or other narrow region before reading more.'},
+  {method:'local.indexResponseStructure073',when:'when-the-exact-public-DOI-response-is-JSON',why:'Inspect the retained structured response. Select the records by exact DOI and compare the update-to, updated-by or relation keys; treat has-review independently. Misses under a bounded scan carry no absence proof.'},
   {method:'browser.readPage',why:'Independently read the related DOI and the publisher notice. Compare claimed direction, both titles and identifiers, date and authority. Treat an absent relation as unverified, and distinguish review from correction or retraction.'}
  ]};
 fieldRecipes069['inspect-player-transcript']={purpose:'Check native captions and page-rendered transcripts as different sources',guide:'docs/RICH040_WORKFLOWS.md',

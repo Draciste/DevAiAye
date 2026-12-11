@@ -80,6 +80,33 @@ function amount(raw,currency,locale) {
   }
   return base+'.'+last[2];
 }
+const eveUnit=/\bInterstellar\s+Kredits?\b/i;
+const namedIcelandicCurrency=/\bIcelandic\s+kr[oó]n(?:a|ur)\b|\bíslenskar?\s+krón(?:a|ur)\b/iu;
+const evePriceHosts=new Set(['zkillboard.com','www.eveos.space','eve-kill.com','www.eve-webtools.com',
+  'evefittingjs.web.app','eveship.fit','eveworkbench.com','www.eveworkbench.com','app.efa-tech.dev']);
+
+export function resolveIskUnit({texts,url,locale}){
+  const observations=texts.filter(text=>typeof text==='string');
+  if(!observations.some(text=>/\bISK\b/i.test(text)))return null;
+  const explicitGame=observations.some(text=>eveUnit.test(text));
+  const explicitFiat=observations.some(text=>namedIcelandicCurrency.test(text));
+  let gameSource=false;
+  try{gameSource=evePriceHosts.has(new URL(url).hostname);}catch{}
+  if((explicitGame||gameSource)&&explicitFiat)return {state:'conflicting-unit-evidence'};
+  if(explicitGame||gameSource){
+    const text=observations[0]??'';
+    const match=/^\s*(?<number>\p{Nd}+(?:[.,'’\u066b\u066c\p{Zs}]+\p{Nd}+)*)\s*(?<suffix>[kmbt]?)\s+ISK(?:\s*\(Interstellar Kredits?\))?\s*$/iu.exec(text);
+    const suffix=match?.groups.suffix.toLowerCase();
+    const coefficient=match?amount(match.groups.number,'',locale):null;
+    return {state:'game-unit-observed',unit:'eve-isk',basis:explicitGame?'explicit-unit-label':'game-data-source',
+      ...(coefficient!==null?{coefficient,multiplierPower:{'':0,k:3,m:6,b:9,t:12}[suffix],displayPrecision:suffix?'abbreviated':'as-displayed'}:{})};
+  }
+  if(explicitFiat)return {state:'fiat-unit-observed',basis:'explicit-unit-label'};
+  let icelandic=false;
+  try{icelandic=new Intl.Locale(locale).language==='is';}catch{}
+  return icelandic?{state:'fiat-unit-inferred',basis:'caller-supplied-icelandic-number-locale',
+    limitation:'The numeric locale supports the currency interpretation; it does not independently identify the unit.'}:{state:'ambiguous-unit'};
+}
 const negative=(sign,value)=>sign&&sign!=='+'?'-'+value:value;
 const recognized=c=>exactCurrency.test(c)&&(!/^[A-Z]{3}$/u.test(c)||iso.has(c));
 const boundPrefix=/(?:^|[^\p{L}])(?:from|starting at|od|ab|desde|vanaf|à partir de|a partire da)\s*$/iu;

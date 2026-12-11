@@ -133,7 +133,8 @@ export const frameSummaryMethods={
     const name=String(f.name()||''), namePrefix=clip(name,128), url=String(f.url()||'');
     return {index:i,parentIndex:index.has(f.parentFrame())?index.get(f.parentFrame()):null,
      name:namePrefix.toWellFormed(),nameTruncated:namePrefix.length<name.length||!namePrefix.isWellFormed(),
-     url:url.length<=8192?url.toWellFormed():null,transportUrlTruncated:url.length>8192};
+     url:url.length<=8192?url.toWellFormed():null,transportUrlTruncated:url.length>8192,
+     navigationState:url==='about:blank'||url===''?'blank-document-observed':'address-observed'};
    });
    if(${includeReadTargets}){
     ${frameRegistry}
@@ -141,7 +142,11 @@ export const frameSummaryMethods={
     await Promise.all(selected.map(async (frame,i)=>{
      try{const path=pathOf(frame);if(!path||!path.length)return;
       const url=frame.url();if(frames[i].url!==url)return;
-      const document=await frame.evaluate(${frameDocument});
+      let timer,document;
+      try{
+       document=await Promise.race([frame.evaluate(${frameDocument}),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),1800);})]);
+      }finally{clearTimeout(timer);}
+      if(document===null){frames[i].readTargetState='sample-budget-expired';return;}
       if(!frame.isDetached()&&frame.url()===url&&JSON.stringify(pathOf(frame))===JSON.stringify(path)){
        if(!registry.ids.has(frame))registry.ids.set(frame,registry.next++);
        const current=issuedPaths.get(frame),issued=typeof current?.get==='function'?current:new Map();
@@ -151,17 +156,20 @@ export const frameSummaryMethods={
        issued.set(document,[...previous.filter(value=>value!==key),key].slice(-8));
        issuedPaths.set(frame,issued);
        frames[i].readTarget={tabId:${tabId},frameRef:registry.ids.get(frame),path,document,topDocument:before.document};
+       frames[i].readTargetState='issued';
       }
-     }catch{}
+     }catch{frames[i].readTargetState='unavailable';}
     }));
    }
    const after=await target.evaluate(()=>({url:location.href,document:String(performance.timeOrigin)}));
    return {before,after,total:all.length,frames,ownerState};`;
-  const value=await runTargetRead(this,tabId,code,ownerSelector?{timeoutMs:8000}:undefined);
+  const value=await runTargetRead(this,tabId,code,ownerSelector||includeReadTargets?{timeoutMs:8000}:undefined);
   if(!value?.before||!value.after||value.before.document!==value.after.document||value.before.url!==value.after.url)throw Error('Frame summary source document changed');
   const frames=value.frames.map(({url,transportUrlTruncated,...frame})=>({...frame,
    ...(transportUrlTruncated?{url:null,urlTruncated:true,urlState:'transport-limit'}:projectResourceURL(url))}));
   const out={kind:'frame-summary',provider:'playwright',identity:{...projectResourceURL(value.before.url),document:value.before.document},count:value.total,frames,truncated:value.total>frames.length,coverage:{scope:'Playwright page.frames() as seen in this claimed target at collection time.',limits:'Frame content, owner-element binding, permissions, sandbox, workers and universal out-of-process coverage are not established. Parent index is null for the main frame or a parent omitted by the limit. Names and URLs are bounded; URL paths may contain secrets.',requestsMade:0}};
+  if(frames.some(frame=>frame.navigationState==='blank-document-observed'||frame.readTargetState==='sample-budget-expired'||frame.readTargetState==='unavailable'))
+   out.next='A blank or unreadable child may still load. Reinspect the original tab and the exact frame owner before interpreting an empty result.';
   if(ownerSelector){
    out.selection={state:value.ownerState,scope:'one explicit top-page frame owner',readTargetIssued:frames.some(frame=>frame.readTarget)};
    out.coverage.scope='Explicit frame owner and its bound provider Page frame at collection time.';

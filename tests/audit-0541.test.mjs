@@ -132,7 +132,7 @@ test('actual Chrome guards a reused record, inert controls and an altered cache 
  client.identity=()=>page.evaluate(()=>({url:location.href,document:String(performance.timeOrigin)}));
  client.targetCode=async(_tab,body)=>body;
  client.run=async(source)=>JSON.parse(JSON.stringify(await runInNewContext('(async target=>{'+source+'})',
-  {readTrustedTarget:()=>client.identity()})(page)));
+  {readTrustedTarget:()=>client.identity(),setTimeout,clearTimeout})(page)));
  client.effect=async(_tab,{code},_a,_b,{checkActionResult})=>{
   const action=await runInNewContext('('+code+')',{performance})(page);
   checkActionResult(action);

@@ -413,7 +413,7 @@ export class BrowserAccess {
   try{
    const file=path.join(this.dir,'attachment.json');
    if(!(await lstat(file)).isFile())throw Error('Nonregular attachment record');
-   const record=await readBoundedJSON(file,{maxBytes:4096,maxNodes:60,maxDepth:5});
+   const record=await readBoundedJSON(file,{maxBytes:65536,maxNodes:2048,maxDepth:14});
    if(record?.session!==this.session||!['pending','not-started','uncertain','accepted','ready','disconnected'].includes(record.state)||typeof record.phase!=='string')throw Error('Invalid attachment record');
    return record;
   }catch(e){
@@ -1262,6 +1262,7 @@ export class BrowserAccess {
     const open=await readBoundedJSON(file,{maxBytes:8192,maxNodes:64,maxDepth:4});
     if(open.id===creationId&&open.connectionDocument===lease.connectionDocument&&(open.tabId==null||open.tabId===tabId))
      await persistOpenReceipt(file,{...open,tabId,closureVerification:verificationState,
+      ...(r?.closeRequest==='already-closed'?{providerCloseDispatch:'not-dispatched-page-already-closed'}:{}),
       ...(lease.navigationNotAttempted?{state:'closed-verified',verification:verificationState,navigationDispatch:'not-attempted'}:{})});
    }catch{this.warn?.('The closure is verified. Per-creation receipt reconciliation remains available on the original connection.');}
   }
@@ -1307,7 +1308,7 @@ export class BrowserAccess {
       ['absent-observed','page-closure-observed'].includes(prior)){
     ownedTabs.priorObservedClosures??={nativeAbsentObserved:0,providerPageClosureOnly:0};
     ownedTabs.priorObservedClosures[prior==='absent-observed'?'nativeAbsentObserved':'providerPageClosureOnly']++;
-    if(prior==='page-closure-observed')rememberNativeUnverified(record.tabId,creationId);
+    if(prior==='page-closure-observed')rememberNativeUnverified(record.tabId,creationId,record.providerCloseDispatch);
    }
    if(record?.connectionDocument===document&&['prepared','ownership-persistence-failed'].includes(record.state)){
     if(record.id!==creationId)throw Error('Creation receipt identity differs from its filename');
@@ -1350,12 +1351,17 @@ export class BrowserAccess {
   }
   return remaining;
  }
- async detach(){
+ async detach({historicalOnly=false}={}){
   const groupCleanup={openGroup:'not-observed',savedGroup:'not-observed',removal:'not-requested',meaning:'Tab closure does not establish Chrome group state. A saved group may remain available after its tabs close.'};
   const incomplete=(reason,daemon='unverified')=>({kind:'connection-recovery077',complete:false,dispatch:'not-attempted',bridgeCleanup:'not-run',welcome:'unverified',daemon,reason,groupCleanup,meaning:'Recover through the original connection or normal Chrome extension controls. No detach was sent by session name.'});
+  const historical=attempt=>({kind:'connection-recovery077',complete:attempt.detachment?.complete??false,
+   result:{session:this.session,status:'not-attached'},historical:true,daemon:'not-checked',welcome:'unverified',
+   groupCleanup,nativeCleanup:attempt.detachment?.nativeCleanup??null,detachment:attempt.detachment??null,
+   meaning:'Previously saved detach evidence only. No current provider or tab status was checked.'});
   let original;
   try{original=await this.#readAttachment();}
   catch{return incomplete('attachment-evidence-unreadable');}
+   if(historicalOnly)return original?.state==='disconnected'?historical(original):incomplete('historical-detachment-unavailable');
   if(!original?.registration)return incomplete('original-provider-registration-unverified');
   if(typeof original.tabGroupRequested==='boolean')groupCleanup.creationRequest=original.tabGroupRequested?'grouped':'ungrouped';
   return withAttachRegistryFlight({root:this.root,cwd:this.paths.cwd,env:this.env,session:this.session},async scope=>{
@@ -1363,7 +1369,7 @@ export class BrowserAccess {
    try{attempt=await this.#readAttachment({memory:false});}
    catch{return incomplete('attachment-evidence-unreadable');}
    if(!attempt||attempt.registration!==original.registration)return incomplete('attachment-generation-changed');
-   if(attempt?.state==='disconnected')return {kind:'connection-recovery077',complete:attempt.detachment?.complete??false,result:{session:this.session,status:'not-attached'},historical:true,daemon:'not-checked',welcome:'unverified',groupCleanup,detachment:attempt.detachment??null,meaning:'Previously saved detach evidence only. No current provider or tab status was checked.'};
+   if(attempt?.state==='disconnected')return historical(attempt);
    if(attempt?.session!==this.session||!['accepted','ready'].includes(attempt.state)||!(/^[a-f0-9]{64}$/.test(attempt.registration??'')))return incomplete('original-provider-registration-unverified');
    await this.ensureSessionOrigin();
    const flight=await acquireSessionFlight(this.dir,'tab-lifecycle');
@@ -1375,8 +1381,9 @@ export class BrowserAccess {
    let targets,remaining;
    const ownedTabs={observedClosed:0,nativeAbsentObserved:0,providerPageClosureOnly:0,unresolved:0,groupStatus:'not-observed'};
    const nativeUnverifiedCreations=[];
-   const rememberNativeUnverified=(tabId,creationId)=>{
-    if(nativeUnverifiedCreations.length<16)nativeUnverifiedCreations.push({tabId,creationId});
+   const rememberNativeUnverified=(tabId,creationId,providerCloseDispatch)=>{
+    if(nativeUnverifiedCreations.length<16)nativeUnverifiedCreations.push({tabId,creationId,
+     ...(providerCloseDispatch==='not-dispatched-page-already-closed'?{providerCloseDispatch}:{})});
    };
    try{
     targets=await this.#ownedTabsForDetach(attempt);
@@ -1393,7 +1400,7 @@ export class BrowserAccess {
       if(['absent-observed','page-closure-observed'].includes(closed?.verification?.state)){
        ownedTabs.observedClosed++;
        if(closed.verification.state==='absent-observed')ownedTabs.nativeAbsentObserved++;
-       else {ownedTabs.providerPageClosureOnly++;rememberNativeUnverified(lease.tabId,lease.creationId);}
+       else {ownedTabs.providerPageClosureOnly++;rememberNativeUnverified(lease.tabId,lease.creationId,closed.closureEvidence?.providerCloseDispatch);}
        current=await lookup();
        continue;
       }
@@ -1496,7 +1503,7 @@ export class BrowserAccess {
    const nativeCleanup={state:nativeUnverified?'unverified':ownedTabs.nativeAbsentObserved||ownedTabs.priorObservedClosures?.nativeAbsentObserved?'observed-for-recorded-closures':'not-observed',
     providerPageClosureWithoutNativeProof:nativeUnverified,
     ...(nativeUnverified?{creations:nativeUnverifiedCreations,truncated:nativeUnverified>nativeUnverifiedCreations.length,
-     next:'Independently verify native tabs. Creation IDs identify DevAiAye receipts, and tab IDs may be provider-local. Never close another tab based on a matching URL alone.'}:{}),
+     next:'Resolve the recorded creations in an independent authorized native inventory, or request manual cleanup. A matching title or URL does not identify a tab. No native close was dispatched by this cleanup path.'}:{}),
     meaning:'The complete flag describes transport detach and provider cleanup. Native tab and group removal have separate evidence.'};
    const detachment={provider:daemon,originalAttachmentReady:attempt.state==='ready',bootstrap,bridgeCleanup:cleanup.bridgeCleanup??null,claimPersistence:claimPersistence.state,ownedTabs,groupCleanup,nativeCleanup,componentCleanup:cleanup.componentCleanup??[],
     complete:!cleanup.componentCleanup?.length&&attempt.state==='ready'&&claimPersistence.state!=='unavailable'&&!bridgeUnresolved&&!welcomeUnresolved&&!['close-pending','cleanup-unverified','initial-page-unverified','ownership-unverified'].includes(bootstrap?.state)};

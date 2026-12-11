@@ -285,6 +285,58 @@ cases use the Playwright Extension via MCP.
 | [NDLTD OAI-PMH ListMetadataFormats](https://union.ndltd.org/oai-pmh/?verb=ListMetadataFormats) · [official protocol guide](https://union.ndltd.org/docs/oai-pmh) | Compare a known operation envelope with an HTTP-200 protocol error. Verify namespace and bound request verb. | DevAiAye confirmed `operation-envelope-observed` with one metadata format in the public sample. |
 | [NDLTD OAI-PMH GetRecord without identifier](https://union.ndltd.org/oai-pmh/?verb=GetRecord) · negative control documented by provider | Separate transport success from protocol validation. Compare exact verb and expected message. | Public 200 XML. DevAiAye reported `protocol-error-observed` and `badArgument`, with no qualified record. |
 
+### Patent and scholarly retest · 0.5.45 · 2026-12-11
+
+Use the isolated and system Chrome results as separate observations. Keep the
+requested work, actual result, file or protocol receipt, and closure evidence
+independently observable.
+
+- **Existing gate cases.** The Czech Anubis attribution with the additional
+  “Vytvořeno s…” credit was recognized at ASEP, BASE and Recherche Data Gouv
+  in the isolated retest. Controlled Czech and French denials with zero grace
+  reported `needs-interaction`. Keep OpenReview as a separate case. Its
+  controlled verification screen remained a candidate after grace while its
+  primary state became `usable-provisional`. A genuine article quoting the
+  same language and a visible exact goal are distinct controls.
+- **Existing original PDF cases.** Austria Patentblatt and DPMA file
+  inspection both observed HTTP 200 PDF responses in system Chrome. The
+  open error carried an original-attempt PDF handoff and timing while the
+  viewer Page was unavailable. Check the handoff even on error, verify the
+  actual file, and record native closure separately from Page closure.
+  A follow-up native inventory found four residual tabs from the two
+  repetitions. In a controlled replay the HTML tab disappeared, while the
+  PDF survived `closeRequest:already-closed` and `detach.complete:true`.
+  Require an independent check of the exact native tab, including a same-URL
+  borrowed tab as a preservation control.
+- **Existing page-size cases.** On theses.fr, the scoped top selector changed
+  from 10 to 50 distinct work IDs. Biblioteka Nauki moved from 20 to 50
+  article IDs by opening the widget and choosing an option. Its read-only
+  input is a focus target. Verify record count, first ID, and query after
+  applying the preference.
+- **Existing NDLTD OAI-PMH controls.** Pair live successful and protocol-error
+  envelopes with controlled active, deleted, unknown, missing, duplicate
+  and empty record headers and single, exhausted and duplicate continuation
+  declarations. An empty header counted as active in 0.5.45. Require a
+  qualified identifier and datestamp before using this as an active-record
+  count. An envelope observation is a narrower claim.
+- **Existing Crossref relation controls.** Compare `updated-by` with
+  `update-to`, and the ordinary review relation on an unrelated DOI.
+  Discover the recipe using English, Czech and French terms, then try
+  Polish `wycofanie artykułu` and German `Widerruf Publikation`. The latter
+  two returned no related recipe. Keep the issuing publisher and
+  [Retraction Watch](https://www.crossref.org/documentation/retrieve-metadata/retraction-watch/)
+  as independent sources where applicable.
+
+| Target and provenance | Task and observable result | Observation on 2026-12-11 |
+| --- | --- | --- |
+| [WIPO Intellectual Property API Catalog](https://apicatalog.wipo.int/en) · WIPO | Detect late-mounted filters and link a listing to an actual provider and access requirements. Compare the app shell and a later same-tab read. | Both Chrome paths observed HTTP 200, 0 characters at first and 4,200 on a subsequent read. The isolated run confirmed the same document. Later controls distinguished domain, institution, protocol, subscription and response format. |
+| [Australian Patent Search](https://ipsearch.ipaustralia.gov.au/patents/) · IP Australia | Enter `photovoltaic`, distinguish a live count from results and activate its explicit results button. Confirm the search query and export role. | Isolated first read was empty. Enter left a preview count. The explicit button exposed a CSV route carrying the query and a 2,132-results label. System Chrome also had the initial empty read. |
+| [Slovakiana · catalog of digitized objects](https://slovakiana.sk/kulturne-objekty) · national portal | Wait for the real search box and category facets, distinguish it from the newsletter field, then confirm the query, visible image/download switches and an exact object. | Isolated early native sample showed the newsletter field. The later accessibility tree exposed the search and both switches. Submitting `archeológia` changed the query and exposed a result count. A specific object's digital asset still requires verification. |
+| [Polona](https://polona.pl/) · Polish National Library | Search `Kopernik` through the public widget, independently confirm stable result cards or a terminal empty response, then open a known record to validate the viewer. | Isolated first read returned zero characters, then 189 shell characters. The submitted query showed zero in the sample with final completeness unverified. System Chrome repeatedly returned an uncertain fill. On the controlled retest the client withheld submission after `TRANSPORT_RESULT_UNAVAILABLE`. |
+| [ARIADNE Portal](https://ariadne-portal.d4science.org/) · archaeological research infrastructure | Bind exact query `bronze`, then attach evidence for a specific data record after map, time and Getty AAT controls settle. | Isolated search transitioned to the correct query and results heading, while the same sampled view retained a loading message and no matched record ID. |
+| [ACM Digital Library · computer graphics search](https://dl.acm.org/action/doSearch?AllField=computer+graphics) · ACM | Distinguish access verification, search results, a proceedings volume and the paper itself. Stop at a verification presentation. | Isolated HTTP 403 with a verification title. No publication or subscription status was inferred. |
+| [UKRI Gateway to Research · Explore](https://gtr.ukri.org/find-research-and-innovation/explore-what-weve-funded/projects) · UKRI | Run `archaeology`; keep projects, publications and outcomes distinct and compare the public search with its documented API. | Isolated research landing page was informational. The linked search recorded the query and showed a separate Projects category and count. The project list alone gives no full-text publication receipt. |
+
 ## Access checks and refusals
 
 | Target | Task and observable result | Source | Baseline observation |
@@ -976,6 +1028,24 @@ original warning state and record diagnosis separately from page content.
   identified the original native URL after detach and closed that tab
   through Chrome. This is separate from the borrowed popup case.
 
+### Axiom browser-agent retest · 0.5.45 · 2026-12-11
+
+Windows Chrome 159.0.8154.59 with the scoped Playwright extension. Keep
+the original same-tab receipt and separately check the application result.
+
+| Case | Expected check | 0.5.45 observation |
+| --- | --- | --- |
+| Mapbox popup example, existing browser-agent entry | Compare ordinary frame enumeration with one visible owner `iframe#demo:visible`. Feed its live read target back on the same connection. Keep rendered map interaction separate from frame text. | Global enumeration failed after about 35 seconds. The selected owner yielded a frame reference and the read confirmed attribution and the Toggle attribution button in the embedded document. `iframe[name="demo"]` was an invalid assumption for the visible owner. |
+| UK legislation and W3C sample PDF, existing entries | Verify real Chrome card closure by an exact task card. Keep same-URL duplicates and one nearby non-task tab as controls. | DevAiAye marked native closure unverified. Separate inventory found two test PDFs and one legislation card. Exact native closure removed those three and preserved the other card. Legislation showed its exact heading in native Chrome even though DevAiAye's Page read reported lost access to the claim. |
+| W3C sample PDF, existing Media and verified downloads entry | Bind the observed public response to the exact file; compare local hash, lexical inspection and actual text retrieval separately. | PDF handoff preserved 200 and application/pdf, followed by provider Page loss. Separate retrieval delivered 13,264 bytes and the local inspector agreed on the SHA-256. Lexical inspection left text unknown; a separate reader found Dummy PDF file. |
+| W3C APG grid combobox, existing keyboard-navigation entry | Try navigation keys on empty input as a negative control. Type a prefix, identify the active row and confirm the committed value after closing. | The empty sequence selected nothing. Letter m exposed four choices, ArrowDown activated the first item, Enter committed Mango and closed the popup. |
+| [W3C APG date-picker dialog](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/examples/datepicker-dialog/) | Compare raw DOM presence and a CSS-visible targeted read before and after the opener. Selecting a date needs a separate committed value check. | Counting all dialog elements made the baseline already satisfied. The visible read was initially empty and after a confirmed click exposed December 2026 and six grid rows. |
+| [jQuery UI sortable](https://jqueryui.com/sortable/) · The Internet drag-and-drop control above | Verify the actual order after dispatch. For embedded controls, bind the correct iframe before collecting target rows. | The Internet changed A–B to B–A. The selected jQuery iframe returned all seven initial item labels; no sort operation was performed inside the frame in this run. |
+| Selenium web form and downloads, existing browser-agent entries | Compare Unicode and multiline readback with a readonly control, and query provider download capability before actual activation. | Exact input survived immediate readback. The provider cannot observe the download event on this route. With 7.5 seconds the readonly control stopped before dispatch with FIELD_READ_ONLY, and its visible value stayed unchanged. |
+| Sportisimo CZ running category, existing retail entry | Compare a confirmed catalogue target with a genuine verification page under the same goal. Do not treat verification as empty inventory. | Rendered Czech interstitial and navigation timing 429, verified candidate with the catalogue heading still unmatched. |
+| [The Internet · Add/Remove Elements](https://the-internet.herokuapp.com/add_remove_elements/) | Resolve a Delete reference, replace the node with an identically labelled one, replay the old reference only on the harmless demo and passively verify the new node remains. | The old reference resolved before replacement, then was refused as `SEMANTIC_REFERENCE_STALE` before dispatch. The new Delete was still present. |
+| The Internet · popup continuation, existing browser-agent entry | Use the actual observed child reference, read its document, close only that borrowed handoff and confirm the opener is still readable. | The child read New Window and `closeScopedPopup` removed the borrowed claim. The opener could still be read. Independent Chrome inventory found no surviving test popup. |
+
 ## Price normalization regressions
 
 Observed by Inquisitor on 2026-12-03 UTC in Windows system Chrome through
@@ -1025,6 +1095,78 @@ observations for the current listing.
 | [hls.js public demo](https://hlsjs.video-dev.org/demo/) | Compare the selected media element, duration, resolution, buffered ranges and seekable ranges with direct browser evidence. Distinguish the sampled buffer from the full stream and the wall-clock timeline from playback time. | Auto, 0.5.39 isolated Windows Chrome with substituted transport on 2026-12-06. The selected stream and direct browser read agreed on 1280 × 720, duration about 634.584 s and the observed ranges. |
 | [MDN · public-domain flower MP4](https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4) | Inspect media metadata and download the exact public asset. Verify the saved file's byte count, hash and codec information separately. | Inquisitor, 0.5.39 Windows system Chrome with Playwright Extension on 2026-12-05. The saved 1,128,375-byte file matched its receipt hash. ffprobe independently reported H.264 and AAC, 960 × 540 and duration 5.055 s. |
 | [W3C · sample PDF](https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf) | Confirm the PDF response, distinguish Chrome's viewer shell from the document, and compare the ordinary page read with a reader of the public PDF itself. The expected document text contains “Dummy PDF file”. | Auto and Inquisitor, 2026-12-06, 0.5.40, Windows Chrome 158.0.8127.108. The isolated browser exposed the viewer with only a short DOM read. System MCP returned HTTP 200 in the navigation receipt and `READ_OPERATION_FAILED` when reading the page. A separate PDF read found the expected text. |
+
+## Game data, fitting tools and storefronts
+
+These observations use DevAiAye 0.5.45 through the scoped Playwright Extension
+in system Chrome on Windows on 2026-12-11. A separate disposable Chrome
+supplies a contrast for rendering and access. Keep the requested game, region,
+entity ID, selected period, result scope and unit attached to every observation.
+A readable menu, a successful command and a verified application result have
+separate evidence. Use the public surfaces for replay.
+
+| Target | Task and observable result | Source and dated observation |
+| --- | --- | --- |
+| [zKillboard · corporation 98188033](https://zkillboard.com/corporation/98188033/) | Match the corporation by ID and ticker; distinguish Alltime, Recent 90d and Weekly 7d from the overview and individual kill reports. Compare the active period and scoped table separately, especially when two periods both return zero. Preserve source locale, compound suffixes and the EVE ISK unit. | The first table was a layout table. Selecting the table by its Destroyed header exposed the real rows. Both period actions ran; two equal ship counts could not identify the selected period. The ISK row contained abbreviated billions and trillions with localized decimal separators. |
+| [EVE OS · Killboard](https://www.eveos.space/killboard) | Distinguish navigation chrome from killboard rows, HTTP denial and a vendor interstitial. Open once and inspect the same tab, preserving any explicit refusal. | System Chrome showed a readable navigation shell with HTTP 429. Disposable Chrome showed a Vercel checkpoint with HTTP 429. A generic search for Killboard matched a menu item in the first representation. |
+| [EVE-KILL · corporation 98188033](https://eve-kill.com/corporation/98188033) | Match the same entity across providers by ID and ticker. Verify the selected Dashboard, Kills or Losses route and compare one exact killmail when the datasets overlap. Keep ratings, data coverage and blank/loading claims source-specific. | A targeted heading read found the corporation and ticker. No native table was found. The control inventory exposed route links, so the absence of a table did not establish the absence of records. |
+| [EVE Online · official site](https://www.eveonline.com/) | After a navigation deadline, check the exact main heading and target links on the original tab. Distinguish a JavaScript fallback, visible application content, language and unrelated storefronts. | One initial navigation was inconclusive; the expected heading and public landing content were readable on the original card. A scoped visibility check is needed before relying on any hidden locale link. |
+| [EVE WebTools · tool directory](https://www.eve-webtools.com/) | Identify Atlas and Fitlab by link and purpose. In Atlas, distinguish the live news shell, loading counters, the actual map renderer and data freshness. | The landing page and links were readable. A separate Atlas visit showed the navigation and multiple loading or waiting markers. A visible map control does not establish a rendered map. |
+| [Fitting.js](https://evefittingjs.web.app/) | Compare the two fitting drawers with the same label. Record the intended panel before selecting it. After opening or choosing a hull, verify the selected panel and separately inspect canvas pixels and the fitting values. | The app rendered beyond the empty static response. Both matching drawer controls were visible. A broad readiness scan was incomplete despite ordinary DOM reads returning fitting values and controls. |
+| [EVEShip.fit](https://eveship.fit/) | Expand one named hull family and read the newly revealed factions. Check the original tab panel and contrast an enabled control with Current Hull when disabled. Verify the selector dialect for every consumer. | Assault Frigate revealed faction rows and Current Hull was disabled. A Playwright `:visible` filter worked in a read but failed in the DOM-based semantic inventory. |
+| [EVE Workbench](https://eveworkbench.com/) | Separate current frontend, onboarding, market region and price side. Inspect Jita and the selected bid/ask control before qualifying an estimate. A fit cost with abbreviated EVE ISK is distinct from a fiat price and may require extracting the unabridged value. | System Chrome exposed existing fit prices including an abbreviated ISK amount. Disposable Chrome surfaced onboarding and default Jita controls. After waiting for both comboboxes, DevAiAye opened the Jita popup and returned six options bound by its ARIA association. |
+| [EVE Fit Assistant](https://efa-tech.dev/) | Separate the documented product and download links from the web app. Follow Open Web App and check the rendered content, controls, canvas and late startup there. Preserve the observed data revision when it is available. | The landing and app link were readable. The app returned HTTP 200 and empty DOM text, while a screenshot showed a splash. The independent browser still saw the splash and Flutter hosts at 10 seconds. |
+| [World of Tanks · Czech region](https://worldoftanks.eu/cs/) | Verify the locale, exact Tankpédie link and a separately scoped public section. Contrast account navigation, event/promotional panels and the intended public content. | System Chrome read Czech content and an exact Tankpédie link. An unrestricted body read included account navigation. The public research route correctly requested explicit scope. |
+| [Wargaming Premium Shop · World of Tanks](https://wargaming.net/shop/wot/) | Track the initial and final route, selected game and account/market context. Bind one visible bundle and charge currency to its own card. Keep gift, coupon, quantity and in-game resources distinct from a real charge. Stop at public observation. | System Chrome landed in the localized Holiday Ops category. The isolated browser had a different initial storefront representation. A broad control inventory hit its cap, while the originating and current routes remained separate in the receipts. |
+| [Skill4ltu Index](https://skill4ltu.eu/) | Locate the visible search control among duplicate responsive nodes. Search a tank with diacritics and require the exact result name and vehicle link. Distinguish the consent overlay, account referrals, filter state and vehicle results. | Two elements had the search ID in system Chrome, one visible. Disposable Chrome showed a Czech consent overlay. The selected active dialog returned Škoda T 56, tier VIII, with the vehicle path for ID 51057. |
+
+| [EVE WebTools · Atlas](https://www.eve-webtools.com/Atlas) | Check the map canvas, an observable rendered map feature, the shell's loading or waiting markers, and the exact dataset status separately. | Inquisitor, 0.5.45. HTTP 200 and a canvas coexisted with five loading or waiting markers. Map and data readiness remained unverified. |
+| [EVE Fit Assistant · web app](https://app.efa-tech.dev/) | Read the main goal both as text and visually on the original tab. Compare an early splash with a later usable control or fitting result. | Inquisitor, 0.5.45. HTTP 200 and empty DOM text accompanied a splash image. An independent Chrome read still observed the splash and Flutter hosts after 10 seconds. |
+
+## Follow-up cases from the independent 0.5.45 audits
+
+Observed on 2026-12-11. Chrome live checks used Windows. Auto ran the named
+browser-agent cases on system Chrome 159.0.8154.59 via
+`playwright-extension-pages`. AnArcheolog's new research-source entries below
+come from the bounded disposable Chrome inventory and public workflow report.
+Treat changing counts, dates, stock and labels as observations of that run.
+
+| Target | Task and observable result | Source and dated observation |
+| --- | --- | --- |
+| [AG Grid · direct virtualisation demo](https://www.ag-grid.com/examples/dom-virtualisation/suppress-virtualisation/typescript/example-runner/) | On the documentation host, scroll to the demo and reconcile the same iframe's initial blank address and later document. On the direct demo, verify grid identity and mounted rows. Compare ordinary CSS with a Playwright-only locator on the read-only scroll-container tool. | Auto, 0.5.45. After scrolling, the frame stayed blank in two probes. The eventual frame URL and the direct demo supplied a grid capped at ten rows in the read. A locator using `>> nth=0` returned transport uncertainty with `effectUnknown:true` in the read-only call. This is separate from application effect uncertainty. |
+| [Chart.js · line chart](https://www.chartjs.org/docs/latest/samples/line/line.html) | Compare ARIA, a screenshot of the exact chart, and an independently verified value for a named series and point when available. | Auto, 0.5.45. One generic canvas node appeared in ARIA. The screenshot showed two series and axes. Values were unverified. |
+| [Selenium · open Shadow DOM](https://www.selenium.dev/selenium/web/shadowRootPage.html) | Find the checkbox inside its shadow host, bind the exact target and verify its checked state after one action. | Auto, 0.5.45. The read and the independently checked state change succeeded. |
+| [Playwright · TodoMVC](https://demo.playwright.dev/todomvc/) | Create only a uniquely labelled test item, verify commitment, complete it, hide it through the filter, recover it with Back and delete that exact item. | Auto, 0.5.45. The item and final removal were checked through the application state. |
+| [RFC Editor · RFC 2606](https://www.rfc-editor.org/rfc/rfc2606.html) | Read the title within `pre` after a missing `h1`. Switch back to the existing IANA tab and verify HTTP resource and title independently for both sources. | Auto, 0.5.45. The targeted reads recovered the RFC and IANA markers on their corresponding tabs. |
+| [NIST · SI units of temperature](https://www.nist.gov/pml/owm/si-units-temperature) | Test the absence of `main`; use the heading to establish page identity and a bounded body read to confirm the three expected units. | Auto, 0.5.45. The selected `main` had no match. The alternative reads found the page and units. |
+| [Zboží.cz · Hankook tyre comparison](https://www.zbozi.cz/vyrobek/hankook-winter-i-cept-rs3-w462-165-65-r15-81-t/) | Bind the product and each offer to its own seller, SKU or EAN, and quantity. Follow the specific seller and check the requested physical outlet. | Auto, 0.5.45. A follow-up confirmed product identity after an uncertain initial observation. General availability and pickup labels were insufficient to qualify branch stock. |
+| [Pneu Tiger · branch stock for an exact tyre](https://eshop.tiger1.cz/16565r15-81t-hankook-winter-icept-rs3-w462) | Bind the exact EAN, quantity and branch in the product details. Compare a different product marked external warehouse and a closer branch listed only on the contact page. | Auto, live sourcing on 2026-12-11. The detail bound EAN 8808563535821 and four units to Příbram. The closer Dobříš branch had no corresponding stock evidence. |
+| [Bibliography of the History of the Czech Lands](https://www.hiu.cas.cz/bibliografie-dejin-ceskych-zemi) | On a public search for Pavlov, distinguish a place, an archaeopark and a personal name by the result's type and authority. Require a matching individual record before reporting the result. | AnArcheolog, 0.5.45. The public workflow surfaced all three readings of the same search term. |
+| [CORDIS · EU research projects](https://cordis.europa.eu/projects/en) | Search for archaeology. Separate project, organisation and content facets. Follow one project across its linked outputs and keep publication identity independent from the project title. | AnArcheolog, 0.5.45. The public search returned a result and distinct facets. |
+| [Darwin Online · papers and manuscripts](https://darwin-online.org.uk/manuscripts_announcement.html) | Resolve one manuscript by catalogue reference. Verify the catalogue entry, transcription and image as separate objects if available. | AnArcheolog, 0.5.45. The bounded HTML read found Charles Darwin's Papers Online. The full object chain is a follow-up check. |
+
+Additional observations for existing targets:
+
+- **W3C sample PDF, Austrian Patentblatt and DPMA.** Auto, Axiom and
+  AnArcheolog independently confirmed that the native tab could remain after
+  provider closure. On Patentblatt the provider reported `already-closed`
+  and sent no Page close. Include ordinary HTML as a positive control.
+  Keep the original response, byte verification, PDF text and removal of the
+  owned native tab as separate checks.
+- **Popup demo and UK legislation.** A borrowed popup survived the default
+  cleanup by design. Explicit closure under the same live binding removed
+  the selected test popup from the native inventory. UK legislation showed
+  readable text in Chrome despite a failed provider DOM read after HTTP 200.
+  Its native tab also survived provider cleanup in Axiom's run.
+- **W3C select-only combobox and AG Grid documentation.** After a keyboard
+  selection, check the actual value and popup state in addition to the
+  semantic option response. Record whether a selected grid frame is blank,
+  loading or mapped. Run the direct example above as an independent control.
+- **Population table and Selenium downloads.** Auto verified all 241
+  `tbody` rows, no duplicates and a terminal cursor. An independent count
+  of 242 used a different row scope. In the Selenium download case keep
+  the presence of the exact link, support for an observer and verified
+  bytes as three separate results.
 
 ## Controlled fixtures and future scenarios
 

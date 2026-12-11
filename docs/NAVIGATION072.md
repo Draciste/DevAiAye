@@ -98,6 +98,12 @@ Missing, zero, unsupported or failed timing yields unknown. The frame/loader and
 document are rechecked, but this is not an atomic snapshot. Same-document SPA
 changes and XHR/fetch outcomes are outside the main-document timing status.
 A caller-supplied receipt option is an assertion, not proof of authenticity.
+
+On the scoped Page path, `navigationOutcome.originalTransport` exposes the
+recorded original status with its scope when available. `transport` reports
+the current sampled status separately. The original observation may explain a
+failed or rate-limited attempt even if current access is unknown. A readable
+shell or maintenance notice does not establish a task goal.
 Files and page values remain untrusted even if their source is labelled.
 
 Observed 401/403/404/429/5xx are transport outcomes; a 200 login/consent/challenge

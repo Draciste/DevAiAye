@@ -6,6 +6,7 @@ export function closureEvidence070(result,{tabId,creationId,scoped=false}={}){
  const providerPage=verification==='page-closure-observed'||scoped&&result.closed===true?'closure-observed':
   scoped&&verification==='present'?'present-observed':'unverified';
  return {...result,closureEvidence:{nativeTab,providerPage,group:'unverified',
+  ...(result.closeRequest==='already-closed'?{providerCloseDispatch:'not-dispatched-page-already-closed'}:{}),
   outcome:nativeTab==='absent-observed'?'native-tab-absent':nativeTab==='present-observed'?'native-tab-present':
    providerPage==='closure-observed'?'provider-page-closed-native-unverified':'closure-unverified',
   ...(tabId!==undefined?{tabId}:{}),...(creationId?{creationId}:{}),

@@ -249,9 +249,20 @@ test('local artifact identity and protocol outcome are independent of format and
  assert.equal((await read(sample('<o:request verb="Identify"/><o:Identify xmlns:o="urn:other"/>'))).state,'unverified');
  assert.equal((await read(sample('<o:request verb="Identify"/><o:Identify/><o:error code="badVerb"/>'))).state,'unverified');
  const list=records=>read(sample('<o:request verb="ListRecords"/><o:ListRecords>'+records+'</o:ListRecords>'));
- const records='<o:record><o:header status="deleted"/></o:record><o:record><o:header/></o:record><o:record/>';
+ const identity='<o:identifier>oai:test:42</o:identifier><o:datestamp>2026-02-28</o:datestamp>';
+ const records='<o:record><o:header status="deleted">'+identity+'</o:header></o:record>'+
+  '<o:record><o:header>'+identity+'</o:header><o:metadata><d:item xmlns:d="urn:test"/></o:metadata></o:record><o:record/>';
  const ambiguous=await list(records+'<o:resumptionToken>one</o:resumptionToken><o:resumptionToken>two</o:resumptionToken>');
  assert.deepEqual(ambiguous.recordStatus,{active:1,deleted:1,unverified:1});
+ assert.deepEqual(ambiguous.recordEvidence,{declaredActive:1,declaredDeleted:1,identityObserved:2,metadataObserved:1,usableActive:1,metadataExpected:true});
+ const partial=await list('<o:record><o:header/></o:record><o:record><o:header>'+identity+'</o:header></o:record>'+
+  '<o:record><o:header>'+identity.replace('02-28','02-30')+'</o:header></o:record>');
+ assert.deepEqual(partial.recordStatus,{active:1,deleted:0,unverified:2});
+ assert.equal(partial.recordEvidence.declaredActive,3);
+ assert.equal(partial.recordEvidence.usableActive,0);
+ const identifiers=await read(sample('<o:request verb="ListIdentifiers"/><o:ListIdentifiers><o:header>'+identity+'</o:header></o:ListIdentifiers>'));
+ assert.equal(identifiers.recordEvidence.usableActive,1);
+ assert.equal(identifiers.recordEvidence.metadataExpected,false);
  assert.deepEqual(ambiguous.continuation,{state:'ambiguous',declarations:2,serverAcceptance:'unverified'});
  const terminal=await list(records+'<o:resumptionToken cursor="3" completeListSize="3"/>');
  assert.equal(terminal.continuation.state,'empty');

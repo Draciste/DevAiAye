@@ -4,6 +4,9 @@ import { EventEmitter, once } from 'node:events';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { BrowserAccess } from '../tools/browser-access.mjs';
 import { mcpErrorResult } from '../tools/mcp-result.mjs';
@@ -15,6 +18,7 @@ import { openResponse072 } from '../tools/open-response072.mjs';
 import { pdfHandoff072, projectNavigationSourceChange072, receiptAssessment } from '../tools/navigation-assessment072.mjs';
 import { observePostcondition075 } from '../tools/browser-workflow.mjs';
 import { commandObservation072 } from '../tools/command-observation072.mjs';
+import { closureEvidence070 } from '../tools/owned-lifecycle070.mjs';
 
 const require = createRequire(new URL('../runtime/package.json', import.meta.url));
 const skipped = process.env.DEVAIAYE_TEST_DISPOSABLE_CHROME !== '1';
@@ -158,6 +162,29 @@ test('historic closure observes an enrolled creation that disappeared outside De
  const verify=creationId=>extensionPageProvider092(control,{action:'tab.verifyCreatedClosed',binding,creationId});
  assert.equal((await verify('original')).result.verification.state,'page-closure-observed');
  assert.equal((await verify('wrong')).error.code,'TARGET_DENIED');
+ const close=await extensionPageProvider092(control,{action:'tab.closeCreated',binding,creationId:'original',tabId:8,verifyAbsent:true});
+ const evidence=closureEvidence070(close.result,{tabId:8,creationId:'original',scoped:true}).closureEvidence;
+ assert.equal(evidence.providerCloseDispatch,'not-dispatched-page-already-closed');
+ assert.equal(evidence.nativeTab,'unverified');
+});
+
+test('historical detach retains bounded native follow-up without dispatch',async t=>{
+ const stateRoot=await mkdtemp(join(tmpdir(),'devaiaye-detached-'));
+ t.after(()=>rm(stateRoot,{recursive:true,force:true}));
+ const client=new BrowserAccess('history-check',{stateRoot,command:async()=>assert.fail('historical detach dispatched')});
+ await mkdir(client.dir,{recursive:true});
+ const creations=Array.from({length:16},(_,i)=>({tabId:i+1,creationId:'original-'+i,
+  providerCloseDispatch:'not-dispatched-page-already-closed'}));
+ const nativeCleanup={state:'unverified',creations};
+ const file=join(client.dir,'attachment.json');
+ const receipt={session:client.session,registration:'c'.repeat(64),phase:'transport-detach',
+  state:'disconnected',detachment:{complete:true,nativeCleanup}};
+ await writeFile(file,JSON.stringify(receipt));
+ const result=await client.detach({historicalOnly:true});
+ assert.equal(result.historical,true);
+ assert.deepEqual(result.nativeCleanup,nativeCleanup);
+ await writeFile(file,JSON.stringify({...receipt,state:'ready'}));
+ assert.equal((await client.detach({historicalOnly:true})).reason,'historical-detachment-unavailable');
 });
 
 test('disposable Chrome recovers the original document after independent beforeunload cancellation',{skip:skipped,timeout:20000},async t=>{
@@ -287,9 +314,9 @@ test('Battleground controls separate provider result, document, target, and effe
   client.pageProviderBinding092 = async () => binding;
   client.targetCode = async (_tab, body) => body;
   client.bridgeCall = async () => assert.fail('Scoped tests may not request native transport');
-  // A disposable Chrome drives the real DOM and Playwright; the command sandbox
-  // deliberately supplies neither performance nor timers, like the scoped CLI.
-  const execute = async source => JSON.parse(JSON.stringify(await runInNewContext(source)(page)));
+  // A disposable Chrome drives the real DOM and Playwright. The command VM
+  // has host timers for frame sampling, without the page's performance clock.
+  const execute = async source => JSON.parse(JSON.stringify(await runInNewContext(source,{setTimeout,clearTimeout})(page)));
   client.run = code => execute('(async target=>{' + code + '})');
   client.effect = async (_tab, spec, _guard, _source, { checkActionResult } = {}) => {
     const result = await execute('(' + spec.code + ')');
@@ -309,6 +336,24 @@ test('Battleground controls separate provider result, document, target, and effe
       navigationSnapshot: await client.identity(7), mainResponse: { status: response.status(), url: response.url(), retryAfter: headers['retry-after'], challengeHeader: headers['cf-mitigated'] ?? 'absent' },
     } });
   };
+  await t.test('CSS errors and unsupported widgets remain scoped read failures',async()=>{
+    await open('/ui');
+    await page.evaluate(()=>{
+      document.querySelector('#other').setAttribute('aria-pressed','false');
+      document.querySelector('#other').setAttribute('aria-current','page');
+      document.querySelector('input').setAttribute('role','combobox');
+    });
+    for(const [op,code] of [
+      [()=>client.semanticControls(7,{selector:'#other:visible'}),'SEMANTIC_SELECTOR_INVALID'],
+      [()=>client.findScrollContainers078(7,{selector:'#scroll >> nth=0'}),'INVALID_ARGUMENT'],
+      [()=>client.semanticOptions(7,{selector:'input[role=combobox]'}),'SEMANTIC_OPTIONS_UNSUPPORTED'],
+    ])await assert.rejects(op,error=>error.code===code&&error.effectUnknown===false&&error.dispatch==='not-attempted');
+    const controls=await client.semanticControls(7,{selector:'#other'});
+    assert.equal(controls.controls[0].pressed,'false');
+    assert.equal(controls.controls[0].current,'page');
+    const scroll=await client.findScrollContainers078(7,{selector:'#scroll'});
+    assert.ok(scroll.candidates.length);
+  });
   await t.test('localized heading needs corroboration and public reads keep their selected scope',async()=>{
     await open('/challenge-heading');
     const access=await client.readPage(7,{selector:'main',readinessHint:true});
@@ -439,6 +484,7 @@ test('Battleground controls separate provider result, document, target, and effe
     assert.equal(observation.contentGate.state, state);
     assert.equal(observation.contentGate.originalAttemptAccess.state,header==='challenge'?'challenge-observed':'challenge-header-absent');
     if (route === '/rate') assert.equal(observation.navigationOutcome.attempt.retryAfter.deltaSeconds, 17);
+    if (route === '/rate') assert.equal(observation.navigationOutcome.originalTransport?.scope,'original-attempt');
   }
   await open('/ready');
   assert.equal((await client.navigationStatus072(7, { receipt, includePage: true })).navigationOutcome.attempt.state, 'document-mismatch');
@@ -771,6 +817,13 @@ test('scoped recipes compose ordinary navigation and explicit borrowed popup han
     assert.equal(describeCatalogue({provider,id}).item.providerFit.state,'native-route-unavailable');
   assert.ok(describeCatalogue({query:'ověř odpověď OAI-PMH ListRecords'}).relatedRecipes.items.some(row=>row.id==='verify-public-document'));
   assert.ok(describeCatalogue({query:'ověř opravu článku podle DOI Crossref'}).relatedRecipes.items.some(row=>row.id==='verify-publication-relation'));
+  for(const query of ['wycofanie artykułu','Widerruf Publikation'])
+   assert.ok(describeCatalogue({query}).relatedRecipes.items.some(row=>row.id==='verify-publication-relation'),query);
+  for(const [query,id] of [
+   ['verify game currency ISK versus real money price','browser.readProductOffer'],
+   ['read a virtualized table on scroll','browser.findScrollContainers078'],
+   ['potvrď že se karta zavřela','browser.verifyOwnedTabClosure070'],
+  ])assert.ok(describeCatalogue({query}).items.some(row=>row.id===id),query);
   assert.equal(describeCatalogue({provider,recipe:'understand-control'}).steps.find(s=>s.method==='browser.frameAccessibility073').providerFit.state,'native-route-unavailable');
   assert.equal(describeCatalogue({recipe:'delayed-content'}).steps[0].method,'browser.openProgressive');
 });

@@ -170,6 +170,15 @@ pixels, and check camera and imagery dates as separate fields.
 
 ## Selected product offers
 
+The token `ISK` can denote Icelandic currency or EVE Interstellar Kredits.
+Inspect `amountUnit` alongside verification. Explicit game labels and
+recognized EVE data sources keep the value out of fiat comparison. The
+reported coefficient and scale retain abbreviated display precision. An
+explicit Icelandic currency label or a caller-supplied Icelandic numeric
+locale can support a fiat reading, with the basis and uncertainty reported.
+Keep a separately selected real-money bundle charge distinct from its
+in-game contents.
+
 The `compare-product-offers` recipe starts with `browser.readProductOffer`
 on the specific card or product panel in a claimed tab. Use one unique CSS
 selector in the main document and a CSS selector for each claim inside it.
@@ -448,6 +457,6 @@ Use the `verify-public-document` recipe to compare requested research records an
 
 With `linkContext:true`, inspect `coverage.representations.links` independently of the general DOM observation. The anchor counts cover the requested light-DOM scope. URL projection can discard distinguishing parameters even when all visited anchors were returned. For pagination and hydration, compare the declared total and display cap with observed unique records and the intended result condition. Limit profile scope before sharing a public research output because retained page text can include account-specific data.
 
-For a locally retrieved document bigger than the parser's 8 MiB limit, `local.inspectBrowserArtifact` with `kind:"fingerprint"` and an explicit `maxInputBytes` up to 128 MiB streams SHA-256 and reports a signature hint. Use a suitable document parser if text or structural validation is required. With `kind:"oai-pmh"` the same inspector distinguishes an observed operation envelope, protocol errors, and unverified or rejected XML. The parser is bounded, accepts UTF-8 XML 1.0, and rejects DTDs. Check the requested verb and source independently. HTTP 200, XML MIME and an API's published authorization description are transport or discovery evidence.
+For a locally retrieved document bigger than the parser's 8 MiB limit, `local.inspectBrowserArtifact` with `kind:"fingerprint"` and an explicit `maxInputBytes` up to 128 MiB streams SHA-256 and reports a signature hint. Use a suitable document parser if text or structural validation is required. With `kind:"oai-pmh"` the same inspector distinguishes an observed operation envelope, protocol errors, and unverified or rejected XML. The recordEvidence field separates declared status, observed record identity and observed metadata. A recordStatus.active count requires one header with an identifier and valid UTC datestamp. Use recordEvidence.usableActive when expected metadata must also have been observed. ListIdentifiers does not require metadata. The parser is bounded, accepts UTF-8 XML 1.0, and rejects DTDs. Check the requested verb and source independently. HTTP 200, XML MIME and an API's published authorization description are transport or discovery evidence.
 
 For a verification-shaped page, match the exact expected document or result. A candidate with `presentation:"access-denial"` reports a visible denial. Check access and whether the same tab later contains the requested result. If a browser dialog decision has already returned, inspect the original creation with `verifyOwnedTabClosure070` before repeating a command. Provider Page, native tab and tab group each need their own evidence.

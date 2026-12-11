@@ -49,10 +49,14 @@ export const navigation072Methods={
    const download=downloadHandoff072(attempt,receipt);
    const pdf=pdfHandoff072(attempt,receipt);
    const status=Number.isInteger(page?.status)&&page.status>=100&&page.status<=599?page.status:null;
+   const priorStatus=attempt.recordedAttemptStatus;
+   const originalTransport=Number.isInteger(priorStatus)?{state:httpNavigationState072(priorStatus),status:priorStatus,
+    scope:'original-attempt',source:attempt.recordedResponseSource??'goto-response',currentApplicability:'unverified'}:null;
    const result={kind:'navigation-assessment072',version:1,
     navigationOutcome:{state:identity?(identity.url==='about:blank'?'blank-document':'document-observed'):'current-document-unavailable',
      source:identity?'scoped-playwright-page':sensor?'current-observation-unavailable':'saved-navigation-attempt',attempt,download,...(pdf?{documentHandoff:pdf}:{}),
-     transport:{state:httpNavigationState072(status),status,source:status===null?'native-observation-unavailable':'scoped-page-navigation-timing'}},
+     transport:{state:httpNavigationState072(status),status,source:status===null?'native-observation-unavailable':'scoped-page-navigation-timing'},
+     ...(originalTransport?{originalTransport}:{})},
     contentGate:accessObservation072({page,status,attempt}),taskPostcondition:page?.goal??{state:'not-checked'},
     next:[...(download?[download.next]:[]),...(pdf?[pdf.next]:[]),attempt.targetAccess==='provider-page-lost'?
      'The provider lost the original Playwright Page. The recorded response is scoped to the prior attempt. Native tab state and task success are unverified.':

@@ -1,9 +1,15 @@
 import {scriptValue} from './script-data.mjs';
 import {inspectData066} from './data-boundary066.mjs';
+import {runTargetRead} from './browser-read-failure.mjs';
 // A wide DOM does not allocate a sibling-sized queue. Geometry is observation,
 // not proof that scrolling changes the intended application model.
 export function scrollContainerRuntime078({selector='body',maxNodes=2000,limit=10,includeAncestors=true}={}){
- const roots=document.querySelectorAll(selector);
+ let roots;
+ try{roots=document.querySelectorAll(selector);}
+ catch(error){
+  if(error?.name!=='SyntaxError')throw error;
+  return {kind:'scroll-containers078',state:'invalid-selector',selectorDialect:'css',candidates:[],complete:false};
+ }
  if(roots.length!==1)return {kind:'scroll-containers078',state:roots.length?'ambiguous':'not-found',count:roots.length,candidates:[],complete:false};
  const root=roots[0],rows=[];let visited=0,omitted=0,matched=0;
  const locator=el=>{
@@ -40,5 +46,10 @@ export const scroll078Methods={async findScrollContainers078(tabId,input={}){
  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!allowed.includes(k)))throw Error('Invalid scroll discovery options');
  const o={selector:'body',maxNodes:2000,limit:10,includeAncestors:true,...input};
  if(typeof o.selector!=='string'||!o.selector.trim()||o.selector.length>4096||!Number.isSafeInteger(o.maxNodes)||o.maxNodes<1||o.maxNodes>10000||!Number.isSafeInteger(o.limit)||o.limit<1||o.limit>100||typeof o.includeAncestors!=='boolean')throw Error('Invalid scroll discovery bounds');
- return this.run(await this.targetCode(tabId,`return target.evaluate(${scrollContainerRuntime078.toString()},${scriptValue(o)});`));
+ const result=await runTargetRead(this,tabId,`return target.evaluate(${scrollContainerRuntime078.toString()},${scriptValue(o)});`);
+ if(result?.state==='invalid-selector')throw Object.assign(Error('Scroll discovery expects a DOM CSS selector.'),{
+  code:'INVALID_ARGUMENT',dispatch:'not-attempted',effectUnknown:false,
+  diagnostic:{reason:'invalid-selector',selectorDialect:'css',next:'Use standard CSS, then choose a candidate from the returned geometry.'}
+ });
+ return result;
 }};

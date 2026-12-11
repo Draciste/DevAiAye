@@ -154,6 +154,7 @@ server.setRequestHandler(CallToolRequestSchema,async({params},{signal})=>{
      throw e;
     }
    }
+   else if(a.action==='detach'&&!client)result=await new BrowserAccess(a.session).detach({historicalOnly:true});
    else{if(!client)throw Error('Attach this session explicitly first');
     if(a.action!=='detach'&&client.attachAttempt077?.state!=='ready')throw Object.assign(Error('Attachment is incomplete. Reconcile this session before opening or controlling tabs.'),{code:'ATTACH_RECOVERY_REQUIRED',dispatch:'not-attempted',effectUnknown:false});
     if(a.action==='open'){if(typeof a.url!=='string')throw Error('URL required');result=a.progressive===true?await client.openProgressive({url:a.url,readiness:a.readiness??{},...(a.dispatchBudgetMs!==undefined?{dispatchBudgetMs:a.dispatchBudgetMs}:{})}):await client.open(a.url,{waitUntil:a.waitUntil??'load',background:a.background??false,...(a.navigationTimeoutMs!==undefined?{timeoutMs:a.navigationTimeoutMs}:{})});}

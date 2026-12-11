@@ -291,7 +291,7 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
  client.info=async()=>({extensionVersion:'0.0.0',connectionDocument:'fixture'});
  client.targetCode=async(_tab,body)=>body;
  let runs=0;
- client.run=async code=>{runs++;return JSON.parse(JSON.stringify(await runInNewContext('(async target=>{'+code+'})')(page)));};
+ client.run=async code=>{runs++;return JSON.parse(JSON.stringify(await runInNewContext('(async target=>{'+code+'})',{setTimeout,clearTimeout})(page)));};
  client.identity=()=>page.evaluate(()=>({document:String(performance.timeOrigin),url:location.href}));
  await page.goto(origin+'/?synthetic=original#here');
  for(const source of ['dom','aria']){

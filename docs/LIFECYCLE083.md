@@ -82,6 +82,14 @@ when still open, an exact `dialog.ref`. Use the original session and owned tab.
   CLI uses its current tab and DevTools uses its own `pageId`. For a mounted
   HTML dialog, use the page's ordinary controls and verify their effect.
 
+When a provider Page disappeared before close dispatch, its receipt records
+`providerCloseDispatch: "not-dispatched-page-already-closed"`. The scoped
+Playwright IDs alone do not authorize a native close. `nativeCleanup.creations`
+preserves bounded follow-up references, while the top-level `complete`
+describes transport and provider cleanup. Reissuing detach on a disconnected
+session returns its historical receipt without sending a new close. Use an
+authorized native inventory for exact tab absence and saved group state.
+
 When unresolved tabs block detach, `phases` separates already observed tab
 closures from the provider detach. Each available `closeEvidence` preserves
 the last close phase and the next safe recovery action. The MCP session remains

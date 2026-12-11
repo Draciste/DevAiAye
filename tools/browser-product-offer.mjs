@@ -8,7 +8,7 @@ import {pageContentTrust108} from './page-safety108.mjs';
 import {inspectObservationSource} from './observation-source.mjs';
 import {projectedReadSources} from './result-completeness086.mjs';
 
-import {currencyCode,priceCandidates} from './offer-money.mjs';
+import {currencyCode,priceCandidates,resolveIskUnit} from './offer-money.mjs';
 
 const priceKinds=['current-price','former-price'];
 const selectorText={type:'string',minLength:1,maxLength:512,pattern:'\\S'};
@@ -635,7 +635,15 @@ export const productOfferMethods={
   claim.check();
   const fields=(sample.fields??[]).map((field,index)=>{
    if(!priceKinds.includes(field.kind))return field;
-   const {candidates,unresolved,ranges}=priceCandidates({...field,currencyHint:request.fields[index].currencyHint,accountingNegative:request.accountingNegative},request.priceLocale);
+   const parsedPrice=priceCandidates({...field,currencyHint:request.fields[index].currencyHint,accountingNegative:request.accountingNegative},request.priceLocale);
+   const observedCurrencyFields=(sample.fields??[]).filter(other=>other.kind==='currency-code'&&other.state==='observed'&&
+    field.owner!==null&&field.owner!==undefined&&other.owner===field.owner);
+   const unit=resolveIskUnit({texts:[field.text,field.roleEvidence?.rendered?.text,field.roleEvidence?.declaredLabel?.text,
+    field.roleEvidence?.context?.text,...observedCurrencyFields.map(other=>other.text)],url:href,locale:request.priceLocale});
+   const blockedUnit=unit&&!['fiat-unit-observed','fiat-unit-inferred'].includes(unit.state);
+   const candidates=blockedUnit?parsedPrice.candidates.filter(candidate=>currencyCode(candidate.currency)!=='ISK'):parsedPrice.candidates;
+   const ranges=blockedUnit?[]:parsedPrice.ranges;
+   const {unresolved}=parsedPrice;
    const visual=field.roleEvidence?.rendered;
    const declared=field.roleEvidence?.declaredLabel;
    const distinctKeys=values=>JSON.stringify([...new Set(values.map(valueKey))].sort());
@@ -668,17 +676,20 @@ export const productOfferMethods={
    const included=displayed.replace(includedDelivery,' ')!==displayed;
    const excluded=displayed.replace(excludedDelivery,' ')!==displayed;
    const shipping=included&&excluded?'conflict':included?'included':excluded?'additional':null;
-   return {...field,candidates,...(priceContext?{priceContext}:{}),...(representationConflict?{representationConflict:true}:{}),...(generatedNumeric?{generatedNumeric:true}:{}),
+   return {...field,candidates,...(unit?{amountUnit:unit}:{}),...(priceContext?{priceContext}:{}),...(representationConflict?{representationConflict:true}:{}),...(generatedNumeric?{generatedNumeric:true}:{}),
     ...(mixedPriceStructure?{mixedPriceStructure:true}:{}),
     ...(roles.length?{priceRoles:roles}:{}),...(conditions.length?{priceConditions:conditions,priceConditionEvidence:conditionEvidence}:{}),
     ...(units.length?{priceUnits:units}:{}),...(taxBasis.length?{priceTaxBasis:taxBasis}:{}),...(shipping?{shipping}:{}),...(ranges?.length?{ranges}:{}),
-    ...(unresolved?{candidateState:'numeric-format-unresolved'}:{}),...(nested?{candidateState:'native-aria-nested-scope'}:{})};
+    ...(nested?{candidateState:'native-aria-nested-scope'}:{}),...(unresolved?{candidateState:'numeric-format-unresolved'}:{}),
+    ...(blockedUnit?{candidateState:unit.state}:{})};
   });
   const prices=Object.fromEntries(priceKinds.filter(kind=>fields.some(field=>field.kind===kind)).map(kind=>{
    const amounts=fields.filter(field=>field.kind===kind);
    // A selected field containing multiple distinct amounts remains ambiguous.
    // A nearby label cannot attribute each amount in that field separately.
    if(kind==='current-price'){
+    const blocked=amounts.find(field=>['ambiguous-unit','game-unit-observed','conflicting-unit-evidence'].includes(field.candidateState));
+    if(blocked)return [kind,{state:blocked.candidateState,values:[]}];
     if(amounts.some(field=>field.priceContext==='unverified'))return [kind,{state:'role-context-unverified',values:[]}];
     const observedRole=['former','credit'].find(role=>amounts.some(field=>field.priceRoles?.includes(role)&&new Set(field.candidates.map(valueKey)).size===1));
     if(observedRole)return [kind,{state:'role-mismatch',values:[],observedRole}];
@@ -691,7 +702,7 @@ export const productOfferMethods={
     const currency=code&&compatibleCurrency(candidate.currency,code)?code:candidate.currency;
     return [valueKey({...candidate,currency}),{...candidate,currency}];
    }));
-   const uncertain=fields.some(field=>field.kind===kind&&(field.candidateState==='numeric-format-unresolved'||field.mixedPriceStructure));
+   const uncertain=amounts.some(field=>['numeric-format-unresolved','ambiguous-unit','game-unit-observed','conflicting-unit-evidence'].includes(field.candidateState)||field.mixedPriceStructure);
    const ranges=fields.filter(field=>field.kind===kind).flatMap(field=>field.ranges??[]);
    return [kind,{state:distinct.size===1&&!uncertain&&!ranges.length?'candidate-observed':distinct.size>1?'competing-candidates':ranges.length&&!distinct.size?'range-observed':'unresolved',
     values:[...distinct.values()].map(({amount,currency})=>({amount,currency})),...(ranges.length?{ranges}:{})}];
@@ -707,7 +718,9 @@ export const productOfferMethods={
    options:{selector:'body',visibility:'css-visible',collectControls:false,urlMode:'path',maxNodes:500,maxChars:1500},
    reason:'If the card scope is unclear, inspect this bounded view of the current document before selecting another scope. Check separately for loading or a visible access marker.'}:
    {method:'browser.readProductOffer',tabId,reuseClaim:true,options:request,
-    reason:prices['current-price']?.state==='role-mismatch'?'Select the current amount separately. The observed amount and its role remain in the field evidence.':
+    reason:fields.some(field=>['ambiguous-unit','game-unit-observed','conflicting-unit-evidence'].includes(field.candidateState))?
+     'Check the unit of this exact amount. Game balances are not fiat prices. Select a separate charge or confirm the actual currency and numeric locale.':
+     prices['current-price']?.state==='role-mismatch'?'Select the current amount separately. The observed amount and its role remain in the field evidence.':
      prices['current-price']?.state==='role-context-unverified'?'Use a narrower price context that contains the selected amount and its own terms. Inspect neighboring amounts separately.':
      verification?.blockers.includes('offer-owner-unverified')?'Narrow the card to one product or specify offerOwnerSelector. A shared outer container does not establish a shared offer.':
      fields.some(field=>field.candidateState==='native-aria-nested-scope')?

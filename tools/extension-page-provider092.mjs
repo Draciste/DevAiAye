@@ -160,8 +160,9 @@ export async function extensionPageProvider092(page,{action,binding,tabId,creati
   if(action==='tab.verifyCreatedClosed'){
    const observed=verification();
    if(observed.state==='page-closure-observed'){
+    if(record.state==='enrolled'&&!record.closeFlight&&!record.lastKeep)record.closedBeforeDispatch=true;
     record.cleanupClose?.();record.state='closed';
-    return {ok:true,result:{creationId,closeRequest:'unknown',verification:observed,dispatch:'none'}};
+    return {ok:true,result:{creationId,closeRequest:record.closedBeforeDispatch?'already-closed':'unknown',verification:observed,dispatch:'none'}};
    }
    if(record.state==='enrolled'&&record.lastKeep&&observed.state==='present')return {ok:true,result:{...record.lastKeep,dispatch:'none'}};
    if(!['closed','close-pending'].includes(record.state))return fail('TARGET_DENIED','No recorded close attempt to verify');
@@ -192,10 +193,12 @@ export async function extensionPageProvider092(page,{action,binding,tabId,creati
    return closeResult({closed:false,closeRequest:record.closeFlight?.outcome??'pending',nativeTabClosure:'unverified',verification:observed,
     dialogDecision:{decision:closeDialog.decision,state:outcome},...pending()});
   }
-  if(record.state==='closed')return closeResult({closed:true,nativeTabClosure:'unverified',reused:true,...(verifyAbsent?{verification:verification()}:{} )});
+  if(record.state==='closed')return closeResult({closed:true,nativeTabClosure:'unverified',reused:true,
+   ...(record.closedBeforeDispatch?{closeRequest:'already-closed'}:{}),...(verifyAbsent?{verification:verification()}:{} )});
   if(record.page?.isClosed()){
+   if(record.state==='enrolled'&&!record.closeFlight&&!record.lastKeep)record.closedBeforeDispatch=true;
    record.state='closed';
-   return closeResult({closed:true,closeRequest:'already-closed',nativeTabClosure:'unverified',verification:verification()});
+   return closeResult({closed:true,closeRequest:record.closedBeforeDispatch?'already-closed':'unknown',nativeTabClosure:'unverified',verification:verification()});
   }
   if(record.state==='close-pending')return fail('CLOSE_RECONCILIATION_REQUIRED','Original close outcome is unknown; inspect before repeating');
   // A failed navigation may leave a Chrome error document that is excluded
