@@ -52,9 +52,14 @@ existing official Playwright connection for page operations. Native CDP routes
 require the relevant authorized connection. See
 [available methods](EXTENSION092.md#available-methods) and `capabilities` before
 selecting a native route. The official CLI uses its own session daemon.
-The relative `tools/...` examples run from the matching unpacked release.
-A managed installation uses its stable `bin/devaiaye.mjs` and
-`bin/library.mjs`.
+From the matching source or unpacked release root, run `node bin/devaiaye.mjs version`
+and start a new MCP with `node bin/devaiaye-mcp.mjs`. Relative `tools/...` library
+examples assume this same root. Use `node bin/devaiaye.mjs update --help` for maintenance.
+From the [managed installation](updates.md) root, use `node launch.mjs cli version`,
+`node launch.mjs mcp` and `node launch.mjs update verify --expect X.Y.Z`. Check the
+new MCP handshake. A running process may still report the old version.
+A local host may provide a separate stable library wrapper. The public bundle
+does not ship `bin/library.mjs`. Use the matching version's library directly.
 
 Opening an owned tab accepts `waitUntil` as `commit`, `domcontentloaded` or
 `load` (default). CLI: `open URL --wait-until domcontentloaded`. These are

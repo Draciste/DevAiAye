@@ -57,14 +57,14 @@ export function domNative057(){
  };
  // DOM approximation. A directly referenced hidden root may contribute even
  // though a hidden descendant of a visible reference must not.
- const nameContent=(root,maxChars,allowHidden=false,budget={nodes:128})=>{
+ const nameContent=(root,maxChars,allowHidden=false,budget={nodes:128},excluded=null)=>{
   const nonContent=e=>/^(script|style|template|noscript)$/i.test(prop(e,'localName')??'');
   if(nonContent(root))return {text:'',complete:true};
   let node=prop(root,'firstChild'),text='';
   while(node){
    if(budget.nodes--<=0)return {text,complete:false};
    const type=prop(node,'nodeType');
-   const hidden=type===1&&(nonContent(node)||!allowHidden&&nameHidden(node));
+   const hidden=type===1&&(node===excluded||nonContent(node)||!allowHidden&&nameHidden(node));
    const image=type===1&&prop(node,'localName')==='img';
    const remaining=maxChars-text.length;
    const declared=!hidden&&type===1&&!/^(none|presentation)$/.test(attr(node,'role')??'')?attr(node,'aria-label'):null;

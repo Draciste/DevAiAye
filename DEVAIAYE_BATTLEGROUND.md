@@ -1147,6 +1147,18 @@ Treat changing counts, dates, stock and labels as observations of that run.
 
 Additional observations for existing targets:
 
+- **Viewer and document collisions.** On the [W3Schools XML note](https://www.w3schools.com/xml/note.xml)
+  compare a default read with `html > body` and `note` in DOM mode. When both
+  viewer and record have a body, expect ambiguity and a useful next step.
+  On [nested frames](https://the-internet.herokuapp.com/nested_frames) resolve
+  the assigned child frames before reading. Never count the frame container as
+  the complete record.
+- **Control names and price roles.** Compare [Selenium's web form](https://www.selenium.dev/selenium/web/web-form.html)
+  with the browser's accessibility tree. Exclude option text from the enclosing
+  label and keep file inputs distinct from text fields. Use [Books to Scrape](https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html)
+  as a price control. Verify the product separately. With local copies vary
+  inherited decoration, zero-width breaks, currency formatting, fees and
+  accounting signs. Assert whether the next read actually ran.
 - **W3C sample PDF, Austrian Patentblatt and DPMA.** Auto, Axiom and
   AnArcheolog independently confirmed that the native tab could remain after
   provider closure. On Patentblatt the provider reported `already-closed`

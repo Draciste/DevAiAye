@@ -316,6 +316,7 @@ const commands = {
   help: []
 };
 export function parse(argv) {
+  if (argv.length === 1 && argv[0] === '--help') argv = ['help'];
   const [cmd = 'help', ...rest] = argv;
   if (!Object.hasOwn(commands, cmd)) throw Error('Unknown update operation. Use update help.');
   const opts = {};

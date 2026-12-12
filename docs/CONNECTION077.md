@@ -18,7 +18,7 @@ When setting up or maintaining the Chrome host, complete the
    node bin/devaiaye.mjs --session research01 detach
    ```
 
-For a connection you have already authorized, the official extension can provide a token for reuse. Supply it as `PLAYWRIGHT_MCP_EXTENSION_TOKEN` only to the process that needs it. Keep the value out of command arguments, repository files, logs, and generated artifacts. Follow the [upstream extension setup](https://github.com/microsoft/playwright-mcp#browser-extension) for enrollment and token management.
+For a connection you have already authorized, the official extension can provide a token for reuse. Supply it as `PLAYWRIGHT_MCP_EXTENSION_TOKEN` only to the process that needs it. Keep the value out of command arguments, repository files, logs, and generated artifacts. Follow the [upstream extension setup](https://github.com/microsoft/playwright/tree/main/packages/extension#readme) for enrollment and token management.
 
 The pinned Playwright CLI can pass the token to Chrome in local startup arguments
 when connecting automatically. Local process diagnostics can therefore include
@@ -91,3 +91,15 @@ serialize direct CLI, library, DevTools or manual browser activity.
 An ordinary MCP `open` accepts `background:true` where the provider supports
 it. Treat this as a request, and observe actual focus separately when it
 matters. Progressive `open` has its own navigation and readiness contract.
+
+### Distinguish page closure from native cleanup
+
+A successful `closeOwned` on a scoped provider can mean only that Playwright lost
+the original Page. Check `closureEvidence` and `nativeCleanupState`. The provider
+may already have lost the Page during a PDF viewer handoff. In that case no new
+close was sent. Reconcile the original creation before any further action.
+On detach, `complete` describes the connection and provider. If
+`nativeReconciliationRequired` is true, use `nativeCleanup.creations` and the
+original creation receipts to check the exact native tabs independently.
+A truncated sample may omit IDs. A matching title or URL alone never justifies
+closing a tab. Check saved groups separately.

@@ -24,6 +24,20 @@ def gh(*args):
     return subprocess.check_output(["gh", *args], text=True, encoding="utf-8").strip()
 
 
+def release_links(text, tag, members):
+    """Render inline links in the root changelog against the exact release tree."""
+    def resolve(match):
+        href = match[1]
+        if href.startswith("https://"):
+            return match[0]
+        path = href.partition("#")[0]
+        if not re.fullmatch(r"[a-zA-Z0-9._/-]+(?:#[a-zA-Z0-9._-]+)?", href) or path not in members:
+            raise ValueError(f"Unverified release link {href}")
+        return f"](https://github.com/{REPO}/blob/{tag}/{href})"
+
+    return re.sub(r"\]\(([^)]*)\)", resolve, text)
+
+
 def api(route):
     return json.loads(gh("api", "repos/" + REPO + "/" + route))
 
@@ -47,7 +61,7 @@ def publish(folder, tag, commit):
         if (f"[Notes]({path}#{anchor})" not in row or
                 f'<a name="{anchor}"></a>\n<!-- guide: RELEASE_{tag[1:]} -->' not in bundle.read(path).decode()):
             raise ValueError("Changelog and release manifest must identify the same release notes")
-        changes = row.split("|")[3].split(" [Notes]")[0].strip()
+        changes = release_links(row.split("|")[3].split(" [Notes]")[0].strip(), tag, bundle.namelist())
     if (folder / names[-1]).read_bytes() != expected or (
         manifest["repository"], manifest["version"], manifest["tag"], manifest["commit"]
     ) != (REPO, tag[1:], tag, commit):

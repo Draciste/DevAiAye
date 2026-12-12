@@ -265,7 +265,7 @@ export function validateWaitForState(options={}){
 export const workflowSchemas={scrollPage:{type:'object',additionalProperties:false,properties:{id:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,96}$'},selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},rowWitness:{type:'object',additionalProperties:false,required:['selector','keyAttribute'],properties:{selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},keyAttribute:{type:'string',pattern:'^(?:id|aria-rowindex|data-[a-zA-Z0-9_-]{1,64})$'}}},deltaX:{type:'integer',minimum:-100000,maximum:100000},deltaY:{type:'integer',minimum:-100000,maximum:100000},timeoutMs:{type:'integer',minimum:1,maximum:30000},postcondition:postconditionSchema078},anyOf:[{required:['deltaX'],properties:{deltaX:{not:{const:0}}}},{required:['deltaY'],properties:{deltaY:{not:{const:0}}}}]}};
 export function validateReadPageOptions(options={}){
  validateAudit078('readPage',options);
- const {selector:sel='body',target:spec,exclude=[],includeFormValues=false,gridPage=null,collectControls=gridPage===null,maxNodes=10000,maxChars=16000,maxItems=100,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,visualInventory=0,visualTypes,widgetState=false,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw',textBlocks=false,textSegments=0,compactWhitespace=false,requireResolved=[]}=options;
+ const {selector:sel='body',target:spec,exclude=[],includeFormValues=false,gridPage=null,collectControls=gridPage===null,maxNodes=10000,maxChars=16000,maxItems=100,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,visualInventory=0,visualTypes,widgetState=false,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw',composed=false,textBlocks=false,textSegments=0,compactWhitespace=false,requireResolved=[]}=options;
  if(!Number.isInteger(textSegments)||textSegments<0||textSegments>128||textSegments&&gridPage)throw Object.assign(new Error('textSegments must be 0–128 and requires an unpaged readPage'),{code:'INVALID_REQUEST',dispatch:'not-attempted',effectUnknown:false});
  selector(sel);
  if(!Array.isArray(exclude)||exclude.length>50)throw Error('Invalid exclude');
@@ -273,12 +273,14 @@ export function validateReadPageOptions(options={}){
  if(typeof includeFormValues!=='boolean'||typeof collectControls!=='boolean')throw Error('Invalid readPage options');
  positive(maxNodes,'maxNodes',100000);positive(maxChars,'maxChars',100000);positive(maxItems,'maxItems',1000);
  if(typeof independentBudgets!=='boolean'||typeof gridStructure!=='boolean'||!['dom','css-visible'].includes(visibility)||typeof frameOwnerHint!=='boolean'||typeof visualContentHint!=='boolean')throw Error('Invalid readPage options');
+ if(typeof composed!=='boolean'||composed&&(gridPage||gridStructure||widgetState||textSegments||relatedContext))
+  throw Object.assign(Error('composed requires an unpaged read without grid, widget, text segments or related context'),{code:'INVALID_REQUEST',dispatch:'not-attempted',effectUnknown:false});
  if(typeof relatedContext!=='boolean')throw Error('Invalid relatedContext');
  if(!['raw','path'].includes(urlMode))throw Error('Invalid readPage urlMode');
  positive(maxContextNodes,'maxContextNodes',10000);positive(maxContextChars,'maxContextChars',100000);
  const locator=locatorSpec(spec,sel);
  const gridBinding=gridPage&&(gridPage.guardContinuation||gridPage.cursor)?
-  createHash('sha256').update(JSON.stringify(['fields-v3',locator,exclude,visibility,gridPage.rows])).digest('hex'):null;
+  createHash('sha256').update(JSON.stringify(['fields-v4',locator,exclude,visibility,gridPage.rows,includeFormValues])).digest('hex'):null;
  const selectorField=spec?.within!==undefined?(spec.selector!==undefined?'target.within-or-selector':'target.within'):spec?.selector!==undefined?'target.selector':'selector';
  return {locator,selectorField,defaultScope:options.selector===undefined&&spec===undefined,
   req:{selector:sel,exclude,includeFormValues,collectControls,maxNodes,maxChars,maxItems,
@@ -286,7 +288,7 @@ export function validateReadPageOptions(options={}){
    visibility,frameOwnerHint,visualContentHint,visualInventory,visualTypes,gridPage,gridBinding,
    widgetState:widgetState||requireResolved.includes('widget')||gridPage===null&&requireResolved.includes('active-option'),
    relatedContext:relatedContext||requireResolved.includes('description'),maxContextNodes,maxContextChars,
-   urlMode,textBlocks,textSegments,compactWhitespace,requireResolved}};
+   urlMode,composed,textBlocks,textSegments,compactWhitespace,requireResolved}};
 }
 export const workflowMethods={
  async preflight(tabId,options={},guard){
@@ -388,12 +390,14 @@ export const workflowMethods={
   if(result?.error){
    const frameHint=result.error==='scope_not_found'&&acquired.scopeChoice==='frameset'&&result.childFrames>0?
     'Use frameSummary with includeReadTargets and readFrame050 for a selected child document.':null;
-   const e=new Error('Read failed: '+result.error+(frameHint?'. '+frameHint:''));
+   const bodyHint=result.error==='scope_ambiguous'&&(acquired.scopeChoice==='body'||(!options?.target&&options?.selector?.trim()==='body'))?
+    'Check html > body for a browser viewer. For XML select its verified data element with visibility dom on this same page.':null;
+   const e=new Error('Read failed: '+result.error+(frameHint||bodyHint?'. '+(frameHint||bodyHint):''));
    Object.assign(e,{code:'READ_PAGE_'+result.error.toUpperCase(),effectUnknown:false,dispatch:'attempted-result-unusable',
     diagnostic:{kind:'semantic-scope',reason:result.error,scope:acquired.scopeChoice,matches:result.matches,field:result.selectorField,
      ...(result.error==='scope_not_found'?{childFrames:result.childFrames}:{}),
      ...(result.stage?{phase:result.stage,matchesAfter:result.matchesAfter}:{}),
-     ...(frameHint?{nextStep:{method:'browser.frameSummary',options:{includeReadTargets:true}}}:{}),next:frameHint??(
+     ...(frameHint?{nextStep:{method:'browser.frameSummary',options:{includeReadTargets:true}}}:{}),next:frameHint??bodyHint??(
      result.error==='scope_evaluation_timeout'?'The selector initially had one match. Recheck the target and current document before retrying; matchesAfter is a separate observation.':
      result.error==='scope_ambiguous'?'Narrow the selector within the current document or choose an explicit nth match after verifying the intended element.':
       Object.hasOwn(gridReadRecovery,result.error)?gridReadRecovery[result.error]:
@@ -402,7 +406,7 @@ export const workflowMethods={
   }
   const nextSteps=[];const coverage=result?.coverage;
   if(coverage){
-   coverage.scope='selected-light-dom-at-sample';
+   coverage.scope=req.composed?'selected-open-shadow-slots-at-sample':'selected-light-dom-at-sample';
    coverage.datasetCompleteness='not-established';
   }
   const controlsRetry=controlBudgetRecovery(coverage,'browser.readPage');

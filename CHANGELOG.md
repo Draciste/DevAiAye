@@ -33,6 +33,7 @@ and [test improvements](docs/releases/0.5.md#v0-5-22) ship in 0.5.23.
 
 | Version | Published (UTC) | Main changes |
 | --- | --- | --- |
+| [0.5.47](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.47) | 2026-12-11 | Guard price and record comparisons, verify semantic actions and clarify browser evidence. [Notes](docs/releases/0.5.md#v0-5-47) |
 | [0.5.46](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.46) | 2026-12-11 | Qualify game currency and public record evidence, retain native cleanup follow-up, and improve browser diagnostics. [Notes](docs/releases/0.5.md#v0-5-46) |
 | [0.5.45](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.45) | 2026-12-11 | Guard conditional prices, improve scoped browser recovery, and expand public document evidence. [Notes](docs/releases/0.5.md#v0-5-45) |
 | [0.5.44](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.44) | 2026-12-11 | Qualify variant-specific stock and price context, improve readiness and link coverage, and add local file and OAI-PMH evidence. [Notes](docs/releases/0.5.md#v0-5-44) |

@@ -279,7 +279,16 @@ function sampleOffer(request,inspectSource){
    descriptor.roleEvidence={rendered,declaredLabel:declaredRoleLabel(field.node),...(context?{context}:{}),
     ...(generated.length?{generated}:{}),...(nearbyLabel?.state==='observed'&&nearbyLabel.text.length<=80?{nearbyLabel:nearbyLabel.text}:{})};
    const style=getComputedStyle(field.node);
-   if(field.node.closest('del,s,strike')||style.textDecorationLine.includes('line-through'))descriptor.structuralPriceRole='former';
+   // CSS decoration propagates through inline descendants even when their
+   // own computed text-decoration-line is none. Do not inspect siblings.
+   let decorated=!!field.node.closest('del,s,strike');
+   for(let p=field.node;p;p=p.parentElement){
+    const css=p===field.node?style:getComputedStyle(p);
+    if(css.textDecorationLine.includes('line-through')){decorated=true;break;}
+    if(p===card.node||/^(inline-block|inline-flex|inline-grid|inline-table)$/.test(css.display)||
+       css.position==='absolute'||css.position==='fixed'||css.float!=='none')break;
+   }
+   if(decorated)descriptor.structuralPriceRole='former';
    if(descriptor.roleEvidence.rendered.state==='observed'&&field.node.childElementCount&&!descriptor.structuralPriceRole){
     const former=struckDescendants(field.node);
     if(former.state==='unavailable'||former.text.length)descriptor.roleEvidence.formerDescendants=former;
@@ -369,7 +378,7 @@ const quantityWords=[
 const netTax=/bez\s+(?:dph|vat)|ex(?:cl(?:uding)?)?\.?\s*vat|vat\s+excluded|ohne\s+(?:\d+(?:[.,]\d+)?\s*%\s*)?(?:mwst|ust)\.?\b|\bnetto\b|ekskl\.?\s*moms|hors\s+taxes|\d\s*\p{Sc}\s*HT\b|\bHT\s+\p{Sc}?\s*\d|\b(?:sin|sem)\s+IVA\b|\bIVA\s+esclusa\b/iu;
 const grossTax=/včetně\s+dph|vč\.?\s*dph|vrátane\s+dph|\bs\s+dph|incl(?:uding)?\.?\s*vat|vat\s+included|inkl\.?\s*(?:\d+(?:[.,]\d+)?\s*%\s*)?(?:mwst|moms|ust)\.?\b|\b(?:w\s+tym|z)\s+vat\b|\bbrutto\b|\bT\.?T\.?C\b|toutes\s+taxes\s+comprises|\bIVA\s+inclu(?:s[ao]|id[ao]|íd[ao])\b/iu;
 const taxBases=value=>[netTax.test(value)?'net':null,grossTax.test(value)?'gross':null].filter(Boolean);
-const czechFormerLabel=String.raw`(?:běžná\s+cena|nejnižší\s+cena\s+(?:za|z)\s+(?:(?:posledních|předchozích)\s+)?30\s+d[nň][íiůu](?:\s+před\s+poskytnutím\s+slevy)?)`;
+const czechFormerLabel=String.raw`(?:(?:běžná|původní|pôvodná|dřívější|předchozí)\s+cena|nejnižší\s+cena\s+(?:za|z)\s+(?:(?:posledních|předchozích)\s+)?30\s+d[nň][íiůu](?:\s+před\s+poskytnutím\s+slevy)?)`;
 const adjacentCzechFormer=new RegExp(`^${czechFormerLabel}\\s*[:：]?$`,'iu');
 const inlineCzechFormer=new RegExp(String.raw`(?<!\p{L})${czechFormerLabel}(?!\p{L})`,'iu');
 const unitPattern=String.raw`(\d+(?:[.,]\d+)?)?\s*(kg|g|l|ml|cl|dl|ks|liter|litr|(?:cm|m)[23]|kwh)`;
@@ -421,6 +430,18 @@ function observedPriceConditions(value){
    value.matchAll(new RegExp(pattern.source,pattern.flags+'g')),match=>({kind:'eligibility',value:match[0].toLowerCase()}))),
  ];
 }
+// Only use a short adjacent label without an amount. A neighbouring
+// offer, a struck-out price or a reference amount is not a label.
+const additionalRoles=[
+ ['former',/(?:dříve|před\s+slevou|previous(?:\s+lowest)?\s+price|(?:usual|list|old|original)\s+price|preis\s+zuvor|(?:ehemaliger|alter)\s+preis|prix\s+(?:initial|barré)|było|przed\s+obniżką|cena\s+przed\s+rabatem)/iu],
+ ['financing',/(?:\/\s*(?:kalendářní\s+měsíc|týždeň|miesiąc)|(?:na\s+měsíc|im\s+monat|por\s+mes|al\s+mese|per\s+(?:maand|fortnight|annum)|each\s+(?:month|year|week)|every\s+\d+\s+(?:weeks?|months?)|billed\s+(?:monthly|annually)))/iu],
+ ['fee',/(?:příplatek|doplatek|opłata\s+serwisowa|pakuotės\s+mokestis|frais\s+de\s+dossier|(?:handling|service)\s+fee|import\s+charges)/iu],
+ ['deposit',/leergutpfand/iu],
+ ['shipping',/koszt\s+wysyłki/iu],
+ ['credit',/(?:rückerstattung|cashback|after\s+rebate)/iu],
+ ['trade-in',/with\s+trade[- ]in/iu],
+ ['conditional',/(?:při\s+(?:odběru\s+nad|platbě\s+předem)|pouze\s+(?:v\s+aplikaci|pro\s+registrované)|pro\s+předplatitele|tylko\s+w\s+aplikacji|mit\s+app|für\s+neukunden|nur\s+mit\s+anmeldung|prix\s+adhérent|pour\s+les\s+abonnés|in\s+app\s+only|with\s+(?:subscription|loyalty\s+card))/iu],
+].map(([name,re])=>[name,new RegExp('(?<!\\p{L})'+re.source+'(?!\\p{L})','iu')]);
 function priceRoles(field,contextText){
  const hint=label(field.fieldHint);
  const text=label(field.text??field.roleEvidence?.rendered.text);
@@ -435,8 +456,12 @@ function priceRoles(field,contextText){
   ...(/\b(?:le|au)\s+kilo\b/iu.test(value)?['1 kg']:[]),
  ]))];
  const adjacentShipping=/^(?:(?:cena|poplatek\s+za)\s+doprav[yu]|versandkosten|lieferkosten|(?:shipping|delivery)\s+(?:cost|fee)|koszty\s+dostawy)\s*[:：]?$/iu.test(label(field.roleEvidence?.nearbyLabel));
- const adjacentFormer=adjacentCzechFormer.test(label(field.roleEvidence?.nearbyLabel));
- const roles=[...new Set([...(field.structuralPriceRole?[field.structuralPriceRole]:[]),...(adjacentShipping?['shipping']:[]),...(adjacentFormer?['former']:[]),...(conditions.length?['conditional']:[]),...(units.length?['unit']:[]),...[
+ const nearby=label(field.roleEvidence?.nearbyLabel);
+ const adjacentFormer=adjacentCzechFormer.test(nearby);
+ const roleTerms=[...terms];
+ if(nearby&&!/[\p{Nd}\p{Sc}]/u.test(nearby))roleTerms.push(nearby);
+ const contextRoles=additionalRoles.filter(([,re])=>roleTerms.some(t=>re.test(t))).map(([role])=>role);
+ const roles=[...new Set([...contextRoles,...(field.structuralPriceRole?[field.structuralPriceRole]:[]),...(adjacentShipping?['shipping']:[]),...(adjacentFormer?['former']:[]),...(conditions.length?['conditional']:[]),...(units.length?['unit']:[]),...[
   ['financing',/payment-option|installment|instalment|monatlich|měsíčně|mesačne|miesięcznie|spl[aá]tk|erste\s+rate|\b(?:rata|rat)\b|\d\s*[×x]\s*[$€£]|\ben\s+\d+\s+fois\b|(?:\/|per\s+|pro\s+|je\s+|za\s+|par\s+|\ba\s+)\s*(?:months?\b|mo\b|mois\b|mesia[cč]\b|měsíc\b|monate?\b|jahr\b|woche\b|years?\b|weeks?\b)/iu],
   ['time-rate',/(?:\/\s*|(?<!\p{L})(?:per|pro|je|za|na|par)\s+)(?:days?|nights?|hours?|den|deň|noc|hodin[auy]|doba|dzien|dzień|dobę|noce?|godzinę|tag(?:e)?|nacht|stunden?|jours?|nuits?|heures?)(?!\p{L})|(?<!\p{L})à\s+la\s+(?:journée|nuit)(?!\p{L})/iu],
   ['person-rate',/(?:\/\s*|(?<!\p{L})(?:per|pro|je|za|par)\s+)(?:persons?|people|guests?|osob[ęuay]|personen?|personnes?)(?!\p{L})/iu],

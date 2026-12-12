@@ -9,7 +9,7 @@ its evidence remain unchanged. Historical verification: `AUDIT050_VERIFICATION.j
   8 MiB read limit. Large inline results spill to bounded, hashed local artifacts;
   unavailable delivery is explicit and blocks dependent work. Oversized metadata
   cannot replace the previous checkpoint. Confirmed effects remain distinct from
-  successful result delivery. See `REPAIRS050-BATCH.md`.
+  successful result delivery. Keep the original checkpoint until its replacement validates.
 - **N02:** semantic visibility accepts a child overriding inherited
   `visibility:hidden`; actual ancestor suppression is still respected. This is
   CSS visibility, not a guarantee of viewport presence or freedom from overlays.
@@ -23,7 +23,7 @@ its evidence remain unchanged. Historical verification: `AUDIT050_VERIFICATION.j
   Open CSS shadow roots are covered; closed roots and child frames are not.
   Absence is only scoped absence. Identity checks before/after and between samples
   produce `source-changed`, rather than mixing documents into a ready result.
-  Marker/time limits produce `incomplete`. See `REPAIRS050-WORKFLOW.md`.
+  Marker/time limits produce `incomplete`. Inspect the same document again before replaying an action.
 - Controlled timing also reproduced the suspected stop-reason overwrite.
   Cancellation now retains priority over budget and pause. This test did not
   establish an action executing after cancellation.
@@ -95,13 +95,13 @@ are journaled and must be reconciled before replay. No implicit force input.
 These methods are available through the library and the common CLI/MCP developer
 route; query the catalogue for the exact schema. Existing readiness, drag,
 hit-test, canvas inspection and interference routes are mapped with their limits
-in `REPAIRS050-REUSE.md`; no duplicate wrapper is required.
+by the [public catalogue](../CATALOG.md).
 
 ## Query a retained result without another browser read
 
 `devaiaye_result` retains its original default chunk-reading contract and adds:
 
-```json
+```jsonl
 {"handle":"HANDLE","mode":"inspect"}
 {"handle":"HANDLE","mode":"select","query":{"path":["results"],"fields":["index","valid"],"offset":0,"limit":20}}
 {"handle":"HANDLE","mode":"select","query":{"path":["rows"],"where":{"path":["status"],"equals":"failed"},"limit":20,"scanLimit":1000}}

@@ -33,6 +33,9 @@ test('localized offer terms and conflicting tax bases block the actual dependent
  const realRead=client.readPage.bind(client);
  client.readPage=(...args)=>{dependentReads++;return realRead(...args);};
  const cases=[
+  {decoration:'inline'},{decoration:'inline-block',allowed:true},
+  {prefix:'Původní cena '},{prefix:'Koszt wysyłki '},{prefix:'Leergutpfand '},
+  {suffix:' im Monat'},{prefix:'1\u200b'},{prefix:'-\u200b'},
   {prefix:'After trade-in '},{prefix:'Avec reprise de votre ancien appareil '},
   {prefix:'Only with voucher code '},{prefix:'First order only '},{prefix:'Pouze pro nové zákazníky '},
   ...[' / day',' per night',' za hodinu',' pro Tag',' par jour',' za godzinę',' par personne',
@@ -45,9 +48,11 @@ test('localized offer terms and conflicting tax bases block the actual dependent
   {suffix:' sans carte de fidélité',allowed:true},{suffix:' par carte bancaire',allowed:true},
   {prefix:'Den otevřených dveří · ',allowed:true},{allowed:true}
  ];
- for(const [index,{prefix='',suffix='',tax,minimum,allowed=false}] of cases.entries()){
-  await page.evaluate(({prefix,suffix,tax,minimum})=>{
+ for(const [index,{prefix='',suffix='',tax,minimum,decoration,allowed=false}] of cases.entries()){
+  await page.evaluate(({prefix,suffix,tax,minimum,decoration})=>{
    const price=document.querySelector('.price');
+   price.style.display=decoration??'';
+   price.parentElement.style.textDecoration=decoration?'line-through':'';
    price.replaceChildren(prefix);
    for(const [cls,text] of [['whole','8'],['fraction','90'],['currency',' €']]){
     if(cls==='fraction')price.append(',');
@@ -57,14 +62,14 @@ test('localized offer terms and conflicting tax bases block the actual dependent
    price.setAttribute('aria-label',price.textContent);
    document.querySelector('.tax').textContent=tax??'';
    document.querySelector('.minimum').textContent=minimum??'';
-  },{prefix,suffix,tax,minimum});
+  },{prefix,suffix,tax,minimum,decoration});
   for(const source of ['rendered-text','native-aria','price-parts']){
    const args={selector:'article',priceLocale:'de-DE',
     fields:[{kind:'sku',selector:'.sku'},{kind:'currency-code',selector:'.iso'},
      {kind:'current-price',selector:'.price',source,...(source==='price-parts'?{parts:{major:'.whole',minor:'.fraction',currency:'.currency'}}:{})},
      ...(tax?[{kind:'tax',selector:'.tax'}]:[]),...(minimum?[{kind:'price-condition',selector:'.minimum'}]:[])],
     verifyOffer:{expected:{sku:'A-42',...(tax?{tax}:{}),...(minimum?{'price-condition':minimum}:{})},currencyCode:'EUR',acceptQualifiedPrice:!!(tax||minimum)}};
-   const description=JSON.stringify({prefix,suffix,tax,minimum,source});
+   const description=JSON.stringify({prefix,suffix,tax,minimum,source,decoration});
    const offer=await client.readProductOffer(1,args);
    assert.equal(offer.verification.comparable,allowed,description+' '+offer.verification.blockers.join(', '));
    const previousReads=dependentReads;

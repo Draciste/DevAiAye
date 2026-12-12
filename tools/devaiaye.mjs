@@ -90,7 +90,7 @@ let sessionFlight,downloadHandle,result,completedResult,outputReservation,delive
 try{
  client=new BrowserAccess(flags.session||'offline',{stateRoot:flags['state-root']});dir=client.dir;
  const [command,a,b,c]=args;
- const revisionDepth=command==='parity'&&['exchangeSnapshot074','reconstructSnapshot074'].includes(a)?{maxDepth:70}:{};const request=async()=>flags['request-file']?await readBoundedJSON(flags['request-file'],revisionDepth):{};
+ const revisionDepth=command==='parity'&&['exchangeSnapshot074','reconstructSnapshot074'].includes(a)?{maxDepth:70}:command==='numeric'?{decimalRoundTrip:true}:{};const request=async()=>flags['request-file']?await readBoundedJSON(flags['request-file'],revisionDepth):{};
  const developerRequest=command==='dev'?await request():undefined;
  if(command==='observe'&&flags['retain-original']&&!flags.artifact)throw Object.assign(Error('CLI retention needs --artifact PATH. In-memory observations belong to a persistent library or MCP process.'),{code:'CLI_OBSERVATION_ARTIFACT_REQUIRED',dispatch:'not-attempted',effectUnknown:false});
  if(command==='dev'){
@@ -135,7 +135,15 @@ try{
  else if(command==='parity'){if(!Object.hasOwn(parityArtifactDispatch,a))throw Error('Unknown parity operation');result=await parityArtifactDispatch[a](await request());}
  else if(command==='ai')result=analyzeEvidence(a,await request());
  else if(command==='asset'){const methods={acquire:acquireAsset,collect:collectMediaAssets,manifest:inspectAssetManifestFile,inspect:inspectMediaArtifact,derive:deriveMediaArtifact,mp4:inspectMP4Boxes,evidence:assembleTaskEvidence};if(!methods[a])throw Error('Unknown asset action');result=await methods[a](await request());}
- else if(command==='numeric'){const req=await request();if(a==='compare')result=compareNumericValues(req.expected,req.actual,req.options);else if(a==='virtual-windows')result=analyzeVirtualWindows(req.windows,req.options);else throw Error('Unknown numeric action');}
+ else if(command==='numeric'){
+  const req=await request();
+  const keys=a==='compare'?['expected','actual']:a==='virtual-windows'?['windows']:null;
+  if(!keys)throw Error('Unknown numeric action');
+  if(!req||typeof req!=='object'||Array.isArray(req)||!keys.every(key=>Object.hasOwn(req,key))||
+     Object.keys(req).some(key=>key!=='options'&&!keys.includes(key)))
+   throw Error('Expected --request-file with '+keys.join(', ')+' and optional options');
+  result=a==='compare'?compareNumericValues(req.expected,req.actual,req.options):analyzeVirtualWindows(req.windows,req.options);
+ }
  else if(command==='host')result=await sampleHostDiagnostics(await request());
  else if(command==='profile'&&a==='analyze')result=summarizeCPUProfile(await readBoundedJSON(flags.path,{maxBytes:num('max-input-bytes')}),await request());
  else if(command==='source-map'&&a==='lookup'){const r=await request();result=lookupSourceMap(r.map,r.position||{});}

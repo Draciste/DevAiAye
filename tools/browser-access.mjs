@@ -1356,7 +1356,9 @@ export class BrowserAccess {
   const incomplete=(reason,daemon='unverified')=>({kind:'connection-recovery077',complete:false,dispatch:'not-attempted',bridgeCleanup:'not-run',welcome:'unverified',daemon,reason,groupCleanup,meaning:'Recover through the original connection or normal Chrome extension controls. No detach was sent by session name.'});
   const historical=attempt=>({kind:'connection-recovery077',complete:attempt.detachment?.complete??false,
    result:{session:this.session,status:'not-attached'},historical:true,daemon:'not-checked',welcome:'unverified',
-   groupCleanup,nativeCleanup:attempt.detachment?.nativeCleanup??null,detachment:attempt.detachment??null,
+   groupCleanup,nativeCleanupState:attempt.detachment?.nativeCleanup?.state??'not-observed',
+   nativeReconciliationRequired:attempt.detachment?.nativeCleanup?.state==='unverified',
+   nativeCleanup:attempt.detachment?.nativeCleanup??null,detachment:attempt.detachment??null,
    meaning:'Previously saved detach evidence only. No current provider or tab status was checked.'});
   let original;
   try{original=await this.#readAttachment();}
@@ -1380,8 +1382,9 @@ export class BrowserAccess {
    this.attachAttempt077=attempt;
    let targets,remaining;
    const ownedTabs={observedClosed:0,nativeAbsentObserved:0,providerPageClosureOnly:0,unresolved:0,groupStatus:'not-observed'};
-   const nativeUnverifiedCreations=[];
+   const nativeUnverifiedCreations=[];let skippedProviderCloses=0;
    const rememberNativeUnverified=(tabId,creationId,providerCloseDispatch)=>{
+    if(providerCloseDispatch==='not-dispatched-page-already-closed')skippedProviderCloses++;
     if(nativeUnverifiedCreations.length<16)nativeUnverifiedCreations.push({tabId,creationId,
      ...(providerCloseDispatch==='not-dispatched-page-already-closed'?{providerCloseDispatch}:{})});
    };
@@ -1501,14 +1504,15 @@ export class BrowserAccess {
    const welcomeUnresolved=!attempt.pageBinding&&cleanup.welcome?.state!=='not-owned-no-close'&&cleanup.welcome?.verifiedClosed!==true;
    const nativeUnverified=ownedTabs.providerPageClosureOnly+(ownedTabs.priorObservedClosures?.providerPageClosureOnly??0);
    const nativeCleanup={state:nativeUnverified?'unverified':ownedTabs.nativeAbsentObserved||ownedTabs.priorObservedClosures?.nativeAbsentObserved?'observed-for-recorded-closures':'not-observed',
-    providerPageClosureWithoutNativeProof:nativeUnverified,
+    providerPageClosureWithoutNativeProof:nativeUnverified,skippedProviderCloses,
     ...(nativeUnverified?{creations:nativeUnverifiedCreations,truncated:nativeUnverified>nativeUnverifiedCreations.length,
      next:'Resolve the recorded creations in an independent authorized native inventory, or request manual cleanup. A matching title or URL does not identify a tab. No native close was dispatched by this cleanup path.'}:{}),
     meaning:'The complete flag describes transport detach and provider cleanup. Native tab and group removal have separate evidence.'};
    const detachment={provider:daemon,originalAttachmentReady:attempt.state==='ready',bootstrap,bridgeCleanup:cleanup.bridgeCleanup??null,claimPersistence:claimPersistence.state,ownedTabs,groupCleanup,nativeCleanup,componentCleanup:cleanup.componentCleanup??[],
     complete:!cleanup.componentCleanup?.length&&attempt.state==='ready'&&claimPersistence.state!=='unavailable'&&!bridgeUnresolved&&!welcomeUnresolved&&!['close-pending','cleanup-unverified','initial-page-unverified','ownership-unverified'].includes(bootstrap?.state)};
    try{await this.#recordAttachment({...attempt,state:'disconnected',phase:'transport-detach',detachment});}catch{attachmentPersistence={state:'unavailable'};}
-   return {...cleanup,result,claimPersistence,attachmentPersistence,ownedTabs,groupCleanup,nativeCleanup,detachment,kind:'connection-recovery077',complete:detachment.complete&&attachmentPersistence.state==='saved',daemon};
+   return {sessionDetached:result?.status==='detached'||result?.status==='not-attached',nativeCleanupState:nativeCleanup.state,nativeReconciliationRequired:nativeUnverified>0,
+     ...(nativeUnverified?{next:nativeCleanup.next}:{}),...cleanup,result,claimPersistence,attachmentPersistence,ownedTabs,groupCleanup,nativeCleanup,detachment,kind:'connection-recovery077',complete:detachment.complete&&attachmentPersistence.state==='saved',daemon};
    } finally { await flight.release().catch(e=>this.warn('Tab lifecycle single-flight cleanup failed: '+e.code)); }
   });
  }

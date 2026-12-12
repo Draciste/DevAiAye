@@ -309,3 +309,48 @@ synthetic Linux provider tests do not newly qualify Linux/macOS browser behavior
 See RICH040_VERIFICATION.json (local archive material) and research/2026-11-12-media-spatial-diagnostics/
 IMPLEMENTED040.json for per-proposal implementation, evidence and remaining limits.
 Older receipts retain their original version/platform scope.
+
+### Bounded subscriptions in the library
+
+Use the original session and claimed document. For a known application
+object exposing supported on/off events, `browser.readRichAppObserver` and
+`browser.closeRichAppObserver` take the handle returned by `openRichAppObserver`.
+For a task-owned tab with native CDP watch support, `browser.readWebAudioGraph`
+and `browser.closeWebAudioGraph` use the WebAudio handle.
+
+```js
+async function sample(client, tabId, trigger, audio = false) {
+  const sub = audio ? await client.openWebAudioGraph(tabId, {ttlMs: 15000})
+    : await client.openRichAppObserver(tabId, {
+        path: ['map'], events: ['idle'], ttlMs: 15000, acknowledgeObserver: true
+      })
+  let events, cleanup
+  try {
+    await trigger()
+    events = audio ? await client.readWebAudioGraph(sub.handle, {limit: 10})
+      : await client.readRichAppObserver(sub.handle, {limit: 10})
+  } finally {
+    cleanup = audio ? await client.closeWebAudioGraph(sub.handle)
+      : await client.closeRichAppObserver(sub.handle)
+  }
+  return {events, cleanup}
+}
+```
+
+Replace the example map path and event with verified application values.
+Inspect partial cleanup and dropped events. After expiry or repeated close
+the observer may be missing. A shared WebAudio domain remains enabled.
+A setup error can carry `observerHandle` for reconciliation. Never repeat
+the trigger solely because cleanup failed.
+
+### Numeric and virtual results
+
+`numeric compare --request-file INPUT.json` requires `expected` and `actual`.
+Use `options.expectedUnits` and `options.actualUnits` for unit checks.
+The CLI rejects JSON numbers whose decimal values would silently change
+during parsing. Nonempty string identifiers are compared literally.
+Check `equal` in the result. The exit code reports execution.
+For `numeric virtual-windows`, send `windows` containing `rows` with stable IDs
+and a consistent revision. Use nonnegative integer bounds. Revisited windows
+can indicate cycling or an intentional return. No window summary proves a
+complete server list.

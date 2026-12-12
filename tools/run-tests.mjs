@@ -77,6 +77,11 @@ if (full) {
   if (required.length !== targets.length) console.log('Optional native extension lifecycle test is disabled.');
   env.QUALIFICATION_TEST_FILES = JSON.stringify(required);
   env.QUALIFICATION_TEST_NAMES = JSON.stringify(Object.fromEntries([
+    ['tests/repair-0547.test.mjs', [
+      'Chrome consumers distinguish composed order, closed text, retained control meaning and changed rows',
+      'numeric CLI requires operands and refuses lossy decimals before comparison',
+      'catalogue finds human wording and identifies indirect native requirements']],
+    ['tests/product-offer.test.mjs', 'localized offer terms and conflicting tax bases block the actual dependent read'],
     ['tests/offer-workflow.test.mjs', 'only the product price can authorize the dependent read'],
     ['tests/axe-accessibility.test.mjs', ['axe audit joins actual frame coverage and retains scope and rule evidence',
       'axe observations keep upstream caveats separate and preserve page-owned engines']],

@@ -5,5 +5,5 @@ export async function readBoundedJSON(file,input={}){
  let text;
  try{text=await readText066(file,{maxBytes});}
  catch(error){if(error.diagnostic?.reason==='file-changed')throw Object.assign(Error('Local JSON changed while reading'),{code:'LOCAL_JSON_CHANGED',cause:error});throw error;}
- return parseJSON066(text,{maxBytes,maxNodes,maxDepth,phase:'input'});
+ return parseJSON066(text,{maxBytes,maxNodes,maxDepth,decimalRoundTrip:input.decimalRoundTrip??false,phase:'input'});
 }

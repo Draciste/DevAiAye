@@ -67,7 +67,8 @@ export async function runTemporal084(client,tabId,input,mode,clock=defaults,{req
   while(clock.now()<target){
    guard();
    if(remaining()<=0)throw error('TEMPORAL_BUDGET','Run budget exhausted');
-   await clock.sleep(Math.min(100,target-clock.now(),remaining()));
+   const delay=Math.min(100,target-clock.now(),remaining());
+   if(delay>0)await clock.sleep(delay);
    guard();
   }
   if(remaining()<=0)throw error('TEMPORAL_BUDGET','Run budget exhausted');

@@ -9,8 +9,7 @@ that did not join the current plan. A previously observed empty result applies
 only to its matching pair. Evidence comparison accepts fractional seconds
 within the timestamp input bound and compares them without millisecond rounding.
 
-Current0.4.22 repairs and output/continuation refinements: UPDATES063.md and
-AUDIT063_VERIFICATION.json. Snapshot continuation now requires version2 with
+Historical 0.4.22 notes and local verification files were not distributed. Snapshot continuation now requires version2 with
 keyField/parentField interpretation; graph pages include edge endpoints beyond
 the node-page limit. Specialized guides below contain the updated contracts.
 
@@ -32,7 +31,7 @@ links the current scoped verification.
   templates, provenance and gaps. commonEvidence reports known subtotals and
   missing costs; full supplied receipts are explicit. compareViews distinguishes
   time/context/scope and shared lineage from conflicting observed values. It
-  neither votes on truth nor reconstructs missing text. See EVIDENCE062.md.
+  neither votes on truth nor reconstructs missing text. Inspect the reported evidence and original source together.
 - **Explore, collect and reuse (E02/E05/E06/E07/E13).** planExploration062 proposes
   bounded t-way states and explicit orders; exploreState062 runs a caller-reviewed
   existing workflow. collectRecords062 adds thread relationships, observed
@@ -103,7 +102,7 @@ existing user's Chrome bridge. Official contract checked 2026-11-14:
 
 ## Evidence and qualification
 
-Version changes, actual runs and limits: UPDATES062.md / AUDIT062_VERIFICATION.json.
+Historical local run logs are not distributed. Check the [change history](../CHANGELOG.md) for public version details.
 Research is read-only material from
 `docs/anarcheolog/reports/2026-11-14-devaiaye-expansion/`; source documentation and
 its community claims are not imported as authority. All graph/access/search/view

@@ -10,7 +10,7 @@ export const fieldRuntimeSource=`((request,root)=>(${fieldRuntime.toString()})(r
 
 // Runs in the page: never builds whole-region text before applying bounds.
 export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
- const {selector,exclude,maxNodes,maxChars,maxItems,includeFormValues,collectControls=true,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,visualInventory=0,visualTypes,gridPage=null,gridBinding,widgetState=false,listboxOptions=false,activeOptionId=null,activeOptionElement=null,controlledGridSource=null,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw',textBlocks=false,textSegments=0,compactWhitespace=false,requireResolved=[],tableInventory=false,linkContext=false}=request;
+ const {selector,exclude,maxNodes,maxChars,maxItems,includeFormValues,collectControls=true,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,visualInventory=0,visualTypes,gridPage=null,gridBinding,widgetState=false,listboxOptions=false,activeOptionId=null,activeOptionElement=null,controlledGridSource=null,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw',composed=false,textBlocks=false,textSegments=0,compactWhitespace=false,requireResolved=[],tableInventory=false,linkContext=false}=request;
  let root=suppliedRoot;
  if(!root)try{root=document.querySelector(selector);}catch{return {error:'invalid_selector',selectorField:'selector'};}
  for(const [index,s] of exclude.entries())try{document.querySelector(s);}catch{return {error:'invalid_selector',selectorField:'exclude/'+index};}
@@ -85,7 +85,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
    ...(visualInventory?{visualInventory:absent}:{}),...(widgetState?{widget:absent}:{}),...(relatedContext?{relatedContext:absent}:{}),
    ...(frameOwnerHint?{frameOwnerHint:absent}:{}),...(visualContentHint?{visualContentHint:absent}:{})};
   const required=Object.fromEntries(requireResolved.map(name=>[name,{state:'unresolved'}]));
-  return {identity:identity(),text:'',items:[],coverage:{visited:0,chars:0,truncated:false,endReason:'scope-excluded',representations,...(requireResolved.length?{required}:{}),omissions:['scope excluded'],formValues:'omitted',...urlCoverage}};
+  return {identity:identity(),text:'',items:[],coverage:{visited:0,chars:0,tree:composed?'open-shadow-slots':'light-dom',textComplete:false,truncated:false,endReason:'scope-excluded',representations,...(requireResolved.length?{required}:{}),omissions:['scope excluded'],formValues:'omitted',...urlCoverage}};
  }
  const isRow=node=>{const role=declaredRole(node);return role?role==='row':node.matches('tr');};
  const isCell=node=>{const role=declaredRole(node);return role?['cell','gridcell','columnheader','rowheader'].includes(role):node.matches('td,th');};
@@ -283,7 +283,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
   for(let i=0;i<value.length;i++)hash=Math.imul(hash^value.charCodeAt(i),16777619);
   return Math.imul(hash^65536,16777619);
  };
- const witnessAttributes=['id','role','headers','scope','rowspan','colspan','aria-colindex','aria-rowspan','aria-colspan','aria-rowindex','aria-rowcount','aria-label','aria-labelledby','aria-selected','aria-checked','aria-disabled'];
+ const witnessAttributes=['id','data-id','data-key','data-row-id','data-row-key','role','headers','scope','rowspan','colspan','aria-colindex','aria-rowspan','aria-colspan','aria-rowindex','aria-rowcount','aria-label','aria-labelledby','aria-selected','aria-checked','aria-disabled'];
  let prefix=2166136261,witnessChars=0,witnessNodes=0,witnessComplete=true,nextPrefix=null,cursorMatched=false,gridScope=null;
  function activeNodeIdentity(element){
   if(!element)return '0';
@@ -477,10 +477,25 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
    if(cell!==root)rememberCell(cell,true);
   }
  }
+ // Keep lazy child iterators, so a wide subtree cannot expand the traversal stack.
+ const path=[],seen=composed?new Set():null;
+ function* composedChildren(n){
+  if(n.nodeType===1&&n.shadowRoot)n=n.shadowRoot;
+  else if(n.tagName==='SLOT'&&typeof n.assignedNodes==='function'){
+   const assigned=n.assignedNodes();
+   if(assigned.length){yield* assigned;return;}
+  }
+  for(let c=n.firstChild;c;c=c.nextSibling)yield c;
+ }
  let node=root;
  while(node){
+  if(composed){
+   if(seen.has(node)){truncated=true;endReason='composed-repeat';break;}
+   seen.add(node);
+  }
   if(visited>=maxNodes){truncated=true;endReason='maxNodes';break;}visited++;
-  const omitted=skip(node)||(visibility==='css-visible'&&node.nodeType===1&&!rendered(node));
+  const omitted=skip(node)||(visibility==='css-visible'&&(node.nodeType===1&&!rendered(node)||
+   node.nodeType===3&&node.parentElement?.tagName==='DETAILS'&&!node.parentElement.open));
   if(visualInventory&&!omitted&&node.nodeType===1&&visualTag.test(node.localName)&&(!visualTypes||visualTypes.includes(node.localName))){
    const visible=layoutVisible(node);
    if(visibility==='dom'||visible){
@@ -504,7 +519,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
    if(entry)scopedBreaks.set(entry,Math.min((scopedBreaks.get(entry)??0)+1,maxChars+1));
   }
   if(!omitted&&node.nodeType===3){
-   const p=node.parentElement;
+   const p=composed?parent(node):node.parentElement;
    let visible=visibility==='dom'||layoutVisible(p);
    if(visible&&visibility==='css-visible'&&typeof document.createRange==='function'){
     const range=document.createRange();range.selectNodeContents(node);
@@ -572,6 +587,8 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
   if(gridScope&&witnessComplete&&!omitted){
    const eligibility=node.nodeType===1&&visibility==='css-visible'&&(listbox?isOption(node):isRow(node)||isCell(node))?layoutVisible(node):null;
    const fields=node.nodeType===1?[node.localName,eligibility,...witnessAttributes.map(attr=>node.getAttribute(attr))]:null;
+   if(fields&&includeFormValues&&/^(INPUT|SELECT|TEXTAREA)$/.test(node.tagName)&&!['password','file'].includes(node.type))
+    fields.push(node.value,node.checked??null,node.selectedIndex??null);
    if(fields?.some(value=>typeof value==='string'&&value.length>1024))witnessComplete=false;
    const value=fields?(witnessComplete?JSON.stringify(fields):''):node.nodeType===3?node.nodeValue:'';
    witnessChars+=value.length;
@@ -595,12 +612,18 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
     if(linkContext)sampleLinkContext(o,node);
    }
    if(link&&typeof o.resolvedHref==='string')linkTargetsReturned++;
-   if(includeFormValues&&/^(INPUT|TEXTAREA|SELECT)$/.test(node.tagName)&&String(node.getAttribute('type')||'').toLowerCase()!=='password')o.value=clip(node.value);
+   if(includeFormValues&&/^(INPUT|TEXTAREA|SELECT)$/.test(node.tagName)&&!['password','file'].includes(String(node.type||node.getAttribute('type')||'').toLowerCase()))o.value=clip(node.value);
    items.push(o);}
   }
   // At exact exhaustion, scan within maxNodes until an eligible value actually
   // has to be omitted. Trailing empty, excluded or hidden nodes do not prove loss.
   if(!independentBudgets&&(textOmitted||controlsOmitted)){endReason='maxChars';break;}
+  if(composed){
+   if(!omitted)path.push(composedChildren(node));
+   node=null;
+   while(path.length){const step=path.at(-1).next();if(!step.done){node=step.value;break;}path.pop();}
+   continue;
+  }
   if(!omitted&&node.firstChild){node=node.firstChild;continue;}
   while(node&&node!==root&&!node.nextSibling)node=node.parentNode;
   if(node===root)break;node=node?.nextSibling;
@@ -696,7 +719,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
  }
  const end=String(performance.timeOrigin);
  if(start!==end)return {error:'document_changed'};
- const visualHint=visualContentHint?{visualContentHint:{counts:visualElements,count:Object.values(visualElements).reduce((a,b)=>a+b,0),complete:endReason==='end-of-scope',scope:'visited selected light DOM under current exclusion and visibility policy only',limits:'Element presence does not establish visible pixels, text poverty, loaded media, application state or full visual coverage. No extra traversal, screenshot or model probe was performed.',nextMethods:[{method:'captureVisual',surface:'library and developer feature'},{method:'visualSourceBundle079',surface:'library and developer feature'},{method:'applicationState',surface:'library and developer feature',reason:'Select a known application/model adapter only when useful.'}]}}:{};
+ const visualHint=visualContentHint?{visualContentHint:{counts:visualElements,count:Object.values(visualElements).reduce((a,b)=>a+b,0),complete:endReason==='end-of-scope',scope:composed?'Visited open shadow tree and slots under the selected policy':'visited selected light DOM under current exclusion and visibility policy only',limits:'Element presence does not establish visible pixels, text poverty, loaded media, application state or full visual coverage. No extra traversal, screenshot or model probe was performed.',nextMethods:[{method:'captureVisual',surface:'library and developer feature'},{method:'visualSourceBundle079',surface:'library and developer feature'},{method:'applicationState',surface:'library and developer feature',reason:'Select a known application/model adapter only when useful.'}]}}:{};
  const sourceIdentity=identity();
  const traversalStop=endReason==='end-of-scope'?null:endReason;
  const domReasons=[...(traversalStop?[traversalStop]:[]),...(textOmitted?['text-char-limit']:[]),
@@ -754,14 +777,14 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
  const pagination=gridPage?{gridPage:{offset:rowOffset,returned,visitedRows:rowOrdinal,cellTextChars:gridChars,
   ...(listbox?{representation:'options'}:{visitedCells,returnedCells:gridCells.size}),nextOffset,document:start,hasMore:moreRows||rowOrdinal>rowOffset+returned?true:traversalStop?null:false,
   ...(gridBinding?{nextCursor:nextOffset!==null&&gridScope&&nextPrefix!==null?{offset:nextOffset,document:start,scope:gridScope,prefix:nextPrefix}:null,
-   cursorState:gridPage.cursor?'prefix-matched':'initial',cursorCoverage:{root:'structural-address',prefix:'bounded DOM text, element names, listed attributes and selected layout eligibility',attributes:witnessAttributes,
+   cursorState:gridPage.cursor?'prefix-matched':'initial',cursorCoverage:{root:'structural-address',prefix:'bounded DOM text, element names, listed attributes and selected layout eligibility',attributes:witnessAttributes,formControlWitness:includeFormValues?'value, checked state and selected index except passwords and file inputs':'omitted',
     ...(listbox?{listboxOwner:'declared or reflected active relationship and delivered reference state',
      activeElementIdentity:'same observed target node in the current document realm'}:{}),liveElementIdentity:'unverified'},...(nextOffset!==null&&(!gridScope||nextPrefix===null)?{cursorUnavailable:'witness-budget'}:{})}:{}),
   ...(gridTruncated?{continuationUnavailable:'incomplete-page',reasons:gridReasons}:moreRows&&nextOffset===null?{continuationUnavailable:'offset-limit'}:{}),
   completeWithinPage:!gridTruncated,scope:listbox?'Ordered DOM options under the selected listbox. Labels are DOM text or aria-label. Only mounted options and local ARIA state are observed.':'Ordered eligible DOM rows within the selected scope and visibility policy. Reuse the same scope/options on continuation. Same-document mutations may change row order. Virtual or server-side rows were not enumerated.'}}:{};
  const inventory=visualInventory?{visualInventory:{items:visuals,complete:!visualOmitted&&!traversalStop,...(visualTypes?{selectedTypes:visualTypes}:{}),
   reasons:[...(visualOmitted?['item-limit']:[]),...(traversalStop?[traversalStop]:[])],
-  scope:'Selected light DOM. CSS viewport boxes and canvas backing dimensions are separate observations. Painted pixels, loaded resources and interaction are unverified.'}}:{};
+  scope:(composed?'Selected open shadow tree and slots.':'Selected light DOM.')+' CSS viewport boxes and canvas backing dimensions are separate observations. Painted pixels, loaded resources and interaction are unverified.'}}:{};
  let httpStatus;
  if(endReason!=='end-of-scope'||!textParts.length||textOmitted){
   try{
@@ -774,7 +797,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
  const text=textParts.join('');
  const textSegmentResult=textSegments?{textSegments:{spans,offsetUnit:'utf16-code-unit',complete:!spanLimitReached&&!textOmitted&&!traversalStop}}:{};
  const noSubstantiveText=text.length>0&&/^[\s\p{Default_Ignorable_Code_Point}]+$/u.test(text);
- return {identity:sourceIdentity,...(httpStatus!==undefined?{navigationTiming:{status:httpStatus,source:'current-document-navigation-timing'}}:{}),text,...textSegmentResult,...(noSubstantiveText?{textSignal:'whitespace-or-default-ignorable-only'}:{}),...grid,...pagination,...inventory,...(listbox?{listboxOptions:optionRows,listboxActiveReference:activeReference,...(activeOption?{activeOption}:{})}:{}),...(widget?{widget}:{}),items,...(relatedContext?{relatedContext:context}:{}),coverage:{visited,chars,truncated:truncated||gridStructure&&gridTruncated,representations,...(requireResolved.length?{required}:{}),omissions:['excluded nodes','script/style/template','password values','child frames','shadow roots'],formValues:includeFormValues?'included except passwords':'omitted',endReason,...urlCoverage, ...(independentBudgets?{textChars,controlChars,controlsOmitted,textOmitted,budgetPolicy:'independent text and control character budgets; maxItems bounds controls and each requested grid collection'}:{}),...(textBlocks?{textBoundaries:'Newlines between observed DOM blocks and controls, preserving explicit HTML line breaks within budget.'}:{}),...(compactWhitespace?{whitespace:'HTML whitespace runs compacted outside computed preformatted text.'}:{}),textPolicy:visibility==='dom'?'DOM text, including hidden text':'CSS layout-visible approximation including selected-root ancestors and closed details; aria-hidden and inert do not establish visual hiding; viewport intersection, occlusion, opacity, content-visibility:auto and accessibility are not established',...visualHint,...(frameOwnerHint?{frameOwnerHint:{count:frameOwners,layoutVisibleCount:visibleFrameOwners,scope:'visited selected DOM under current exclusion and visibility policy only',complete:endReason==='end-of-scope',nextMethods:[{method:'frameSummary',surface:'library and developer feature'},{method:'targetGraph',surface:'library and developer feature'},{method:'inspectFrames',surface:'library and developer feature'}],limits:'Counts do not bind owners to frames or establish frame content, accessibility, viewport intersection or OOPIF coverage.'}}:{})}};
+ return {identity:sourceIdentity,...(httpStatus!==undefined?{navigationTiming:{status:httpStatus,source:'current-document-navigation-timing'}}:{}),text,...textSegmentResult,...(noSubstantiveText?{textSignal:'whitespace-or-default-ignorable-only'}:{}),...grid,...pagination,...inventory,...(listbox?{listboxOptions:optionRows,listboxActiveReference:activeReference,...(activeOption?{activeOption}:{})}:{}),...(widget?{widget}:{}),items,...(relatedContext?{relatedContext:context}:{}),coverage:{visited,chars,tree:composed?"open-shadow-slots":"light-dom",textComplete:!textOmitted&&endReason==="end-of-scope"&&!gridPage,truncated:truncated||gridStructure&&gridTruncated,representations,...(requireResolved.length?{required}:{}),omissions:['excluded nodes','script/style/template','password values','child frames',composed?'closed shadow roots and undistributed light DOM':'shadow roots'],formValues:includeFormValues?'included except passwords and file inputs':'omitted',endReason,...urlCoverage, ...(independentBudgets?{textChars,controlChars,controlsOmitted,textOmitted,budgetPolicy:'independent text and control character budgets; maxItems bounds controls and each requested grid collection'}:{}),...(textBlocks?{textBoundaries:'Newlines between observed DOM blocks and controls, preserving explicit HTML line breaks within budget.'}:{}),...(compactWhitespace?{whitespace:'HTML whitespace runs compacted outside computed preformatted text.'}:{}),textPolicy:visibility==='dom'?'DOM text, including hidden text':'CSS layout-visible approximation including selected-root ancestors and closed details; aria-hidden and inert do not establish visual hiding; viewport intersection, occlusion, opacity, content-visibility:auto and accessibility are not established',...visualHint,...(frameOwnerHint?{frameOwnerHint:{count:frameOwners,layoutVisibleCount:visibleFrameOwners,scope:'visited selected DOM under current exclusion and visibility policy only',complete:endReason==='end-of-scope',nextMethods:[{method:'frameSummary',surface:'library and developer feature'},{method:'targetGraph',surface:'library and developer feature'},{method:'inspectFrames',surface:'library and developer feature'}],limits:'Counts do not bind owners to frames or establish frame content, accessibility, viewport intersection or OOPIF coverage.'}}:{})}};
 }
 
 // Serialized into the page. Conservative rendered-text policy, not an accessibility tree.
@@ -830,7 +853,7 @@ export function visibleTextPredicate(root,needle,mode){
   const entry=stack.pop(),node=entry.node;
   if(entry.exit){tail='';continue;}
   if(seen.has(node)){uncertain=true;continue;}seen.add(node);visited++;
-  const skip=node.nodeType===1&&!unhidden(node),isBlock=node.nodeType===1&&block(node);
+  const skip=node.nodeType===1&&!unhidden(node)||node.nodeType===3&&node.parentElement?.tagName==='DETAILS'&&!node.parentElement.open,isBlock=node.nodeType===1&&block(node);
   if(skip||isBlock||node.nodeType===1&&node.tagName==='BR')tail='';
   if(!skip&&node.nodeType===3){
    const style=getComputedStyle(node.assignedSlot||node.parentElement||node.parentNode?.host||root);let rendered=style.visibility!=='hidden'&&style.visibility!=='collapse';

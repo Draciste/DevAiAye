@@ -23,6 +23,7 @@ export const audit078Schemas={
   linkContext:{type:'boolean',description:'With collectControls, sample the image alternative or enclosing heading for up to 16 unnamed links. These hints do not establish an accessible name or item identity.'},
   tableInventory:{type:'boolean',description:'Include table owners and bounded header samples from the selected DOM traversal.'},
   publicResearch:{type:'boolean',description:'Requires an explicit content selector. Excludes ordinary navigation and account headings and omits form values. Inspect remaining results for profile-specific content.'},
+  composed:{type:'boolean',description:'Traverse reachable open shadow roots and slots once in composed order. Unpaged reads only, incompatible with grid, widget, related context and text segments. Closed roots cannot be identified.'},
   textBlocks:{type:'boolean',description:'Preserve boundaries between selected DOM blocks and controls with newlines within the text budget.'},
   textSegments:{type:'integer',minimum:0,maximum:128,description:'Report up to this many text-node spans as UTF-16 offsets into returned text. Zero disables it. Spans do not reconstruct prices or word spacing.'},
   compactWhitespace:{type:'boolean',description:'Compact HTML whitespace outside preformatted text. Explicit HTML line breaks are kept when textBlocks is enabled.'},

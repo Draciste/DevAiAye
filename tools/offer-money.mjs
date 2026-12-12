@@ -4,12 +4,12 @@ const iso = new Set(Intl.supportedValuesOf('currency'));
 const named = {kč:'CZK',zł:'PLN',ft:'HUF',円:'JPY','€':'EUR','£':'GBP','₹':'INR','₩':'KRW','₽':'RUB','₺':'TRY','₫':'VND','₱':'PHP','₪':'ILS',
   'us$':'USD','ca$':'CAD','c$':'CAD','au$':'AUD','a$':'AUD','nz$':'NZD','hk$':'HKD','sg$':'SGD','s$':'SGD','mx$':'MXN','r$':'BRL','د.إ':'AED','ر.س':'SAR','د.ك':'KWD',rm:'MYR',rp:'IDR'};
 // Currency symbols shared by multiple markets remain unresolved as ISO codes.
-export const currencyCode = value => iso.has(value) ? value : Object.hasOwn(named,value.toLowerCase()) ? named[value.toLowerCase()] : null;
+export const currencyCode = value => iso.has(value) ? value : Object.hasOwn(named,value.toLowerCase()) ? named[value.toLowerCase()] : /^\$\p{Zs}+US$/u.test(value) ? 'USD' : null;
 const spellings=['[Kk][Čč]','[Zz][Łł]','Ft','FT','kr','Fr\\.','Rp','RM','円','د\\.إ','ر\\.س','د\\.ك'];
 // Unknown uppercase labels such as DPH must not consume the number before
 // the scanner gets a chance to see its explicitly printed suffix currency.
 const isoToken=[...iso].join('|');
-const token = `(?:${isoToken}|${spellings.join('|')}|(?:CA|AU|NZ|HK|SG|US|MX|C|A|R|S)?\\$|\\p{Sc})`;
+const token = `(?:${isoToken}|${spellings.join('|')}|\\$\\p{Zs}+US|(?:CA|AU|NZ|HK|SG|US|MX|C|A|R|S)?\\$|\\p{Sc})`;
 const horizontal='[\\p{Zs}\\u061c\\u200e\\u200f]';
 const digits = `\\p{Nd}+(?:[.,'’\\u066b\\u066c\\p{Zs}]+\\p{Nd}+)*`;
 const sign = '[+−﹣－-]';
@@ -53,28 +53,31 @@ function whole(value,locale) {
   }else if(!middle.every(g=>/^\d{3}$/u.test(g)))return null;
   return groups.join('').replace(/^0+(?=\d)/u,'');
 }
-function localeFormat(locale) {
+function localeFormat(locale,currency) {
   if(!locale)return null;
-  if(formats.has(locale))return formats.get(locale);
+  // The separators for money can differ from those for plain decimals.
+  const code=currency&&currencyCode(currency);
+  const key=JSON.stringify([locale,code||null]);
+  if(formats.has(key))return formats.get(key);
   let result=null;
   try {
     if(Intl.NumberFormat.supportedLocalesOf([locale]).length){
-      const parts=new Intl.NumberFormat(locale,{useGrouping:'always'}).formatToParts(12345678.1);
+      const parts=new Intl.NumberFormat(locale,{useGrouping:'always',...(code?{style:'currency',currency:code,minimumFractionDigits:1,maximumFractionDigits:3}:{})}).formatToParts(12345678.1);
       result={decimal:parts.find(p=>p.type==='decimal')?.value,indian:parts.filter(p=>p.type==='integer').at(-2)?.value.length===2};
     }
   } catch { /* Invalid hints do not determine a format. */ }
-  if(formats.size<128)formats.set(locale,result);
+  if(formats.size<128)formats.set(key,result);
   return result;
 }
 function amount(raw,currency,locale) {
   const n=ascii(raw).replace(/ *([.,٫]) */gu,'$1'), integer=whole(n,locale);
   const last=n.match(/([.,٫])(\d+)$/u);
   if (!last) return integer;
-  if(last[2].length>precision(currency))return localeFormat(locale)?.decimal===last[1]&&n.indexOf(last[1])===last.index?null:integer;
+  if(last[2].length>precision(currency))return localeFormat(locale,currency)?.decimal===last[1]&&n.indexOf(last[1])===last.index?null:integer;
   const prefix=n.slice(0,last.index), base=whole(prefix,locale);
   if (base===null || prefix.includes(last[1])) return integer;
   if (integer!==null) {
-    const mark=localeFormat(locale)?.decimal;
+    const mark=localeFormat(locale,currency)?.decimal;
     if (!mark) return null;
     if (mark!==last[1]) return integer;
   }
@@ -180,10 +183,14 @@ function fromMinor(field,observed,minors,locale){
   return {...wholePrice,amount,raw:field.text,basis};
 }
 
+// Keep evidence intact. Stripping format characters could join two prices.
+const splitNumber=/(?:[\p{Nd}.,٫٬]|[+−﹣－-](?![\p{Zs}\u061c\u200e\u200f]*\p{Nd}))\p{Zs}*[\p{Cf}\u034f\ufe00-\ufe0f][\p{Zs}\p{Cf}\u034f\ufe00-\ufe0f]*[\p{Nd}.,٫٬]/u;
 export function priceCandidates(field,locale) {
   const candidates=[];
   if (field.state!=='observed') return {candidates};
   locale??=field.language;
+  if([field.text,field.roleEvidence?.rendered?.text,field.declaredLabel,field.roleEvidence?.declaredLabel?.text]
+     .some(v=>typeof v==='string'&&splitNumber.test(v)))return {candidates,unresolved:true};
   if (field.source==='price-parts') {
     const [major,minor,currency]=['major','minor','currency'].map(k=>field.fragments[k]?.text.trim()??'');
     const normalizedCurrency=width(currency);

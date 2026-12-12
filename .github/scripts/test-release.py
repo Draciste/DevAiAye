@@ -100,6 +100,14 @@ class PublisherTests(unittest.TestCase):
     def invoke(self):
         self.mod.publish_tested_run(self.tag, self.run_id)
 
+    def test_release_link_destinations(self):
+        for href in ["../FIELD100.md", "unknown.md", "#local", "/docs/extra.md"]:
+            with self.assertRaises(ValueError):
+                self.mod.release_links(f"[Notes]({href})", self.tag, [])
+        links = "[Field](docs/FIELD100.md#offers) [Upstream](https://example.org/)"
+        self.assertEqual(self.mod.release_links(links, self.tag, ["docs/FIELD100.md"]),
+                         f"[Field](https://github.com/{self.repo}/blob/{self.tag}/docs/FIELD100.md#offers) [Upstream](https://example.org/)")
+
     def test_publisher_accepts_tested_archive_and_manual_tag_rerun(self):
         for event, status in [("push", "completed"), ("workflow_dispatch", "in_progress")]:
             with self.subTest(event=event), patch.dict(self.run, event=event, status=status):

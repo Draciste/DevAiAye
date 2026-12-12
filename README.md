@@ -7,13 +7,14 @@ DevAiAye to attach to the profile you choose, signed in or signed out.
 Once the Playwright Extension token is authorized, routine sessions can run
 without the hassle of manually approving each connection. For example,
 Chrome DevTools MCP shows an approval prompt for each new `--autoConnect`
-connection. The agent can clean up its own tabs and session when the work
-is done. To share a tab you
-already opened, select it in the official Playwright picker or assign it
+connection. The agent can close its own pages and end the session.
+If Chrome hands a document to a built-in viewer, the physical tab may remain
+open. Check `nativeReconciliationRequired` and `nativeCleanup` before reporting
+that every tab closed. To share a tab you already opened, select it in the official Playwright picker or assign it
 to the existing connection. [Browser connection](docs/CONNECTION077.md)
 
 **Secondary** — Use DevAiAye as an AI helper for daily browsing, web research,
-data extraction, data mining, testing browser diagnostics, or DEV things.
+data extraction and mining, testing, browser diagnostics, and development tasks.
 
 **Unexpected bonus** — When a website says “Done,” your AI can check whether
 that message agrees with what changed in the browser. Where response evidence
@@ -74,6 +75,11 @@ DevAiAye gives AI agents an on-demand workspace for navigating, testing, and inv
 Await each ordinary browser MCP call before issuing another on the same
 session. Independent sessions can overlap and may share Chrome profile state.
 See [concurrency and recovery](docs/CONNECTION077.md#concurrency).
+
+**Prices and offers** — [Read a specific offer](docs/FIELD100.md) and check
+the selected product, variant and currency separately from the price. A fee,
+an installment or a crossed-out price can refer to the correct product. Treat
+unresolved amounts as a reason to check the original offer.
 
 Product and dependency updates default to notifications. Run `node bin/devaiaye.mjs update check` for current versions. After a managed update, `node launch.mjs update verify --expect X.Y.Z` checks the CLI and MCP through the installed launcher. The [update guide](docs/updates.md) covers update policies, rollback and checking which version your AI host loaded.
 

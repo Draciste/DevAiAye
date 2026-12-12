@@ -1,5 +1,7 @@
 # DevAiAye documentation
 
+[Install, check and roll back updates](updates.md) · [Verify and publish releases](RELEASES.md)
+
 Read a specific section with `devaiaye guide ID` or the MCP `devaiaye_artifact`
 method `readGuide`. Add `--full` or `full: true` for its entire document.
 [Guide IDs and archive access](../CATALOG.md#reading-guides)

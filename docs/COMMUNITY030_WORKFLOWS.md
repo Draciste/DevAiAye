@@ -280,3 +280,40 @@ checked before and after each reset and drift stays unknown, without replay.
 Scenario creation/replacement/reset share a cooperative session environment lock.
 `session inspect` includes it; existing explicit dead-owner `session unlock` also
 supports kind `environment`. Unlocking bookkeeping is not effect reconciliation.
+
+### Reader recovery and provider selection
+
+`browser.representationInfo` needs an isolated CDP world. With a scoped
+Playwright connection, start with `browser.readPage` and `visualContentHint:true`.
+For frames use `browser.frameSummary` with `includeReadTargets:true` and
+`browser.readFrame050`. These alternatives omit native frame identities.
+
+The library normally owns reader cleanup. If a browser-transport error
+contains an original `asset-reader` handle, use `browser.closeAssetReader`
+on the same claim, session and document. Here `client` is the connected
+BrowserAccess instance and `options` is an authorized browser transfer request.
+
+```js
+async function transfer(client, tabId, options) {
+  try {
+    return await client.downloadMediaAsset(tabId, options)
+  } catch (error) {
+    if (error.handle?.kind === 'asset-reader') {
+      try { error.cleanup = await client.closeAssetReader(error.handle) }
+      catch (cleanupError) { error.cleanupError = cleanupError }
+    }
+    throw error
+  }
+}
+```
+
+`closed:true` confirms removal. A missing or expired reader may instead return
+`failure:'reader-missing'`. Do not retry the transfer on that evidence alone.
+
+### Repository response evidence
+
+For OAI-PMH `GetRecord` inspect `recordBinding`. Count an active record as
+usable only with a matched request identifier, one record, valid identity
+and observed namespaced metadata. A malformed continuation is `invalid`,
+not evidence of an empty final token. Check `continuation.state` even when
+`continuationDeclared` is false. No schema validation is implied.

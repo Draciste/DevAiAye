@@ -460,3 +460,55 @@ With `linkContext:true`, inspect `coverage.representations.links` independently 
 For a locally retrieved document bigger than the parser's 8 MiB limit, `local.inspectBrowserArtifact` with `kind:"fingerprint"` and an explicit `maxInputBytes` up to 128 MiB streams SHA-256 and reports a signature hint. Use a suitable document parser if text or structural validation is required. With `kind:"oai-pmh"` the same inspector distinguishes an observed operation envelope, protocol errors, and unverified or rejected XML. The recordEvidence field separates declared status, observed record identity and observed metadata. A recordStatus.active count requires one header with an identifier and valid UTC datestamp. Use recordEvidence.usableActive when expected metadata must also have been observed. ListIdentifiers does not require metadata. The parser is bounded, accepts UTF-8 XML 1.0, and rejects DTDs. Check the requested verb and source independently. HTTP 200, XML MIME and an API's published authorization description are transport or discovery evidence.
 
 For a verification-shaped page, match the exact expected document or result. A candidate with `presentation:"access-denial"` reports a visible denial. Check access and whether the same tab later contains the requested result. If a browser dialog decision has already returned, inspect the original creation with `verifyOwnedTabClosure070` before repeating a command. Provider Page, native tab and tab group each need their own evidence.
+
+## Decide what the page actually supports
+
+Supply `priceLocale` for the offer, independently of the browser UI language.
+A money formatter may use another decimal separator than a plain number.
+An invisible break inside a digit sequence, evidence of a crossed-out parent,
+nearby fee or installment wording or accounting parentheses can prevent a
+comparison. Inspect `verification.comparable` and its blockers before using
+the value. Matching a SKU alone does not establish a current price.
+
+`browser.readPage` normally reads light DOM. Use `composed:true` on an
+unpaged scope to follow open shadow roots and distributed slots in order.
+Closed roots remain unverified. Keep grids, related context, text segments
+and widget state in separate reads. Check `coverage.tree`, `textComplete`,
+`textOmitted` and `truncated`. End of traversal can coincide with omitted
+text. Narrow the selector or increase a justified budget and re-read on the
+same document. For XML distinguish the viewer (`html > body`) from an
+explicit data selector with `visibility:"dom"`. On framesets inspect
+`frameSummary` with `includeReadTargets:true` and select a child document.
+
+Guarded grid cursors also witness `data-id`, `data-key`, `data-row-id` and
+`data-row-key`. Keep `includeFormValues` fixed between pages. Opt in only
+when appropriate to witness ordinary control values. Passwords and file
+input values are excluded. Rows are in DOM order, including early footers.
+The witness covers the visited prefix, not every application property.
+
+### Check the meaning and immediate effect of a click
+
+The semantic inventory approximates role and name. Confirm the selected
+record and the exact Playwright role and name. This example assumes the
+connected client has a fresh reference, a unique Save button and one
+plain text status element. Substitute the current record and status.
+
+```js
+async function saveDraft(client, tabId, reference) {
+  const receipt = await client.semanticAction(tabId, {
+    reference, kind: 'click',
+    recordBinding: {ancestor: 'article', attribute: 'data-id', value: 'A'},
+    expectedControl: {role: 'button', name: 'Save'},
+    expectedChange: {selector: '#status', before: 'Draft', after: 'Saved'}
+  })
+  return receipt.applicationPostcondition
+}
+```
+
+These click checks are optional and non-atomic. Both status strings must be
+distinct and nonempty. Use one CSS match with one exact text child in the main
+document. A failed precondition prevents dispatch. A completed dispatch does
+not prove a change. `text-transition-observed` describes the immediate DOM
+sample only. On `text-transition-not-observed` or `unverified`, inspect the
+same operation for a delayed or different result before any retry. Verify
+important outcomes against an independent receipt.

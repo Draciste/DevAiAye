@@ -69,6 +69,10 @@ const internals=new Set(['executorInitialize073','executorOperation073','executo
 
 // Search vocabulary describes existing methods, never new executable names.
 const aliases={
+ 'browser.uploadFiles':'výběr souboru',
+ 'mcp.updateStatus':'zkontrolovat aktualizace',
+ 'cli.update':'zkontrolovat aktualizace',
+ 'browser.tabs':'přepnout kartu switch tab available tabs seznam karet',
  'browser.open':'open page navigate new owned tab url otevřít stránku',
  'local.inspectAssetManifestFile':'HLS m3u8 DASH MPD GLB glTF asset manifest declaration variant language variantIds representationKeys manifestSha256 inspect offline',
  'browser.collectMediaAssets':'HLS m3u8 DASH MPD GLB glTF asset manifest collection variantIds representationKeys manifestSha256 audio subtitle languages dependencies',
@@ -90,7 +94,7 @@ const aliases={
  'browser.discover':'browser.tabs tabs list session',
  'browser.developerFeature':'browser.dev dispatch developer method',
  'browser.openProgressive':'delayed navigation slow server precommit redirect human verification pending intermediate same tab no replay',
- 'browser.pageReadiness':'delayed content readiness pending loading challenge busy refresh interstitial provisional diagnostics human verification čekání na člověka ověření člověka',
+ 'browser.pageReadiness':'jsem člověk are you human redirects delayed content readiness pending loading challenge busy refresh interstitial provisional diagnostics human verification čekání na člověka ověření člověka',
  'browser.observeContent':'delayed content wait goal human verification grace same tab continuation no reload',
  'browser.continueContent':'continue pending live current tab after redirect without reload repeated action',
  'browser.delayedRead':'wait delay milliseconds seconds read later single command',
@@ -155,7 +159,7 @@ const aliases={
  'browser.readCompactBundle':'low roundtrip bounded selected text values fields batch',
  'browser.runSiteAdapter':'versioned website recipe adapter structured data',
  'browser.saveValidatedPlan':'validated reusable action plan checkpoint guard source record',
- 'browser.runValidatedPlan':'cached validated workflow plan record auth invalidation',
+ 'browser.runValidatedPlan':'plánovač cached validated workflow plan record auth invalidation',
  'browser.processAcquisitionQueue':'origin paced queue resumable deduplication retry after',
  'browser.auditPages':'site multi page audit screenshots compare sitemap',
  'browser.startupStatus':'onboarding first use doctor connection status',
@@ -193,7 +197,6 @@ const aliases={
  'browser.acquireFocusEmulation057':'hidden renderer background focus emulation visibility rAF diagnostics',
  'browser.releaseFocusEmulation057':'restore reset cleanup focus emulation lease',
  'browser.reconcileFocusEmulation057':'SPA same document URL hash history route focus emulation cleanup original handle',
- 'browser.verifyOwnedTabClosure070':'closed tab absent absence verification original creation cleanup no replay',
  'browser.verifyText':'verify long text hash local file artifact field value postcondition raw readback compare dlouhy text shoda overit obsah',
  'browser.observeFormOutcome':'form submit result challenge returned validation handoff navigation wait cekani odeslani formular vysledek consent cookie banner captcha human verification challenge expired verification partial success ambiguous result error outcome visible hidden souhlas overeni',
  'browser.formSummary':'form summary fields select options textarea password checkbox preflight formular souhrn moznosti',
@@ -229,12 +232,12 @@ const aliases={
  'browser.captureParityVisual':'screenshot snimek viewport fullPage cela stranka vyrez clip 8k visual input receipt',
  'browser.captureBrowserWindow':'screenshot window browser chrome UI okno lista zalozky snimek',
  'browser.actOn':'click consent cookie banner caller selected choice explicit postcondition captcha human verification observation klik kliknout stisknout tlacitko ovladat souhlas',
- 'browser.readPage':'read visible main cist precist stranka text scope role accessible name label aria-labelledby semantic locator visual inventory canvas widget combobox aria-controls table grid pagination',
- 'browser.readProductOffer':'read product offer card SKU EAN sale price decimal split native ARIA variant stock supplier branch availability pickup tax přečti cenu nabídky cena produktu v e-shopu cena ceny cen porovnat srovnat porównaj Preis pro Variante vergleichen Preise Preisvergleich prezzo prezzi prix vanaf prijs akciós ár sklad pobočka',
+ 'browser.readPage':'kurzovní lístek kurzy tabulka přečíst stránku viditelný text skrytý text stínový DOM shadow slots composed read visible main cist precist stranka text scope role accessible name label aria-labelledby semantic locator visual inventory canvas widget combobox aria-controls table grid pagination',
+ 'browser.readProductOffer':'shopping ceny zboží původní cena ceník read product offer card SKU EAN sale price decimal split native ARIA variant stock supplier branch availability pickup tax přečti cenu nabídky cena produktu v e-shopu cena ceny cen porovnat srovnat porównaj Preis pro Variante vergleichen Preise Preisvergleich prezzo prezzi prix vanaf prijs akciós ár sklad pobočka',
  'browser.mediaInfo':'video duration audio length metadata tempo playback dimensions rozměry délka videa zvuk',
  'browser.closeScopedPopup':'popup tab cleanup close child page window zavřít vyskakovací okno',
- 'browser.closeOwned':'beforeunload leave site unsaved changes dismiss close dialog keep discard opustit web neuložené změny zrušit zavření',
- 'browser.verifyOwnedTabClosure070':'beforeunload reconcile pending close dialog verify original tab ověřit zavření původní karty',
+ 'browser.closeOwned':'zavřít kartu uzavření vlastní karty beforeunload leave site unsaved changes dismiss close dialog keep discard opustit web neuložené změny zrušit zavření',
+ 'browser.verifyOwnedTabClosure070':'zavření PDF ověřit úklid karet closed tab absent absence verification original creation cleanup no replay beforeunload reconcile pending close dialog verify original tab ověřit zavření původní karty',
  'browser.pointerGesture':'coordinate coordinates point souradnice bod pointer mouse gesture canvas draw kreslit tah drag path screenshot-bound visual input',
  'local.readWorkflowRun084':'checkpoint durable status progress recover revision poll wait batch run',
  'local.exportWorkflowReplay084':'export independent evidence replay timeline checkpoint bundle batch',
@@ -273,7 +276,12 @@ const resourceInventoryRequirement={capability:'cdp.send',commands:['Page.getRes
 const pageDownloadRequirement={capability:'watch.open',commands:['Page.enable'],fallback:{method:'browser.readPage',
  requires:['session','tabId','a visible public direct link or authorized saved bytes'],preserves:['exact link in the selected document'],
  omits:['download events','Blob contents','Save As UI','proof of local file completion']}};
+const isolatedRead={capability:'cdp.send',commands:['Page.getFrameTree','Page.createIsolatedWorld','Runtime.evaluate'],fallback:domReadFallback};
 const nativeRequirements={
+ 'browser.representationInfo':isolatedRead,
+ 'browser.extractTargets':isolatedRead,
+ 'browser.diagnoseAction':isolatedRead,
+ 'browser.readTargetReference':isolatedRead,
  'browser.loadedResources':resourceInventoryRequirement,
  'browser.searchLoadedResource':{capability:'cdp.send',commands:['Page.getResourceTree','Page.searchInResource']},
  'browser.exportLoadedResource':{capability:'cdp.send',commands:['Page.getResourceTree','Page.getResourceContent']},
@@ -295,6 +303,7 @@ const nativeRequirements={
  'browser.armDialog':{capability:'cdp.send',commands:['Page.enable'],fallback:{method:'browser.routineAction',requires:['session','tabId','explicit dialog disposition'],omits:['persistent native watch','browser security UI']}},
  'browser.armPopups':{capability:'watch.open',fallback:{method:'browser.routineAction',requires:['session','tabId','explicit observePopupMs'],omits:['persistent native opener watch','popup ownership or a claim']}}
 };
+nativeRequirements['browser.targetGraph']=nativeRequirements['browser.inspectFrames'];
 const cliNativeTargets={
  'cli.resources':['browser.loadedResources'],
  'cli.resource-search':['browser.searchLoadedResource'],
