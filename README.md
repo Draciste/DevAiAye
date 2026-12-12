@@ -45,7 +45,7 @@ entire guide or a particular release. Guides also work offline from the
 matching release archive. [Reading guides](CATALOG.md#reading-guides)
 
 - **Open source.** Released under the [MIT License](LICENSE). The unobfuscated source is available for audit at any time and easy to customize. DevAiAye runs locally with your browser, with no project fees, required hosted intermediary, or vendor lock-in imposed by DevAiAye.
-- **Autoupdate.** Notifications are the default. DevAiAye can check for new stable releases and newer versions of installed dependencies in the background. Managed installations can opt into verified compatible patch updates and roll back. Dependencies follow their own installation channels. [Update guide](docs/updates.md)
+- **Autoupdate.** Notifications are the default. Skip one version or request a reminder without losing notices for future releases. The CLI and MCP share these choices separately for each product and dependency. DevAiAye can check for new stable releases and newer versions of installed dependencies in the background. Managed installations can opt into verified compatible patch updates and roll back. Dependencies follow their own installation channels. [Update guide](docs/updates.md)
 - **Browser control and navigation.** Find navigation elements, icon-only buttons, forms, and other hard-to-identify controls using labels, layout, nearby context, and visual evidence. Work with tabs, frames, dialogs, and popups. [Control discovery](docs/FIELDWORK090.md)
 - **Session, tab, and sign-in state.** Keep work bound to the selected profile and tab, detect focus changes when an action depends on it, and clean up task-owned tabs. Inspect signs that a page requires sign-in, that a session may have expired, or that a verification screen is still present. [Browser connection](docs/CONNECTION077.md) · [Sign-in and focus](docs/SERVICE046_WORKFLOWS.md#sign-in-and-expiry) · [Access screens](docs/SURFACES081.md)
 - **Web research and data extraction.** Read and compare pages, tables, and documents. Traverse paginated or virtualized results within the chosen scope, retain source references, and compare records across runs. [Extraction](docs/MINING_WORKFLOWS.md)
@@ -98,7 +98,8 @@ npm test
 ```
 
 In a checkout, `npm test` runs the regression suite with the available
-fixtures. A packed npm installation runs package smoke tests. For the same
+fixtures. Use `npm test -- --no-browser` to omit browser suites. Only the full
+run enforces the reviewed case inventory. A packed npm installation runs package smoke tests. For the same
 Chrome, media and archive checks as CI, use the [full qualification command](docs/REPOSITORY_CHECKS.md#running-the-tests).
 
 Keep npm optional dependencies enabled for the standard setup. Lovell Fuller's

@@ -8,7 +8,7 @@ import {captureHeap061,analyzeHeap061,analyzeTrace061,lighthouse061,diagnostic06
 export async function captureProviderHeap({endpoint,pageURL,output,maxBytes,acknowledgeCost=false,acknowledgeBrowserScope=false}={}){
   let u;try{u=new URL(endpoint);}catch{throw Error('Explicit local CDP endpoint required');}
   if(!['http:','https:','ws:','wss:'].includes(u.protocol)||!['127.0.0.1','localhost','[::1]'].includes(u.hostname)||u.username||u.password||u.search||u.hash||typeof pageURL!=='string'||!pageURL||acknowledgeCost!==true||acknowledgeBrowserScope!==true)throw Error('Explicit authorized loopback CDP endpoint, exact pageURL and cost/browser-scope acknowledgements required');
-  const req=createRequire(new URL('../runtime/package.json',import.meta.url)),{chromium}=req('playwright');let browser;
+  const req=createRequire(new URL('../runtime/package.json',import.meta.url)),{chromium}=req('playwright-core');let browser;
   try{const socket=['ws:','wss:'].includes(u.protocol)?u.href:await resolveLighthouseEndpoint064(u.href,{allowHTTPS:true,allowDefaultPort:true});browser=await chromium.connectOverCDP(socket,{timeout:10000});const pages=browser.contexts().flatMap(c=>c.pages()).filter(p=>p.url()===pageURL);if(pages.length!==1)throw Error('Page URL must identify exactly one authorized provider target');return await captureHeap061(pages[0],{output,maxBytes,acknowledgeCost:true});}
   finally{if(browser)await browser.close();}
 }

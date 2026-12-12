@@ -36,7 +36,7 @@ test('native extension cleanup waits for disconnect and removes only its owned d
     await writeFile(path.join(extension, 'test.html'), '<!doctype html><title>Local extension lifecycle fixture</title>');
 
     const require = createRequire(new URL('../runtime/package.json', import.meta.url));
-    const { chromium } = require('playwright');
+    const { chromium } = require('playwright-core');
     // Playwright's own Chromium supports the extension flags. A compatible
     // executable can also be supplied explicitly for an offline lab.
     const executablePath = process.env.DEVAIAYE_TEST_NATIVE_CHROMIUM || chromium.executablePath();

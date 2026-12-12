@@ -113,8 +113,8 @@ test('visible checking sentence needs corroboration bound to the same document',
  assert.equal(assessReadiness084({...sample,after:{...binding,document:'b'}}).hints.length,0);
 });
 
-test('Chrome structured results preserve table header identity, split prices, SVG and lower-bound waits',async t=>{
- const browser=await require('playwright').chromium.launch({channel:'chrome',headless:true});
+test('Chrome structured results preserve table header identity, split prices, SVG and lower-bound waits',{skip:process.env.DEVAIAYE_TEST_DISPOSABLE_CHROME!=='1',timeout:90000}, async t=>{
+ const browser=await require('playwright-core').chromium.launch({channel:'chrome',headless:true});
  t.after(()=>browser.close());
  const page=await browser.newPage();
  await page.setContent('<main id="card"><span id="split">$141 <sup>99</sup></span>'+

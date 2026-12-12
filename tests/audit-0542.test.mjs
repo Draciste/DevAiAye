@@ -14,10 +14,11 @@ import { describeCatalogue } from '../tools/function-catalogue.mjs';
 
 const require=createRequire(new URL('../runtime/package.json',import.meta.url));
 
-test('live renderer separates textual, price, stock and verification evidence',{timeout:45000},async t=>{
+test('live renderer separates textual, price, stock and verification evidence',{skip:process.env.DEVAIAYE_TEST_DISPOSABLE_CHROME!=='1',timeout:45000},async t=>{
  const path=await mkdtemp(join(tmpdir(),'devaiaye-observation-'));
- const browser=await require('playwright').chromium.launch({channel:'chrome',headless:true});
- t.after(async()=>{try{await browser.close();}finally{await rm(path,{recursive:true,force:true});}});
+ let browser;
+ t.after(async()=>{try{await browser?.close();}finally{await rm(path,{recursive:true,force:true});}});
+ browser=await require('playwright-core').chromium.launch({channel:'chrome',headless:true});
  const page=await browser.newPage();
  const client=new BrowserAccess('observation-contrast',{env:{...process.env,DEVAIAYE_STATE_DIR:path,LOCALAPPDATA:path,XDG_STATE_HOME:path}});
  await client.ensureSessionOrigin();
@@ -248,7 +249,7 @@ test('local artifact identity and protocol outcome are independent of format and
  assert.deepEqual((await read(sample('<o:request>https://example.test/</o:request><o:error code="badVerb"/>'))).errorCodes,['badVerb']);
  assert.equal((await read(sample('<o:request verb="Identify"/><o:Identify xmlns:o="urn:other"/>'))).state,'unverified');
  assert.equal((await read(sample('<o:request verb="Identify"/><o:Identify/><o:error code="badVerb"/>'))).state,'unverified');
- const list=records=>read(sample('<o:request verb="ListRecords"/><o:ListRecords>'+records+'</o:ListRecords>'));
+ const list=records=>read(sample('<o:request verb="ListRecords" metadataPrefix="oai_dc">https://example.test/</o:request><o:ListRecords>'+records+'</o:ListRecords>'));
  const identity='<o:identifier>oai:test:42</o:identifier><o:datestamp>2026-02-28</o:datestamp>';
  const records='<o:record><o:header status="deleted">'+identity+'</o:header></o:record>'+
   '<o:record><o:header>'+identity+'</o:header><o:metadata><d:item xmlns:d="urn:test"/></o:metadata></o:record><o:record/>';
@@ -260,12 +261,12 @@ test('local artifact identity and protocol outcome are independent of format and
  assert.deepEqual(partial.recordStatus,{active:1,deleted:0,unverified:2});
  assert.equal(partial.recordEvidence.declaredActive,3);
  assert.equal(partial.recordEvidence.usableActive,0);
- const identifiers=await read(sample('<o:request verb="ListIdentifiers"/><o:ListIdentifiers><o:header>'+identity+'</o:header></o:ListIdentifiers>'));
+ const identifiers=await read(sample('<o:request verb="ListIdentifiers" metadataPrefix="oai_dc">https://example.test/</o:request><o:ListIdentifiers><o:header>'+identity+'</o:header></o:ListIdentifiers>'));
  assert.equal(identifiers.recordEvidence.usableActive,1);
  assert.equal(identifiers.recordEvidence.metadataExpected,false);
  assert.deepEqual(ambiguous.continuation,{state:'ambiguous',declarations:2,serverAcceptance:'unverified'});
- const terminal=await list(records+'<o:resumptionToken cursor="3" completeListSize="3"/>');
+ const terminal=await read(sample('<o:request verb="ListRecords" resumptionToken="previous">https://example.test/</o:request><o:ListRecords>'+records+'<o:resumptionToken cursor="3" completeListSize="6"/></o:ListRecords>'));
  assert.equal(terminal.continuation.state,'empty');
- assert.deepEqual(terminal.continuation.declaredAttributes,{cursor:'3',completeListSize:'3'});
+ assert.deepEqual(terminal.continuation.declaredAttributes,{cursor:'3',completeListSize:'6'});
  assert.equal((await read('<!DOCTYPE research>'+sample(''))).reason,'xml_dtd_unsupported');
 });

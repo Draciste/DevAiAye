@@ -8,6 +8,43 @@ After `npm run setup`, use `npm test` in the source checkout or extracted
 release ZIP. The smaller npm package includes smoke tests for its distributed
 entry points and guides. The current regression cases live in `tests/`.
 
+Use `npm test -- --no-browser` for a local run without the optional Chrome
+and native extension suites. Ordinary runs opt into these suites using the
+environment flags below. Skipped browser and archive checks leave gaps.
+The npm package contains only the smoke checks and their runtime dependencies.
+
+The [qualification inventory](../tests/qualification.json) lists required
+suites, source modules, names and nesting depths. It includes the imported
+maintenance cases and package smoke checks. Offer IDs also pin the expected
+decision for each combination of rendered text, native ARIA and price parts
+with strict and partial acceptance. Give every new case a stable identity.
+Review additions and removals against the intended behavior. Regenerating
+the inventory from a test run would also accept any omissions in that run.
+
+To reproduce the hosted qualification, install Google Chrome, set
+`DEVAIAYE_TEST_RELEASE_ZIP` and `DEVAIAYE_TEST_GUIDE_PACK` to the paths of
+the matching source and guides ZIPs, then run `npm test -- --full --serial`.
+This checks Chrome startup before running its suites, requires both media tools and exercises both
+archives. For a committed checkout, `python tools/build-release.py OUTPUT_DIR`
+builds the matching pair. Use the extracted release for byte-exact checks.
+Full mode compares all test and fixture bytes with the ZIP, checks direct
+test registrations for missing bodies, and compares actual events with the
+reviewed inventory. It rejects missing, duplicate, unexpected, pending and
+unapproved skipped cases. A file-level success or a parent alone cannot
+substitute for its required cases. The reporter canonicalizes file paths.
+Full runs clear `NODE_OPTIONS` and `NODE_TEST_CONTEXT` in the test child.
+Ordinary local runs still support Node test filters.
+
+Native extension coverage is opt-in. The two Windows handle tests run only
+on Windows. Root on POSIX cannot exercise the ordinary directory permission
+denial. File symlink privileges on Windows and IPv6 loopback availability may
+also result in a specific skip. Review the skip list for each host. Executed
+names alone cannot establish that the assertions are adequate. Check the
+verdict and the observed downstream action, then challenge the checks with
+a deliberately changed decision or a missing input in a disposable copy.
+
+### Earlier regression examples
+
 The 0.5.41 audit regression checks typed PDF navigation evidence, archive
 matching at the exact limit, source-bound JSON offsets, fractional timestamp
 comparison and the boundaries of selected record actions. The disposable
@@ -23,21 +60,6 @@ preserves former amounts in their field evidence and rejects the current-price
 summary, while explicitly selecting the former price still works. The suite
 also checks the effect state shown at the MCP boundary and catalogue
 resolution for research documents.
-
-To reproduce the hosted qualification, install Google Chrome, set
-`DEVAIAYE_TEST_RELEASE_ZIP` and `DEVAIAYE_TEST_GUIDE_PACK` to the paths of
-the matching source and guides ZIPs, then run `npm test -- --full --serial`.
-This starts disposable Chrome, requires both media tools and exercises both
-archives. For a committed checkout, `python tools/build-release.py OUTPUT_DIR`
-builds the matching pair. Full mode checks the paths and bytes of all test
-files, including nested suites and the package smoke test, against the source
-ZIP before execution. It starts the Node test child without inherited
-`NODE_OPTIONS` or `NODE_TEST_CONTEXT` and requires an executed passing test
-in each required file. It also checks the named offer workflow and enabled
-native lifecycle tests. An unrelated passing test in the same file cannot
-qualify those controls. The reporter compares canonical file identities so
-temporary directory aliases do not change the result. Ordinary local runs
-still support Node test filters.
 
 The accessibility audit has two named browser controls in full qualification.
 They exercise the shipped method with a real disposable Chrome page, same-page

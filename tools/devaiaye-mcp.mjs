@@ -24,7 +24,7 @@ import {cachedStatus,monitor,startup} from './update/notice.mjs';
 const req=createRequire(new URL('../runtime/package.json',import.meta.url));
 const {Server}=await import(pathToFileURL(req.resolve('@modelcontextprotocol/sdk/server/index.js')).href);
 const {StdioServerTransport}=await import(pathToFileURL(req.resolve('@modelcontextprotocol/sdk/server/stdio.js')).href);
-const {ListToolsRequestSchema,CallToolRequestSchema,JSONRPCMessageSchema}=await import(pathToFileURL(req.resolve('@modelcontextprotocol/sdk/types.js')).href);
+const {ListToolsRequestSchema,CallToolRequestSchema,JSONRPCMessageSchema,SetLevelRequestSchema}=await import(pathToFileURL(req.resolve('@modelcontextprotocol/sdk/types.js')).href);
 const clients=new Map();
 // A session transition and its operations share a gate, but unrelated sessions
 // continue independently. Never remove a later client on an earlier completion.
@@ -72,15 +72,25 @@ async function browserCapture(client,tabId,request,signal){
 }
 const delivery=createResultDelivery();
 const conventions=createConventions078();
-const updateNotice=await startup({protocol:true});
-const server=new Server({name:'devaiaye',version:DEVAIAYE_VERSION},{capabilities:{tools:{},logging:{}},...(updateNotice?{instructions:updateNotice}:{})});
+let updateNotice=null;
+const server=new Server({name:'devaiaye',version:DEVAIAYE_VERSION},{capabilities:{tools:{},logging:{}}});
 let stopUpdateMonitor=()=>{};
-server.oninitialized=async()=>{stopUpdateMonitor=await monitor(note=>server.sendLoggingMessage({level:'notice',logger:'updates',data:note}),updateNotice).catch(()=>()=>{});};
+// The SDK's default handler silently drops filtered logs. Keep the receipt pending instead.
+let allowUpdateLog=true;
+server.setRequestHandler(SetLevelRequestSchema,async({params})=>{
+  allowUpdateLog=['debug','info','notice'].includes(params.level);
+  if(allowUpdateLog) await stopUpdateMonitor.refresh?.();
+  return {};
+});
+server.oninitialized=async()=>{
+  stopUpdateMonitor=await monitor(note=>allowUpdateLog
+    ? server.sendLoggingMessage({level:'notice',logger:'updates',data:note}) : false,updateNotice).catch(()=>()=>{});
+};
 const tools=[{name:'devaiaye_catalog',description:'Small task-family index by default; bounded search/list, exact route and schema detail on demand. full=true is HIGH OUTPUT. No browser access.',inputSchema:catalogueInputSchema},{name:'devaiaye_schema',description:'Small index or one exact JSON input contract by unique bare name or qualified schema ID, including catalogue invoke.mcp.schemaId; full=true lists typed contracts when method is omitted. No browser action.',inputSchema:structuredClone(parityQuerySchema)},
  {name:'devaiaye_browser',description:'Existing Chrome session: attach, open or close an owned page, release a borrowed claim, run a dev method or detach. Await each ordinary call on the same session, even across tabs. Overlap returns SESSION_BUSY without dispatch. sessionStatus observes the original operation during a call. Separate sessions can overlap and may share profile and focus. Inspect actions with devaiaye_schema. Requires current authorization.',inputSchema:browserMcpInputSchema085()},
  {name:'devaiaye_artifact',description:'Read installed documentation with readGuide, or use local artifacts and explicitly selected browser diagnostics. Consult method schema: Lighthouse and heap capture contact an authorized provider and can affect it; offline analysis does not.',inputSchema:{type:'object',required:['method','request'],properties:{method:{enum:Object.keys(parityArtifactDispatch)},request:{type:'object'}},additionalProperties:false}}];
 tools.push({name:'devaiaye_result',description:'Retained output: show process retention usage (mode:stats), read original JSON chunks, inspect shape, select path/fields/filter with bounded paging, export complete JSON to explicit fresh local output, or release. No operation replay/browser call. Process-local 10-minute TTL. Queries parse the retained JSON locally; full original remains available.',inputSchema:resultToolSchema});
-tools.push({name:'devaiaye_update_status',description:'Read the cached product and dependency update status. No network or browser access.',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true,openWorldHint:false}});
+tools.push({name:'devaiaye_update_status',description:'Read cached product and dependency versions and notification decisions. No network or browser access.',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true,openWorldHint:false}});
 // Selection concerns delivery of this result only; methods still own acquisition limits.
 for(const tool of tools){tool.inputSchema.properties.delivery=resultDeliveryPolicySchema;tool.inputSchema.properties.conventions=conventionsSchema078;}
 const Ajv=req('ajv'),ajv=new Ajv({strict:false});const validators=new Map(tools.map(t=>[t.name,ajv.compile(t.inputSchema)]));
@@ -231,4 +241,15 @@ function closeProtocol067(failure,direction){
 const boundedOutput=createBoundedStdioOutput067(process.stdout,{maxPendingBytes:process.env.DEVAIAYE_MCP_OUTPUT_MAX_BYTES===undefined?4194304:Number(process.env.DEVAIAYE_MCP_OUTPUT_MAX_BYTES),maxPendingWrites:process.env.DEVAIAYE_MCP_OUTPUT_MAX_WRITES===undefined?256:Number(process.env.DEVAIAYE_MCP_OUTPUT_MAX_WRITES),onFailure:failure=>closeProtocol067(failure,'output')});
 const guardedInput=createStdioGuard066({maxDepth:72,stopOnReject:true,validateMessage:value=>JSONRPCMessageSchema.parse(value),onReject:failure=>closeProtocol067(failure,'input')});
 process.stdin.pipe(guardedInput);
-await server.connect(new StdioServerTransport(guardedInput,boundedOutput,{maxBufferSize:16777216}));
+// The client can wait indefinitely before initialization. Read the notification
+// policy when replying, not when the server process starts.
+const transport=new StdioServerTransport(guardedInput,boundedOutput,{maxBufferSize:16777216});
+const send=transport.send.bind(transport);
+transport.send=async (message,...args)=>{
+ if(message.result?.serverInfo?.name==='devaiaye' && message.result.protocolVersion){
+  updateNotice=await startup({protocol:true}).catch(()=>null);
+  if(updateNotice)message={...message,result:{...message.result,instructions:updateNotice.note}};
+ }
+ return send(message,...args);
+};
+await server.connect(transport);

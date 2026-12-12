@@ -102,16 +102,22 @@ export async function lock(dir, work) {
     'release-maintenance-lock'
   );
 }
-export function updateLockOwner(owner){
-  if(!owner||owner.host!==os.hostname()||!Number.isSafeInteger(owner.pid)||owner.pid<=0||owner.pid>2147483647||
-     typeof owner.since!=='string'||!Number.isFinite(Date.parse(owner.since)))
-    return {state:'unverified',reason:'local-owner-identity-unavailable'};
-  try{
-    process.kill(owner.pid,0);
-    return {state:'pid-present',reason:'existence-only-process-identity-not-verified'};
-  }catch(error){
-    if(error.code==='ESRCH')return {state:'pid-absent',reason:'local-recorded-pid-not-found'};
-    return {state:'unverified',reason:'local-process-observation-unavailable'};
+export function updateLockOwner(owner) {
+  const machine = os.hostname();
+  const local = owner?.host === machine || (process.platform === 'win32' &&
+    typeof owner?.host === 'string' && /^[A-Za-z0-9._-]+$/.test(owner.host) &&
+    owner.host.toLowerCase() === machine.toLowerCase());
+  if (!local || !Number.isSafeInteger(owner.pid) ||
+      owner.pid <= 0 || owner.pid > 2147483647 || typeof owner.since !== 'string' ||
+      !Number.isFinite(Date.parse(owner.since)))
+    return { state: 'unverified', reason: 'local-owner-identity-unavailable' };
+  try {
+    process.kill(owner.pid, 0); // Existence probe only. No signal is delivered.
+    return { state: 'pid-present', reason: 'existence-only-process-identity-not-verified' };
+  } catch (error) {
+    return error.code === 'ESRCH'
+      ? { state: 'pid-absent', reason: 'local-recorded-pid-not-found' }
+      : { state: 'unverified', reason: 'local-process-observation-unavailable' };
   }
 }
 export function stateBase() {

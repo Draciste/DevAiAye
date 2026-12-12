@@ -49,17 +49,44 @@ test('numeric CLI requires operands and refuses lossy decimals before comparison
  const dir=await mkdtemp(join(tmpdir(),'devaiaye č '));
  t.after(()=>rm(dir,{recursive:true,force:true}));
  const call=(...args)=>spawnSync(process.execPath,[fileURLToPath(new URL('../bin/devaiaye.mjs',import.meta.url)),...args],
-  {cwd:dir,env:{...process.env,DEVAIAYE_UPDATE_MODE:'manual'},encoding:'utf8'});
+  {cwd:dir,env:{...process.env,DEVAIAYE_UPDATE_MODE:'manual'},encoding:'utf8',timeout:15000});
  assert.equal(call('update','--help').status,0);
- assert.notEqual(call('numeric','compare').status,0);
+ const missing=call('numeric','compare');
+ assert.ifError(missing.error);
+ assert.ok(Number.isInteger(missing.status)&&missing.status!==0);
+ assert.match(missing.stdout+missing.stderr,/request-file/);
  const f=join(dir,'request.json');
  for(const [expected,actual,ok] of [['1.00000000000000001','1'],['1e-400','0'],['9007199254740993','9007199254740992'],['null','null'],['[]','[]'],['1.00','1',true],['0','0',true]]){
   await writeFile(f,'{"expected":'+expected+',"actual":'+actual+'}');
   const x=call('numeric','compare','--request-file',f);
+  assert.ifError(x.error);
   assert.ok(Number.isInteger(x.status));
   assert.equal(x.status===0,!!ok,expected+' '+x.stderr);
  }
- assert.throws(()=>compareNumericValues(1,1,{expectedUnit:'USD'}));
+ for(const [expected,actual,options,equal,path,reason] of [
+  [1,1,{},true],[1,2,{},false,'$','outside tolerance'],
+  [0,0.5,{absolute:0.5},true],[0,0.501,{absolute:0.5},false,'$','outside tolerance'],
+  [9,10,{relative:0.1},true],[8,10,{relative:0.1},false,'$','outside tolerance'],
+  [1,1,{expectedUnits:'EUR',actualUnits:'CZK'},false,'units','unit mismatch'],
+  [[[5,6]],[[5,7]],{},false,'$[0][1]','outside tolerance'],
+  [[5],[5,6],{},false,'$','dimension mismatch']
+ ]){
+  await writeFile(f,JSON.stringify({expected,actual,options}));
+  const r=call('numeric','compare','--request-file',f);
+  assert.ifError(r.error);
+  assert.equal(r.status,0,r.stderr);
+  const out=JSON.parse(r.stdout);
+  assert.equal(out.ok,true);
+  assert.equal(out.result.equal,equal);
+  assert.deepEqual(out.result.differences.map(x=>[x.path,x.reason]),equal?[]:[[path,reason]]);
+ }
+ for(const rows of [[],[{id:1},{id:2}]]){
+  const window={rows,start:0,end:0,revision:'a'};
+  assert.ok(analyzeVirtualWindows([window]).issues.some(x=>x.reason.includes('row count')));
+  assert.deepEqual(analyzeVirtualWindows([window],{boundsMode:'sparse'}).issues,[]);
+ }
+ assert.throws(()=>analyzeVirtualWindows([],{boundsMode:'spares'}),/bounds mode/);
+ assert.throws(()=>compareNumericValues(1,1,{expectedUnit:'USD'}),/Invalid numeric options/);
 });
 test('late observations, unknown indices and revisited virtual windows are distinct',async()=>{
  for(let atMs=0;atMs<30;atMs++){
@@ -76,9 +103,34 @@ test('late observations, unknown indices and revisited virtual windows are disti
  assert.ok(analyzeVirtualWindows([win(0,0,'a'),win(1,1,'b'),win(2,2,'a')]).issues.some(x=>x.reason==='revisited window'));
 });
 test('an OAI record must answer the echoed identifier and a malformed token cannot mean end',()=>{
- const envelope=(body,verb='GetRecord',id='A')=>inspectOaiPmh('<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/"><responseDate>2026-03-29T01:00:00Z</responseDate><request verb="'+verb+'" identifier="'+id+'" metadataPrefix="oai_dc">https://example.test/</request><'+verb+'>'+body+'</'+verb+'></OAI-PMH>');
+ const envelope=(body,verb='GetRecord',id='A',attrs=verb==='GetRecord'?'identifier="'+id+'" metadataPrefix="oai_dc"':'resumptionToken="prior"',url='https://example.test/')=>
+  inspectOaiPmh('<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/"><responseDate>2026-03-29T01:00:00Z</responseDate><request verb="'+verb+'" '+attrs+'>'+url+'</request><'+verb+'>'+body+'</'+verb+'></OAI-PMH>');
  const record='<record><header><identifier>A</identifier><datestamp>2024-02-29</datestamp></header><metadata><m:x xmlns:m="urn:example"/></metadata></record>';
  assert.equal(envelope(record).recordEvidence.usableActive,1);
+ for(const [attrs,url,state] of [
+  ['identifier="A"',undefined,'missing-metadata-prefix'],
+  ['identifier="A" metadataPrefix=""',undefined,'empty-metadata-prefix'],
+  [undefined,'','invalid-endpoint'],[undefined,'https://example.test/?metadataPrefix=mods','request-conflict']
+ ]){
+  const result=envelope(record,'GetRecord','A',attrs,url);
+  assert.equal(result.requestEvidence.state,state);
+  assert.equal(result.recordEvidence.usableActive,0);
+ }
+ assert.equal(envelope(record,'GetRecord','A','identifier="A"','https://example.test/?metadataPrefix=mods').recordEvidence.usableActive,1);
+ for(const attrs of ['identifier="A" metadataPrefix="oai_dc"','resumptionToken="prior" metadataPrefix="oai_dc"'])
+  assert.equal(envelope(record,'ListRecords','',attrs).recordEvidence.usableActive,0);
+ for(const [suffix,expected] of [
+  ['from="2024-02-29" until="2024-03-01" set="one:two"','arguments-observed'],
+  ['from="2023-02-29"','invalid-date-range'],['from="2024-02-29" until="2024-02-28"','invalid-date-range'],
+  ['from="2024-02-29" until="2024-03-01T10:00:00Z"','invalid-date-range'],['set="one::two"','invalid-set']
+ ]){
+  const res=envelope(record,'ListRecords','','metadataPrefix="oai_dc" '+suffix);
+  assert.equal(res.requestEvidence.state,expected);
+  assert.equal(res.recordEvidence.usableActive,expected==='arguments-observed'?1:0);
+ }
+ const estimate=envelope(record+'<resumptionToken cursor="2" completeListSize="2">keep</resumptionToken>','ListRecords');
+ assert.equal(estimate.continuation.state,'single-observed');
+ assert.equal(estimate.continuation.sizeWarning,'page-inconsistent-with-size-estimate');
  for(const x of [envelope(record,'GetRecord','B'),envelope(record+record),envelope(record.replace(' xmlns:m="urn:example"',''))])assert.equal(x.recordEvidence.usableActive,0);
  assert.equal(envelope(record+'<resumptionToken><x>more</x></resumptionToken>','ListRecords').continuation.state,'invalid');
  assert.equal(envelope(record+'<resumptionToken/>','ListRecords').continuation.state,'empty');
@@ -89,15 +141,24 @@ test('an OAI record must answer the echoed identifier and a malformed token cann
 test('currency decimal conventions and interrupted numbers remain distinct',()=>{
  const amount=(text,locale)=>priceCandidates({state:'observed',source:'rendered-text',text},locale).candidates[0]?.amount;
  assert.equal(Number(amount(new Intl.NumberFormat('fr-CH',{style:'currency',currency:'KWD',currencyDisplay:'code'}).format(1.234),'fr-CH')),1.234);
- for(const c of ['\u200B','\u200F','\u00AD','\u2060','\u200D','\u034F'])assert.equal(amount('1'+c+'500 Kč','cs-CZ'),undefined);
+ for(const c of ['\u200B','\u200F','\u00AD','\u2060','\u200D','\u034F','\u0301','\u2028','\u2029','\v','\u0085'])assert.equal(amount('1'+c+'500 Kč','cs-CZ'),undefined);
+ for(const text of ['1/2 Kč','1⁄2 Kč','1∕2 Kč','1÷2 Kč','5× 100 Kč','2 + 500 Kč','CZK 5 × 2','2 / CZK 5']){
+  const p=priceCandidates({state:'observed',source:'rendered-text',text},'cs-CZ');
+  assert.equal(p.reason,'numeric-expression',text);
+  assert.deepEqual(p.candidates,[]);
+ }
+ for(const locale of ['mr-IN','hi-IN','en-US','cs-CZ'])for(const currency of ['EUR','CZK','KWD','JPY']){
+  const text=new Intl.NumberFormat(locale,{style:'currency',currency,currencyDisplay:'code'}).format(1234567);
+  assert.equal(Number(amount(text,locale)),1234567,text);
+ }
  assert.equal(Number(amount('1\u00a0500 Kč','cs-CZ')),1500);
  const c=priceCandidates({state:'observed',text:'(1,25 $\u00a0US)',source:'rendered-text'},'fr-CA').candidates[0];
  assert.equal(c.qualifier,'parenthesized');
 });
-test('Chrome consumers distinguish composed order, closed text, retained control meaning and changed rows',async t=>{
+test('Chrome consumers distinguish composed order, closed text, retained control meaning and changed rows',{skip:process.env.DEVAIAYE_TEST_DISPOSABLE_CHROME!=='1',timeout:90000}, async t=>{
  const directory=await mkdtemp(join(tmpdir(),'devaiaye-offer-terms-'));
  t.after(()=>rm(directory,{recursive:true,force:true}));
- const browser=await require('playwright').chromium.launch({channel:'chrome',headless:true});
+ const browser=await require('playwright-core').chromium.launch({channel:'chrome',headless:true});
  t.after(()=>browser.close());
  const page=await browser.newPage();
  const address='https://offer.test/current';

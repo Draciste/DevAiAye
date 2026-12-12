@@ -48,7 +48,8 @@ class PublisherTests(unittest.TestCase):
             ("test (ubuntu-24.04, 22.19.0)", ("Test release with disposable Chrome",
                                              "Verify the packaged CLI at the minimum Node.js version")),
         ]
-        self.platform_jobs = [job(index, name, ("Verify the installed archive inventory", *steps))
+        self.platform_jobs = [job(index, name, ("Verify the installed archive inventory", "Test release identity and changed files",
+                                                     "Check the guide index against the extracted release", "Check release tag", *steps))
                               for index, (name, steps) in enumerate(required, 1)]
         self.jobs = {1: self.platform_jobs, 2: [self.job]}
         routes = {"commits/" + self.tag: {"sha": self.sha}, "actions/workflows/portability.yml": {"id": 42},
@@ -99,6 +100,17 @@ class PublisherTests(unittest.TestCase):
 
     def invoke(self):
         self.mod.publish_tested_run(self.tag, self.run_id)
+
+    def test_no_missing_skipped_or_duplicate_tag_step(self):
+        for job in self.platform_jobs:
+            original = job["steps"]
+            for index, step in enumerate(original):
+                for replacement in [[], [dict(step, conclusion="skipped")], [step, step]]:
+                    steps = original[:index] + replacement + original[index+1:]
+                    with self.subTest(job=job["name"], step=step["name"], count=len(replacement)), patch.dict(job, steps=steps):
+                        with self.assertRaisesRegex(ValueError, "platform matrix"):
+                            self.invoke()
+                        self.publish.assert_not_called()
 
     def test_release_link_destinations(self):
         for href in ["../FIELD100.md", "unknown.md", "#local", "/docs/extra.md"]:

@@ -22,7 +22,8 @@ import { codeDir, probeEntries, qualify, run } from './process.mjs';
 import { pathToFileURL } from 'node:url';
 import { windowsReplacementEvidence, withCleanup } from './diagnostics.mjs';
 import { announcement, execute, needsRefresh, parse, refresh, status } from './cli.mjs';
-import { cachedStatus } from './notice.mjs';
+import { cachedStatus, publish } from './notice.mjs';
+import { claim, notificationStatus, productOffer } from './decisions.mjs';
 import {
   atomic,
   compare,
@@ -46,7 +47,8 @@ async function temp(t) {
 }
 test('passive update status identifies an absent local lock owner without removing its lock',async t=>{
   const home=await temp(t);
-  const probe=spawnSync(process.execPath,['-p','process.pid'],{encoding:'utf8',windowsHide:true});
+  const probe=spawnSync(process.execPath,['-p','process.pid'],{encoding:'utf8',windowsHide:true,timeout:10000});
+  assert.ifError(probe.error);
   assert.equal(probe.status,0,probe.stderr);
   const owner={pid:Number(probe.stdout.trim()),host:os.hostname(),since:new Date(0).toISOString()};
   const file=path.join(home,'update.lock');
@@ -61,6 +63,36 @@ test('passive update status identifies an absent local lock owner without removi
   await writeFile(file,JSON.stringify(foreign));
   assert.equal((await status({...ctx,stateDir:home})).maintenanceOwner?.state,'unverified');
   assert.deepEqual(JSON.parse(await readFile(file,'utf8')),foreign);
+});
+test('an unresolved lock cannot be hidden by a cached success, null or PID reuse', async t => {
+  const dir = await temp(t);
+  const ctx = { stateDir: dir, root: dir, local: '0.3.9', managed: null, ownership: 'git' };
+  const file = path.join(dir, 'update.lock');
+  const observed = Date.now() - 3 * day;
+  const cache = { release: { value: { version: ctx.local }, at: observed } };
+  for (const [body, state] of [
+    ['null', 'unverified'], ['false', 'unverified'], ['{', 'unverified'],
+    [JSON.stringify({ host: 'elsewhere.invalid', pid: process.pid, since: new Date().toISOString() }), 'unverified'],
+    [JSON.stringify({ host: os.hostname(), pid: process.pid, since: new Date().toISOString() }), 'pid-present']
+  ]) {
+    await writeFile(file, body);
+    const result = await status(ctx, cache);
+    assert.equal(result.maintenanceOwner.state, state);
+    assert.equal(result.available, 'current');
+    assert.equal(result.passiveCheckBlock, 'maintenance-lock');
+    assert.equal(result.passiveRefreshEligible, false);
+    assert(result.releaseAgeMs >= 3 * day);
+    assert.equal(await readFile(file, 'utf8'), body);
+  }
+  await rm(file);
+  assert.equal((await status(ctx, cache)).maintenanceLock, null);
+  if (process.platform === 'win32' && /^[A-Za-z0-9._-]+$/.test(os.hostname())) {
+    const owner = { host: os.hostname().toUpperCase(), pid: process.pid, since: new Date().toISOString() };
+    await writeFile(file, JSON.stringify(owner));
+    assert.equal((await status(ctx, cache)).maintenanceOwner.state, 'pid-present');
+    await assert.rejects(lock(dir, () => assert.fail('same PID bypassed the writer')),
+      e => e.code === 'UPDATE_LOCKED' && e.ownerObservation.state === 'pid-present');
+  }
 });
 const reported = (version) => ({
   tag_name: 'v' + version,
@@ -811,6 +843,132 @@ test(
     assert((await activate(home, '0.3.2', { stage, smoke: goodSmoke })).health.ok);
   }
 );
+async function offerFixture(t) {
+  const modeKey=product.name.toUpperCase()+'_UPDATE_MODE', inherited=process.env[modeKey];
+  delete process.env[modeKey];
+  t.after(()=>{if(inherited===undefined)delete process.env[modeKey];else process.env[modeKey]=inherited;});
+  const home = await fixtureHome(t), local = '1.2.3', root = path.join(home, 'releases', local);
+  await atomic(path.join(root, product.meta), {version:local});
+  await atomic(path.join(home, 'managed.json'), {schema:1,repository:product.repo,active:local,previous:null});
+  const ctx = await context(root, home);
+  const run = (...args) => execute(args, root, home);
+  async function put(version='1.2.4', value=[]) {
+    const at = Date.now();
+    await atomic(path.join(ctx.stateDir, 'cache.json'), {
+      release: {at, checked:at, value:readRelease(reported(version))},
+      dependencies: {at, checked:at, value}
+    });
+  }
+  await put();
+  return {ctx, run, put};
+}
+test('skip targets only one release and component, even across a pin, refresh or restart', async t => {
+  const {ctx, run, put} = await offerFixture(t);
+  const components = ['@vendor/část', 'name with spaces'].map(name=>({name,installed:'1.2.3',latest:'1.2.4'}));
+  await put('1.2.4', components);
+  await run('skip','--version','1.2.4');
+  await run('skip','--version','1.2.4','--dependency',components[0].name);
+  const info = await run('status');
+  assert.equal(info.available,'newer');
+  assert.equal(info.mode,'notify');
+  assert.equal(info.pin,null);
+  assert.equal(info.notifications.filter(x=>x.state==='skipped').length,2);
+  assert.match(announcement(info),/name with spaces/);
+  assert.doesNotMatch(announcement(info),/is available|část/);
+  await run('configure','--mode','auto','--pin','1.2.4');
+  await put('1.2.5', components.map(r=>({...r, latest:'1.2.5'})));
+  const newer = await run('status');
+  assert.match(announcement(newer),/1\.2\.5 is available/);
+  assert.match(announcement(newer),/část 1\.2\.5/);
+  assert.equal(newer.notifications.length,3);
+  assert.equal(newer.automaticHold,'skipped');
+  assert.equal((await run('tick')).automaticHold,'skipped');
+  await assert.rejects(run('skip','--version','1.2.4'), /matching offer/);
+  await run('remind','--version','1.2.4');
+  assert.equal((await run('status')).automaticHold,null);
+  await run('configure','--unpin');
+  await run('skip','--version','1.2.5');
+  assert.equal((await run('plan')).automaticSeries,false);
+  assert.equal((await run('tick')).automaticHold,'skipped');
+  assert.equal((await marker(ctx.managed)).active,'1.2.3');
+});
+test('snooze expires at the precise UTC millisecond, rearms a shown notice and never hides another version', async t => {
+  const {ctx, run, put} = await offerFixture(t);
+  const item = productOffer('1.2.4');
+  const sent = [];
+  await publish(ctx,await run('status'),message=>sent.push(message));
+  assert.equal((await run('status')).notifications[0].state,'announced');
+  await run('configure','--mode','auto');
+  const before = Date.now();
+  const result = await run('snooze','--hours','24','--version','1.2.4');
+  assert(result.until >= before+day && result.until <= Date.now()+day);
+  assert.equal((await run('tick')).automaticHold,'snoozed');
+  const view = now => notificationStatus(ctx,[item],'1.2.4',now);
+  assert.equal((await view(result.until-1)).notifications[0].state,'snoozed');
+  const atExpiry = await view(result.until);
+  assert.equal(atExpiry.notifications[0].state,'ready');
+  assert.equal(atExpiry.automaticHold,null);
+  const state = {...await run('status'),...atExpiry};
+  await publish(ctx,state,message=>sent.push(message),null,()=>result.until);
+  await publish(ctx,state,message=>sent.push(message),null,()=>result.until);
+  assert.equal(sent.length,2);
+  await put('1.2.5');
+  assert.match(announcement(await run('status')),/1\.2\.5 is available/);
+  await put();
+  await run('remind','--version','1.2.4');
+  assert.equal((await run('status')).notifications[0].state,'ready');
+});
+test('transport filtering, delivery failure, competing clients and unrelated dependency changes', async t => {
+  const {ctx, run, put} = await offerFixture(t);
+  const state = await run('status');
+  // A crash between reserving a channel and handing off to it leaves no permanent receipt.
+  assert.equal((await claim(ctx,state.notifications,Date.now()-180000)).length,1);
+  assert.equal((await run('status')).notifications[0].state,'ready');
+  await publish(ctx,state,()=>false);
+  await assert.rejects(publish(ctx,state,()=>{throw Error('delivery failed')}), /delivery failed/);
+  assert.equal((await run('status')).notifications[0].state,'ready');
+  const sent = [];
+  await Promise.all([1,2,3].map(()=>publish(ctx,state,message=>sent.push(message))));
+  assert.equal(sent.length,1);
+  await put('1.2.4',[{name:'first',installed:'1.0.0',latest:'1.0.1'}]);
+  await publish(ctx,await run('status'),message=>sent.push(message));
+  assert.match(sent[1],/first 1\.0\.1/);
+  assert.doesNotMatch(sent[1],/is available/);
+  await put('1.2.4',[{name:'second',installed:'1.0.0',latest:'1.0.1'},{name:'first',installed:'1.0.0',latest:'1.0.1'}]);
+  const changed=announcement(await run('status'));
+  assert.match(changed,/second/);
+  assert.doesNotMatch(changed,/is available|first/);
+  await run('skip','--version','1.2.4');
+  assert.match(announcement({...await run('status'),lastInstallation:{state:'failed'}}),/last installation attempt failed/);
+});
+test('reject ambiguous choices, stale targets and corrupt policy without changing settings or auto-installing', async t => {
+  const {ctx, run, put} = await offerFixture(t);
+  for (const hours of [undefined,'0','-1','1.5','1e2','8761','NaN','１','1h']) {
+    await assert.rejects(run('snooze','--version','1.2.4','--hours',hours));
+  }
+  for(const args of [['skip'],['skip','--version','01.2.4'],['skip','--version','1.2.4','--version','1.2.5'],
+      ['remind','--version','1.2.9'],['skip','--version','1.2.4','--dependency','unknown'],
+      ['skip','--version','1.2.4','--hours','4']]) await assert.rejects(run(...args));
+  assert.equal((await run('status')).notifications[0].state,'ready');
+  assert.equal((await run('--help')).default,'notify');
+  for(const name of ['skip','snooze','remind']) {
+    assert.ok((await run('help')).commands[name].includes('version'));
+    assert.ok((await run('help')).commands[name].includes('dependency'));
+  }
+  const artifact='ffmpeg-n9.1-34-abc-win64-gpl-9.1.zip';
+  await put('1.2.4',[{name:'ffmpeg',owner:'release media toolchain',newer:true,
+    latest:artifact,installedBuild:'ffmpeg-n9.1-33-abc-win64-gpl-9.1.zip'}]);
+  await run('skip','--dependency','ffmpeg','--version',artifact);
+  assert.doesNotMatch(announcement(await run('status')),/ffmpeg/);
+  await run('configure','--mode','auto');
+  const file=path.join(ctx.stateDir,'notifications.json');
+  await writeFile(file,'{"entries":');
+  assert.equal((await run('tick')).automaticHold,'invalid-notifications');
+  assert.match(announcement(await run('status')),/notifications\.json/);
+  await assert.rejects(run('skip','--version','1.2.4'));
+  assert.equal(await readFile(file,'utf8'),'{"entries":');
+  assert.equal((await run('status')).mode,'auto');
+});
 test('normal CLI shows cached notice once; a running MCP receives a later version', async (t) => {
   const dir = await temp(t),
     key = product.name.toUpperCase() + '_UPDATE_DIR',
@@ -844,8 +1002,12 @@ test('normal CLI shows cached notice once; a running MCP receives a later versio
       child.once('error', reject);
       child.once('close', (code) => (code === 0 ? resolve(err) : reject(Error(err))));
     });
-  assert.match(await normal(), /60\.0\.0 is available/);
+  const first = await normal();
+  assert.match(first, /60\.0\.0 is available/);
+  assert.match(first, /skip or snooze only this version/);
   assert.doesNotMatch(await normal(), /60\.0\.0 is available/);
+  await execute(['skip','--version','60.0.0']);
+  assert.equal((await status(ctx)).notifications[0].state, 'skipped');
   const c = spawn(process.execPath, [path.join(source, product.mcp)], {
     env: childEnv,
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -873,7 +1035,7 @@ test('normal CLI shows cached notice once; a running MCP receives a later versio
         try {
           const r = JSON.parse(line);
           if (r.id === 1) {
-            assert.match(r.result.instructions, /60\.0\.0/);
+            assert.doesNotMatch(r.result.instructions ?? '', /60\.0\.0/);
             assert(r.result.capabilities.logging);
             send({ method: 'notifications/initialized' });
             send({
@@ -887,6 +1049,7 @@ test('normal CLI shows cached notice once; a running MCP receives a later versio
           } else if (r.id === 2) {
             assert(!r.result.isError);
             assert.match(JSON.stringify(r.result.content), /60\.0\.0/);
+            assert.match(JSON.stringify(r.result.content), /skipped/);
             initialized = true;
             atomic(file, cached('60.0.1')).catch(finish);
           } else if (
@@ -916,6 +1079,48 @@ test('normal CLI shows cached notice once; a running MCP receives a later versio
     else c.once('exit', resolve);
   });
   assert.equal((await settings(ctx)).mode, 'notify');
+  assert.doesNotMatch(await normal(), /60\.0\.1 is available/);
+  await atomic(file, cached('60.0.2'));
+  assert.match(await normal(), /60\.0\.2 is available/);
+  // Import the real server, wait for registration, then change the policy
+  // before the client requests its initialization message.
+  for(const [version,skip] of [['60.0.3',true],['60.0.4',false]]){
+    await atomic(file,cached(version));
+    const child=spawn(process.execPath,['--input-type=module','-e',
+      "await import(process.argv[1]);console.log('server-ready')",
+      pathToFileURL(path.join(source,product.mcp)).href],
+      {env:childEnv,stdio:['pipe','pipe','pipe'],windowsHide:true,timeout:15000});
+    child.stderr.resume();
+    child.stdin.on('error',()=>{});
+    try{
+      const answer=await new Promise((resolve,reject)=>{
+        let buffered='';
+        child.once('error',reject);
+        child.once('exit',(code,signal)=>reject(Error('MCP initialization ended early '+code+' '+signal)));
+        child.stdout.setEncoding('utf8');
+        child.stdout.on('data',chunk=>{
+          buffered+=chunk;
+          for(let end;(end=buffered.indexOf('\n'))>=0;){
+            const line=buffered.slice(0,end).trim();
+            buffered=buffered.slice(end+1);
+            if(line==='server-ready'){
+              const change=skip?execute(['skip','--version',version]):Promise.resolve();
+              change.then(()=>child.stdin.write(JSON.stringify({jsonrpc:'2.0',id:1,method:'initialize',
+                params:{protocolVersion:'2025-11-25',clientInfo:{name:'late-client',version:'1'},capabilities:{}}})+'\n')).catch(reject);
+            }else{
+              try{resolve(JSON.parse(line));}catch(e){reject(e);}
+            }
+          }
+        });
+      });
+      assert.equal(answer.id,1);
+      assert.equal(answer.result.serverInfo.name,product.mcpName);
+      assert.equal((answer.result.instructions??'').includes(version),!skip);
+    }finally{
+      if(child.exitCode===null&&child.signalCode===null)
+        await new Promise(done=>{child.once('exit',done);child.kill();});
+    }
+  }
 });
 test('unmanaged copies cannot enable auto, alter shipped files or roll back', async (t) => {
   const root = await temp(t);
@@ -988,4 +1193,26 @@ test('malformed nested dependency cache preserves a valid release observation', 
   const rebuilt = await refresh(ctx, {scope: 'dependencies', now, inventory: async () => []});
   assert.equal(rebuilt.cacheDiagnostic, undefined);
   assert.deepEqual((await status(ctx)).dependencies, []);
+});
+
+test('notification handoff rechecks a pending skip, delay or reminder independently per offer', async t=>{
+  const {ctx,run,put}=await offerFixture(t);
+  const sent=[];
+  for(const action of ['skip','snooze','remind']){
+    const ready=await run('status');
+    await run(action,'--version','1.2.4',...(action==='snooze'?['--hours','1']:[]));
+    await publish(ctx,ready,n=>sent.push(n));
+    assert.deepEqual(sent,[]);
+    await run('remind','--version','1.2.4');
+  }
+  await put('1.2.4',[{name:'other',installed:'1.0.0',latest:'2.0.0'}]);
+  const stale=await run('status');
+  await run('skip','--version','1.2.4');
+  await publish(ctx,stale,n=>sent.push(n));
+  assert.equal(sent.length,1);
+  assert.match(sent[0],/other 2/);
+  assert.doesNotMatch(sent[0],/1\.2\.4/);
+  await put('1.2.5');
+  await publish(ctx,await run('status'),n=>sent.push(n));
+  assert.match(sent[1],/1\.2\.5/);
 });

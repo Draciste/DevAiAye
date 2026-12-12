@@ -48,6 +48,37 @@ function declaredVerb(request){
   requestVerbSource:attribute!==undefined?'attribute':query?.length?'echoed-url-query':'not-observed'};
 }
 
+// Check the arguments that bind the response to its request. Metadata schema
+// conformance and repository completeness remain separate, unverified claims.
+function recordRequest(request,verb){
+ const address=protocolText(request);
+ let url;
+ try{if(address.length<=4096)url=new URL(address);}catch{}
+ if(!url||!['https:','http:'].includes(url.protocol)||!url.hostname||url.hash||url.username||url.password)
+  return {state:'invalid-endpoint'};
+ const params={};
+ for(const name of ['identifier','metadataPrefix','resumptionToken','from','until','set']){
+  const attribute=request.attributes['@_'+name],values=url.searchParams.getAll(name);
+  if(values.length>1||values.length===1&&attribute!==undefined&&values[0]!==attribute)
+   return {state:'request-conflict',argument:name};
+  const value=attribute??values[0];
+  if(value!==undefined)params[name]=value;
+ }
+ if(verb!=='GetRecord'&&Object.hasOwn(params,'resumptionToken'))
+  return {state:Object.keys(params).length===1&&params.resumptionToken.trim()?'resumed':'invalid-resumption'};
+ if(verb==='GetRecord'&&Object.keys(params).some(k=>!['identifier','metadataPrefix'].includes(k))||
+    verb!=='GetRecord'&&Object.hasOwn(params,'identifier'))return {state:'unexpected-argument'};
+ if(verb==='GetRecord'&&!/^\S+$/u.test(params.identifier??''))return {state:'identifier-missing'};
+ if(['from','until'].some(k=>k in params&&!validDatestamp(params[k]))||
+    params.from&&params.until&&(params.from.length!==params.until.length||params.from>params.until))
+  return {state:'invalid-date-range'};
+ if('set' in params&&!/^[a-zA-Z0-9_!~*'().-]+(?::[a-zA-Z0-9_!~*'().-]+)*$/.test(params.set))
+  return {state:'invalid-set'};
+ if(!params.metadataPrefix)return {state:params.metadataPrefix===undefined?'missing-metadata-prefix':'empty-metadata-prefix'};
+ if(!/^[a-zA-Z0-9_!~*'().-]+$/.test(params.metadataPrefix))return {state:'invalid-metadata-prefix'};
+ return {state:'arguments-observed'};
+}
+
 export function inspectOaiPmh(text){
  const result={kind:'oai-pmh',state:'unverified',limits:'Envelope evidence from these local bytes only. No schema validation, server completion, authorization or repository coverage is established.'};
  let xml;
@@ -99,6 +130,16 @@ export function inspectOaiPmh(text){
    if(typeof value==='string'&&value.length<=64) (continuation.declaredAttributes??={})[name]=value;
   }
  }
+ const requestEvidence=['GetRecord','ListRecords','ListIdentifiers'].includes(requestVerb)?
+  recordRequest(requests[0],requestVerb):null;
+ if(continuation.state==='empty'&&requestEvidence?.state==='arguments-observed')
+  continuation.warning='empty-token-on-initial-page';
+ const {cursor,completeListSize}=continuation.declaredAttributes??{};
+ if(!tokenInvalid&&tokens.length===1&&cursor!==undefined&&completeListSize!==undefined){
+  const count=BigInt(cursor)+BigInt(selected.length),estimated=BigInt(completeListSize);
+  if(count>estimated||hasToken&&count===estimated)
+   continuation.sizeWarning='page-inconsistent-with-size-estimate';
+ }
  let recordStatus,recordEvidence,recordBinding;
  let requestedId;
  if(requestVerb==='GetRecord'){
@@ -135,11 +176,11 @@ export function inspectOaiPmh(text){
    if(identity&&recordBinding==='unverified')recordBinding=protocolText(ids[0])===requestedId?'matched':'identifier-mismatch';
    if(identity)recordEvidence.identityObserved++;
    if(metadataObserved)recordEvidence.metadataObserved++;
-   if(declaration==='active'&&identity&&(!recordBinding||recordBinding==='matched')&&(!recordEvidence.metadataExpected||metadataObserved))recordEvidence.usableActive++;
+   if(['arguments-observed','resumed'].includes(requestEvidence.state)&&declaration==='active'&&identity&&(!recordBinding||recordBinding==='matched')&&(!recordEvidence.metadataExpected||metadataObserved))recordEvidence.usableActive++;
    recordStatus[identity?declaration:'unverified']++;
   }
  }
  return {...result,state:'operation-envelope-observed',...binding,
   ...(itemName?{observedItems:selected.length}:{}),...(recordStatus?{recordStatus,recordEvidence}:{}),
-  ...(recordBinding?{recordBinding}:{}),continuationDeclared:hasToken,continuation};
+  ...(recordBinding?{recordBinding}:{}),...(requestEvidence?{requestEvidence}:{}),continuationDeclared:hasToken,continuation};
 }

@@ -10,6 +10,53 @@ node bin/devaiaye.mjs update plan
 
 `status` reads the last observation offline. `check --only product` and `check --only dependencies` select a scope. Results are JSON and include the installed version, source of an observation, available version, timestamp and errors. A failed refresh retains the last successful observation. Use `--fresh` to bypass normal expiry. Rate-limit backoff still applies. Routine checks normally run at most once per day for the product and once a week for dependencies, per installation. The CLI writes notices to stderr and keeps stdout for results. MCP supplies cached notices at initialize, fresh notices through protocol logging and a read-only `devaiaye_update_status` tool.
 
+## Respond to one offer
+
+In the default `notify` mode, pass the user the product or component name,
+installed version, offered version and installation route. Keep working if
+no choice is made. Use the normal installation owner for an approved update.
+For a managed copy, review the plan before running
+`node launch.mjs update apply --version X.Y.Z`. Explicit installation still
+checks pins and release integrity.
+
+Read `update status` first. Use the exact `version` from an entry in
+`notifications`. For a dependency also copy its exact `name`, including
+any package scope, and quote names with spaces. Keep these values as separate
+arguments. Replace the placeholders below before running the commands.
+
+```text
+node bin/devaiaye.mjs update skip --version X.Y.Z
+node bin/devaiaye.mjs update snooze --version X.Y.Z --hours 24
+node bin/devaiaye.mjs update remind --version X.Y.Z
+node bin/devaiaye.mjs update skip --dependency "COMPONENT" --version OFFERED_VERSION
+```
+
+For a managed installation, replace `node bin/devaiaye.mjs` with
+`node launch.mjs` in the managed home. Use the CLI for decisions.
+The MCP status tool is read-only.
+
+- `skip` suppresses just this offer. The next detected version is eligible
+  immediately, even when the previous offer was skipped.
+- `snooze` delays this offer for 1 to 8760 whole hours. `until` is an absolute
+  timestamp in Unix milliseconds. A running MCP monitor can remind on expiry.
+  Otherwise the reminder waits for a normal invocation. There is no timer service.
+- `remind` clears the decision and re-arms a notice for that version. It does
+  not fetch, install or roll back software. All three commands accept
+  `--dependency`. A changed offer cannot silently retarget a skip or snooze.
+- A product skip or snooze also holds automatic application of that exact
+  version, including a pinned target. Check `automaticHold` in the plan.
+  A dependency decision only affects notices. Use `update configure --mode manual`
+  only for a request to stop all passive checks and notifications.
+
+The CLI and MCP share per-installation receipts across restarts. A change to
+one component does not re-announce the others. Status still lists available
+offers as `ready`, `announced`, `skipped` or `snoozed`. An announcement
+records handoff to a client, not confirmation that a person read it. On
+migration from the old combined notices, an offer may be announced once again.
+If `notificationDiagnostic` reports invalid decisions, automatic application
+pauses. Inspect and back up `notifications.json` in the maintenance directory
+before repairing it. Removing it resets all explicit notification choices.
+
 ## Select an update policy
 
 ```text
@@ -100,3 +147,19 @@ before sending the call, then verifies the product and version in its reply.
 Before the first selection, a staged release can return its identity with
 `clientObservation.selection: "no-active-release"`. The installer verifies
 the selected CLI and MCP again through the stable launcher.
+
+## Check a quiet updater
+
+`passiveChecksEnabled` describes policy. `passiveRefreshEligible` means that at
+the observation time a refresh was due, allowed and unblocked. It does not
+confirm a worker started. `available: current` compares the last recorded release.
+Check `lastSuccess`, `releaseAgeMs` (null when unknown or in the future),
+`releaseError` and `passiveCheckBlock` before trusting its freshness.
+
+An unreadable lock still blocks a writer. `maintenanceOwner` reports a local
+PID observation only. A matching PID may have been reused and a missing PID
+does not authorize automatic cleanup. Confirm the host, actual writer, pending
+switches and last installation receipt. If interrupted, retain the exact
+unchanged lock as a backup once no writer is active. Verify a pending switch
+first. Then run `update check --only product --fresh` and check the new
+successful timestamp and lock release. Never clear a lock based on age alone.

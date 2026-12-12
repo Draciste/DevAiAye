@@ -11,7 +11,13 @@ from pathlib import Path
 REPO = "Draciste/DevAiAye"
 
 # Release requirements are independent of the workflow job inventory.
-FULL_SUITE = ("Verify the installed archive inventory", "Test release with disposable Chrome")
+FULL_SUITE = (
+    "Verify the installed archive inventory",
+    "Test release identity and changed files",
+    "Check the guide index against the extracted release",
+    "Check release tag",
+    "Test release with disposable Chrome",
+)
 REQUIRED_PLATFORM_STEPS = {
     "test (ubuntu-24.04, 26)": FULL_SUITE,
     "test (macos-26, 26)": FULL_SUITE,

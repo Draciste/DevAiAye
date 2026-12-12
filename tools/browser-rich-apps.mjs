@@ -142,7 +142,9 @@ export function compareNumericValues(expected,actual,options={}){
  if(!Number.isFinite(absolute)||absolute<0||!Number.isFinite(relative)||relative<0)throw Error('Invalid tolerances');const differences=[];const walk=(a,b,p)=>{if(Array.isArray(a)||Array.isArray(b)){if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length){differences.push({path:p,reason:'dimension mismatch'});return;}for(let i=0;i<a.length;i++)walk(a[i],b[i],p+'['+i+']');return;}if(typeof a!==typeof b){differences.push({path:p,reason:'type mismatch'});return;}if(typeof a==='number'){if(Number.isNaN(a)&&Number.isNaN(b))return;if(!Number.isFinite(a)||!Number.isFinite(b)){if(!Object.is(a,b))differences.push({path:p,reason:'nonfinite mismatch'});return;}if(Number.isInteger(a)&&!Number.isSafeInteger(a)||Number.isInteger(b)&&!Number.isSafeInteger(b)){differences.push({path:p,reason:'unsafe integer; use bigint or decimal strings'});return;}const delta=Math.abs(a-b),threshold=absolute+relative*Math.max(Math.abs(a),Math.abs(b));if(delta>threshold)differences.push({path:p,reason:'outside tolerance',delta,threshold});return;}if(!Object.is(a,b))differences.push({path:p,reason:'exact mismatch'});};walk(expected,actual,'$');if(expectedUnits!==actualUnits)differences.push({path:'units',reason:'unit mismatch'});return {equal:differences.length===0,differences,absolute,relative,units:{expected:expectedUnits,actual:actualUnits},meaning:'Comparison only; no independent scientific correctness or implicit unit conversion'};
 }
 export function analyzeVirtualWindows(windows,options={}){
- numericOptions(options,['idKey','revisionKey']);
+ numericOptions(options,['idKey','revisionKey','boundsMode']);
+ const {boundsMode='contiguous'}=options;
+ if(!['contiguous','sparse'].includes(boundsMode))throw Error('Invalid virtual bounds mode');
  const {idKey='id',revisionKey='revision'}=options;
  if([idKey,revisionKey].some(k=>typeof k!=='string'||!k.trim()))throw Error('Invalid virtual window key');
  if(!Array.isArray(windows)||windows.length>1000)throw Error('Bounded windows required');
@@ -174,7 +176,9 @@ export function analyzeVirtualWindows(windows,options={}){
   const validIndex=v=>Number.isSafeInteger(v)&&v>=0;
   if(['start','end'].some(k=>Object.hasOwn(w,k)&&!validIndex(w[k]))||validIndex(w.start)&&validIndex(w.end)&&w.start>w.end)
    issues.push({window:i,reason:'invalid window bounds'});
-  if(i&&validIndex(w.start)&&validIndex(windows[i-1].end)&&w.start>windows[i-1].end+1)issues.push({window:i,reason:'index gap'});
+  else if(boundsMode==='contiguous'&&validIndex(w.start)&&validIndex(w.end)&&w.end-w.start!==w.rows.length-1)
+   issues.push({window:i,reason:'row count differs from inclusive bounds',rows:w.rows.length});
+  if(i&&boundsMode==='contiguous'&&validIndex(w.start)&&validIndex(windows[i-1].end)&&w.start>windows[i-1].end+1)issues.push({window:i,reason:'index gap'});
   previousIds=signature;
  }
  return {uniqueCount:ids.size,windows:windows.length,issues,coverage:'Only supplied windows; overlap, end, row order and server completeness require independent evidence',complete:false};

@@ -89,6 +89,9 @@ test('release ZIP verifies guide bytes and index after replacing an open process
     assert.equal(result.source, 'source-zip');
     assert.equal(result.sha256, (await readGuide({ id: result.requestedId })).sha256);
   }
+  await writeZip([['docs/guide-index.json', originalIndex], [guide, Buffer.concat([original,Buffer.from('\r')])]]);
+  await assert.rejects(readGuide({id:'PRINT059',archive}),error=>
+    error.code==='GUIDE_ARCHIVE_INVALID'&&error.message.includes('Expected '+original.length+' bytes, received '+(original.length+1)));
   const changed = Buffer.from(original);
   changed[0] ^= 1;
   await writeZip([['docs/guide-index.json', originalIndex], [guide, changed]]);

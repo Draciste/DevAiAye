@@ -36,7 +36,10 @@ Verify that asset with the same `gh release verify-asset` command before use.
 ## Maintainer release procedure
 
 After editing a guide, run `python tools/build-guide-pack.py --write-index`.
-Commit the index with the Markdown. `--check` verifies the canonical UTF-8
+Commit the index with the Markdown. Review the case inventory and the
+[qualification rules](REPOSITORY_CHECKS.md#running-the-tests) before tagging.
+The publisher requires the archive inventory, release identity tests and
+guide index checks in the hosted test jobs. `--check` verifies the canonical UTF-8
 contents and section offsets on every supported OS. Release notes for an
 existing series belong in its existing document, with a unique guide marker,
 a changelog link, and matching `RELEASE.json` changes path and anchor.

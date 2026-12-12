@@ -125,7 +125,10 @@ async function archiveBody(archive, ref, section) {
     readingDirectory = false;
     async function entryBytes(name, expected) {
       const entry = entries.get(name);
-      if (!entry || entry.directory || entry.encrypted || entry.uncompressedSize !== expected || expected > maxGuideBytes)
+      if (entry && entry.uncompressedSize !== expected)
+        throw fail('GUIDE_ARCHIVE_INVALID', 'Incorrect guide size for ' + name + '. Expected ' + expected +
+          ' bytes, received ' + entry.uncompressedSize + '. Check the release and any line-ending conversion.');
+      if (!entry || entry.directory || entry.encrypted || expected > maxGuideBytes)
         throw fail('GUIDE_ARCHIVE_INVALID', 'Missing, encrypted or incorrectly sized guide archive entry: ' + name);
       const output = Buffer.alloc(expected);
       let offset = 0;

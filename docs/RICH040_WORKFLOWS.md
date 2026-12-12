@@ -351,6 +351,9 @@ The CLI rejects JSON numbers whose decimal values would silently change
 during parsing. Nonempty string identifiers are compared literally.
 Check `equal` in the result. The exit code reports execution.
 For `numeric virtual-windows`, send `windows` containing `rows` with stable IDs
-and a consistent revision. Use nonnegative integer bounds. Revisited windows
+and a consistent revision. Use nonnegative integer bounds. By default, `start` and `end`
+are inclusive indices of a contiguous result. A mismatch between their span
+and the returned row count is reported. Set `options.boundsMode` to `sparse`
+for filtered windows where missing indices are intentional. Revisited windows
 can indicate cycling or an intentional return. No window summary proves a
 complete server list.

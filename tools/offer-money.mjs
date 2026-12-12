@@ -41,14 +41,14 @@ function ascii(raw) {
     return String((cp-start)%10);
   }).replace(/’/gu,"'").replace(/\p{Zs}/gu,' ');
 }
-function whole(value,locale) {
+function whole(value,locale,currency) {
   if (/^\d+$/u.test(value)) return value.replace(/^0+(?=\d)/u,'');
   const sep=value.match(/[^\d]/u)?.[0];
   if (!sep || !/[.,' ٬]/u.test(sep)) return null;
   const groups=value.split(sep);
   if (!/^\d{1,3}$/u.test(groups[0]) || !/^\d{3}$/u.test(groups.at(-1))) return null;
   const middle=groups.slice(1,-1);
-  if(localeFormat(locale)?.indian===true&&middle.length){
+  if(localeFormat(locale,currency)?.indian===true&&middle.length){
     if(groups[0].length>2||!middle.every(g=>/^\d{2}$/u.test(g)))return null;
   }else if(!middle.every(g=>/^\d{3}$/u.test(g)))return null;
   return groups.join('').replace(/^0+(?=\d)/u,'');
@@ -70,11 +70,11 @@ function localeFormat(locale,currency) {
   return result;
 }
 function amount(raw,currency,locale) {
-  const n=ascii(raw).replace(/ *([.,٫]) */gu,'$1'), integer=whole(n,locale);
+  const n=ascii(raw).replace(/ *([.,٫]) */gu,'$1'), integer=whole(n,locale,currency);
   const last=n.match(/([.,٫])(\d+)$/u);
   if (!last) return integer;
   if(last[2].length>precision(currency))return localeFormat(locale,currency)?.decimal===last[1]&&n.indexOf(last[1])===last.index?null:integer;
-  const prefix=n.slice(0,last.index), base=whole(prefix,locale);
+  const prefix=n.slice(0,last.index), base=whole(prefix,locale,currency);
   if (base===null || prefix.includes(last[1])) return integer;
   if (integer!==null) {
     const mark=localeFormat(locale,currency)?.decimal;
@@ -138,8 +138,8 @@ function priceRanges(input,original,locale){
     if(/^\s*[%％]/u.test(input.slice(match.index+match[0].length)))return [];
     const currency=currencies[0],code=currencyCode(currency)??currency;
     // Ordering is checked without converting exact decimal strings to binary floats.
-    const low=loMinor?whole(ascii(min),locale):amount(min,currency,locale);
-    const high=hiMinor?whole(ascii(max),locale):amount(max,currency,locale);
+    const low=loMinor?whole(ascii(min),locale,currency):amount(min,currency,locale);
+    const high=hiMinor?whole(ascii(max),locale,currency):amount(max,currency,locale);
     const from=low===null?null:negative(minSign,loMinor?low+'.'+ascii(loMinor):low);
     const to=high===null?null:negative(maxSign,hiMinor?high+'.'+ascii(hiMinor):high);
     const parts=value=>value.replace(/^-/u,'').split('.');
@@ -184,18 +184,25 @@ function fromMinor(field,observed,minors,locale){
 }
 
 // Keep evidence intact. Stripping format characters could join two prices.
-const splitNumber=/(?:[\p{Nd}.,٫٬]|[+−﹣－-](?![\p{Zs}\u061c\u200e\u200f]*\p{Nd}))\p{Zs}*[\p{Cf}\u034f\ufe00-\ufe0f][\p{Zs}\p{Cf}\u034f\ufe00-\ufe0f]*[\p{Nd}.,٫٬]/u;
+const splitNumber=/(?:[\p{Nd}.,٫٬]|[+−﹣－-](?![\p{Zs}\u061c\u200e\u200f]*\p{Nd}))\p{Zs}*[\p{Cf}\p{M}\p{Zl}\p{Zp}\v\f\u0085][\p{Zs}\p{Cf}\p{M}\p{Zl}\p{Zp}\v\f\u0085]*[\p{Nd}.,٫٬]/u;
+// Reject a numeric expression before selecting its suffix or joining fragments.
+// Keep unit rates (EUR/100 g) and product identifiers outside this grammar.
+const mathOperator = '[⁄∕÷×✕*xX+＋]';
+const moneyExpression = new RegExp(
+  '\\p{Nd}\\s*(?:/|(?:'+token+'\\s*)?'+mathOperator+')\\s*(?:'+token+'\\s*)?\\p{Nd}', 'u');
 export function priceCandidates(field,locale) {
   const candidates=[];
   if (field.state!=='observed') return {candidates};
   locale??=field.language;
-  if([field.text,field.roleEvidence?.rendered?.text,field.declaredLabel,field.roleEvidence?.declaredLabel?.text]
-     .some(v=>typeof v==='string'&&splitNumber.test(v)))return {candidates,unresolved:true};
+  const evidence=[field.text,field.roleEvidence?.rendered?.text,field.declaredLabel,field.roleEvidence?.declaredLabel?.text]
+    .filter(v=>typeof v==='string');
+  if(evidence.some(v=>splitNumber.test(v)))return {candidates,unresolved:true,reason:'interrupted-number'};
+  if(evidence.some(v=>moneyExpression.test(width(v))))return {candidates,unresolved:true,reason:'numeric-expression'};
   if (field.source==='price-parts') {
     const [major,minor,currency]=['major','minor','currency'].map(k=>field.fragments[k]?.text.trim()??'');
     const normalizedCurrency=width(currency);
     const m=/^([+−﹣－-])?\s*(.+)$/u.exec(ascii(width(major))), part=ascii(width(minor));
-    const base=m&&whole(m[2].replace(/[.,٫]$/u,''),locale),places=precision(normalizedCurrency);
+    const base=m&&whole(m[2].replace(/[.,٫]$/u,''),locale,normalizedCurrency),places=precision(normalizedCurrency);
     if (base!=null && recognized(normalizedCurrency) && /^\d*$/u.test(part) && part.length===places){
       const context=width(field.roleEvidence?.rendered.text??'');
       const contextRanges=priceRanges(context,context,locale);
@@ -248,12 +255,12 @@ export function priceCandidates(field,locale) {
                       : /(?:\p{Nd}\s*[_‐‑‒–—−~～-]|\p{Nd}[eE][+−-]?)$/u.test(before)||post==='€'&&/^\p{Nd}/u.test(after);
     if(partial){unresolved=true;continue;}
     const tokenText=leading??trailing??imajor;
-    const major=imajor?whole(ascii(imajor),locale):null;
+    const major=imajor?whole(ascii(imajor),locale,currency):null;
     let number=imajor?(major===null?null:major+'.'+ascii(iminor)):amount(tokenText,currency,locale), basis;
     if(number===null&&field.source==='rendered-text'&&text.trim()===match[0].trim()){
       const split=/^(\d+)\s+(\d+)$/u.exec(ascii(tokenText));
       if(split&&split[2].length===precision(currency)){
-        const proposed=whole(split[1],locale)+'.'+split[2];
+        const proposed=whole(split[1],locale,currency)+'.'+split[2];
         if(field.minorFragment&&ascii(field.minorFragment)===split[2]){
           number=proposed;basis='rendered-minor-fragment';
         }else if(field.declaredLabel&&!observedSign&&!accounting){

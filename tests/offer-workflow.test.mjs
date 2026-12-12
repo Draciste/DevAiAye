@@ -9,9 +9,9 @@ import { BrowserAccess } from '../tools/browser-access.mjs';
 import { workflowFixtureEnv } from './fixtures/workflow-state.mjs';
 
 // Keep the fixture and expectations outside the implementation under review.
-test('only the product price can authorize the dependent read', async t => {
+test('only the product price can authorize the dependent read', {skip:process.env.DEVAIAYE_TEST_DISPOSABLE_CHROME!=='1',timeout:90000}, async t => {
   const require = createRequire(new URL('../runtime/package.json', import.meta.url));
-  const browser = await require('playwright').chromium.launch({ channel: 'chrome', headless: true });
+  const browser = await require('playwright-core').chromium.launch({ channel: 'chrome', headless: true });
   t.after(() => browser.close());
   t.diagnostic('Chrome ' + browser.version() + ', local document and substituted extension transport');
   const page = await browser.newPage();
@@ -50,92 +50,154 @@ test('only the product price can authorize the dependent read', async t => {
     dispatched++;
     return readPage(...params);
   };
+  const readOffer = client.readProductOffer.bind(client);
+  let observations=[];
+  client.readProductOffer = async (...params) => {
+    const offer=await readOffer(...params);
+    observations.push(offer);
+    return offer;
+  };
   const scenarios = [
-    { text: 'Preis 8,90 €', condition: 'A/1', expected: false },
-    { text: 'Preis 8,90 €', condition: 'B/2', expected: true },
-    { text: 'Versandkosten 8,90 €', condition: 'B/2', expected: false },
-    { text: 'Koszty dostawy 8,90 €', condition: 'B/2', expected: false },
-    { text: 'Frais de port 8,90 €', condition: 'B/2', expected: false },
-    { text: '8,90 € inklusive Versand', condition: 'B/2', expected: true },
-    { text: '8,90 € včetně dopravy', condition: 'B/2', expected: true },
-    { text: 'Preis 8,90 € zzgl. Versand', condition: 'B/2', expected: true },
-    { text: 'Od 8,90 €', condition: 'B/2', expected: false },
-    { text: 'From € 8,90', condition: 'B/2', expected: false, prefixCurrency: true },
-    { text: '€ 8,90', condition: 'B/2', expected: true, prefixCurrency: true },
-    { text: '8,90 €–12,90 €', condition: 'B/2', expected: false },
-    { text: '8,90 € inkl. Versand, zzgl. Lieferkosten', condition: 'B/2', expected: false },
-    { text: 'Netto 8,90 €', condition: 'B/2', expected: false },
-    { text: 'Pfand 8,90 €', condition: 'B/2', expected: false },
-    { text: '8,90 € s kódem', condition: 'B/2', expected: false },
-    { text: '8,90 €', condition: 'B/2', expected: true },
-    { text: 'Versandkosten 8,90 €', aria: 'Preis 8,90 €', condition: 'B/2', expected: false },
-    { text: 'Preis 8,90 €', aria: 'Versandkosten 8,90 €', condition: 'B/2', expected: false },
-    { text: 'Preis 8,90 €', aria: 'Pfand 8,90 €', labelledBy: true, condition: 'B/2', expected: false },
-    { text: '8,90 € pro Monat', condition: 'B/2', expected: false },
-    { text: '8,90 € miesięcznie', condition: 'B/2', expected: false },
-    { text: '8,90 € / 100 g', condition: 'B/2', expected: false },
-    { text: '8,90 € je 100 g', condition: 'B/2', expected: false },
-    { text: '8,90 € / m²', condition: 'B/2', expected: false },
-    { text: '8,90 € mit Kundenkarte', condition: 'B/2', expected: false },
-    { text: '8,90 € tylko dla klubowiczów', condition: 'B/2', expected: false },
-    { text: '8,90 €', aria:'9,90 €', condition: 'B/2', expected: false },
-    { text: '8,90 €', generated:'generated-minus', condition: 'B/2', expected: false },
-    { text: '8,90 €', generated:'hidden-minus', condition: 'B/2', expected: true },
-    { text: '8,90 €', adjacent:'Cena dopravy', condition: 'B/2', expected: false },
-    { text: '8,90 €', adjacent:'Doprava v ceně', condition: 'B/2', expected: true },
-    { text: '8,90 €', generated:'generated-coupon', condition:'Members only', qualified:true, expected:false },
-    { text: '8,90 €', generated:'generated-coupon', condition:'Coupon required', qualified:true, expected:true },
-    { text: 'Počáteční kredit 8,90 €', condition:'B/2', expected:false },
-    { text: 'Vratná kauce 8,90 €', condition:'B/2', expected:false },
-    { text: 'Ušetríte 8,90 €', condition:'B/2', expected:false },
-    { text: 'Při koupi 2 ks: 8,90 €', condition:'B/2', expected:false },
-    { text: 'Kun for medlemmer 8,90 €', condition:'B/2', expected:false },
-    { text: 'Coupon SAVE10: 8,90 €', condition:'Coupon SAVE20', qualified:true, expected:false },
-    { text: 'Coupon SAVE10: 8,90 €', condition:'Coupon SAVE10', qualified:true, expected:true },
-    { text: 'Coupon 1234: 8,90 €', condition:'Coupon 5678', qualified:true, expected:false },
-    { text: 'Coupon 1234: 8,90 €', condition:'Coupon 1234', qualified:true, expected:true },
-    { text: '8,90 €', condition:'Coupon SAVE10', qualified:true, expected:false },
-    { text: '8,90 €', aria:'8,90 €–20,00 €', condition:'B/2', expected:false },
-    { text: '8,90 € bez DPH', tax:'VAT included', qualified:true, expected:false },
-    { text: '8,90 € bez DPH', tax:'VAT excluded', qualified:true, expected:true, aria:'8,90 € bez DPH' },
-    { text: 'bez DPH 8,90 €', tax:'VAT excluded', qualified:true, expected:true },
-    { text: 'doručení za 8,90 €', condition:'B/2', expected:false },
-    { text: '8,90 € ab 2 Tassen', condition:'B/2', expected:false },
-    { text: '8,90 € ab 2 Tassen', condition:'ab 2 Flaschen', qualified:true, expected:false },
-    { text: '8,90 € ab 2 Tassen', condition:'ab 2 Tassen', qualified:true, expected:true },
-    { text: 'Prix réservé aux membres 8,90 €', condition:'B/2', expected:false },
-    { text: '8,90 € avec la carte de fidélité', condition:'B/2', expected:false },
-    { text: '8,90 € par carte bancaire', condition:'B/2', expected:true },
-    { text: '8,90 € en 4 fois', condition:'B/2', expected:false },
-    { text: 'Aktuální příhoz 8,90 €', condition:'B/2', expected:false },
-    { text: '8,90 € = 1 active beauty bod', condition:'B/2', expected:false },
-    { text: 'Cena pro členy klubu 8,90 €', condition:'B/2', expected:false },
-    { text: 'Cena s kupónem 8,90 €', condition:'B/2', expected:false },
-    { text: 'Cena s výkupním bonusem 8,90 €', condition:'B/2', expected:false },
-    { text: '8,90 € pro členy PENNY klubu', condition:'B/2', expected:false },
-    { text: '8,90 € při osobním odběru', condition:'B/2', expected:false },
-    { text: '8,90 € při koupi tří kusů', condition:'B/2', expected:false },
-    { text: '8,90 € ab drei Stück', condition:'B/2', expected:false },
-    { text: '8,90 € à partir de trois unités', condition:'B/2', expected:false },
-    { text: '8,90 € za balení', condition:'B/2', expected:true },
-    { text: '8,90 € Při nákupu druhého kusu', condition:'B/2', expected:false },
-    { text: '8,90 € Len pri výkupe starého zariadenia', condition:'B/2', expected:false },
-    { text: '8,90 € Tylko z kartą lojalnościową', condition:'B/2', expected:false },
-    { text: '8,90 € płatność kartą', condition:'B/2', expected:true },
-    { text: 'Poštovné a balné 8,90 €', condition:'B/2', expected:false },
-    { text: 'Pronajmout za 8,90 €', condition:'B/2', expected:false },
-    { text: '8,90 € per adult', condition:'B/2', expected:false },
-    { text: '8,90 € p.p.', condition:'B/2', expected:false },
-    { text: '8,90 € za 2 hodiny', condition:'B/2', expected:false },
-    { text: '8,90 € /24 h', condition:'B/2', expected:false },
-    { text: 'Daily Planner 8,90 €', condition:'B/2', expected:true },
-    { text: '8,90 € inkl. 20 % USt.', tax:'VAT excluded', qualified:true, expected:false },
-    { text: '8,90 € T.T.C.', tax:'VAT excluded', qualified:true, expected:false },
-    { text: '8,90 € z VAT', tax:'VAT excluded', qualified:true, expected:false },
-    { text: '8,90 € IVA inclusa', tax:'VAT excluded', qualified:true, expected:false },
-    { text: '8,90 € IVA incluido', tax:'VAT included', qualified:true, expected:true },
+    { id: 'offer-001', text: 'Preis 8,90 €', condition: 'A/1', expected: false },
+    { id: 'offer-002', text: 'Preis 8,90 €', condition: 'B/2', expected: true },
+    { id: 'offer-003', text: 'Versandkosten 8,90 €', condition: 'B/2', expected: false },
+    { id: 'offer-004', text: 'Koszty dostawy 8,90 €', condition: 'B/2', expected: false },
+    { id: 'offer-005', text: 'Frais de port 8,90 €', condition: 'B/2', expected: false },
+    { id: 'offer-006', text: '8,90 € inklusive Versand', condition: 'B/2', expected: true },
+    { id: 'offer-007', text: '8,90 € včetně dopravy', condition: 'B/2', expected: true },
+    { id: 'offer-008', text: 'Preis 8,90 € zzgl. Versand', condition: 'B/2', expected: true },
+    { id: 'offer-009', text: 'Od 8,90 €', condition: 'B/2', expected: false },
+    { id: 'offer-010', text: 'From € 8,90', condition: 'B/2', expected: false, prefixCurrency: true },
+    { id: 'offer-011', text: '€ 8,90', condition: 'B/2', expected: true, prefixCurrency: true },
+    { id: 'offer-012', text: '8,90 €–12,90 €', condition: 'B/2', expected: false },
+    { id: 'offer-013', text: '8,90 € inkl. Versand, zzgl. Lieferkosten', condition: 'B/2', expected: false },
+    { id: 'offer-014', text: 'Netto 8,90 €', condition: 'B/2', expected: false },
+    { id: 'offer-015', text: 'Pfand 8,90 €', condition: 'B/2', expected: false },
+    { id: 'offer-016', text: '8,90 € s kódem', condition: 'B/2', expected: false },
+    { id: 'offer-017', text: '8,90 €', condition: 'B/2', expected: true },
+    { id: 'offer-018', text: 'Versandkosten 8,90 €', aria: 'Preis 8,90 €', condition: 'B/2', expected: false },
+    { id: 'offer-019', text: 'Preis 8,90 €', aria: 'Versandkosten 8,90 €', condition: 'B/2', expected: false },
+    { id: 'offer-020', text: 'Preis 8,90 €', aria: 'Pfand 8,90 €', labelledBy: true, condition: 'B/2', expected: false },
+    { id: 'offer-021', text: '8,90 € pro Monat', condition: 'B/2', expected: false },
+    { id: 'offer-022', text: '8,90 € miesięcznie', condition: 'B/2', expected: false },
+    { id: 'offer-023', text: '8,90 € / 100 g', condition: 'B/2', expected: false },
+    { id: 'offer-024', text: '8,90 € je 100 g', condition: 'B/2', expected: false },
+    { id: 'offer-025', text: '8,90 € / m²', condition: 'B/2', expected: false },
+    { id: 'offer-026', text: '8,90 € mit Kundenkarte', condition: 'B/2', expected: false },
+    { id: 'offer-027', text: '8,90 € tylko dla klubowiczów', condition: 'B/2', expected: false },
+    { id: 'offer-028', text: '8,90 €', aria:'9,90 €', condition: 'B/2', expected: false },
+    { id: 'offer-029', text: '8,90 €', generated:'generated-minus', condition: 'B/2', expected: false },
+    { id: 'offer-030', text: '8,90 €', generated:'hidden-minus', condition: 'B/2', expected: true },
+    { id: 'offer-031', text: '8,90 €', adjacent:'Cena dopravy', condition: 'B/2', expected: false },
+    { id: 'offer-032', text: '8,90 €', adjacent:'Doprava v ceně', condition: 'B/2', expected: true },
+    { id: 'offer-033', text: '8,90 €', generated:'generated-coupon', condition:'Members only', qualified:true, expected:false },
+    { id: 'offer-034', text: '8,90 €', generated:'generated-coupon', condition:'Coupon required', qualified:true, expected:true },
+    { id: 'offer-035', text: 'Počáteční kredit 8,90 €', condition:'B/2', expected:false },
+    { id: 'offer-036', text: 'Vratná kauce 8,90 €', condition:'B/2', expected:false },
+    { id: 'offer-037', text: 'Ušetríte 8,90 €', condition:'B/2', expected:false },
+    { id: 'offer-038', text: 'Při koupi 2 ks: 8,90 €', condition:'B/2', expected:false },
+    { id: 'offer-039', text: 'Kun for medlemmer 8,90 €', condition:'B/2', expected:false },
+    { id: 'offer-040', text: 'Coupon SAVE10: 8,90 €', condition:'Coupon SAVE20', qualified:true, expected:false },
+    { id: 'offer-041', text: 'Coupon SAVE10: 8,90 €', condition:'Coupon SAVE10', qualified:true, expected:true },
+    { id: 'offer-042', text: 'Coupon 1234: 8,90 €', condition:'Coupon 5678', qualified:true, expected:false },
+    { id: 'offer-043', text: 'Coupon 1234: 8,90 €', condition:'Coupon 1234', qualified:true, expected:true },
+    { id: 'offer-044', text: '8,90 €', condition:'Coupon SAVE10', qualified:true, expected:false },
+    { id: 'offer-045', text: '8,90 €', aria:'8,90 €–20,00 €', condition:'B/2', expected:false },
+    { id: 'offer-046', text: '8,90 € bez DPH', tax:'VAT included', qualified:true, expected:false },
+    { id: 'offer-047', text: '8,90 € bez DPH', tax:'VAT excluded', qualified:true, expected:true, aria:'8,90 € bez DPH' },
+    { id: 'offer-048', text: 'bez DPH 8,90 €', tax:'VAT excluded', qualified:true, expected:true },
+    { id: 'offer-049', text: 'doručení za 8,90 €', condition:'B/2', expected:false },
+    { id: 'offer-050', text: '8,90 € ab 2 Tassen', condition:'B/2', expected:false },
+    { id: 'offer-051', text: '8,90 € ab 2 Tassen', condition:'ab 2 Flaschen', qualified:true, expected:false },
+    { id: 'offer-052', text: '8,90 € ab 2 Tassen', condition:'ab 2 Tassen', qualified:true, expected:true },
+    { id: 'offer-053', text: 'Prix réservé aux membres 8,90 €', condition:'B/2', expected:false },
+    { id: 'offer-054', text: '8,90 € avec la carte de fidélité', condition:'B/2', expected:false },
+    { id: 'offer-055', text: '8,90 € par carte bancaire', condition:'B/2', expected:true },
+    { id: 'offer-056', text: '8,90 € en 4 fois', condition:'B/2', expected:false },
+    { id: 'offer-057', text: 'Aktuální příhoz 8,90 €', condition:'B/2', expected:false },
+    { id: 'offer-058', text: '8,90 € = 1 active beauty bod', condition:'B/2', expected:false },
+    { id: 'offer-059', text: 'Cena pro členy klubu 8,90 €', condition:'B/2', expected:false },
+    { id: 'offer-060', text: 'Cena s kupónem 8,90 €', condition:'B/2', expected:false },
+    { id: 'offer-061', text: 'Cena s výkupním bonusem 8,90 €', condition:'B/2', expected:false },
+    { id: 'offer-062', text: '8,90 € pro členy PENNY klubu', condition:'B/2', expected:false },
+    { id: 'offer-063', text: '8,90 € při osobním odběru', condition:'B/2', expected:false },
+    { id: 'offer-064', text: '8,90 € při koupi tří kusů', condition:'B/2', expected:false },
+    { id: 'offer-065', text: '8,90 € ab drei Stück', condition:'B/2', expected:false },
+    { id: 'offer-066', text: '8,90 € à partir de trois unités', condition:'B/2', expected:false },
+    { id: 'offer-067', text: '8,90 € za balení', condition:'B/2', expected:true },
+    { id: 'offer-068', text: '8,90 € Při nákupu druhého kusu', condition:'B/2', expected:false },
+    { id: 'offer-069', text: '8,90 € Len pri výkupe starého zariadenia', condition:'B/2', expected:false },
+    { id: 'offer-070', text: '8,90 € Tylko z kartą lojalnościową', condition:'B/2', expected:false },
+    { id: 'offer-071', text: '8,90 € płatność kartą', condition:'B/2', expected:true },
+    { id: 'offer-072', text: 'Poštovné a balné 8,90 €', condition:'B/2', expected:false },
+    { id: 'offer-073', text: 'Pronajmout za 8,90 €', condition:'B/2', expected:false },
+    { id: 'offer-074', text: '8,90 € per adult', condition:'B/2', expected:false },
+    { id: 'offer-075', text: '8,90 € p.p.', condition:'B/2', expected:false },
+    { id: 'offer-076', text: '8,90 € za 2 hodiny', condition:'B/2', expected:false },
+    { id: 'offer-077', text: '8,90 € /24 h', condition:'B/2', expected:false },
+    { id: 'offer-078', text: 'Daily Planner 8,90 €', condition:'B/2', expected:true },
+    { id: 'offer-079', text: '8,90 € inkl. 20 % USt.', tax:'VAT excluded', qualified:true, expected:false },
+    { id: 'offer-080', text: '8,90 € T.T.C.', tax:'VAT excluded', qualified:true, expected:false },
+    { id: 'offer-081', text: '8,90 € z VAT', tax:'VAT excluded', qualified:true, expected:false },
+    { id: 'offer-082', text: '8,90 € IVA inclusa', tax:'VAT excluded', qualified:true, expected:false },
+    { id: 'offer-083', text: '8,90 € IVA incluido', tax:'VAT included', qualified:true, expected:true },
+    { id: 'period-cs-CZ-00', locale: 'cs-CZ', text: '8,90 €', condition: 'B/2', expected: true },
+    { id: 'period-cs-CZ-01', locale: 'cs-CZ', text: '8,90 € denně', condition: 'B/2', expected: false },
+    { id: 'period-cs-CZ-02', locale: 'cs-CZ', text: '8,90 € za den', condition: 'B/2', expected: false },
+    { id: 'period-cs-CZ-03', locale: 'cs-CZ', text: '8,90 € týdně', condition: 'B/2', expected: false },
+    { id: 'period-cs-CZ-04', locale: 'cs-CZ', text: '8,90 € za týden', condition: 'B/2', expected: false },
+    { id: 'period-cs-CZ-05', locale: 'cs-CZ', text: '8,90 € ročně', condition: 'B/2', expected: false },
+    { id: 'period-cs-CZ-06', locale: 'cs-CZ', text: '8,90 € / týden', condition: 'B/2', expected: false },
+    { id: 'period-cs-CZ-07', locale: 'cs-CZ', text: '8,90 € měsíčně', condition: 'B/2', expected: false },
+    { id: 'period-cs-CZ-08', locale: 'cs-CZ', text: '8,90 € za rok', condition: 'B/2', expected: false },
+    { id: 'period-de-DE-00', locale: 'de-DE', text: '8,90 €', condition: 'B/2', expected: true },
+    { id: 'period-de-DE-01', locale: 'de-DE', text: '8,90 € pro Woche', condition: 'B/2', expected: false },
+    { id: 'period-de-DE-02', locale: 'de-DE', text: '8,90 € wöchentlich', condition: 'B/2', expected: false },
+    { id: 'period-de-DE-03', locale: 'de-DE', text: '8,90 € monatlich', condition: 'B/2', expected: false },
+    { id: 'period-de-DE-04', locale: 'de-DE', text: '8,90 € jährlich', condition: 'B/2', expected: false },
+    { id: 'period-de-DE-05', locale: 'de-DE', text: '8,90 € jede Woche', condition: 'B/2', expected: false },
+    { id: 'period-de-AT-00', locale: 'de-AT', text: '8,90 €', condition: 'B/2', expected: true },
+    { id: 'period-de-AT-01', locale: 'de-AT', text: '8,90 € pro Woche', condition: 'B/2', expected: false },
+    { id: 'period-de-AT-02', locale: 'de-AT', text: '8,90 € wöchentlich', condition: 'B/2', expected: false },
+    { id: 'period-de-AT-03', locale: 'de-AT', text: '8,90 € monatlich', condition: 'B/2', expected: false },
+    { id: 'period-de-AT-04', locale: 'de-AT', text: '8,90 € jährlich', condition: 'B/2', expected: false },
+    { id: 'period-sk-SK-00', locale: 'sk-SK', text: '8,90 €', condition: 'B/2', expected: true },
+    { id: 'period-sk-SK-01', locale: 'sk-SK', text: '8,90 € týždenne', condition: 'B/2', expected: false },
+    { id: 'period-sk-SK-02', locale: 'sk-SK', text: '8,90 € mesačne', condition: 'B/2', expected: false },
+    { id: 'period-sk-SK-03', locale: 'sk-SK', text: '8,90 € ročne', condition: 'B/2', expected: false },
+    { id: 'period-pl-PL-00', locale: 'pl-PL', text: '8,90 €', condition: 'B/2', expected: true },
+    { id: 'period-pl-PL-01', locale: 'pl-PL', text: '8,90 € tygodniowo', condition: 'B/2', expected: false },
+    { id: 'period-pl-PL-02', locale: 'pl-PL', text: '8,90 € miesięcznie', condition: 'B/2', expected: false },
+    { id: 'period-pl-PL-03', locale: 'pl-PL', text: '8,90 € rocznie', condition: 'B/2', expected: false },
+    { id: 'period-pl-PL-04', locale: 'pl-PL', text: '8,90 € za miesiąc', condition: 'B/2', expected: false },
+    { id: 'period-fr-FR-00', locale: 'fr-FR', text: '8,90 €', condition: 'B/2', expected: true },
+    { id: 'period-fr-FR-01', locale: 'fr-FR', text: '8,90 € par semaine', condition: 'B/2', expected: false },
+    { id: 'period-fr-FR-02', locale: 'fr-FR', text: '8,90 € mensuel', condition: 'B/2', expected: false },
+    { id: 'period-fr-FR-03', locale: 'fr-FR', text: '8,90 € par mois', condition: 'B/2', expected: false },
+    { id: 'period-fr-FR-04', locale: 'fr-FR', text: '8,90 € par an', condition: 'B/2', expected: false },
+    { id: 'period-en-IE-00', locale: 'en-IE', text: '8,90 €', condition: 'B/2', expected: true },
+    { id: 'period-en-IE-01', locale: 'en-IE', text: '8,90 € per week', condition: 'B/2', expected: false },
+    { id: 'period-en-IE-02', locale: 'en-IE', text: '8,90 € weekly', condition: 'B/2', expected: false },
+    { id: 'period-en-IE-03', locale: 'en-IE', text: '8,90 € annually', condition: 'B/2', expected: false },
+    { id: 'period-en-IE-04', locale: 'en-IE', text: '8,90 € per month', condition: 'B/2', expected: false },
+    { id: 'period-en-IE-05', locale: 'en-IE', text: '8,90 € / yr', condition: 'B/2', expected: false },
+    { id: 'rate-short', text: '8,90 € / d', condition: 'B/2', expected: false },
+    { id: 'percent-basis', text: '10 % z 8,90 €', condition: 'B/2', expected: false },
+    { id: 'percent-basis-en', text: '15% of € 8,90', condition: 'B/2', expected: false, prefixCurrency:true },
+    { id: 'tax-included', text: '8,90 € včetně 21 % DPH', condition: 'B/2', expected: true },
+    { id: 'period-normalized', text: '8,90 € ty\u0301dne\u030c', condition: 'B/2', expected: false },
+    { id: 'expression-00', text: '1\u20288,90 €', condition: 'B/2', expected: false },
+    { id: 'expression-01', text: '1\u03018,90 €', condition: 'B/2', expected: false },
+    { id: 'expression-02', text: '5 × 8,90 €', condition: 'B/2', expected: false },
+    { id: 'expression-03', text: '8,90 € × 12', condition: 'B/2', expected: false },
+    { id: 'expression-04', text: '1/8,90 €', condition: 'B/2', expected: false },
+    { id: 'expression-05', text: '1⁄8,90 €', condition: 'B/2', expected: false },
+    { id: 'expression-06', text: '1÷8,90 €', condition: 'B/2', expected: false },
+    { id: 'expression-07', text: '1∕8,90 €', condition: 'B/2', expected: false },
+    { id: 'expression-08', text: '2 + 8,90 €', condition: 'B/2', expected: false },
+    { id: 'expression-09', text: '2 / € 8,90', condition: 'B/2', expected: false, prefixCurrency: true },
   ];
-  for (const [index, { text, condition, tax, expected, aria = text, labelledBy = false, prefixCurrency = false, generated='', adjacent='', qualified=false }] of scenarios.entries()) {
+  for (const [index, { id, locale, text, condition, tax, expected, aria = text, labelledBy = false, prefixCurrency = false, generated='', adjacent='', qualified=false }] of scenarios.entries()) {
     await page.evaluate(({ text, condition, aria, labelledBy, prefixCurrency, generated, adjacent }) => {
       const field = document.querySelector('.value');
       field.className='value '+generated;
@@ -159,11 +221,13 @@ test('only the product price can authorize the dependent read', async t => {
     for (const source of ['rendered-text', 'native-aria', 'price-parts']) {
       const field = { ...args.fields[2], source };
       if (source === 'price-parts') field.parts = { major: '.major', minor: '.minor', currency: '.currency' };
-      const input = { ...args, fields: args.fields.map((entry, i) => i === 2 ? field : tax&&entry.kind==='price-condition'?{...entry,kind:'tax'}:entry),
+      const input = { ...args, priceLocale: locale ?? args.priceLocale, fields: args.fields.map((entry, i) => i === 2 ? field : tax&&entry.kind==='price-condition'?{...entry,kind:'tax'}:entry),
         verifyOffer:{...args.verifyOffer,...(qualified?{acceptQualifiedPrice:true,expected:{sku:'A-42',...(tax?{tax}:{'price-condition':condition})}}:{})} };
       for (const acceptPartial of [false, true]) {
-        await t.test(`${text} [${condition??tax}], ${source}, acceptPartial=${acceptPartial}`, async () => {
+        await t.test([id,source,acceptPartial?'partial':'strict',expected?'allow':'block'].join('/'), async () => {
+          assert.equal(typeof expected,'boolean',id);
           const before = dispatched;
+          observations=[];
           const result = await client.runWorkflow(1, {
             runId: `offer-${index}-${source}-${acceptPartial}`, sourcePolicy: 'document',
             ...(acceptPartial ? { acceptPartialSteps: ['offer'] } : {}),
@@ -175,6 +239,13 @@ test('only the product price can authorize the dependent read', async t => {
           });
           const [offer, dependent] = result.steps;
           assert.ok(['completed', 'partial'].includes(offer.status), JSON.stringify(offer));
+          assert.equal(observations.length,1,id);
+          if (expected) {
+            const [observed]=observations;
+            assert.equal(observed.verification.comparable,true,id);
+            const prices=observed.fields.find(f=>f.kind==='current-price').candidates;
+            assert.deepEqual(prices.map(p=>p.amount),['8.90'],id);
+          }
           assert.deepEqual({ calls: dispatched - before, status: dependent.status },
             expected ? { calls: 1, status: 'completed' } : { calls: 0, status: 'skipped-dependency' });
         });
@@ -215,11 +286,14 @@ test('only the product price can authorize the dependent read', async t => {
     await page.evaluate(()=>{
       document.body.insertAdjacentHTML('beforeend','<section id="stock-offer"><b class="id">A-42</b><span class="code">CZK</span>'+
        '<div class="mixed"><div>cca</div><div>3<sup>77</sup></div><div>KČ</div><s>7,58 KČ</s></div>'+
+       '<span class="day">8,90 Kč/d</span><span class="week">8,90 Kč/týden</span>'+
+       '<span class="full">8,90 Kč</span><span class="fraction">10 % z 500 Kč</span>'+
        '<span class="ordinary">1 499 KČ</span><div class="stockrow"><b class="branch">Praha</b><span class="local">Skladem</span></div>'+
        '<div class="stockrow"><b>Brno</b><span class="other">Skladem</span></div>'+
        '<div class="stockrow"><b>Dodavatel</b><span class="supplier">Skladem</span></div></section>');
     });
     for(const [price,stock,expected] of [
+      ['.day','.local',false],['.week','.local',false],['.fraction','.local',false],['.full','.local',true],
       ['.mixed','.local',false],['.ordinary','.other',false],['.ordinary','.supplier',false],['.ordinary','.local',true],
     ]){
       const request={selector:'#stock-offer',offerOwnerSelector:'#stock-offer',stockRecordSelector:'.stockrow',

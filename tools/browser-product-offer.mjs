@@ -432,7 +432,12 @@ function observedPriceConditions(value){
 }
 // Only use a short adjacent label without an amount. A neighbouring
 // offer, a struck-out price or a reference amount is not a label.
+// Bare adverbs need a nearby amount, not just a word in a product name.
+const recurringAmount=/(?:\p{Nd}[\p{Zs}\t]*(?:\p{Sc}|kč|zł|eur|czk|pln|usd|gbp|chf)?[\s,]*(?:denně|denne|týdně|týždenne|ročně|ročne|täglich|wöchentlich|jährlich|dziennie|tygodniowo|rocznie|quotidien(?:ne)?|hebdomadaire|mensuel(?:le)?|annuel(?:le)?|daily|weekly|monthly|annually|yearly)(?!\p{L})|(?:\/\s*|(?:za|per|par|na|pro|jede[nmsr]?)\s+)(?:týden|týždeň|rok|měsíc|miesiąc|tydzień|semaine|an|année|yr|wk|woche|jahr)(?!\p{L}))/iu;
 const additionalRoles=[
+ ['time-rate',recurringAmount],
+ ['time-rate',/\/\s*(?:d|wk|wks|yrs?|mo|mos)(?![\p{L}\p{N}])/iu],
+ ['conditional',/\p{Nd}\s*[%％]\s*(?:z|ze|of|von|de)\s+(?:\p{Sc}\s*|\p{L}{1,3}\s+)?\p{Nd}/iu],
  ['former',/(?:dříve|před\s+slevou|previous(?:\s+lowest)?\s+price|(?:usual|list|old|original)\s+price|preis\s+zuvor|(?:ehemaliger|alter)\s+preis|prix\s+(?:initial|barré)|było|przed\s+obniżką|cena\s+przed\s+rabatem)/iu],
  ['financing',/(?:\/\s*(?:kalendářní\s+měsíc|týždeň|miesiąc)|(?:na\s+měsíc|im\s+monat|por\s+mes|al\s+mese|per\s+(?:maand|fortnight|annum)|each\s+(?:month|year|week)|every\s+\d+\s+(?:weeks?|months?)|billed\s+(?:monthly|annually)))/iu],
  ['fee',/(?:příplatek|doplatek|opłata\s+serwisowa|pakuotės\s+mokestis|frais\s+de\s+dossier|(?:handling|service)\s+fee|import\s+charges)/iu],
@@ -441,7 +446,7 @@ const additionalRoles=[
  ['credit',/(?:rückerstattung|cashback|after\s+rebate)/iu],
  ['trade-in',/with\s+trade[- ]in/iu],
  ['conditional',/(?:při\s+(?:odběru\s+nad|platbě\s+předem)|pouze\s+(?:v\s+aplikaci|pro\s+registrované)|pro\s+předplatitele|tylko\s+w\s+aplikacji|mit\s+app|für\s+neukunden|nur\s+mit\s+anmeldung|prix\s+adhérent|pour\s+les\s+abonnés|in\s+app\s+only|with\s+(?:subscription|loyalty\s+card))/iu],
-].map(([name,re])=>[name,new RegExp('(?<!\\p{L})'+re.source+'(?!\\p{L})','iu')]);
+].map(([name,re])=>[name,new RegExp('(?:(?<!\\p{L})|(?=/))(?:'+re.source+')(?!\\p{L})','iu')]);
 function priceRoles(field,contextText){
  const hint=label(field.fieldHint);
  const text=label(field.text??field.roleEvidence?.rendered.text);
@@ -460,7 +465,7 @@ function priceRoles(field,contextText){
  const adjacentFormer=adjacentCzechFormer.test(nearby);
  const roleTerms=[...terms];
  if(nearby&&!/[\p{Nd}\p{Sc}]/u.test(nearby))roleTerms.push(nearby);
- const contextRoles=additionalRoles.filter(([,re])=>roleTerms.some(t=>re.test(t))).map(([role])=>role);
+ const contextRoles=additionalRoles.filter(([,re])=>roleTerms.some(t=>re.test(t.normalize("NFC")))).map(([role])=>role);
  const roles=[...new Set([...contextRoles,...(field.structuralPriceRole?[field.structuralPriceRole]:[]),...(adjacentShipping?['shipping']:[]),...(adjacentFormer?['former']:[]),...(conditions.length?['conditional']:[]),...(units.length?['unit']:[]),...[
   ['financing',/payment-option|installment|instalment|monatlich|měsíčně|mesačne|miesięcznie|spl[aá]tk|erste\s+rate|\b(?:rata|rat)\b|\d\s*[×x]\s*[$€£]|\ben\s+\d+\s+fois\b|(?:\/|per\s+|pro\s+|je\s+|za\s+|par\s+|\ba\s+)\s*(?:months?\b|mo\b|mois\b|mesia[cč]\b|měsíc\b|monate?\b|jahr\b|woche\b|years?\b|weeks?\b)/iu],
   ['time-rate',/(?:\/\s*|(?<!\p{L})(?:per|pro|je|za|na|par)\s+)(?:days?|nights?|hours?|den|deň|noc|hodin[auy]|doba|dzien|dzień|dobę|noce?|godzinę|tag(?:e)?|nacht|stunden?|jours?|nuits?|heures?)(?!\p{L})|(?<!\p{L})à\s+la\s+(?:journée|nuit)(?!\p{L})/iu],
@@ -705,7 +710,7 @@ export const productOfferMethods={
     ...(mixedPriceStructure?{mixedPriceStructure:true}:{}),
     ...(roles.length?{priceRoles:roles}:{}),...(conditions.length?{priceConditions:conditions,priceConditionEvidence:conditionEvidence}:{}),
     ...(units.length?{priceUnits:units}:{}),...(taxBasis.length?{priceTaxBasis:taxBasis}:{}),...(shipping?{shipping}:{}),...(ranges?.length?{ranges}:{}),
-    ...(nested?{candidateState:'native-aria-nested-scope'}:{}),...(unresolved?{candidateState:'numeric-format-unresolved'}:{}),
+    ...(nested?{candidateState:'native-aria-nested-scope'}:{}),...(unresolved?{candidateState:'numeric-format-unresolved',...(parsedPrice.reason?{candidateReason:parsedPrice.reason}:{})}:{}),
     ...(blockedUnit?{candidateState:unit.state}:{})};
   });
   const prices=Object.fromEntries(priceKinds.filter(kind=>fields.some(field=>field.kind===kind)).map(kind=>{

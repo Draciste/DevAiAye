@@ -312,8 +312,11 @@ async function transfer(client, tabId, options) {
 
 ### Repository response evidence
 
-For OAI-PMH `GetRecord` inspect `recordBinding`. Count an active record as
-usable only with a matched request identifier, one record, valid identity
-and observed namespaced metadata. A malformed continuation is `invalid`,
+For OAI-PMH `GetRecord` inspect `recordBinding` and `requestEvidence`.
+Check the endpoint and metadata prefix as well as a matching identifier,
+one record, valid identity and observed namespaced metadata. For list requests
+check the date range, set and metadata prefix or a lone continuation token.
+An empty token on an initial page and inconsistent size estimates carry
+warnings. These are separate from the observed record count. A malformed continuation is `invalid`,
 not evidence of an empty final token. Check `continuation.state` even when
 `continuationDeclared` is false. No schema validation is implied.

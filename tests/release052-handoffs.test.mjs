@@ -24,7 +24,7 @@ import {summarizeFieldImages069} from '../tools/field-evidence069.mjs';
 const require = createRequire(new URL('../runtime/package.json', import.meta.url));
 const cli = (...args) => JSON.parse(execFileSync(process.execPath, [
  fileURLToPath(new URL('../tools/devaiaye.mjs', import.meta.url)), ...args,
-], {encoding:'utf8'})).result;
+], {encoding:'utf8',timeout:15000,windowsHide:true})).result;
 
 test('pixel sample limits preserve file metadata and identify which variants can be resumed', async t=>{
  const directory=await mkdtemp(join(tmpdir(),'devaiaye-sample-'));

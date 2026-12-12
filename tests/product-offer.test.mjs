@@ -11,10 +11,10 @@ import {priceCandidates} from '../tools/offer-money.mjs';
 
 const require=createRequire(new URL('../runtime/package.json',import.meta.url));
 
-test('localized offer terms and conflicting tax bases block the actual dependent read',async t=>{
+test('localized offer terms and conflicting tax bases block the actual dependent read',{skip:process.env.DEVAIAYE_TEST_DISPOSABLE_CHROME!=='1',timeout:90000}, async t=>{
  const directory=await mkdtemp(join(tmpdir(),'devaiaye-offer-terms-'));
  t.after(()=>rm(directory,{recursive:true,force:true}));
- const browser=await require('playwright').chromium.launch({channel:'chrome',headless:true});
+ const browser=await require('playwright-core').chromium.launch({channel:'chrome',headless:true});
  t.after(()=>browser.close());
  const page=await browser.newPage();
  const address='https://offer.test/current';
@@ -115,8 +115,8 @@ test('locale formats preserve evidence, ambiguous amounts and range boundaries',
   assert.ok(describeCatalogue({query}).relatedRecipes.items.some(recipe=>recipe.id==='compare-product-offers'),query);
 });
 
-test('selected card preserves split, duplicated, competing and genuinely large prices',async t=>{
- const browser=await require('playwright').chromium.launch({channel:'chrome',headless:true});
+test('selected card preserves split, duplicated, competing and genuinely large prices',{skip:process.env.DEVAIAYE_TEST_DISPOSABLE_CHROME!=='1',timeout:90000}, async t=>{
+ const browser=await require('playwright-core').chromium.launch({channel:'chrome',headless:true});
  t.after(()=>browser.close());
  const page=await browser.newPage();
  const html=`<main></main><article id="offer">

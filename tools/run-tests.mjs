@@ -7,14 +7,18 @@ import { fileURLToPath } from 'node:url';
 const root = new URL('../', import.meta.url);
 const args = process.argv.slice(2);
 const full = args.includes('--full');
-const unknown = args.find(arg => !['--serial', '--full'].includes(arg));
-if (unknown) throw Error('Unknown test option ' + unknown + '. Supported options are --serial and --full.');
+const noBrowser = args.includes('--no-browser');
+if (full && noBrowser) throw Error('Full qualification requires browser tests.');
+const unknown = args.find(arg => !['--serial', '--full', '--no-browser'].includes(arg));
+if (unknown) throw Error('Unknown test option ' + unknown + '. Supported options are --serial, --no-browser and --full.');
 const tests = new URL('tests/', root);
 const checkout = existsSync(tests);
-const suites = checkout ? readdirSync(tests, { recursive: true, withFileTypes: true })
+const allTests = checkout ? readdirSync(tests, { recursive: true, withFileTypes: true })
+  .filter(entry => entry.isFile()) : [];
+const suites = allTests
   .filter(entry => entry.isFile() && entry.name.endsWith('.test.mjs'))
   .map(entry => relative(fileURLToPath(root), resolve(entry.parentPath, entry.name)).split(sep).join('/'))
-  .sort() : [];
+  .sort();
 if (checkout) {
   if (!suites.length) {
     throw Error('The checkout test directory contains no regression suites.');
@@ -23,7 +27,19 @@ if (checkout) {
   throw Error('Missing checkout test directory. Full coverage requires the source checkout or release ZIP.');
 }
 const env = { ...process.env };
+if (noBrowser) {
+  env.DEVAIAYE_TEST_DISPOSABLE_CHROME='0';
+  env.DEVAIAYE_TEST_NATIVE_EXTENSION='0';
+}
+delete env.QUALIFICATION_PLAN;
 const targets = [...suites, 'tools/package-smoke.test.mjs'];
+// The adapter imports these cases. Attribute their test events to the source
+// without executing them twice, and compare the imported bytes with the ZIP.
+const maintenance = 'tools/update/maintenance-tests.mjs';
+const imported = targets.includes('tests/release-maintenance.test.mjs') ? [maintenance] : [];
+if (full && !imported.length && existsSync(new URL(maintenance, root))) {
+  throw Error('Missing release-maintenance test adapter.');
+}
 if (full) {
   for (const key of ['DEVAIAYE_TEST_RELEASE_ZIP', 'DEVAIAYE_TEST_GUIDE_PACK']) {
     if (!env[key] || !statSync(env[key], { throwIfNoEntry: false })?.isFile()) {
@@ -35,13 +51,18 @@ if (full) {
   const { BlobReader, Uint8ArrayWriter, ZipReader } = require('@zip.js/zip.js');
   const reader = new ZipReader(new BlobReader(await openAsBlob(env.DEVAIAYE_TEST_RELEASE_ZIP)));
   const archived = new Set();
-  const local = new Set(targets);
+  const local = new Set([...allTests.map(entry=>relative(fileURLToPath(root),
+    resolve(entry.parentPath,entry.name)).split(sep).join('/')), ...imported, 'tools/package-smoke.test.mjs']);
+  for (const file of local) {
+    if (/[?*\[\]{}]/.test(file) || (/\.test\.[cm]?[jt]sx?$/i.test(file) && !file.endsWith('.test.mjs')))
+      throw Error('Unsupported or ambiguous test filename: '+file);
+  }
   const changed = [];
   const lineEndings = [];
   try {
     for await (const entry of reader.getEntriesGenerator()) {
-      if (entry.directory || !(entry.filename === 'tools/package-smoke.test.mjs' ||
-          entry.filename.startsWith('tests/') && entry.filename.endsWith('.test.mjs'))) continue;
+      if (entry.directory || !(entry.filename === maintenance || entry.filename === 'tools/package-smoke.test.mjs' ||
+          entry.filename.startsWith('tests/'))) continue;
       if (archived.has(entry.filename)) throw Error('Duplicate test suite in release ZIP: ' + entry.filename);
       archived.add(entry.filename);
       if (!local.has(entry.filename)) continue;
@@ -56,14 +77,31 @@ if (full) {
     }
   } finally { await reader.close(); }
   const missing = [...archived].filter(name => !local.has(name));
-  const extra = targets.filter(name => !archived.has(name));
+  const extra = [...local].filter(name => !archived.has(name));
   if (missing.length || extra.length || changed.length) {
     throw Error('Test suites differ from the release ZIP. Missing locally: ' + JSON.stringify(missing)
       + '. Only local: ' + JSON.stringify(extra) + '. Changed bytes: ' + JSON.stringify(changed)
       + (lineEndings.length ? '. Equivalent after CRLF-to-LF normalization: ' + JSON.stringify(lineEndings)
         + '. Run full qualification from the extracted release ZIP to use exact bytes.' : ''));
   }
-  console.log(`Matched ${targets.length} test files to the release ZIP. Use release-status --verify-files to inspect the whole installation.`);
+  const { readPlan, checkRegistrations } = await import('./test-qualification.mjs');
+  env.QUALIFICATION_PLAN = fileURLToPath(new URL('tests/qualification.json',root));
+  const plan=readPlan(env.QUALIFICATION_PLAN);
+  const expectedFiles=[...targets,...imported];
+  const mismatch=[...expectedFiles.filter(file=>!plan.has(file)),...[...plan.keys()].filter(file=>!expectedFiles.includes(file))];
+  if(mismatch.length)throw Error('Required test inventory differs: '+JSON.stringify(mismatch));
+  const {parse}=require('acorn');
+  for(const name of plan.keys())checkRegistrations(name,readFileSync(new URL(name,root),'utf8'),parse);
+  console.log(`Matched ${local.size} test and fixture files to the release ZIP. Use release-status --verify-files to inspect the whole installation.`);
+  if(plan.has('tests/offer-workflow.test.mjs')){
+    // An actual launch also detects a broken Chrome installation. Do it once
+    // before scheduling the dependent suites, with no user profile attached.
+    const {chromium}=require('playwright-core');
+    const browser=await chromium.launch({channel:'chrome',headless:true,timeout:30000})
+      .catch(cause=>{throw Error('Full qualification requires a launchable Google Chrome. Use --no-browser only for partial local checks.',{cause});});
+    try { console.log('Disposable Chrome preflight '+browser.version()); }
+    finally { await browser.close(); }
+  }
   env.DEVAIAYE_TEST_DISPOSABLE_CHROME = '1';
   env.DEVAIAYE_TEST_REQUIRE_MEDIA = '1';
 }
@@ -73,26 +111,10 @@ if (full) {
     if (/^(NODE_OPTIONS|NODE_TEST_CONTEXT)$/i.test(key)) delete env[key];
   }
   const optional = 'tests/native-extension-lifecycle.test.mjs';
-  const required = env.DEVAIAYE_TEST_NATIVE_EXTENSION === '1' ? targets : targets.filter(file => file !== optional);
-  if (required.length !== targets.length) console.log('Optional native extension lifecycle test is disabled.');
+  const required = [...(env.DEVAIAYE_TEST_NATIVE_EXTENSION === '1' ? targets : targets.filter(file => file !== optional)), ...imported];
+  if (targets.includes(optional) && !required.includes(optional)) console.log('Optional native extension lifecycle test is disabled.');
   env.QUALIFICATION_TEST_FILES = JSON.stringify(required);
-  env.QUALIFICATION_TEST_NAMES = JSON.stringify(Object.fromEntries([
-    ['tests/repair-0547.test.mjs', [
-      'Chrome consumers distinguish composed order, closed text, retained control meaning and changed rows',
-      'numeric CLI requires operands and refuses lossy decimals before comparison',
-      'catalogue finds human wording and identifies indirect native requirements']],
-    ['tests/product-offer.test.mjs', 'localized offer terms and conflicting tax bases block the actual dependent read'],
-    ['tests/offer-workflow.test.mjs', 'only the product price can authorize the dependent read'],
-    ['tests/axe-accessibility.test.mjs', ['axe audit joins actual frame coverage and retains scope and rule evidence',
-      'axe observations keep upstream caveats separate and preserve page-owned engines']],
-    ['tests/battleground096.test.mjs', ['scoped close reports a pending dialog and can reconcile native closure without replay',
-      'external dialog closure re-arms only a responsive original Page and never runs close again',
-      'historic closure observes an enrolled creation that disappeared outside DevAiAye',
-      'disposable Chrome recovers the original document after independent beforeunload cancellation',
-      'explicit control tab selection preserves the owned target and verifies rather than replaying',
-      'Battleground controls separate provider result, document, target, and effect']],
-    [optional, 'native extension cleanup waits for disconnect and removes only its owned document'],
-  ].filter(([file])=>required.includes(file))));
+  delete env.QUALIFICATION_TEST_NAMES;
   reporters.push('--test-reporter=spec', '--test-reporter-destination=stdout',
     '--test-reporter=' + new URL('test-qualification.mjs', import.meta.url).href,
     '--test-reporter-destination=stderr');

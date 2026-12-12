@@ -460,7 +460,7 @@ function registry(){
  const maintenance=rows.find(row=>row.id==='cli.update');
  Object.assign(maintenance,{family:'workflow',guide:'docs/updates.md',scope:'installation-specific',implementation:'tools/update/cli.mjs'});
  rows.push({id:'mcp.updateStatus',name:'updateStatus',family:'workflow',surface:'mcp',role:'operation',scope:'local cache',schemaAvailable:false,guide:'docs/updates.md',
-  invoke:{cli:['update status'],mcp:{tool:'devaiaye_update_status',arguments:{}}},limits:'Cached upstream observations, installation receipt and reporting process identity. CLI update verify checks fresh local clients. CLI update check refreshes upstream versions.',implementation:'tools/update/notice.mjs'});
+  invoke:{cli:['update status'],mcp:{tool:'devaiaye_update_status',arguments:{}}},limits:'Cached upstream observations, notification decisions, installation receipt and reporting process identity. CLI update skip, snooze or remind targets an exact offer. CLI update verify checks fresh local clients. CLI update check refreshes upstream versions.',implementation:'tools/update/notice.mjs'});
  cliAsset.guide='docs/RICH040_WORKFLOWS.md';
  cliAsset.workflow=[
   {command:'asset manifest',meaning:'Read a local declaration first. Select observed variantIds, or static DASH representationKeys with the manifestSha256.'},

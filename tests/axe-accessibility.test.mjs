@@ -58,7 +58,8 @@ test('axe is lazy and its catalogue requires the high-cost acknowledgment', asyn
     };
   `);
   const result = spawnSync(process.execPath, ['-r', hook, 'tools/devaiaye.mjs', 'catalog', '--method', 'auditParityAccessibility'],
-    { cwd: root, encoding: 'utf8', env: { ...process.env, DEVAIAYE_UPDATE_MODE: 'manual' } });
+    { cwd: root, timeout: 15000, windowsHide: true, encoding: 'utf8', env: { ...process.env, DEVAIAYE_UPDATE_MODE: 'manual' } });
+  assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(JSON.parse(result.stdout).result.item.name, 'auditParityAccessibility');
   const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
@@ -72,7 +73,8 @@ test('axe is lazy and its catalogue requires the high-cost acknowledgment', asyn
   assert.ok((await mcp.listTools()).tools.some(tool => tool.name === 'devaiaye_catalog'));
   const probe = spawnSync(process.execPath, ['-r', hook, '--input-type=module', '-e',
     "import {auditAccessibilityPage} from './tools/parity-artifacts.mjs';const page={mainFrame(){throw Error('must not dispatch')},frames(){throw Error('must not dispatch')}};console.log(JSON.stringify(await auditAccessibilityPage({page,acknowledgeCost:true})));"],
-  { cwd: root, encoding: 'utf8' });
+  { cwd: root, timeout: 15000, windowsHide: true, encoding: 'utf8' });
+  assert.ifError(probe.error);
   assert.equal(probe.status, 0, probe.stderr);
   assert.equal(JSON.parse(probe.stdout).code, 'AXE_DEPENDENCY_UNAVAILABLE');
   const catalogue = describeCatalogue({ id: 'auditParityAccessibility' });

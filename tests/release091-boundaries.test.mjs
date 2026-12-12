@@ -196,7 +196,11 @@ test('disposable Chrome preserves each title, form field, label and refresh decl
   const clipped=add('scan-limit','Reject all'.padEnd(32));for(let i=0;i<70;i++)clipped.append(document.createComment('ignored'));
   const attr=add('attribute','Wrong text');attr.setAttribute('aria-label','Reject all  ');
  });
- const result=await accessSurface081Methods.inspectAccessSurface081.call(client,2,{maxTextChars:32,includeHeuristics:true,frameBudgetMs:250});
+ const result=await accessSurface081Methods.inspectAccessSurface081.call(client,2,{maxTextChars:32,includeHeuristics:true,frameBudgetMs:500,frameWaitMs:4000});
+ const ids=result.candidates.map(c=>c.id).sort();
+ const diagnosis=JSON.stringify({state:result.state,ids,frames:result.frames.map(({state,reason,coverage})=>({state,reason,coverage}))});
+ assert.equal(result.state,'observed',diagnosis);
+ assert.deepEqual(ids,['attribute','ignored','length-31','length-32','length-33','scan-limit'],diagnosis);
  const rows=Object.fromEntries(result.candidates.map(row=>[row.id,row.label]));
  assert.deepEqual([31,32,33].map(n=>rows['length-'+n].truncated),[false,false,true]);
  assert.equal(rows.ignored.truncated,false);assert.equal(rows['scan-limit'].limitReason,'node-limit');
@@ -207,4 +211,25 @@ test('disposable Chrome preserves each title, form field, label and refresh decl
  const sample=await page.evaluate(({source,verification,prefix,signals,options})=>new Function('return ('+source+')')()(options,()=>({visible:true}),new Function('return ('+verification+')')(),new Function('return ('+prefix+')')(),new Function('return ('+signals+')')()()),
   {source:sampleReadiness084.toString(),verification:verificationControl081.toString(),prefix:prefixUTF16.toString(),signals:verificationSignals107.toString(),options:validateReadinessOptions084({budgetMs:300})});
  assert.equal(sample.refresh[0].truncated,true);inspectData066(sample);
+});
+
+test('access inspection retains distinct budget and deadline evidence',async()=>{
+ const source={url:'https://example.test/',document:'1'};
+ const frame={parentFrame:()=>null};
+ const target={evaluate:()=>source,mainFrame:()=>frame,frames:()=>[frame]};
+ const client={leases:new Map([[2,{}]]),identity:()=>source,targetCode:(_id,code)=>code,
+  run:code=>new AsyncFunction('target',code)(target)};
+ const inspect=()=>accessSurface081Methods.inspectAccessSurface081.call(client,2,{frameBudgetMs:1,frameWaitMs:50});
+ frame.evaluate=(_fn,p)=>({before:source,after:source,candidates:[],coverage:{truncated:true,endReason:'frameBudgetMs',budget:p.frameBudgetMs}});
+ const partial=await inspect();
+ assert.equal(partial.state,'partial');
+ assert.equal(partial.frames[0].coverage.endReason,'frameBudgetMs');
+ assert.equal(partial.frames[0].coverage.budget,1);
+ for(const [reason,read] of [['frame-read-deadline',()=>new Promise(()=>{})],['frame-read-failed',()=>Promise.reject(Error('offline'))]]){
+  frame.evaluate=read;
+  const result=await inspect();
+  assert.equal(result.state,'partial');
+  assert.equal(result.frames[0].reason,reason);
+  assert.deepEqual(result.candidates,[]);
+ }
 });
