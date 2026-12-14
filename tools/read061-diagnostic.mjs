@@ -20,11 +20,19 @@ async function localPath(file){
  return path;
 }
 
-async function regularDirectories(path){
+async function regularDirectories(path,allowMissing=false){
  for(let parent=path;parent!==dirname(parent);parent=dirname(parent)){
-  const directory=await lstat(parent);
+  let directory;
+  try{directory=await lstat(parent);}
+  catch(e){if(allowMissing&&e.code==='ENOENT')continue;throw e;}
   if(!directory.isDirectory()||directory.isSymbolicLink())throw invalidFile('linked-input-directory','Resolve symbolic links or junctions in the trusted input path before reading');
  }
+}
+
+// A guard must be readable through the same safe path after it is created.
+export async function assertLocalDirectoryRoute(directory){
+ if(!validLocalPath(directory))throw invalidFile('invalid-file-path','A local directory is required');
+ await regularDirectories(await localPath(directory),true);
 }
 
 async function regularPath(path){

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp, mkdir, writeFile, rm, readFile, readdir} from 'node:fs/promises';
+import {mkdtemp, mkdir, symlink, writeFile, rm, readFile, readdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -52,7 +52,7 @@ test('workspace identity and collisions agree with the installed Playwright regi
   const folder=path.join(scope.base,marked?'different':scope.workspaceHash);
   await mkdir(folder,{recursive:true});
   const file=path.join(folder,'fixture.session');
-  const data=marked?{workspaceDir:cwd}:{};
+  const data=marked?{workspaceDir:scope.workspaceKey}:{};
   await writeFile(file,JSON.stringify({...data,name:'unrelated'}));
   assert.equal(await withAttachCollisionGuard(opts,async()=>true),true);
   await writeFile(file,JSON.stringify(data));
@@ -62,6 +62,34 @@ test('workspace identity and collisions agree with the installed Playwright regi
   await assert.rejects(withAttachCollisionGuard(opts,async()=>true),{code:'ATTACH_REGISTRY_UNKNOWN'});
   await rm(file);
  }
+});
+test('registry follows the child cwd across aliases and missing provider directories',async t=>{
+ const {temp,env}=await sandbox(t);
+ const physical=path.join(temp,'real'),alias=path.join(temp,'alias');
+ await mkdir(physical);
+ await mkdir(path.join(physical,'.playwright'));
+ await symlink(physical,alias,process.platform==='win32'?'junction':'dir');
+ const cwd=path.join(alias,'state','provider');
+ const opts={root,cwd,session:'alias',env:{...env,PWTEST_DAEMON_SESSION_DIR:'../daemon'}};
+ const staged=await upstreamRegistryScope(opts);
+ await mkdir(cwd,{recursive:true});
+ if(process.platform!=='win32')await symlink('missing',path.join(cwd,'.playwright'));
+ const observed=spawnSync(process.execPath,['-e',[
+  "const reg=require(process.argv[1]), c=reg.createClientInfo();",
+  "console.log(JSON.stringify({base:require('node:path').resolve(reg.baseDaemonDir()),workspaceKey:reg.clientKey(c),workspaceHash:c.workspaceDirHash}));"
+ ].join(''),registry],{cwd,env:{...opts.env,SystemRoot:process.env.SystemRoot??''},encoding:'utf8',timeout:15000});
+ assert.equal(observed.status,0,observed.stderr);
+ const actual=JSON.parse(observed.stdout);
+ assert.deepEqual(staged,actual);
+ assert.deepEqual(await upstreamRegistryScope(opts),actual);
+ const redirected={...opts,env:{...env,PWTEST_DAEMON_SESSION_DIR:path.join(alias,'linked-registry')}};
+ await assert.rejects(withAttachCollisionGuard(redirected,async()=>assert.fail('dispatch')),{code:'ATTACH_REGISTRY_UNKNOWN'});
+ await assert.rejects(readdir(path.join(physical,'linked-registry')),{code:'ENOENT'});
+ // Exercise a physical registry separately from the child cwd alias.
+ const folder=path.join(env.PWTEST_DAEMON_SESSION_DIR,actual.workspaceHash);
+ await mkdir(folder,{recursive:true});
+ await writeFile(path.join(folder,'alias.session'),JSON.stringify({workspaceDir:actual.workspaceKey}));
+ await assert.rejects(withAttachCollisionGuard({...opts,env},async()=>assert.fail('dispatch')),{code:'ATTACH_SESSION_COLLISION'});
 });
 test('adjacent CLI and core versions follow the registry contract including hoisting and wrong implementations',async t=>{
  const {temp,env,stateRoot}=await sandbox(t);

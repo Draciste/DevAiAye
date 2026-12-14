@@ -9,6 +9,10 @@ implementation notes and verification records.
 
 ## Local builds and qualification tags
 
+The [0.5.49 qualification tag](https://github.com/Draciste/DevAiAye/tree/v0.5.49)
+caught a macOS workspace alias mismatch. Its compatibility changes ship in
+[0.5.50](docs/releases/0.5.md#v0-5-50) with the path correction.
+
 The [0.5.42 qualification tag](https://github.com/Draciste/DevAiAye/tree/v0.5.42)
 was superseded before publication. Its changes ship in
 [0.5.43](docs/releases/0.5.md#v0-5-43), which also separates former amounts
@@ -33,7 +37,7 @@ and [test improvements](docs/releases/0.5.md#v0-5-22) ship in 0.5.23.
 
 | Version | Published (UTC) | Main changes |
 | --- | --- | --- |
-| [0.5.49](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.49) | 2026-12-14 | Accept compatible Playwright builds, diagnose registry changes before attach and verify updates. [Notes](docs/releases/0.5.md#v0-5-49) |
+| [0.5.50](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.50) | 2026-12-14 | Restore Playwright attachment across compatible builds, match native workspace paths and verify runtime readiness during updates. [Notes](docs/releases/0.5.md#v0-5-50) |
 | [0.5.48](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.48) | 2026-12-13 | Verify individual test cases, guard recurring prices and archive records, and manage per-version update notices. [Notes](docs/releases/0.5.md#v0-5-48) |
 | [0.5.47](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.47) | 2026-12-11 | Guard price and record comparisons, verify semantic actions and clarify browser evidence. [Notes](docs/releases/0.5.md#v0-5-47) |
 | [0.5.46](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.46) | 2026-12-11 | Qualify game currency and public record evidence, retain native cleanup follow-up, and improve browser diagnostics. [Notes](docs/releases/0.5.md#v0-5-46) |

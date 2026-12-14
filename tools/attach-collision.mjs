@@ -3,13 +3,14 @@ import {createHash} from 'node:crypto';
 import os from 'node:os';
 import {createRequire} from 'node:module';
 import path from 'node:path';
+import {assertLocalDirectoryRoute} from './read061-diagnostic.mjs';
 import {readBoundedJSON} from './bounded-json.mjs';
 import {acquireSessionFlight,inspectSessionFlight,reconcileSessionFlight} from './session-flight.mjs';
 
 const fault=(code,message)=>Object.assign(Error(message),{code,dispatch:'not-attempted'});
 const sha=(s,algorithm='sha1')=>createHash(algorithm).update(s).digest('hex');
 const safeSession=session=>typeof session==='string'&&/^[A-Za-z0-9_-]{1,96}$/.test(session);
-async function present(file){try{await lstat(file);return true;}catch(e){if(e.code==='ENOENT')return false;throw e;}}
+async function present(file){try{await stat(file);return true;}catch(e){if(e.code==='ENOENT')return false;throw e;}}
 // The same registry implementation ships in several older and newer CLI builds.
 // Bind the session lookup algorithm to its implementation, not a calendar version.
 // This is a compatibility check, not package integrity or proof of browser access.
@@ -75,19 +76,38 @@ export async function inspectRegistryCompatibility(root){
    reason:e.code==='ATTACH_REGISTRY_UNSUPPORTED'?e.message:'CLI registry components could not be resolved. Check the installed runtime.'}};
  }
 }
+// A POSIX child observes the physical working directory (e.g. /private/var
+// on macOS), even when spawn receives a symlink. Explicit provider folders
+// may still be missing at preflight. Resolve their deepest existing ancestor.
+// Windows preserves the spelling passed to the child across junctions.
+async function providerDirectory(cwd,platform){
+ let dir=path.resolve(cwd);
+ if(platform==='win32')return dir;
+ const suffix=[];
+ for(;;){
+  try{return path.join(await realpath(dir),...suffix);}
+  catch(e){
+   if(e.code!=='ENOENT'||dir===path.dirname(dir))throw e;
+   try{await lstat(dir);throw fault('ATTACH_REGISTRY_UNKNOWN','Provider working directory is unresolved');}
+   catch(missing){if(missing.code!=='ENOENT')throw missing;}
+   suffix.unshift(path.basename(dir));dir=path.dirname(dir);
+  }
+ }
+}
 // The actual child uses cwd and environment passed to nativeCommand.
 export async function upstreamRegistryScope({root,cwd=root,env=process.env,home=os.homedir(),platform=process.platform}={}){
  if(!path.isAbsolute(root??'')||!path.isAbsolute(cwd??''))throw Error('Absolute root and cwd required');
- let dir=path.resolve(cwd),workspaceDir;
+ const childCwd=await providerDirectory(cwd,platform);
+ let dir=childCwd,workspaceDir;
  for(let i=0;i<10;i++){if(await present(path.join(dir,'.playwright'))){workspaceDir=dir;break;}const parent=path.dirname(dir);if(parent===dir)break;dir=parent;}
  const {packageRoot}=await registryContract(root);
  const workspaceHash=sha(workspaceDir||await realpath(packageRoot)).slice(0,16),workspaceKey=workspaceDir||workspaceHash;
- let base;if(env.PWTEST_DAEMON_SESSION_DIR)base=path.resolve(cwd,env.PWTEST_DAEMON_SESSION_DIR);
+ let base;if(env.PWTEST_DAEMON_SESSION_DIR)base=path.resolve(childCwd,env.PWTEST_DAEMON_SESSION_DIR);
  else if(platform==='win32')base=path.join(env.LOCALAPPDATA||path.join(home,'AppData','Local'),'ms-playwright','daemon');
  else if(platform==='darwin')base=path.join(home,'Library','Caches','ms-playwright','daemon');
  else if(platform==='linux')base=path.join(env.XDG_CACHE_HOME||path.join(home,'.cache'),'ms-playwright','daemon');
  else throw fault('ATTACH_REGISTRY_UNSUPPORTED','Unsupported platform for CLI registry inspection');
- return {base,workspaceKey,workspaceHash};
+ return {base:path.resolve(childCwd,base),workspaceKey,workspaceHash};
 }
 // Registry.load inspects every workspace directory and honors config.workspaceDir
 // over the directory name. Do the same without outputting configuration or
@@ -126,6 +146,8 @@ async function flightScope(options){
  if(!safeSession(session))throw Error('Invalid session');
  let scope;try{scope=await upstreamRegistryScope(options);}catch(e){if(e.code?.startsWith('ATTACH_REGISTRY_'))throw e;throw fault('ATTACH_REGISTRY_UNKNOWN','Cannot establish upstream registry scope');}
  const lockDir=path.join(scope.base,'.devaiaye-attach-flights',sha(JSON.stringify([scope.workspaceKey,session]),'sha256'));
+ try{await assertLocalDirectoryRoute(lockDir);}
+ catch{throw fault('ATTACH_REGISTRY_UNKNOWN','Resolve redirected or unreadable registry directories before attaching');}
  return {lockDir,scope:{...scope,session}};
 }
 export async function inspectAttachFlight(options){

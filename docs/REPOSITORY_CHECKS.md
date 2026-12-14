@@ -537,5 +537,7 @@ provider and installed browser on each platform.
 Run `node --test tests/attach-registry.test.mjs` after installing the locked
 runtime. This checks the bundled CLI's actual workspace lookup, collision
 handling and the attach transport boundary without opening Chrome. Adjacent
-versions and hoisted layouts also use controlled fixtures. Qualify browser
+versions and hoisted layouts also use controlled fixtures. Cross-check child
+working directories through aliases and ensure a redirected registry cannot
+leave a lock behind. Qualify browser
 access separately with an owned test tab.

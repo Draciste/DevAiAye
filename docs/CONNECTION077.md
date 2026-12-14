@@ -2,6 +2,11 @@
 
 For `ATTACH_REGISTRY_UNSUPPORTED`, inspect `doctor` under `checks.attachRegistry` before retrying. It resolves the CLI's actual Playwright core, including a nested copy, and checks the session registry implementation offline. A different 1.x build with the same registry code works automatically. Comments and formatting can change. A different algorithm, conflicting dependency or unsupported layout stops attachment before dispatch. Restore a compatible CLI/core pair through the installation owner. Do not clear the token, remove another session or approve a new browser connection to fix this local error. A passing registry check does not establish Chrome access.
 
+Workspace checks follow the CLI child process's view of the working directory.
+If the registry path itself is redirected, choose a direct local registry path
+before starting a new session. Keep existing session evidence in its original
+location until reconciled.
+
 When setting up or maintaining the Chrome host, complete the
 [required DevTools and agent-package checks](PORTABILITY.md#required-chrome-diagnostics).
 

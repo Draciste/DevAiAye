@@ -4,6 +4,7 @@
     "tests/attach-registry.test.mjs": [
       "0 real release attach reaches the transport and does not touch Chrome",
       "0 workspace identity and collisions agree with the installed Playwright registry",
+      "0 registry follows the child cwd across aliases and missing provider directories",
       "0 adjacent CLI and core versions follow the registry contract including hoisting and wrong implementations"
     ],
     "tests/audit-0541.test.mjs": [
