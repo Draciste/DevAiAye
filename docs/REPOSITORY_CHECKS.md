@@ -531,3 +531,11 @@ GitHub-hosted Windows, Linux and macOS. A separate Linux job uses the minimum
 Node version and checks the packaged CLI. Standard setup supplies the media
 toolchain for its native tests. Live browser coverage depends on the selected
 provider and installed browser on each platform.
+
+## Session registry preflight
+
+Run `node --test tests/attach-registry.test.mjs` after installing the locked
+runtime. This checks the bundled CLI's actual workspace lookup, collision
+handling and the attach transport boundary without opening Chrome. Adjacent
+versions and hoisted layouts also use controlled fixtures. Qualify browser
+access separately with an owned test tab.

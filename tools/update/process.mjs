@@ -330,6 +330,26 @@ async function checkMcp(entry, args, version, options, runtime) {
     throw fault('MCP_HANDSHAKE_INCOMPLETE', 'MCP exited before completing initialization and tool discovery');
   return { ...observed, toolCount, statusCall: functional ? 'verified' : 'unavailable-in-this-release' };
 }
+// Legacy installers predate the doctor field. Check the original release's
+// own guard rather than inferring compatibility from its version number.
+async function checkRegistry(version, report, root, timeout) {
+  const checks = report?.result?.checks;
+  if (report?.ok !== true || checks?.release?.evidence?.version !== version ||
+      checks.cliEntry?.state !== 'available' || !checks.cli?.evidence?.installed)
+    throw fault('CLI_RUNTIME_UNAVAILABLE', 'Doctor could not establish the installed Playwright CLI.');
+  const registry = checks.attachRegistry;
+  if (registry === undefined && compare(version, '0.5.48') <= 0) {
+    await run(process.execPath, ['--input-type=module', '-e',
+      "import {upstreamRegistryScope} from './tools/attach-collision.mjs'; await upstreamRegistryScope({root:process.cwd()})"
+    ], {cwd:root, timeout});
+    return { registry: 'legacy-preflight', cli: checks.cli.evidence.installed };
+  }
+  if (registry?.state !== 'compatible' || !registry.evidence?.core ||
+      registry.evidence.cli !== checks.cli.evidence.installed || registry.evidence.protocol !== 1)
+    throw fault('ATTACH_REGISTRY_UNVERIFIED', 'The selected Playwright CLI cannot establish registry compatibility. Inspect doctor.attachRegistry.');
+  return { registry: 'compatible', cli: registry.evidence.cli, core: registry.evidence.core, pin: checks.cli.state };
+}
+
 // Exercise the two entry points independently so one broken route cannot hide the other.
 export async function probeEntries(dir, version, { launcher = false, timeout = 20000 } = {}) {
   const entry = (component) => path.join(dir, launcher ? 'launch.mjs' : product[component]);
@@ -376,8 +396,16 @@ export async function probeEntries(dir, version, { launcher = false, timeout = 2
       : launcher ? path.join(dir, 'releases', (await marker(dir)).active ?? version) : dir;
     return checkMcp(entry('mcp'), launcher ? ['mcp'] : [], version, options, path.join(root, product.runtime));
   });
+  const runtime = await observe('runtime', async () => {
+    const invoke = async command => JSON.parse(await run(process.execPath,
+      [entry('cli'), ...(launcher ? ['cli'] : []), command], options));
+    const doctor = await invoke('doctor');
+    const root = launcher ? path.join(dir,'releases',(await marker(dir)).active ?? version) : dir;
+    return checkRegistry(version, doctor, root, timeout);
+  });
   return {
-    ok: cli.state === 'verified' && mcp.state === 'verified',
+    runtime,
+    ok: cli.state === 'verified' && mcp.state === 'verified' && runtime.state === 'verified',
     expected: version,
     via: launcher ? 'managed-launcher' : 'direct-entries',
     cli,
@@ -404,21 +432,11 @@ export async function qualify(dir, version, { install = false } = {}) {
     run(process.execPath, [path.join(dir, entry), ...args], { cwd: dir, ...opts });
   const health = await probeEntries(dir, version);
   if (!health.ok)
-    throw fault('CANDIDATE_ENTRY_FAILED', 'Candidate CLI or MCP qualification failed.', { health });
+    throw fault('CANDIDATE_ENTRY_FAILED', 'Candidate CLI, MCP or runtime qualification failed.', { health });
   await at('qualify-product-runtime', async () => {
-    if (product.name === 'Legatus') {
-      const smoke = JSON.parse(await invoke(product.cli, ['qualify']));
-      if (
-        smoke.version !== version ||
-        smoke.networkUsed !== false ||
-        !Array.isArray(smoke.passed) ||
-        !smoke.passed.length
-      )
-        throw Error('Candidate failed local SDK qualification');
-    } else {
-      const catalog = JSON.parse(await invoke(product.cli, ['catalog']));
-      if (!catalog || catalog.ok === false || Object.keys(catalog).length < 2)
-        throw Error('Candidate catalogue unavailable');
-    }
+    const catalog = JSON.parse(await invoke(product.cli, ['catalog']));
+    if (catalog?.ok !== true || !catalog.result?.coverage?.total || catalog.result.kind !== 'function-index')
+      throw Error('Candidate catalogue unavailable');
   });
+  return health;
 }

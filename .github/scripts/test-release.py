@@ -1,7 +1,10 @@
 """Exercise checkout, archive and dirty-copy identity without network access."""
 import hashlib
+import importlib.machinery
 import importlib.util
 import json
+import os
+import py_compile
 import shutil
 import subprocess
 import sys
@@ -19,8 +22,16 @@ PACKAGES = ["package.json","runtime/package.json"]
 LOCK = "runtime/package-lock.json"
 
 
-def load_publisher():
-    spec = importlib.util.spec_from_file_location("publisher", ROOT / ".github/scripts/publish-release.py")
+class SourceOnlyLoader(importlib.machinery.SourceFileLoader):
+    """Test the current file even when an older cache has its size and timestamp."""
+
+    def get_code(self, fullname):
+        return self.source_to_code(self.get_data(self.path), self.path)
+
+
+def load_publisher(path=ROOT / ".github/scripts/publish-release.py"):
+    loader = SourceOnlyLoader("publisher", str(path))
+    spec = importlib.util.spec_from_file_location(loader.name, path, loader=loader)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -198,6 +209,23 @@ class PublisherTests(unittest.TestCase):
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_publisher_reads_current_source_despite_matching_bytecode(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "publish-release.py"
+            with patch.object(sys, "pycache_prefix", None):
+                stamp = 1700000000
+                path.write_bytes(b"VALUE = 1\n")
+                os.utime(path, (stamp, stamp))
+                cache = Path(py_compile.compile(str(path), doraise=True,
+                             invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP))
+                before = cache.read_bytes()
+                path.write_bytes(b"VALUE = 2\n")
+                os.utime(path, (stamp, stamp))
+                self.assertEqual(load_publisher(path).VALUE, 2)
+                self.assertEqual(cache.read_bytes(), before)
+                cache.unlink()
+                self.assertEqual(load_publisher(path).VALUE, 2)
+                self.assertFalse(cache.exists())
 
     def assert_published_assets_verified(self, folder, tag, sha):
         publisher = load_publisher()

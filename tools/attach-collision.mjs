@@ -1,6 +1,7 @@
-import {opendir,stat,lstat,realpath} from 'node:fs/promises';
+import {opendir,stat,lstat,realpath,open} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import os from 'node:os';
+import {createRequire} from 'node:module';
 import path from 'node:path';
 import {readBoundedJSON} from './bounded-json.mjs';
 import {acquireSessionFlight,inspectSessionFlight,reconcileSessionFlight} from './session-flight.mjs';
@@ -9,16 +10,77 @@ const fault=(code,message)=>Object.assign(Error(message),{code,dispatch:'not-att
 const sha=(s,algorithm='sha1')=>createHash(algorithm).update(s).digest('hex');
 const safeSession=session=>typeof session==='string'&&/^[A-Za-z0-9_-]{1,96}$/.test(session);
 async function present(file){try{await lstat(file);return true;}catch(e){if(e.code==='ENOENT')return false;throw e;}}
-// Mirrors the pinned CLI registry's workspace and daemon keys; requalify when updating.
+// The same registry implementation ships in several older and newer CLI builds.
+// Bind the session lookup algorithm to its implementation, not a calendar version.
+// This is a compatibility check, not package integrity or proof of browser access.
+const registryV1='4976cd5b2b3a25572cc1a4b5f055a756dacd4cc1b19d48987ee3253428e759b8';
+// A regenerated bundle may include a new license banner or spacing. Compare
+// syntax as a fallback without loading any code from the inspected registry.
+function matchesRegistry(source){
+ if(sha(source,'sha256')===registryV1)return true;
+ try{
+  const parser=createRequire(import.meta.url)('../runtime/node_modules/acorn');
+  const ast=parser.parse(source,{ecmaVersion:2024});
+  const syntax=JSON.stringify(ast,(key,value)=>key==='start'||key==='end'?undefined:value);
+  return sha(syntax,'sha256')==='bf73655e0d4a4a1e348f25894a9ec84796fede698fa641d036d36ea2960df437';
+ }catch{return false;}
+}
+async function registryContract(root){
+ const modules=await realpath(path.join(root,'runtime','node_modules'));
+ const cli=path.join(modules,'@playwright','cli');
+ const entry=path.join(cli,'playwright-cli.js');
+ const unsupported=reason=>fault('ATTACH_REGISTRY_UNSUPPORTED','Playwright CLI registry '+reason+'. Run doctor and check the installed CLI/core pair before retrying.');
+ const file=async name=>{
+  if(await realpath(name)!==name||!(await lstat(name)).isFile())throw unsupported('path is redirected');
+  return name;
+ };
+ const req=createRequire(await file(entry));
+ const pkg=await file(req.resolve('playwright-core/package.json'));
+ const packageRoot=path.dirname(pkg);
+ if(![path.join(cli,'node_modules','playwright-core'),path.join(modules,'playwright-core')].includes(packageRoot))
+  throw unsupported('resolved outside the runtime');
+ const metadata=p=>readBoundedJSON(p,{maxBytes:262144});
+ const manifest=await metadata(await file(path.join(cli,'package.json'))),meta=await metadata(pkg);
+ if(manifest.name!=='@playwright/cli'||meta.name!=='playwright-core'||typeof meta.version!=='string'||
+    !/^1\.\d{1,8}\.\d{1,8}(?:-[a-zA-Z0-9.-]{1,80})?$/.test(meta.version)||
+    manifest.dependencies?.['playwright-core']!==meta.version)
+  throw unsupported('dependency mismatch');
+ const program=await file(req.resolve('playwright-core/lib/tools/cli-client/program'));
+ const registry=await file(createRequire(program).resolve('./registry'));
+ const expected=path.join(packageRoot,'lib','tools','cli-client');
+ if(program!==path.join(expected,'program.js')||registry!==path.join(expected,'registry.js'))
+  throw unsupported('layout changed');
+ const handle=await open(registry,'r');
+ try{
+  const size=(await handle.stat()).size;
+  if(!size||size>262144)throw unsupported('size changed unexpectedly');
+  const bytes=Buffer.alloc(size+1);let used=0;
+  while(used<bytes.length){
+   const {bytesRead}=await handle.read(bytes,used,bytes.length-used,null);
+   if(!bytesRead)break;
+   used+=bytesRead;
+  }
+  if(used!==size||!matchesRegistry(bytes.subarray(0,size).toString('utf8').replace(/\r\n/g,'\n')))
+   throw unsupported('implementation changed for core '+meta.version);
+ }finally{await handle.close();}
+ return {packageRoot,core:meta.version,cli:manifest.version,layout:packageRoot.startsWith(cli+path.sep)?'nested':'hoisted'};
+}
+export async function inspectRegistryCompatibility(root){
+ try{
+  const {core,cli,layout}=await registryContract(root);
+  return {state:'compatible',evidence:{core,cli,layout,protocol:1,basis:'CLI resolution and registry implementation only. No browser call.'}};
+ }catch(e){
+  return {state:e.code==='ATTACH_REGISTRY_UNSUPPORTED'?'unsupported':'unavailable',evidence:{
+   code:e.code==='ATTACH_REGISTRY_UNSUPPORTED'?e.code:'ATTACH_REGISTRY_UNKNOWN',
+   reason:e.code==='ATTACH_REGISTRY_UNSUPPORTED'?e.message:'CLI registry components could not be resolved. Check the installed runtime.'}};
+ }
+}
 // The actual child uses cwd and environment passed to nativeCommand.
 export async function upstreamRegistryScope({root,cwd=root,env=process.env,home=os.homedir(),platform=process.platform}={}){
  if(!path.isAbsolute(root??'')||!path.isAbsolute(cwd??''))throw Error('Absolute root and cwd required');
  let dir=path.resolve(cwd),workspaceDir;
  for(let i=0;i<10;i++){if(await present(path.join(dir,'.playwright'))){workspaceDir=dir;break;}const parent=path.dirname(dir);if(parent===dir)break;dir=parent;}
- const packageRoot=path.join(root,'runtime','node_modules','@playwright','cli','node_modules','playwright-core');
- // Unknown CLI layout/version must not be mistaken for an empty registry.
- const meta=await readBoundedJSON(path.join(packageRoot,'package.json'),{maxBytes:262144});
- if(meta?.name!=='playwright-core'||!['1.65.0-alpha-2026-10-30','1.66.0-alpha-1794252756000','1.66.0-alpha-2026-11-18'].includes(meta.version))throw fault('ATTACH_REGISTRY_UNSUPPORTED','Installed CLI registry version is not qualified');
+ const {packageRoot}=await registryContract(root);
  const workspaceHash=sha(workspaceDir||await realpath(packageRoot)).slice(0,16),workspaceKey=workspaceDir||workspaceHash;
  let base;if(env.PWTEST_DAEMON_SESSION_DIR)base=path.resolve(cwd,env.PWTEST_DAEMON_SESSION_DIR);
  else if(platform==='win32')base=path.join(env.LOCALAPPDATA||path.join(home,'AppData','Local'),'ms-playwright','daemon');

@@ -297,9 +297,12 @@ function fixtureStage(failure, failingVersion='0.3.2', schemas = {}) {
         [product.meta]: JSON.stringify({ name: product.name, version: v, sessionOriginsVersion: 1 }),
         [product.updater + '/cli.mjs']: '// Candidate has a maintenance manager.\n',
         [product.cli]:
-          'console.log(JSON.stringify(' +
+          'const reply=process.argv[2]==="catalog"?{ok:true,result:{kind:"function-index",coverage:{total:1}}}:process.argv[2]==="doctor"?'+JSON.stringify({ok:true,result:{checks:{
+            release:{evidence:{version:v}},cliEntry:{state:'available'},cli:{state:'matched',evidence:{installed:'0.1.26'}},
+            attachRegistry:{state:broken==='runtime'?'unsupported':'compatible',evidence:{protocol:1,cli:'0.1.26',core:'1.66.0'}}}}})+
+          ':'+
           JSON.stringify({ name: product.name, version: broken === 'cli' ? '0.1.0' : v }) +
-          '));',
+          ';console.log(JSON.stringify(reply));',
         [product.mcp]: [
           "import { createInterface } from 'node:readline';",
           "import { writeFileSync } from 'node:fs';",
@@ -1215,4 +1218,32 @@ test('notification handoff rechecks a pending skip, delay or reminder independen
   await put('1.2.5');
   await publish(ctx,await run('status'),n=>sent.push(n));
   assert.match(sent[1],/1\.2\.5/);
+});
+
+test('dependency comparisons distinguish versions on either side without trusting optional tools', async () => {
+  const { annotateVersions, versionRelation } = await import('./inventory.mjs');
+  for (const [actual, result] of [['1.1.0','older-minor'],['1.3.0','newer-minor'],['1.2.9','newer-patch'],
+      ['1.2.0','older-patch'],['1.2.1','same'],['2.0.0','newer-major'],['1.2.1.5','newer-build'],
+      [null,'unknown'],['1.2.1-rc','unknown'],['１.2.0','unknown']]) {
+    assert.equal(versionRelation(actual,'1.2.1'),result);
+    const row=annotateVersions({required:false,installed:actual,wanted:'1.2.1',host:{installed:actual,latest:'1.2.1'}});
+    assert.equal(row.relativeToPin,result);
+    assert.equal(row.host.relativeToLatest,result);
+    assert.equal(row.matchesPin,actual==='1.2.1');
+    assert.equal(row.required,false);
+  }
+});
+test('fresh launcher refuses a broken runtime despite matching CLI and MCP identities', async t => {
+  const home=await fixtureHome(t);
+  const stage=fixtureStage('runtime');
+  await seed(home,stage);
+  const candidate=await temp(t);
+  await stage('0.3.2',candidate);
+  const health=await probeEntries(candidate,'0.3.2');
+  assert.equal(health.cli.state,'verified');
+  assert.equal(health.mcp.state,'verified');
+  assert.equal(health.runtime.state,'failed');
+  assert.equal(health.ok,false);
+  await assert.rejects(activate(home,'0.3.2',{stage,smoke:goodSmoke}));
+  assert.equal((await marker(home)).active,'0.3.1');
 });

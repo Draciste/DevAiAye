@@ -23,6 +23,7 @@ import {BrowserAccess,redactError,ROOT} from './browser-access.mjs';
 import {readOperation} from './operation-journal.mjs';
 import {listMethods} from './method-catalogue.mjs';
 import {adviseAccess} from './access-advisor.mjs';
+import {inspectAttachFlight} from './attach-collision.mjs';
 import {inspectSession,unlockSession} from './session-inspect.mjs';
 import {writeArtifact,readArtifact,queryArtifact,diffArtifacts} from './local-artifacts.mjs';
 import {parseImageManifest,validateArtifact,createOcrHandoff} from './source-adapters.mjs';
@@ -107,6 +108,9 @@ try{
  }
  const usesActiveSession=!offline&&developerRequest?.method!=='directoryUploadStatus';
  if(usesActiveSession){
+  // Do not reserve managed session origins for an unusable CLI. The later
+  // guarded attach rechecks the registry under the cooperative flight.
+  if(command==='attach')await inspectAttachFlight({root:client.root,cwd:client.paths.cwd,session:client.session,env:client.env});
   await client.ensureSessionOrigin();
   await mkdir(dir,{recursive:true,mode:0o700});
   sessionFlight=await acquireSessionFlight(dir,'cli');

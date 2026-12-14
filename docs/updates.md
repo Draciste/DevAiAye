@@ -1,5 +1,19 @@
 # Updating DevAiAye
 
+## Version differences and runtime checks
+
+For `ATTACH_REGISTRY_UNSUPPORTED`, inspect `doctor` under `checks.attachRegistry` before retrying. It resolves the CLI's actual Playwright core, including a nested copy, and checks the session registry implementation offline. A different 1.x build with the same registry code works automatically. Comments and formatting can change. A different algorithm, conflicting dependency or unsupported layout stops attachment before dispatch. Restore a compatible CLI/core pair through the installation owner. Do not clear the token, remove another session or approve a new browser connection to fix this local error. A passing registry check does not establish Chrome access.
+
+Use a fresh dependency check to compare installed versions with package pins
+and upstream releases. Numeric comparisons report direction and the first
+different component, including four-part builds. Unrecognized formats stay
+unknown. Missing optional packages need no installation. A newer release
+notice or a pin difference alone cannot establish compatibility. Reproducible
+installations still use the release lockfile.
+
+Check the runtime result alongside the fresh CLI and MCP results during
+verification and recovery. An already connected MCP may need a restart.
+
 The default is **notify**. Normal CLI and MCP use can check for new stable releases and installed dependencies in the background. A notification never installs software. No GitHub account, GitHub CLI, system service or administrator access is required.
 
 ```text

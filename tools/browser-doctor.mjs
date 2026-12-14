@@ -7,6 +7,7 @@ import {inspectRuntimeEnvironment} from './runtime-environment.mjs';
 import {hasConnectionToken077,connectionTokenState077} from './connection077.mjs';
 import {mediaToolNames,resolveMediaTool} from './media-toolchain.mjs';
 import {loadSharp} from './sharp-runtime.mjs';
+import {inspectRegistryCompatibility} from './attach-collision.mjs';
 import {readBoundedJSON} from './bounded-json.mjs';
 
 // Bound the read itself, including when the file grows after stat.
@@ -93,6 +94,7 @@ export const doctorMethods={
    const state=!pin||!locked?'unavailable':!present?'missing':pin===locked&&locked===actual?'matched':'mismatch';
    checks[key]=result(state,{pin,locked,installed:present?actual:null,lockRead:{reason:lock.reason??(!locked?'missing-package-or-version':null),limitBytes:lock.limitBytes},basis:'local package manifests; not a file integrity or runtime check'});
   }
+  checks.attachRegistry=await inspectRegistryCompatibility(root);
   checks.cliEntry=result(entry?'available':'unavailable',{basis:'local CLI entry file presence'});
   const runtime=path.join(root,'runtime');
   const axeLocation='node_modules/axe-core';

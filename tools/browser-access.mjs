@@ -428,8 +428,8 @@ export class BrowserAccess {
   let dispatched='not-attempted',commandStarted=false;
   if(admission.interactiveConsent)this.warn('INTERACTIVE CHROME ADMISSION: normal extension consent may need the user; the attach command has a finite deadline. Later info/enrollment calls have their own transport budgets. No permission controls are clicked.');
   try{
-   await this.ensureSessionOrigin();
    return await withAttachCollisionGuard({root:this.root,cwd:this.paths.cwd,env:this.env,session:this.session},async scope=>{
+    await this.ensureSessionOrigin();
     const previous=await this.#readAttachment({memory:false});
     if(previous?.session===this.session&&['pending','uncertain'].includes(previous.state))throw Object.assign(Error('A previous attach attempt has unverified effects. Reconcile its original connection before retrying; a fresh task may use a fresh session name.'),{code:'ATTACH_RECOVERY_REQUIRED',dispatch:'not-attempted',effectUnknown:false});
     if(previous?.state==='ready'){
@@ -489,7 +489,7 @@ export class BrowserAccess {
    if(!commandStarted)this.attachAttempt077=prior??null;
    e.dispatch=dispatched;
    e.effectUnknown=dispatched!=='not-attempted';
-   e.connectionDiagnostic={kind:'connection077',phase:attempt.phase,attachDispatch:dispatched,attachmentState:attempt.state,...admission,attachCommandTimeoutMs:admission.timeoutMs+this.transportGraceMs,next:'Reconcile the original session before retry. Token presence is not extension acceptance. An uncertain attempt without a verified provider registration cannot authorize detach by name. The timeout applies to the attach command; it does not prove daemon or Welcome shutdown.'};
+   e.connectionDiagnostic={kind:'connection077',phase:attempt.phase,attachDispatch:dispatched,attachmentState:attempt.state,...admission,attachCommandTimeoutMs:admission.timeoutMs+this.transportGraceMs,next:e.code==='ATTACH_REGISTRY_UNSUPPORTED'?'No browser command was sent. Check doctor.attachRegistry and the Playwright CLI runtime. A new session or consent cannot fix incompatible registry code.':e.code==='ATTACH_REGISTRY_UNKNOWN'?'No browser command was sent. Check doctor.attachRegistry and registry readability. Preserve existing session evidence.':'Reconcile the original session before retry. Token presence is not extension acceptance. An uncertain attempt without a verified provider registration cannot authorize detach by name. The timeout applies to the attach command; it does not prove daemon or Welcome shutdown.'};
    throw e;
   }
  }

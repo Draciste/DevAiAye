@@ -1,6 +1,11 @@
 {
   "schema": 1,
   "files": {
+    "tests/attach-registry.test.mjs": [
+      "0 real release attach reaches the transport and does not touch Chrome",
+      "0 workspace identity and collisions agree with the installed Playwright registry",
+      "0 adjacent CLI and core versions follow the registry contract including hoisting and wrong implementations"
+    ],
     "tests/audit-0541.test.mjs": [
       "0 continuation accepts the exact end and refuses an impossible interval",
       "0 nanosecond time handoff preserves equivalent UTC offsets and distinct instants",
@@ -338,6 +343,8 @@
       "0 packaged release notes and stable guide IDs resolve before runtime setup"
     ],
     "tools/update/maintenance-tests.mjs": [
+      "0 dependency comparisons distinguish versions on either side without trusting optional tools",
+      "0 fresh launcher refuses a broken runtime despite matching CLI and MCP identities",
       "0 passive update status identifies an absent local lock owner without removing its lock",
       "0 an unresolved lock cannot be hidden by a cached success, null or PID reuse",
       "0 default notify, checkout status is offline and refresh only changes its private cache",
