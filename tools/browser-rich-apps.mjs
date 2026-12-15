@@ -133,13 +133,26 @@ function validateOperand(value){
  }
  visit(value,0);
 }
+// Decimal arithmetic on the canonical JSON spelling of each finite number.
+// This cannot restore precision lost by an upstream parser.
+function outsideTolerance(a,b,abs,rel){
+ const values=[a,b,abs,rel].map(n=>{
+  const [digits,exponent='0']=String(n).split('e');
+  return [BigInt(digits.replace('.','')),Number(exponent)-(digits.split('.')[1]?.length??0)];
+ });
+ const scale=Math.max(0,...values.map(([,e])=>-e));
+ const [x,y,t,r]=values.map(([d,e])=>d*10n**BigInt(e+scale));
+ const magnitude=n=>n<0n?-n:n;
+ const unit=10n**BigInt(scale);
+ return magnitude(x-y)*unit>t*unit+r*(magnitude(x)>magnitude(y)?magnitude(x):magnitude(y));
+}
 export function compareNumericValues(expected,actual,options={}){
  numericOptions(options,['absolute','relative','expectedUnits','actualUnits']);
  const {absolute=0,relative=0,expectedUnits=null,actualUnits=null}=options;
  if([expectedUnits,actualUnits].some(unit=>unit!==null&&(typeof unit!=='string'||!unit.trim())))throw Error('Invalid units');
  validateOperand(expected);
  validateOperand(actual);
- if(!Number.isFinite(absolute)||absolute<0||!Number.isFinite(relative)||relative<0)throw Error('Invalid tolerances');const differences=[];const walk=(a,b,p)=>{if(Array.isArray(a)||Array.isArray(b)){if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length){differences.push({path:p,reason:'dimension mismatch'});return;}for(let i=0;i<a.length;i++)walk(a[i],b[i],p+'['+i+']');return;}if(typeof a!==typeof b){differences.push({path:p,reason:'type mismatch'});return;}if(typeof a==='number'){if(Number.isNaN(a)&&Number.isNaN(b))return;if(!Number.isFinite(a)||!Number.isFinite(b)){if(!Object.is(a,b))differences.push({path:p,reason:'nonfinite mismatch'});return;}if(Number.isInteger(a)&&!Number.isSafeInteger(a)||Number.isInteger(b)&&!Number.isSafeInteger(b)){differences.push({path:p,reason:'unsafe integer; use bigint or decimal strings'});return;}const delta=Math.abs(a-b),threshold=absolute+relative*Math.max(Math.abs(a),Math.abs(b));if(delta>threshold)differences.push({path:p,reason:'outside tolerance',delta,threshold});return;}if(!Object.is(a,b))differences.push({path:p,reason:'exact mismatch'});};walk(expected,actual,'$');if(expectedUnits!==actualUnits)differences.push({path:'units',reason:'unit mismatch'});return {equal:differences.length===0,differences,absolute,relative,units:{expected:expectedUnits,actual:actualUnits},meaning:'Comparison only; no independent scientific correctness or implicit unit conversion'};
+ if(!Number.isFinite(absolute)||absolute<0||!Number.isFinite(relative)||relative<0)throw Error('Invalid tolerances');const differences=[];const walk=(a,b,p)=>{if(Array.isArray(a)||Array.isArray(b)){if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length){differences.push({path:p,reason:'dimension mismatch'});return;}for(let i=0;i<a.length;i++)walk(a[i],b[i],p+'['+i+']');return;}if(typeof a!==typeof b){differences.push({path:p,reason:'type mismatch'});return;}if(typeof a==='number'){if(Number.isNaN(a)&&Number.isNaN(b))return;if(!Number.isFinite(a)||!Number.isFinite(b)){if(!Object.is(a,b))differences.push({path:p,reason:'nonfinite mismatch'});return;}if(Number.isInteger(a)&&!Number.isSafeInteger(a)||Number.isInteger(b)&&!Number.isSafeInteger(b)){differences.push({path:p,reason:'unsafe integer; use bigint or decimal strings'});return;}const delta=Math.abs(a-b),threshold=absolute+relative*Math.max(Math.abs(a),Math.abs(b));if(a!==b&&outsideTolerance(a,b,absolute,relative))differences.push({path:p,reason:'outside tolerance',delta,threshold});return;}if(!Object.is(a,b))differences.push({path:p,reason:'exact mismatch'});};walk(expected,actual,'$');if(expectedUnits!==actualUnits)differences.push({path:'units',reason:'unit mismatch'});return {equal:differences.length===0,precision:'decimal-of-JS-number',differences,absolute,relative,units:{expected:expectedUnits,actual:actualUnits},meaning:'Comparison only; no independent scientific correctness or implicit unit conversion'};
 }
 export function analyzeVirtualWindows(windows,options={}){
  numericOptions(options,['idKey','revisionKey','boundsMode']);
@@ -149,12 +162,13 @@ export function analyzeVirtualWindows(windows,options={}){
  if([idKey,revisionKey].some(k=>typeof k!=='string'||!k.trim()))throw Error('Invalid virtual window key');
  if(!Array.isArray(windows)||windows.length>1000)throw Error('Bounded windows required');
  let revision,revisionSet=false,previousIds=null;
+ const positions=new Map();
  const ids=new Set(),issues=[],seenWindows=new Map();
  if(!windows.length)issues.push({reason:'no windows'});
  for(let i=0;i<windows.length;i++){
   const w=windows[i];
   if(!w||!Array.isArray(w.rows)||w.rows.length>10000)throw Error('Invalid window');
-  if(!Object.hasOwn(w,revisionKey)||w[revisionKey]==null||w[revisionKey]==='')issues.push({window:i,reason:'revision unavailable'});
+  if(!Object.hasOwn(w,revisionKey)||w[revisionKey]==null||typeof w[revisionKey]==='string'&&!w[revisionKey].trim())issues.push({window:i,reason:'revision unavailable'});
   else if(!revisionSet){revision=w[revisionKey];revisionSet=true;}
   else if(J(revision)!==J(w[revisionKey]))issues.push({window:i,reason:'revision changed'});
   const now=new Set();
@@ -165,6 +179,11 @@ export function analyzeVirtualWindows(windows,options={}){
     continue;
    }
    const key=J([typeof id,id]);
+   if(boundsMode==='contiguous'&&revisionSet&&J(revision)===J(w[revisionKey])&&Number.isSafeInteger(w.start)&&w.start>=0&&w.end-w.start===w.rows.length-1){
+    const position=w.start+index;
+    if(positions.has(position)&&positions.get(position)!==key)issues.push({window:i,index,position,reason:'stable id changed at index'});
+    else positions.set(position,key);
+   }
    if(now.has(key))issues.push({window:i,index,reason:'duplicate stable id'});
    now.add(key);
    ids.add(key);
@@ -176,7 +195,7 @@ export function analyzeVirtualWindows(windows,options={}){
   const validIndex=v=>Number.isSafeInteger(v)&&v>=0;
   if(['start','end'].some(k=>Object.hasOwn(w,k)&&!validIndex(w[k]))||validIndex(w.start)&&validIndex(w.end)&&w.start>w.end)
    issues.push({window:i,reason:'invalid window bounds'});
-  else if(boundsMode==='contiguous'&&validIndex(w.start)&&validIndex(w.end)&&w.end-w.start!==w.rows.length-1)
+  else if(validIndex(w.start)&&validIndex(w.end)&&(boundsMode==='contiguous'?w.end-w.start!==w.rows.length-1:w.end-w.start<w.rows.length-1))
    issues.push({window:i,reason:'row count differs from inclusive bounds',rows:w.rows.length});
   if(i&&boundsMode==='contiguous'&&validIndex(w.start)&&validIndex(windows[i-1].end)&&w.start>windows[i-1].end+1)issues.push({window:i,reason:'index gap'});
   previousIds=signature;

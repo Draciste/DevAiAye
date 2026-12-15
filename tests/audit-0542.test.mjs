@@ -53,6 +53,13 @@ test('live renderer separates textual, price, stock and verification evidence',{
    expected:{sku:'A42',variant:'L',branch:'Praha','stock-source':'Prodejna'},minimumStock:{kind:'branch-stock',units:3}}};
  const read=()=>client.readProductOffer(1,offer);
  assert.equal((await read()).verification.state,'matched-requested-evidence');
+ for(const hint of [' '.repeat(121)+'supplier','centrální sklad','externí sklad','vyprodáno','3 rezervovány','online only']){
+  await page.locator('.count').evaluate((n,hint)=>n.setAttribute('data-stock-source',hint),hint);
+  assert.equal((await read()).verification.comparable,false,hint);
+ }
+ await page.locator('.count').evaluate(n=>n.setAttribute('data-stock-source','not supplier'));
+ assert.equal((await read()).verification.comparable,true);
+ await page.locator('.count').evaluate(n=>n.removeAttribute('data-stock-source'));
  const setText=(selector,value)=>page.locator(selector).evaluate((node,value)=>node.textContent=value,value);
  await setText('.stockSize','M');
  assert.ok((await read()).verification.blockers.includes('minimum-stock-unverified'));
@@ -211,6 +218,7 @@ test('routine validation and original navigation claim keep different effect sta
  assert.equal(nav.effectUnknown,true);
  assert.equal(nav.tabId,17);
  assert.equal(nav.reconciliation.tabId,17);
+ assert.match(nav.reconciliation.next,/browser\.pageReadiness/);
 });
 
 test('public document recipe links real operations and is discoverable in Czech',()=>{

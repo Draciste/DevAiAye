@@ -4,7 +4,20 @@ import { readFileSync, realpathSync } from 'node:fs';
 const matrix = 'tests/offer-workflow.test.mjs';
 const maintenance = 'tools/update/maintenance-tests.mjs';
 export function readPlan(filename) {
-  const plan=JSON.parse(readFileSync(filename,'utf8'));
+  const raw=readFileSync(filename,'utf8');
+  const plan=JSON.parse(raw);
+  // Syntax is already validated. Check object-local keys before using the
+  // last-wins projection, including alternate JSON escapes of the same key.
+  const scopes=[];
+  for(const [part] of raw.matchAll(/"(?:\\.|[^"\\])*"\s*:?|[{}]/g)){
+    if(part==='{')scopes.push(new Set());
+    else if(part==='}')scopes.pop();
+    else if(part.endsWith(':')){
+      const key=JSON.parse(part.slice(0,-1)),keys=scopes.at(-1);
+      if(keys.has(key))throw Error('duplicate plan key '+key);
+      keys.add(key);
+    }
+  }
   const inventory=new Map();
   if(plan?.schema!==1 || !plan.files || Array.isArray(plan.files) || !Object.keys(plan.files).length)
     throw Error('Invalid test plan');
@@ -30,12 +43,25 @@ export function readPlan(filename) {
 // as the actual events. This guard does not measure assertion quality.
 export function checkRegistrations(file,source,parse){
   const stack=[parse(source,{ecmaVersion:'latest',sourceType:'module',locations:true})];
+  const names=new Set(['test']),functions=new Map();
+  for(const item of stack[0].body){
+    if(item.type==='ImportDeclaration'&&item.source.value==='node:test'){
+      for(const binding of item.specifiers)if(binding.type==='ImportDefaultSpecifier'||binding.imported?.name==='test')names.add(binding.local.name);
+    }
+    if(item.type==='FunctionDeclaration')functions.set(item.id.name,item);
+    if(item.type==='VariableDeclaration')for(const {id,init} of item.declarations){
+      if(init?.type==='Identifier'&&names.has(init.name))names.add(id.name);
+      if(['FunctionExpression','ArrowFunctionExpression'].includes(init?.type))functions.set(id.name,init);
+    }
+  }
   while(stack.length){
     const node=stack.pop();
-    if(node.type==='CallExpression'&&(node.callee.name==='test'||node.callee.property?.name==='test'&&node.callee.object?.name==='t')){
-      const callback=node.arguments.at(-1);
-      if(node.arguments.length<2||!['Identifier','FunctionExpression','ArrowFunctionExpression'].includes(callback?.type)||
-          (callback.body?.type==='BlockStatement'&&!callback.body.body.some(statement=>statement.type!=='EmptyStatement')))
+    if(node.type==='CallExpression'&&(names.has(node.callee.name)||node.callee.property?.name==='test'&&node.callee.object?.name==='t')){
+      const last=node.arguments.at(-1),callback=last?.type==='Identifier'?functions.get(last.name):last;
+      const body=callback?.body?.type==='BlockStatement'?callback.body.body:null;
+      const first=body?.find(s=>s.type!=='EmptyStatement');
+      if(node.arguments.length<2||!['FunctionDeclaration','FunctionExpression','ArrowFunctionExpression'].includes(callback?.type)||
+          (body&&(!first||first.type==='ReturnStatement'&&!first.argument)))
         throw Error('Missing test body: '+file+':'+node.loc.start.line);
     }
     for(const child of Object.values(node))if(Array.isArray(child)){
@@ -75,7 +101,16 @@ export default async function* qualify(events) {
     for(const [file,remaining] of readPlan(process.env.QUALIFICATION_PLAN)){
       const id=fileIdentity(file);
       if(pending.has(id))throw Error('Aliased qualification path '+file);
-      pending.set(id,{file,remaining});
+      // The inventory uses preorder. Node reports completed subtests first.
+      const parents=new Map(),lineage=[];
+      for(const key of remaining){
+        const depth=Number(key.split(' ',1)[0]);
+        if(depth>lineage.length)throw Error('Missing parent for '+key);
+        if(depth)parents.set(key,lineage[depth-1]);
+        lineage.length=depth;
+        lineage.push(key);
+      }
+      pending.set(id,{file,remaining,parents,children:new Map()});
     }
     for await(const {type,data} of events){
       if(type!=='test:pass'&&type!=='test:fail')continue;
@@ -86,10 +121,19 @@ export default async function* qualify(events) {
         issues.push('Unexpected or duplicate: '+data.file+' '+key);
         continue;
       }
+      const waiting=row.children.get(data.nesting+1)??[];
+      for(const child of waiting)if(row.parents.get(child)!==key)
+        issues.push('Wrong parent for '+child+' under '+key);
+      row.children.delete(data.nesting+1);
+      if(data.nesting){
+        if(!row.children.has(data.nesting))row.children.set(data.nesting,[]);
+        row.children.get(data.nesting).push(key);
+      }
       if(type!=='test:pass'||data.todo!==undefined||
         (data.skip!==undefined&&!expectedSkip(row.file,data.name,data.skip)))
         issues.push('Not passed: '+row.file+' '+key);
     }
+    for(const row of pending.values())if(row.children.size)issues.push('Missing parent event in '+row.file);
     for(const {file,remaining} of pending.values())if(remaining.size)
       issues.push(file+' missing '+remaining.size+' '+JSON.stringify([...remaining].slice(0,5)));
     if(issues.length){

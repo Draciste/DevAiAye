@@ -345,6 +345,9 @@ function providerRoute(row,provider){
  return {providerFit:{provider,state:'native-route-unavailable',...variants[row.name],meaning:'Based on declared provider. A DOM read observes the current document only; completion and native diagnostics require separate evidence.'}};
 }
 function methodWarning(row) {
+ if(row.name==='readProductOffer')return 'Use unique DOM CSS selectors, not Playwright >> nth= syntax. Inspect state and verification before comparing.';
+ if(row.name==='semanticAction')return 'Use recordBinding for recycled row controls. Verify opening, selection and committed effects separately from focus or filling.';
+ if(row.name==='waitForState'||row.name==='actOn')return 'Use textMode equals on a unique status node for a full text check. Substrings can match negative messages.';
  if(row.name==='auditParityAccessibility') return 'HIGH COST: runs axe in selected documents. Requires acknowledgeCost:true. Use include and budgets to limit collection. Check state, coverage and manualChecks before relying on a finding.';
  if(row.name==='release')return 'MCP release accepts a borrowed claim and leaves the page open. On the scoped provider the underlying browser permission remains until disconnect or reassignment.';
  if(row.name==='retrieveResource') return 'NEW GET: isolated same-origin Fetch, with redirect refusal and a decoded output byte limit. Requires acknowledgeCost:true.';
@@ -385,6 +388,8 @@ const intentHints=[
  {all:[/\b(?:datum|cas|timestamp|time)\b/,/\b(?:timezone|zimni|letni|daylight|overlap)\b/],ids:['local.inspectValueContext066']},
  {all:[/\b(?:table\w*|tabel\w*|tabulk\w*)\b/,/(?:\b(?:headers?|zahlav\w*)\b|nag[łl]owk\w*)/u],ids:['browser.readPage','browser.inspectDOMHazards']},
  {all:[/\b(?:verify|reconcile|over\w*)\b/,/\b(?:retry\w*|repeat|opakov\w*)\b/,/\b(?:change|effect|action|zmen\w*|ucinek)\b/],ids:['browser.reconcileOperation'],recipe:'same-tab-recheck'},
+ {prefer:true,all:[/\b(?:compare|porov\w*|srov\w*)\b/,/\b(?:prices?|cen\w*)\b/],ids:['browser.readProductOffer'],recipe:'compare-product-offers'},
+ {prefer:true,all:[/\b(?:wait|cekat|pock\w*)\b/,/\btext\w*\b/],ids:['browser.waitForState'],recipe:'delayed-content'},
  {all:[/\b(?:cen\w*|price|prix|preis)\b/,/\b(?:person|personne|osob\w*)\b/],ids:['browser.readProductOffer'],recipe:'compare-product-offers'},
  {all:[/\b(?:viditeln\w*|visible)\b/,/\b(?:odkaz\w*|links?)\b/],ids:['browser.readPage','browser.controlCandidates']},
  {all:[/\b(?:cist|prect\w*|cteni|read)\b/,/\b(?:obsah\w*|stran\w*|content|page)\b/],ids:['browser.readPage']},
@@ -472,6 +477,15 @@ function registry(){
  for(const f of Object.values(families))for(const k of ['small','expanded'])f[k]=f[k].map(id=>id.replace(/^parity\./,'local.'));
  for (const row of rows) {
   const dev=row.id.startsWith('browser.')?developerRegistry[row.name]:undefined;
+  if(row.surface==='library'&&!row.schemaAvailable){
+   const source=Function.prototype.toString.call(BrowserAccess.prototype[row.name]);
+   const formals=/^[^(]*\(([^()]*)\)\s*\{/u.exec(source.slice(0,1024));
+   if(formals){
+    row.invoke.signature=row.name+'('+formals[1].trim()+')';
+    row.invoke.example='await client.'+row.name+(formals[1].trim()?'(...args)':'()');
+    row.invoke.preconditions='Prepare args from the signature. Check method-specific types, permissions, session and claim requirements before calling.';
+   }
+  }
   if(dev?.guideAnchor && row.guide===dev.guide) Object.assign(row,{guideId:dev.guideId,guideAnchor:dev.guideAnchor});
   else Object.assign(row,guideFields(row.guide));
  }
@@ -550,7 +564,7 @@ function describeCatalogueCore083(o={}){
   const rank=row=>priority.get(row.id)??mcpEntrypoints.length;
   const relevance=row=>o.query?queryWords(o.query).reduce((score,term)=>
    score+(matchesQuery(term,row.id)?3:matchesQuery(term,aliases[row.id]??'')?2:0),0):0;
-  filtered.sort((a,b)=>Number(inferredIds.has(b.id))-Number(inferredIds.has(a.id))||rank(a)-rank(b)||relevance(b)-relevance(a));
+  filtered.sort((a,b)=>Number(b.id===o.query)-Number(a.id===o.query)||Number(inferredIds.has(b.id))-Number(inferredIds.has(a.id))||rank(a)-rank(b)||relevance(b)-relevance(a));
  }
  const words=o.query?queryWords(o.query).filter(word=>word.length>2):[];
  const suggestions=words.length&&!filtered.length?inScope.map(x=>({x,score:words.reduce((score,word)=>score+

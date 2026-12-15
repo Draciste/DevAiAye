@@ -10,6 +10,20 @@ archive. For access diagnostics, compare a normal document, a client warning,
 an HTTP refusal, and a passively observed verification widget. Use fixtures when
 the test needs stable inputs or controlled differences.
 
+## Regression contrasts
+
+- In a grocery listing compare a linked split price, a plain integer,
+  a note marker, a unit price and a loyalty price. Retain the same seller,
+  currency and location, then change just one condition before resuming.
+- On a branch stock row compare units on hand with reserved units. Repeat
+  with a disabled selected option and a supplier warning after a long prefix.
+- On a virtualized grid change a product link or SKU without changing its
+  text. A tracking-only URL change is a separate control.
+- On a disposable local page compare “Saved”, “Not Saved”, opacity zero
+  and text split across nodes after 2,049 supplementary characters.
+- For a PDF viewer compare the original browser creation and any successor.
+  Leave an unproven successor alone even when a title or URL matches.
+
 ## Maintaining the list
 
 Add new scenarios and refreshed observations to this file in the DevAiAye

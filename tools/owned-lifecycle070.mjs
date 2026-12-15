@@ -13,7 +13,7 @@ export function closureEvidence070(result,{tabId,creationId,scoped=false}={}){
   outcome:nativeTab==='absent-observed'?'native-tab-absent':nativeTab==='present-observed'?'native-tab-present':
    providerPage==='closure-observed'?'provider-page-closed-native-unverified':'closure-unverified',
   ...(tabId!==undefined?{tabId}:{}),...(creationId?{creationId}:{}),
-  ...(nativeTab==='unverified'?{next:'Use an independent, authorized check of the exact native tab if needed. A matching URL does not identify a tab.'}:{})}};
+  ...(nativeTab==='unverified'?{next:'Verify the original native tab and its group independently. PDF viewers can replace a Playwright Page. Keep a possible successor open unless its ownership and continuity are established. Matching URLs or titles are insufficient.'}:{})}};
 }
 export const ownedLifecycle070Schemas={verifyOwnedTabClosure070:{type:'object',additionalProperties:false,required:['creationId'],properties:{creationId:{type:'string',pattern:'^[A-Za-z0-9_-]{1,96}$'}}}};
 export const ownedLifecycle070Methods={

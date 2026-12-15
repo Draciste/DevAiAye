@@ -153,7 +153,7 @@ test('actual stdio MCP exposes and enforces the actOn baseline gate before input
  const value=result=>JSON.parse(result.content[0].text);
  const act=(selector,requireUnsatisfiedBaseline)=>browser('dev',{tabId:7,request:{method:'actOn',options:{
   kind:'click',selector:'#control',postcondition:{selector},requireUnsatisfiedBaseline,
-  focusTarget:true,acknowledgeFocusChange:true,postconditionTimeoutMs:1
+  focusTarget:true,acknowledgeFocusChange:true,postconditionTimeoutMs:500
  }}});
  try{
   await client.connect(transport);
@@ -187,6 +187,7 @@ test('actual stdio MCP exposes and enforces the actOn baseline gate before input
   const error=value(failed);
   assert.equal(error.code,'ACTION_POSTCONDITION_NOT_OBSERVED');
   assert.equal(error.dispatch,'completed');
+  assert.equal(error.postconditionCheck.reason,'selector-not-found');
   const read=error.sameTabRead;
   assert.equal(read.tabId,7);
   assert.equal(read.operation,'read-only');

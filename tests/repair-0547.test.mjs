@@ -83,7 +83,7 @@ test('numeric CLI requires operands and refuses lossy decimals before comparison
  for(const rows of [[],[{id:1},{id:2}]]){
   const window={rows,start:0,end:0,revision:'a'};
   assert.ok(analyzeVirtualWindows([window]).issues.some(x=>x.reason.includes('row count')));
-  assert.deepEqual(analyzeVirtualWindows([window],{boundsMode:'sparse'}).issues,[]);
+  assert.equal(analyzeVirtualWindows([window],{boundsMode:'sparse'}).issues.length,rows.length?1:0);
  }
  assert.throws(()=>analyzeVirtualWindows([],{boundsMode:'spares'}),/bounds mode/);
  assert.throws(()=>compareNumericValues(1,1,{expectedUnit:'USD'}),/Invalid numeric options/);
@@ -126,7 +126,8 @@ test('an OAI record must answer the echoed identifier and a malformed token cann
  ]){
   const res=envelope(record,'ListRecords','','metadataPrefix="oai_dc" '+suffix);
   assert.equal(res.requestEvidence.state,expected);
-  assert.equal(res.recordEvidence.usableActive,expected==='arguments-observed'?1:0);
+  assert.equal(res.recordEvidence.usableActive,0);
+  if(expected==='arguments-observed')assert.equal(res.relevance.mismatch,1);
  }
  const estimate=envelope(record+'<resumptionToken cursor="2" completeListSize="2">keep</resumptionToken>','ListRecords');
  assert.equal(estimate.continuation.state,'single-observed');

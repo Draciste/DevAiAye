@@ -20,7 +20,7 @@ export function validateReadinessOptions084(input={}){
    });
  }
  if(!markers||typeof markers!=='object'||Array.isArray(markers)||Object.keys(markers).some(k=>!keys.includes(k)||!selector(markers[k])))throw Error('Invalid readiness markers');
- if(goal!==null){if(!goal||Array.isArray(goal)||typeof goal!=='object'||Object.keys(goal).some(k=>!['selector','text','textMode','attribute','value'].includes(k))||!selector(goal.selector)||goal.text!==undefined&&(!string(goal.text,4096)||!goal.text)||goal.value!==undefined&&!string(goal.value,4096)||goal.textMode!==undefined&&(!goal.text||!['rendered','exact'].includes(goal.textMode)))throw Error('Invalid readiness goal');
+ if(goal!==null){if(!goal||Array.isArray(goal)||typeof goal!=='object'||Object.keys(goal).some(k=>!['selector','text','textMode','attribute','value'].includes(k))||!selector(goal.selector)||goal.text!==undefined&&(!string(goal.text,4096)||!goal.text)||goal.value!==undefined&&!string(goal.value,4096)||goal.textMode!==undefined&&(!goal.text||!['rendered','exact','equals'].includes(goal.textMode)))throw Error('Invalid readiness goal');
   if(goal.attribute!==undefined){const a=goal.attribute;if(!a||typeof a!=='object'||Array.isArray(a)||Object.keys(a).some(k=>!['name','value'].includes(k))||!string(a.name,128)||!/^[a-zA-Z_:][a-zA-Z0-9_.:-]*$/.test(a.name)||!string(a.value,4096))throw Error('Invalid readiness attribute');}}
  return {goal,markers,maxNodes,budgetMs};
 }

@@ -584,7 +584,12 @@ export const routineMethods={
  async armDialog(tabId,{ttlMs=300000}={}){
   integer(ttlMs,'ttlMs',3600000);
   const guard=originalClaimGuard083(this,tabId),lease=guard.lease;
-  const w=await this.watch(tabId,['Page.javascriptDialogOpening','Page.javascriptDialogClosed'],{ttlMs,capacity:32,maxBytes:65536});
+  let w;
+  try{w=await this.watch(tabId,['Page.javascriptDialogOpening','Page.javascriptDialogClosed'],{ttlMs,capacity:32,maxBytes:65536});}
+  catch(error){
+   error.diagnostic??={kind:'provider-capability',reason:'dialog-watch-unavailable',next:'Check watch.open and CDP support. A JavaScript dialog or beforeunload can block progress. Browser debugging permission is separate native UI. Inspect the active tab and preserve unsaved work before intervening.'};
+   throw error;
+  }
   try{guard.check();await this.cdp(tabId,'Page.enable',{},{admissionGuard:guard.check});guard.check();}
   catch(e){
    throw await watchSetupFailure(e,{observer:'armDialog',tabId,watch:w.handle,expiresAt:w.expiresAt},()=>this.closeWatch(w.handle));

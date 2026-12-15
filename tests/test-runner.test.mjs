@@ -181,4 +181,16 @@ test('full reporter requires exact, unique completed cases and excludes file sum
   for(const fake of ["test('name')","test('name',{})","t.test('child',async()=>{})"])
     assert.throws(()=>checkRegistrations(file,fake,parse),/Missing test body/);
   checkRegistrations(file,"test('one',()=>assert.ok(true))",parse);
+  checkRegistrations(file,"function real(){assert.ok(true)} test('one',real)",parse);
+  for(const sample of ["test('one',undefined)","const run=test;run('alias')",
+    "import {test as check} from 'node:test';check('alias',void 0)","test('one',()=>{return;assert.fail()})"])
+    assert.throws(()=>checkRegistrations(file,sample,parse),/Missing test body/);
+  for(const key of ['files','offers']){
+    await writeFile(filename,'{"schema":1,"'+key+'":{"live":[], "liv\\u0065":[]}}');
+    assert.throws(()=>readPlan(filename),/duplicate plan key/);
+  }
+  await save(['0 parent','1 child','0 second','1 sibling']);
+  const second={...parent,name:'second'},sibling={...child,name:'sibling'};
+  assert.equal(await check([sibling,second,child,parent]),'');
+  assert.match(await check([child,second,sibling,parent]),/Wrong parent/);
 });

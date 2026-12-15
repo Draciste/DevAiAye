@@ -1,4 +1,27 @@
-# Current content observation (0.4.43)
+# Current content observation
+
+Use `{"selector":"#status","text":"Saved","textMode":"equals"}` in a
+`pageReadiness` goal, `waitForState` or an `actOn` postcondition. It compares
+the full observed text, preserving characters and separating block runs.
+An incomplete scan cannot confirm equality. `exact` preserves whitespace
+for a substring. `rendered` collapses ordinary whitespace and accounts for
+simple CSS case transformations. Readiness defaults to rendered matching.
+Action assertions and waits default to exact substring matching.
+
+These checks traverse the accessible open shadow and slot tree. Narrow
+the selector when the scan is incomplete. Opacity, visibility and common
+zero-area clips are checked, but visual occlusion and successful persistence
+are separate questions. For a state transition require an unsatisfied baseline
+and recheck the same record. A late observation does not justify replay.
+Check a combobox's expanded state and selected value separately from filling.
+A native read-only field can have a value and remain enabled. `editable`
+describes a potential input target. `contentEditable` is the DOM property.
+
+When CDP frame discovery is unavailable, try `frameSummary` with
+`includeReadTargets:true` and `readFrame050` on an identified frame.
+`armDialog` requires watch and CDP support. An unarmed watch does not prove
+a dialog is absent. Browser permissions are separate from beforeunload.
+A provider Page closure does not establish native tab or group removal.
 
 Current merged improvements: MERGED086.md (local project material). Optional `detail:'compact'` retains the same acquired full original via `readObservation082`. Sensor observation intervals/phase costs and nonnegative effective budgets distinguish transport costs from idle expiry; source rechecks remain intact.
 

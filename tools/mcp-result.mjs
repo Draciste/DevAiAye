@@ -114,6 +114,8 @@ export function mcpErrorResult(raw){
  if(['saved','not-saved'].includes(setupPersistence.state))out.setupNavigationReceiptPersistence=setupPersistence;
  if(e.navigationReceipt){
   out.navigationReceipt=e.navigationReceipt;
+  const response=e.navigationReceipt.response;
+  if(Number.isInteger(response?.status))out.httpStatus=response.status;
   const pdf=pdfHandoff072(e.navigationReceipt,e.navigationReceipt);
   if(pdf)out.documentHandoff=pdf;
   const timing=fields(get(raw,'navigationTiming'),['navigationTimeoutMs','providerExecutionTimeoutMs','setupMs','navigationAndReceiptMs','totalUntilReceiptMs']);
@@ -175,7 +177,8 @@ export function mcpErrorResult(raw){
   recovery.next='Inspect the operation record and use a passive check of the intended result on the original claimed tab. If the original source is unavailable, preserve the uncertainty before deciding whether to repeat.';
  if(e.code==='OPEN_NAVIGATION_UNCERTAIN'&&Number.isSafeInteger(recovery.tabId)){
   out.tabId=recovery.tabId;
-  recovery.next??='Use readPage or inspectReadiness on the original tab if its claim is still valid. Check HTTP status and the requested content separately before considering another navigation.';
+  if(e.navigationReceipt?.targetAccess==='provider-page-lost')recovery.next='Use browser.navigationStatus072 with includePage:false. Reconcile the original creation before cleanup. Do not retry navigation on an unverified replacement.';
+  recovery.next??='Use browser.readPage or browser.pageReadiness only on the originally claimed tab if still available. Inspect navigationReceipt.response and content type separately. For a PDF, check the original document instead of relying on viewer text. Reconcile ownership before cleanup or another navigation.';
  }
  if(Object.keys(recovery).length)out.reconciliation=recovery;
  const targetDiagnostic=targetFailure050(e.message)||targetFailure050(e.cause?.message);if(targetDiagnostic)out.targetDiagnostic=targetDiagnostic;

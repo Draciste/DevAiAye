@@ -97,6 +97,16 @@ async function providerDirectory(cwd,platform){
 // The actual child uses cwd and environment passed to nativeCommand.
 export async function upstreamRegistryScope({root,cwd=root,env=process.env,home=os.homedir(),platform=process.platform}={}){
  if(!path.isAbsolute(root??'')||!path.isAbsolute(cwd??''))throw Error('Absolute root and cwd required');
+ // A plain options.env does not have the case folding of Windows process.env.
+ // Match the sorted first key forwarded by Node to the child.
+ if(platform==='win32'){
+  const effective=Object.create(null);
+  for(const key of Object.keys(env).sort()){
+   const name=key.toUpperCase();
+   if(env[key]!==undefined&&!Object.hasOwn(effective,name))effective[name]=env[key];
+  }
+  env=effective;
+ }
  const childCwd=await providerDirectory(cwd,platform);
  let dir=childCwd,workspaceDir;
  for(let i=0;i<10;i++){if(await present(path.join(dir,'.playwright'))){workspaceDir=dir;break;}const parent=path.dirname(dir);if(parent===dir)break;dir=parent;}
@@ -127,6 +137,17 @@ export async function inspectAttachCollision({base,workspaceKey,session,registra
   }catch{throw fault('ATTACH_REGISTRY_UNKNOWN','Upstream session metadata unreadable, malformed or over budget');}
    if(!config||typeof config!=='object'||Array.isArray(config)||config.workspaceDir!==undefined&&config.workspaceDir!==null&&typeof config.workspaceDir!=='string'||config.name!==undefined&&config.name!==null&&typeof config.name!=='string')throw fault('ATTACH_REGISTRY_UNKNOWN','Upstream session metadata has an unknown shape');
    const key=config.workspaceDir||dir,name=config.name||file.slice(0,-'.session'.length);
+   if(key===workspaceKey&&name!==session&&name.toLowerCase()===session.toLowerCase()){
+    // Compare actual files, not OS names. Never claim an alias as our registration.
+    try{
+     const alias=await lstat(path.join(folder,session+'.session'),{bigint:true});
+     const original=await lstat(path.join(folder,file),{bigint:true});
+     if(alias.dev===original.dev&&alias.ino===original.ino){
+      if(registration)throw fault('ATTACH_REGISTRATION_AMBIGUOUS','Registration spelling changed');
+      return {state:'collision'};
+     }
+    }catch(error){if(error.code==='ATTACH_REGISTRATION_AMBIGUOUS')throw error;if(error.code!=='ENOENT')throw fault('ATTACH_REGISTRY_UNKNOWN','Cannot resolve session alias');}
+   }
    if(key===workspaceKey&&name===session){
     if(!registration)return {state:'collision'};
     if(!entry.isFile()||config.attached!==true||!Number.isFinite(config.timestamp)||typeof config.socketPath!=='string')throw fault('ATTACH_REGISTRATION_UNAVAILABLE','Cannot identify the installed provider registration');
@@ -145,24 +166,32 @@ async function flightScope(options){
  const {session}=options||{};
  if(!safeSession(session))throw Error('Invalid session');
  let scope;try{scope=await upstreamRegistryScope(options);}catch(e){if(e.code?.startsWith('ATTACH_REGISTRY_'))throw e;throw fault('ATTACH_REGISTRY_UNKNOWN','Cannot establish upstream registry scope');}
- const lockDir=path.join(scope.base,'.devaiaye-attach-flights',sha(JSON.stringify([scope.workspaceKey,session]),'sha256'));
+ const lockDir=path.join(scope.base,'.devaiaye-attach-flights',sha(scope.workspaceKey,'sha256')+'-'+session);
  try{await assertLocalDirectoryRoute(lockDir);}
  catch{throw fault('ATTACH_REGISTRY_UNKNOWN','Resolve redirected or unreadable registry directories before attaching');}
- return {lockDir,scope:{...scope,session}};
+ // Pre-0.5.51 clients use an exact-spelling hash. Preserve that lock as
+ // well so an upgrade cannot silently ignore an in-progress older attach.
+ const prior=path.join(scope.base,'.devaiaye-attach-flights',sha(JSON.stringify([scope.workspaceKey,session]),'sha256'));
+ await assertLocalDirectoryRoute(prior);
+ return {lockDir,prior,scope:{...scope,session}};
 }
 export async function inspectAttachFlight(options){
- const {lockDir}=await flightScope(options);
- return inspectSessionFlight(lockDir,'attach');
+ const {lockDir,prior}=await flightScope(options);
+ return await inspectSessionFlight(lockDir,'attach')??inspectSessionFlight(prior,'attach');
 }
 export async function reconcileAttachFlight(options,{token}={}){
- const {lockDir}=await flightScope(options);
- return reconcileSessionFlight(lockDir,{kind:'attach',token});
+ const {lockDir,prior}=await flightScope(options);
+ const current=await inspectSessionFlight(lockDir,'attach');
+ return reconcileSessionFlight(current?.token===token?lockDir:prior,{kind:'attach',token});
 }
 export async function withAttachRegistryFlight(options,act){
  if(typeof act!=='function')throw Error('Registry callback required');
- const {lockDir,scope}=await flightScope(options);
+ const {lockDir,prior,scope}=await flightScope(options);
  let flight;try{flight=await acquireSessionFlight(lockDir,'attach');}catch(e){if(e.code==='SESSION_BUSY')throw e;throw fault('ATTACH_REGISTRY_UNKNOWN','Cannot establish cooperative attach lock');}
- try{return await act(scope);}finally{await flight.release();}
+ try{
+  const compatibility=await acquireSessionFlight(prior,'attach');
+  try{return await act(scope);}finally{await compatibility.release();}
+ }finally{await flight.release();}
 }
 export async function withAttachCollisionGuard(options,attach){
  if(typeof attach!=='function')throw Error('Attach callback required');

@@ -194,7 +194,10 @@ async function collectScopedControls(client,tabId,options,binding){
 export const subtreeMethods={
  async inspectFrames(tabId,{maxFrames=32,maxDepth=8,probe=true,includeOwners=true,maxOwners=64,maxOwnerNodes=10000,includeOwnerGeometry=false}={}){
   integer(maxFrames,32,1,128,'maxFrames');integer(maxDepth,8,0,32,'maxDepth');integer(maxOwners,64,1,500,'maxOwners');integer(maxOwnerNodes,10000,1,100000,'maxOwnerNodes');if(typeof probe!=='boolean'||typeof includeOwners!=='boolean'||typeof includeOwnerGeometry!=='boolean')throw new Error('Invalid frame inventory option');
-  const source=leaseOf(this,tabId),before=await this.identity(tabId),tree=await this.cdp(tabId,'Page.getFrameTree'),frames=[],stack=[{node:tree.frameTree,depth:0}],seen=[];let truncated=false;
+  const source=leaseOf(this,tabId),before=await this.identity(tabId),tree=await this.cdp(tabId,'Page.getFrameTree').catch(error=>{
+   error.diagnostic??={kind:'provider-capability',scope:'frameset',reason:'frame-tree-unavailable',next:'If the original tab is still claimed, try browser.frameSummary with includeReadTargets:true, then browser.readFrame050 for an identified frame. Missing CDP evidence does not establish an empty document.'};
+   throw error;
+  }),frames=[],stack=[{node:tree.frameTree,depth:0}],seen=[];let truncated=false;
   while(stack.length){
    if(frames.length>=maxFrames){truncated=true;break;}
    const {node,depth}=stack.pop();if(!node?.frame)continue;

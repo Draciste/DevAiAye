@@ -241,6 +241,11 @@ export async function nativeCommand(session,args,{root=ROOT,cwd=root,timeoutMs=3
    cleanupTimer=setTimeout(()=>{if(done)return;done=true;clearTimers();reject(failure(reason));},1250);
   };
   const timer=setTimeout(()=>abort('transport_timeout_effect_unknown'),timeoutMs);
+  // A failure of spawn may also deliver a late error on any of the pipes.
+  // Keep the listeners until the streams themselves are collected.
+  for(const stream of [child.stdin,child.stdout,child.stderr]){
+   stream?.on('error',()=>abort('transport_stream_error'));
+  }
   child.stdout.on('data',b=>{
    if(done||reason)return;
    stdoutBytes+=b.length;

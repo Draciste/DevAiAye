@@ -19,7 +19,7 @@ async function fingerprint(file,before,deadline){
   const {bytesRead}=await file.read(buffer,0,Math.min(buffer.length,before.size-position),position);
   if(!bytesRead)break;
   const part=buffer.subarray(0,bytesRead);
-  if(position===0&&part.subarray(0,5).toString('ascii')==='%PDF-')signature='pdf-header';
+  if(position===0&&part.subarray(0,5).equals(Buffer.from('%PDF-')))signature='pdf-header';
   hash.update(part);position+=bytesRead;
  }
  unchanged(before,await file.stat(),position);

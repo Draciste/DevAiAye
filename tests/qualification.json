@@ -41,6 +41,7 @@
       "0 disposable Chrome recovers the original document after independent beforeunload cancellation",
       "0 explicit control tab selection preserves the owned target and verifies rather than replaying",
       "0 window capture rejects a scoped Page provider before opening a sharing helper",
+      "0 Battleground controls separate provider result, document, target, and effect",
       "1 CSS errors and unsupported widgets remain scoped read failures",
       "1 localized heading needs corroboration and public reads keep their selected scope",
       "1 a navigation goal reports an expired sampling budget and supports a same-document reread",
@@ -50,7 +51,6 @@
       "1 row evidence with a missing observer callback at unavailable after scroll",
       "1 a navigation during an unanswered baseline prevents scroll dispatch",
       "1 both observation sources enforce their code-unit limit",
-      "0 Battleground controls separate provider result, document, target, and effect",
       "0 readiness suggests increasing only the exhausted DOM probe limit",
       "0 an expensive optional capture cannot block an affordable readiness probe on the same handle",
       "0 scoped recipes compose ordinary navigation and explicit borrowed popup handoff",
@@ -125,11 +125,11 @@
       "0 native extension cleanup waits for disconnect and removes only its owned document"
     ],
     "tests/offer-workflow.test.mjs": [
+      "0 only the product price can authorize the dependent read",
       "1 generic sibling cards do not share an implicit owner",
       "1 eligibility follows one stock record and the selected current price structure",
       "1 game ISK and fiat ISK authorize different downstream decisions",
-      "1 fresh resume compares current amount and delivery semantics",
-      "0 only the product price can authorize the dependent read"
+      "1 fresh resume compares current amount and delivery semantics"
     ],
     "tests/page-safety108.test.mjs": [
       "0 bounded content trust keeps page data unauthorized, including retained summaries",
@@ -145,8 +145,8 @@
     "tests/product-offer.test.mjs": [
       "0 localized offer terms and conflicting tax bases block the actual dependent read",
       "0 locale formats preserve evidence, ambiguous amounts and range boundaries",
-      "1 preserve signs and scope price to the visible text of the same card",
-      "0 selected card preserves split, duplicated, competing and genuinely large prices"
+      "0 selected card preserves split, duplicated, competing and genuinely large prices",
+      "1 preserve signs and scope price to the visible text of the same card"
     ],
     "tests/read-recovery.test.mjs": [
       "0 passive failure preserves the original matching navigation without claiming a mutation",
@@ -164,6 +164,7 @@
       "0 observation diagnostics preserve the decisive bounds for client recovery",
       "0 ARIA observation reports the failed read phase and the selector evidence available afterwards",
       "0 retained Unicode diff uses the same-session handle and rolls back an unavailable artifact",
+      "0 scoped page operations preserve selection, XML identity, widget state, paging and renderer timing",
       "1 active option ID scope matches the emitted CSS locator and blocks an ambiguous handoff",
       "1 guarded listbox paging detects active-node changes for both reference forms",
       "1 guarded visible paging verifies the emitted row selection and preserves a cursor on restart",
@@ -174,8 +175,7 @@
       "1 capture commits a complete image and preserves competing output",
       "1 capture reports source changes, cancellation and renderer deadlines",
       "1 pixel samples and framed evidence identify their sources",
-      "1 readers report navigation and frameset handoffs",
-      "0 scoped page operations preserve selection, XML identity, widget state, paging and renderer timing"
+      "1 readers report navigation and frameset handoffs"
     ],
     "tests/release085-browser-security.test.mjs": [
       "0 browser asset caller headers are rejected before identity, bridge, output or fallback",
@@ -277,6 +277,13 @@
       "0 currency decimal conventions and interrupted numbers remain distinct",
       "0 Chrome consumers distinguish composed order, closed text, retained control meaning and changed rows"
     ],
+    "tests/repair-0551.test.mjs": [
+      "0 late evidence cannot confirm a transition and catalogue entry points agree",
+      "0 price boundaries do not become point estimates and ambiguous rupees retain no country",
+      "0 overlap, window capacity and decimal tolerance distinguish boundary evidence",
+      "0 harvest filters, ordered headers and continuation estimates remain distinct",
+      "0 Chrome checks complete text, scoped offers and detached collection history"
+    ],
     "tests/screenshot-publication.test.mjs": [
       "0 captureVisual leaves the final path absent during successful and refused captures",
       "0 captureVisual rejects invalid destinations before contacting the renderer",
@@ -361,15 +368,15 @@
       "0 candidate status is readable before an initial selection and reports the actual selection afterward",
       "0 the legacy bootstrap can qualify an update with the release-local schema validator",
       "0 external apply requires an absolute managed home with an active release",
+      "0 candidate qualification rejects a bad MCP schema before calling the tool or selecting the release",
       "1 required argument",
       "1 missing definition in a baseline tool",
       "1 reference to a different tool",
-      "0 candidate qualification rejects a bad MCP schema before calling the tool or selecting the release",
+      "0 MCP qualification sends the same arguments that a compatible schema accepts",
       "1 default dialect",
       "1 http://json-schema.org/draft-07/schema#",
       "1 https://json-schema.org/draft/2019-09/schema",
       "1 https://json-schema.org/draft/2020-12/schema#",
-      "0 MCP qualification sends the same arguments that a compatible schema accepts",
       "0 new launcher clients distinguish broken CLI, stale MCP and missing advertised tools; restoration is tested",
       "0 an unsuccessful first activation can be retried; a read-only staged source can still run",
       "0 read-only selection preserves the old version and evidence, then retries cleanly",

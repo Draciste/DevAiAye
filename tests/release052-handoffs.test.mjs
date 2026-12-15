@@ -342,7 +342,7 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
   });
  }
  const links={selector:'#links-test',independentBudgets:true};
- assert.equal((await client.readPage(1,links)).text,'OriginalSecond');
+ assert.equal((await client.readPage(1,links)).text,'Original Second');
  assert.equal((await client.readPage(1,{...links,textBlocks:true})).text,'Original\nSecond');
  const shortLink=(await client.readPage(1,{...links,maxChars:34})).items[0];
  assert.equal(shortLink.href,'/reference?long=destination');

@@ -79,7 +79,13 @@ See [concurrency and recovery](docs/CONNECTION077.md#concurrency).
 **Prices and offers** — [Read a specific offer](docs/FIELD100.md) and check
 the selected product, variant and currency separately from the price. A fee,
 an installment or a crossed-out price can refer to the correct product. Treat
-unresolved amounts as a reason to check the original offer.
+unresolved amounts as a reason to check the original offer. A quantity on
+a branch row may include reserved units. Check availability separately.
+
+**Verifying results** — For a short status such as “Saved”, use
+`textMode: "equals"` on the specific status element. A substring would also
+match “Not Saved”. Check the affected record and any server confirmation
+separately. See [content and action checks](docs/READINESS084.md).
 
 Product and dependency updates default to notifications. Run `node bin/devaiaye.mjs update check` for current versions. After a managed update, `node launch.mjs update verify --expect X.Y.Z` checks the CLI and MCP through the installed launcher. The [update guide](docs/updates.md) covers update policies, rollback and checking which version your AI host loaded.
 

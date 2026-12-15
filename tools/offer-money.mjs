@@ -2,10 +2,10 @@
 // become a plausible prefix price. Preserve the observed spelling separately.
 const iso = new Set(Intl.supportedValuesOf('currency'));
 const named = {kč:'CZK',zł:'PLN',ft:'HUF',円:'JPY','€':'EUR','£':'GBP','₹':'INR','₩':'KRW','₽':'RUB','₺':'TRY','₫':'VND','₱':'PHP','₪':'ILS',
-  'us$':'USD','ca$':'CAD','c$':'CAD','au$':'AUD','a$':'AUD','nz$':'NZD','hk$':'HKD','sg$':'SGD','s$':'SGD','mx$':'MXN','r$':'BRL','د.إ':'AED','ر.س':'SAR','د.ك':'KWD',rm:'MYR',rp:'IDR'};
+  'us$':'USD','ca$':'CAD','c$':'CAD','au$':'AUD','a$':'AUD','nz$':'NZD','hk$':'HKD','sg$':'SGD','s$':'SGD','mx$':'MXN','r$':'BRL','د.إ':'AED','ر.س':'SAR','د.ك':'KWD','ج.م':'EGP','ج.م.':'EGP','د.ب':'BHD','د.ب.':'BHD','ریال':'IRR',rm:'MYR',rp:'IDR'};
 // Currency symbols shared by multiple markets remain unresolved as ISO codes.
 export const currencyCode = value => iso.has(value) ? value : Object.hasOwn(named,value.toLowerCase()) ? named[value.toLowerCase()] : /^\$\p{Zs}+US$/u.test(value) ? 'USD' : null;
-const spellings=['[Kk][Čč]','[Zz][Łł]','Ft','FT','kr','Fr\\.','Rp','RM','円','د\\.إ','ر\\.س','د\\.ك'];
+const spellings=['R(?=\\p{Zs}+\\p{Nd})','[Kk][Čč]','[Zz][Łł]','Ft','FT','kr','Fr\\.','Rp','RM','Rs\\.','ج\\.م\\.?','د\\.ب\\.?','ریال','円','د\\.إ','ر\\.س','د\\.ك'];
 // Unknown uppercase labels such as DPH must not consume the number before
 // the scanner gets a chance to see its explicitly printed suffix currency.
 const isoToken=[...iso].join('|');
@@ -21,7 +21,7 @@ const combination = new RegExp(
 const exactCurrency = new RegExp('^'+token+'$', 'u');
 const trailingCurrency = new RegExp(`(?<!\\p{L})(${token})$`,'u');
 const dangling = new RegExp(sign+space+'$', 'u');
-const rangesPattern=new RegExp(`(?<![\\p{L}\\p{Nd}.,])(?:(?<left>${token})${space})?(?<minSign>${sign})?${space}(?<min>${digits})(?:€(?<loMinor>\\p{Nd}{2})|${space}(?<leftSuffix>\\p{Sc}|${isoToken}))?${space}[‐‑‒–—−~～-]${space}(?:(?<right>${token})${space})?(?<maxSign>${sign})?${space}(?<max>${digits})(?:€(?<hiMinor>\\p{Nd}{2})|${space}(?<suffix>${token})(?!\\p{L}))?`, 'gu');
+const rangesPattern=new RegExp(`(?<![\\p{L}\\p{Nd}.,])(?:(?<left>${token})${space})?(?<minSign>${sign})?${space}(?<min>${digits})(?:€(?<loMinor>\\p{Nd}{2})|${space}(?<leftSuffix>${token}))?${space}(?:[‐‑‒–—−~～-]|(?:až|to|bis|do|à|[Tt]hrough)(?!\\p{L}))${space}(?:(?<right>${token})${space})?(?<maxSign>${sign})?${space}(?<max>${digits})(?:€(?<hiMinor>\\p{Nd}{2})|${space}(?<suffix>${token})(?!\\p{L}))?`, 'gu');
 const fractionDigits = new Map();
 const formats=new Map();
 
@@ -111,7 +111,7 @@ export function resolveIskUnit({texts,url,locale}){
     limitation:'The numeric locale supports the currency interpretation; it does not independently identify the unit.'}:{state:'ambiguous-unit'};
 }
 const negative=(sign,value)=>sign&&sign!=='+'?'-'+value:value;
-const recognized=c=>exactCurrency.test(c)&&(!/^[A-Z]{3}$/u.test(c)||iso.has(c));
+const recognized=c=>c==='R'||exactCurrency.test(c)&&(!/^[A-Z]{3}$/u.test(c)||iso.has(c));
 const boundPrefix=/(?:^|[^\p{L}])(?:from|starting at|od|ab|desde|vanaf|à partir de|a partire da)\s*$/iu;
 
 const width=raw=>raw.replace(/[！-～￥]/gu,ch=>ch==='￥'?'¥':String.fromCodePoint(ch.codePointAt(0)-0xfee0));
@@ -167,7 +167,9 @@ function fromMinor(field,observed,minors,locale){
   const before=width(observed).replace(/\p{Zs}/gu,'');
   const lexicalMatch=before===width(field.majorFragment).replace(/\p{Zs}/gu,'')+width(field.minorFragment)||
     before===width(field.majorFragment).replace(/\p{Zs}/gu,'');
-  if(!lexicalMatch)return null;
+  const compact=width(field.majorFragment).replace(/\p{Zs}/gu,'');
+  const inserted=compact.replace(/(\p{Nd})(?=[^\p{Nd}]*$)/u,d=>d+width(field.minorFragment));
+  if(!lexicalMatch&&before!==inserted)return null;
   const amount=`${wholePrice.amount}.${minor}`;
   if(field.minorRole==='reference')return {unconfirmed:true};
   let basis='selected-minor-fragment';
@@ -233,6 +235,9 @@ export function priceCandidates(field,locale) {
   const original=top?.join('\n')??field.text;
   const ariaMinor=top?.length===2?/^superscript:\s*["']?(\p{Nd}+)["']?$/u.exec(top[1])?.[1]:null;
   const fragment=(!top||ariaMinor)?fromMinor(field,top?top[0].replace(/^text:\s*/, ''):original,ariaMinor?ascii(ariaMinor):null,locale):null;
+  if(!fragment&&field.minorFragment&&field.majorFragment&&field.minorRole&&original!==field.declaredLabel&&
+    !/[.,٫]\s*$/u.test(field.majorFragment.trim())&&!/\p{Nd}[.,٫]\p{Nd}/u.test(original))
+    return {candidates,unresolved:true,reason:'unresolved-minor-fragment'};
   if(fragment)return fragment.unconfirmed?{candidates,unresolved:true}:{candidates:[fragment],unresolved:false};
   const text=foldedPriceLine(width(original));
   const rangeSpans=priceRanges(text,original,locale);
@@ -253,7 +258,13 @@ export function priceCandidates(field,locale) {
     const partial=pre ? /^(?:[_‐‑‒–—−~～-]\s*\p{Nd}|[eE][+−-]?\p{Nd}|[a-z]\p{Nd}|\p{Nd}|\s*[.,٫]\s*\p{Nd})/u.test(after)||
                          (nextCurrency&&recognized(nextCurrency)&&(currencyCode(nextCurrency)??nextCurrency)!==(currencyCode(pre)??pre))
                       : /(?:\p{Nd}\s*[_‐‑‒–—−~～-]|\p{Nd}[eE][+−-]?)$/u.test(before)||post==='€'&&/^\p{Nd}/u.test(after);
-    if(partial){unresolved=true;continue;}
+    const looseDigits=/(?:\p{Nd}\p{Zs}*[\r\n\t]\s*)$/u.test(before)&&!pre||
+      /^\p{Zs}*[\r\n\t]\s*\p{Nd}/u.test(after)&&pre;
+    const scaled=/^\s*(?:[kKMmBb]|mi[ol]\.?|mil(?:lion[s]?|ion[yů]?|\.)|thousand|billion|tis(?:íc|\.)|tys\.|mld\.)(?!\p{L})/iu.test(after);
+    // A shared currency may govern a pair of alternatives, not one price.
+    const alternatives=/\p{Nd}\s+(?:a|nebo|and|or|und|oder|i|lub|et|ou|o|y)\s+$/iu.test(before)||
+      /^\s+(?:a|nebo|and|or|und|oder|i|lub|et|ou|o|y)\s+\p{Nd}/iu.test(after);
+    if(partial||looseDigits||scaled||alternatives){unresolved=true;continue;}
     const tokenText=leading??trailing??imajor;
     const major=imajor?whole(ascii(imajor),locale,currency):null;
     let number=imajor?(major===null?null:major+'.'+ascii(iminor)):amount(tokenText,currency,locale), basis;

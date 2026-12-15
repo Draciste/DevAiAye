@@ -171,7 +171,7 @@ async function scrollWithinPage(element,{witness,deltaX,deltaY,viewport,waitMs,r
  return {geometry:{...geometry,after:{x:root.scrollLeft,y:root.scrollTop}},rows,beforeIntersectionRetries};
 }
 // Runs inside the provider callback on its clock. A sample at the deadline is late.
-async function pollPostcondition(matches,now,deadline,pause){
+export async function pollPostcondition(matches,now,deadline,pause){
  let observed;
  while(now()<deadline){
   observed=await matches();
@@ -237,7 +237,7 @@ function locatorSpec(spec, fallback){
 function postcondition(p){
  if(!p||typeof p!=='object'||Array.isArray(p))throw new Error('Explicit postcondition required');
  const keys=Object.keys(p);
- if(!keys.length||keys.some(k=>!['selector','text','url','urlMatch','attribute','value','count','atLeast'].includes(k)))throw new Error('Invalid postcondition');
+ if(!keys.length||keys.some(k=>!['selector','text','textMode','url','urlMatch','attribute','value','count','atLeast'].includes(k)))throw new Error('Invalid postcondition');
  if(p.selector!==undefined)selector(p.selector,'postcondition selector');
  if(p.text!==undefined&&(typeof p.text!=='string'||!p.text||!withinCodePoints(p.text,4096)||!p.selector))throw new Error('Postcondition text requires selector');
  assertions(p);
@@ -250,6 +250,7 @@ function postcondition(p){
  }
 }
 function assertions(p){
+ if(p.textMode!==undefined&&(!p.text||!['exact','rendered','equals'].includes(p.textMode)))throw Error('Invalid text mode');
  if(p.attribute!==undefined){const a=p.attribute;if(!a||typeof a!=='object'||Array.isArray(a)||Object.keys(a).some(k=>!['name','value'].includes(k))||typeof a.name!=='string'||! /^[a-zA-Z_:][a-zA-Z0-9_.:-]{0,127}$/.test(a.name)||typeof a.value!=='string'||!withinCodePoints(a.value,4096)||!p.selector)throw new Error('Invalid attribute assertion');}
  if(p.value!==undefined&&(typeof p.value!=='string'||!withinCodePoints(p.value,4096)||!p.selector))throw new Error('Invalid value assertion');
  if(p.atLeast!==undefined&&(!Number.isSafeInteger(p.atLeast)||p.atLeast<1||p.atLeast>10000||!p.selector||['count','text','attribute','value'].some(k=>p[k]!==undefined)))throw Error('Invalid minimum count assertion');
@@ -257,10 +258,10 @@ function assertions(p){
 }
 export function validateWaitForState(options={}){
   validateAudit078('waitForState',options);
-  const {selector:sel,text,attribute,value,count,atLeast,expectedURL,ready,empty,error,login,challenge,loading,timeoutMs=10000,pollMs=200}=options;
+  const {selector:sel,text,textMode,attribute,value,count,atLeast,expectedURL,ready,empty,error,login,challenge,loading,timeoutMs=10000,pollMs=200}=options;
   if(sel!==undefined)selector(sel);for(const [name,s] of Object.entries({ready,empty,error,login,challenge,loading}))if(s!==undefined)selector(s,name);
-  assertions({selector:sel,text,attribute,value,count,atLeast});if(text!==undefined&&(typeof text!=='string'||!text||!withinCodePoints(text,4096)||!sel))throw new Error('Text requires a selector');if(expectedURL!==undefined&&(typeof expectedURL!=='string'||!expectedURL||!withinCodePoints(expectedURL,8192)))throw new Error('Invalid expectedURL');if(!sel&&!expectedURL&&!ready&&!empty&&!error&&!login&&!challenge&&!loading)throw new Error('At least one predicate required');positive(timeoutMs,'timeoutMs',30000);positive(pollMs,'pollMs',5000);
-  return {selector:sel,text,attribute,value,count,atLeast,expectedURL,ready,empty,error,login,challenge,loading,timeoutMs,pollMs};
+  assertions({selector:sel,text,textMode,attribute,value,count,atLeast});if(text!==undefined&&(typeof text!=='string'||!text||!withinCodePoints(text,4096)||!sel))throw new Error('Text requires a selector');if(expectedURL!==undefined&&(typeof expectedURL!=='string'||!expectedURL||!withinCodePoints(expectedURL,8192)))throw new Error('Invalid expectedURL');if(!sel&&!expectedURL&&!ready&&!empty&&!error&&!login&&!challenge&&!loading)throw new Error('At least one predicate required');positive(timeoutMs,'timeoutMs',30000);positive(pollMs,'pollMs',5000);
+  return {selector:sel,text,textMode,attribute,value,count,atLeast,expectedURL,ready,empty,error,login,challenge,loading,timeoutMs,pollMs};
 }
 export const workflowSchemas={scrollPage:{type:'object',additionalProperties:false,properties:{id:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,96}$'},selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},rowWitness:{type:'object',additionalProperties:false,required:['selector','keyAttribute'],properties:{selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},keyAttribute:{type:'string',pattern:'^(?:id|aria-rowindex|data-[a-zA-Z0-9_-]{1,64})$'}}},deltaX:{type:'integer',minimum:-100000,maximum:100000},deltaY:{type:'integer',minimum:-100000,maximum:100000},timeoutMs:{type:'integer',minimum:1,maximum:30000},postcondition:postconditionSchema078},anyOf:[{required:['deltaX'],properties:{deltaX:{not:{const:0}}}},{required:['deltaY'],properties:{deltaY:{not:{const:0}}}}]}};
 export function validateReadPageOptions(options={}){
@@ -511,7 +512,7 @@ while(now()<end){
   }
  }
  const after=await identity();
- const sample={marker,selected,selectedCount,textIncomplete,markerIncomplete,...after};
+ const sample={marker,selected,selectedCount,textIncomplete,markerIncomplete,...(p.text?{textMode:p.textMode??'exact',tree:'open-shadow-slots'}:{}),...after};
  if(now()>=end)return late('final-identity',{...sample,sourceRelation:before.document===after.document&&before.url===after.url?'same-url-and-document':'source-changed'});
  last=sample;
  if(before.document!==after.document||before.url!==after.url)return {kind:'state',state:'source-changed',observed:last,before,coverage};

@@ -5,6 +5,13 @@ description: Use DevAiAye for authorized browser control, web research, data ext
 
 # DevAiAye
 
+For a complete status use `textMode:"equals"` with a unique selector.
+`exact` still finds substrings. Bind clicks in recycled rows with
+`recordBinding` in `semanticAction`. Verify the resulting state separately.
+For offers use unique DOM CSS selectors and check the owner, price role,
+variant, tax, availability and stock source before comparing. If a viewer
+replaces a PDF tab, confirm native ownership independently before cleanup.
+
 For offline maintenance diagnostics, set `DEVAIAYE_UPDATE_MODE=manual` for the process. Quieting an upstream tool has a separate effect. For update notices and the connected MCP process's version, use the read-only `devaiaye_update_status` tool. After a managed switch, `node launch.mjs update verify --expect X.Y.Z` tests fresh CLI and MCP clients and checks the Playwright registry. Compatible earlier and later Playwright builds can attach when their session registry uses the supported protocol. See [maintenance and recovery](docs/updates.md) for partial installs, dependencies and update policies.
 
 When receiving a new update notice, briefly tell the user the component and the available version. Check the current offer and owner with `update status` before acting. On a clear decline use `update skip --version X.Y.Z` for just that offer. For a requested delay use `update snooze --version X.Y.Z --hours N` (1–8760), or `update remind --version X.Y.Z` to re-arm it. Add `--dependency NAME` for a component. Use exact values from `notifications`. Silence is not a decision. Only disable all passive checks on explicit request. Use the installation owner's normal update route for an approved install. MCP status is read-only.

@@ -57,6 +57,15 @@ test('workspace identity and collisions agree with the installed Playwright regi
   assert.equal(await withAttachCollisionGuard(opts,async()=>true),true);
   await writeFile(file,JSON.stringify(data));
   assert.deepEqual(upstream(),[...expected,true]);
+  const alias={...opts,session:'FIXTURE'};
+  const sameFile=await readFile(path.join(folder,'FIXTURE.session')).then(()=>true,e=>{if(e.code!=='ENOENT')throw e;return false;});
+  if(sameFile)await assert.rejects(withAttachCollisionGuard(alias,async()=>true),{code:'ATTACH_SESSION_COLLISION'});
+  else assert.equal(await withAttachCollisionGuard(alias,async()=>true),true);
+  if(process.platform==='win32'){
+   const clone={...env,Pwtest_Daemon_Session_Dir:scope.base};
+   delete clone.PWTEST_DAEMON_SESSION_DIR;
+   assert.equal((await upstreamRegistryScope({...opts,env:clone})).base,scope.base);
+  }
   await assert.rejects(withAttachCollisionGuard(opts,async()=>true),{code:'ATTACH_SESSION_COLLISION'});
   await writeFile(file,'{');
   await assert.rejects(withAttachCollisionGuard(opts,async()=>true),{code:'ATTACH_REGISTRY_UNKNOWN'});

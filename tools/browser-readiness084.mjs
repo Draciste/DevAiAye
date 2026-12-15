@@ -15,7 +15,7 @@ const integer=(minimum,maximum)=>({type:'integer',minimum,maximum});
 const object=(properties,required=[])=>({type:'object',additionalProperties:false,properties,required});
 const selector={type:'string',minLength:1,maxLength:1024};
 const goal={...object({selector,text:{type:'string',minLength:1,maxLength:4096},
- textMode:{enum:['rendered','exact'],description:'Readiness text matching. Rendered (default) collapses ordinary CSS whitespace. Exact compares observed text characters.'},
+ textMode:{enum:['rendered','exact','equals'],description:'Readiness text matching. Rendered (default) collapses ordinary CSS whitespace. Exact preserves whitespace for substring matching. Equals requires the entire selected text.'},
  attribute:object({name:{type:'string',maxLength:128,pattern:'^[a-zA-Z_:][a-zA-Z0-9_.:-]*$'},value:{type:'string',maxLength:4096}},['name','value']),value:{type:'string',maxLength:4096}},['selector']),
  dependencies:{textMode:['text']}};
 const markerNames=['ready','empty','error','login','challenge','loading'];

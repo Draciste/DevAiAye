@@ -139,7 +139,11 @@ pixels, and check camera and imagery dates as separate fields.
   requested element capture or scoped clip when pixels matter, and separate
   source diagnostics. Confirm the expected page, layer or viewer state from
   the returned evidence. Use `textBlocks:true, compactWhitespace:true` for
-  block-separated text or the ordinary read for original spacing.
+  block-separated text. The ordinary read separates adjacent blocks and
+  cells with whitespace. Use text segments to inspect contiguous inline text.
+  `scopeEnded` and `textComplete` differ when an independent budget runs out.
+  In a component, compare the light DOM with `composed:true` when supported.
+  A PDF viewer or an XML tree is a separate representation from the file.
 - Select the scoped route with `provider:"playwright-extension-pages"` and
   `recipeSurface:"mcp"` if using that MCP connection. Use a small
   `visualInventory` count to list scoped visual-element and frame-owner boxes.
@@ -182,6 +186,23 @@ in-game contents.
 The `compare-product-offers` recipe starts with `browser.readProductOffer`
 on the specific card or product panel in a claimed tab. Use one unique CSS
 selector in the main document and a CSS selector for each claim inside it.
+Use DOM CSS only. A Playwright expression such as `>> nth=0` is invalid here.
+Inspect the returned state before looking for fields. Do not select the
+first of multiple matching cards to resolve ambiguity.
+
+Keep currency and scale visible. `32<sup class="fraction">90</sup> Kč`
+can denote 32.90 CZK even inside a product link. Superscript footnotes and
+unmarked digits need separate evidence. `Rs.` alone identifies no country.
+Word ranges, scale suffixes and orphan lines cannot establish a single total.
+Check labels before and after the amount. Use a scoped `priceContextSelector`
+for remote conditions. An adjacent label is a clue with bounded coverage.
+A new authorization after a pause needs fresh matching terms and stock
+evidence. The context digest supports change detection only. Neither its
+presence nor a matching amount proves the seller still offers the item.
+
+A selected disabled option can still identify a product. For minimum branch
+stock, verify an enabled selection and the same branch, variant and source.
+Supplier, reserved or ambiguous units cannot prove availability for pickup.
 Use narrow fields that include the contextual label where it matters.
 
 ```json

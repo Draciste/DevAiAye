@@ -14,7 +14,13 @@ environment flags below. Skipped browser and archive checks leave gaps.
 The npm package contains only the smoke checks and their runtime dependencies.
 
 The [qualification inventory](../tests/qualification.json) lists required
-suites, source modules, names and nesting depths. It includes the imported
+suites, source modules, names and nesting depths in preorder. List a parent
+before its children. The reporter checks each completed child against the
+following parent event in that file. Siblings may finish in either order.
+Duplicate JSON keys, including escaped equivalents, invalidate the plan.
+The source check covers direct registrations, simple aliases and local
+function bodies. A passing registration alone says nothing about whether
+an assertion tests the intended behavior. It includes the imported
 maintenance cases and package smoke checks. Offer IDs also pin the expected
 decision for each combination of rendered text, native ARIA and price parts
 with strict and partial acceptance. Give every new case a stable identity.
