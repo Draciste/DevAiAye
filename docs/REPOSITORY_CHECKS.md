@@ -11,7 +11,10 @@ entry points and guides. The current regression cases live in `tests/`.
 Use `npm test -- --no-browser` for a local run without the optional Chrome
 and native extension suites. Ordinary runs opt into these suites using the
 environment flags below. Skipped browser and archive checks leave gaps.
-The npm package contains only the smoke checks and their runtime dependencies.
+For a distributable npm package, run `npm pack` in a fresh, verified release
+extraction. Local packaging uses working files, including uncommitted changes
+and local line endings. Check the packed files against the release inventory
+and run the smoke tests from the unpacked package.
 
 The [qualification inventory](../tests/qualification.json) lists required
 suites, source modules, names and nesting depths in preorder. List a parent
@@ -33,7 +36,7 @@ the matching source and guides ZIPs, then run `npm test -- --full --serial`.
 This checks Chrome startup before running its suites, requires both media tools and exercises both
 archives. For a committed checkout, `python tools/build-release.py OUTPUT_DIR`
 builds the matching pair. Use the extracted release for byte-exact checks.
-Full mode compares all test and fixture bytes with the ZIP, checks direct
+Full mode checks every shipped source file against the ZIP, checks direct
 test registrations for missing bodies, and compares actual events with the
 reviewed inventory. It rejects missing, duplicate, unexpected, pending and
 unapproved skipped cases. A file-level success or a parent alone cannot
@@ -82,7 +85,8 @@ line endings. The preflight reports byte differences and identifies files
 equivalent after CRLF-to-LF normalization. The archive comparison remains exact.
 Full mode prints when the optional native extension fixture is disabled.
 Use `node tools/release-status.mjs --verify-files` in
-the extracted ZIP to qualify the rest of the distributed application. The
+the extracted ZIP for a standalone inventory check. Before packaging a checkout,
+follow the [source checks](RELEASES.md#source-bytes-and-line-endings). The
 separate `python .github/scripts/test-release.py`
 exercises Git checkout and archive identity and a simulated publisher handoff.
 In an ordinary local run, the test summary lists skipped optional cases.

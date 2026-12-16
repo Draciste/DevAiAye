@@ -1,6 +1,7 @@
 """Build the portable source bundle from a committed tree. Used by release CI."""
 import argparse
 import hashlib
+import os
 import json
 import re
 import runpy
@@ -17,7 +18,8 @@ LOCK = "runtime/package-lock.json"
 
 
 def git(*args):
-    return subprocess.check_output(["git", "-C", str(ROOT), *args])
+    return subprocess.check_output(["git", "--no-replace-objects", "-C", str(ROOT), *args],
+                                   env={**os.environ, "TZ": "UTC0"})
 
 
 def committed_json(commit, path):
@@ -53,24 +55,21 @@ def build(destination, expected_tag=None):
         bundle = stage / names[0]
         git("-c", "core.autocrlf=false", "archive", "--format=zip", "-o", str(bundle), commit)
         with zipfile.ZipFile(bundle, "a") as archive:
-            inventory = {}
-            for entry in archive.infolist():
-                if entry.is_dir():
-                    continue
-                if entry.filename == "RELEASE-BUILD.json" or entry.filename in inventory:
-                    raise ValueError("Reserved or duplicate archive entry")
-                if entry.external_attr >> 28 == 10:
-                    raise ValueError("Release bundles require regular files")
-                inventory[entry.filename] = hashlib.sha256(archive.read(entry)).hexdigest()
+            verify_tree = runpy.run_path(str(Path(__file__).with_name("release-integrity.py")))["verify_tree"]
+            inventory = verify_tree(ROOT, commit, archive)
             receipt = dict(schema=1, repository="Draciste/" + PROJECT, version=version,
                            tag=tag, commit=commit, files=inventory)
             data = (json.dumps(receipt, sort_keys=True, indent=2) + "\n").encode()
             info = zipfile.ZipInfo("RELEASE-BUILD.json")
             info.create_system = 3
             info.external_attr = 0o100644 << 16
-            archive.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED)
+            # Avoid library-dependent recompression of the small generated receipt.
+            archive.writestr(info, data, compress_type=zipfile.ZIP_STORED)
             pack = runpy.run_path(str(ROOT / "tools/build-guide-pack.py"))
             (stage / names[2]).write_bytes(pack["compact_from_release"](archive, version))
+            pack["verify_compact"](archive, version, stage / names[2])
+        with zipfile.ZipFile(bundle) as finished:
+            verify_tree(ROOT, commit, finished, receipt)
         (stage / names[1]).write_bytes(data)
         sums = "".join(f"{hashlib.sha256((stage / n).read_bytes()).hexdigest()}  {n}\n" for n in names[:-1])
         (stage / names[-1]).write_bytes(sums.encode())

@@ -37,6 +37,7 @@ and [test improvements](docs/releases/0.5.md#v0-5-22) ship in 0.5.23.
 
 | Version | Published (UTC) | Main changes |
 | --- | --- | --- |
+| [0.5.53](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.53) | 2026-12-16 | Detect hidden line-ending changes and verify every shipped source file and guide against the release tree. [Notes](docs/releases/0.5.md#v0-5-53) |
 | [0.5.52](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.52) | 2026-12-16 | Check offer context, sample status stability and bind record history to the extraction definition. Start new collections for snapshot v3. [Notes](docs/releases/0.5.md#v0-5-52) |
 | [0.5.51](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.51) | 2026-12-15 | Guard offer decisions, preserve collection history and distinguish visible confirmations from partial reads. [Notes](docs/releases/0.5.md#v0-5-51) |
 | [0.5.50](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.50) | 2026-12-14 | Restore Playwright attachment across compatible builds, match native workspace paths and verify runtime readiness during updates. [Notes](docs/releases/0.5.md#v0-5-50) |

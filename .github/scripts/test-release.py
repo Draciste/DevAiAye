@@ -227,8 +227,9 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual(load_publisher(path).VALUE, 2)
                 self.assertFalse(cache.exists())
 
-    def assert_published_assets_verified(self, folder, tag, sha):
+    def assert_published_assets_verified(self, folder, tag, sha, source_root):
         publisher = load_publisher()
+        publisher.ROOT = source_root
         names = sorted(file.name for file in folder.iterdir())
         release = {"draft": False, "prerelease": False, "immutable": True, "tag_name": tag,
                    "html_url": "https://example.test/release", "assets": [
@@ -254,6 +255,66 @@ class ReleaseTests(unittest.TestCase):
                 publisher.publish(folder, tag, sha)
             cli.assert_called_once_with(*list_command)
 
+    def test_git_clean_conversion_and_byte_controls(self):
+        def run(*cmd, success=True):
+            result = subprocess.run(cmd, cwd=repo, capture_output=True)
+            self.assertEqual(result.returncode == 0, success, (cmd, result.stdout, result.stderr))
+            return result.stdout
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp).resolve()
+            for item in [META, LOCK, *PACKAGES, TOOL_DIR + "/release-status.mjs", TOOL_DIR + "/release-integrity.py"]:
+                (repo / item).parent.mkdir(exist_ok=True, parents=True)
+                shutil.copyfile(ROOT / item, repo / item)
+            run("git", "init", "-q")
+            run("git", "config", "core.autocrlf", "true")
+            run("git", "config", "core.safecrlf", "false")
+            (repo / ".gitattributes").write_bytes(b"* text=auto eol=lf\n*.wire -text\n")
+            (repo / "exact.wire").write_bytes(b"keep\r\n")
+            (repo / "opaque.bin").write_bytes(b"\0\r\n\xff")
+            name = "unicode test.txt"
+            fixture = repo / name
+            lf = "Příliš 🐉\nWrocław\n".encode()
+            fixture.write_bytes(lf)
+            run("git", "add", ".")
+            run("git", "-c", "user.name=Release Test", "-c", "user.email=release@example.invalid",
+                "-c", "commit.gpgsign=false", "commit", "-qm", "fixture")
+            check = [sys.executable, TOOL_DIR + "/release-integrity.py"]
+            status = ["node", TOOL_DIR + "/release-status.mjs", "--verify-files"]
+            self.assertFalse(json.loads(run(*check))["differences"])
+            self.assertEqual(json.loads(run(*status))["source"]["verification"]["state"], "match")
+            for label, data in [("CRLF", lf.replace(b"\n", b"\r\n")),
+                                ("mixed LF/CRLF", lf.replace(b"\n", b"\r\n", 1))]:
+                with self.subTest(label=label):
+                    fixture.write_bytes(data)
+                    run("git", "add", "--", name)
+                    self.assertFalse(run("git", "status", "--porcelain"))
+                    self.assertEqual(json.loads(run(*check, success=False))["differences"], {name: label})
+                    observed = json.loads(run(*status, success=False))["source"]
+                    self.assertFalse(observed["dirty"])
+                    self.assertEqual(observed["verification"]["lineEndings"],
+                                     [{"path": name, "format": "crlf" if label == "CRLF" else "mixed"}])
+            # A local rule can silently override the repository's eol=lf.
+            rule = repo / ".git/info/attributes"
+            rule.parent.mkdir(exist_ok=True)
+            rule.write_bytes(b"*.txt text eol=crlf\n")
+            fixture.write_bytes(lf.replace(b"\n", b"\r\n"))
+            run("git", "add", "--", name)
+            self.assertFalse(run("git", "status", "--porcelain"))
+            self.assertEqual(json.loads(run(*status, success=False))["source"]["verification"]["lineEndings"],
+                             [{"path": name, "format": "crlf"}])
+            rule.unlink()
+            for bad in (lf[:-1], b"\xef\xbb\xbf" + lf, lf.replace(b"\n", b"\r"),
+                        lf.replace(b"\n", b"\r\r\n"), lf + b" ", lf + b"edit\r\n"):
+                with self.subTest(data=bad):
+                    fixture.write_bytes(bad)
+                    self.assertEqual(json.loads(run(*check, success=False))["differences"],
+                                     {name: "different bytes"})
+            fixture.write_bytes(lf)
+            run("git", "add", "--", name)
+            self.assertFalse(json.loads(run(*check))["differences"])
+            self.assertEqual(json.loads(run(*status))["source"]["verification"]["state"], "match")
+
     def test_archive_uses_committed_bytes_and_detects_modified_install(self):
         def run(*args, cwd, ok=True):
             proc = subprocess.run(args, cwd=cwd, capture_output=True, text=True, encoding="utf-8")
@@ -267,6 +328,7 @@ class ReleaseTests(unittest.TestCase):
                        TOOL_DIR + "/release-status.mjs", TOOL_DIR + "/build-release.py",
                        TOOL_DIR + "/build-guide-pack.py", "CHANGELOG.md",
                        json.loads((ROOT / META).read_bytes())["changes"]]
+            tracked.append(TOOL_DIR + "/release-integrity.py")
             for item in tracked:
                 target = root / item
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -276,6 +338,11 @@ class ReleaseTests(unittest.TestCase):
             (root / "docs").mkdir(exist_ok=True)
             (root / "docs/sample.md").write_bytes(b"# Sample\n")
             run(sys.executable, TOOL_DIR + "/build-guide-pack.py", "--write-index", cwd=root)
+            sample = root / "docs/sample.md"
+            sample.write_bytes(b"# Sample\r\n")
+            run(sys.executable, TOOL_DIR + "/build-guide-pack.py", "--check", cwd=root, ok=False)
+            sample.write_bytes(b"# Sample\n")
+            run(sys.executable, TOOL_DIR + "/build-guide-pack.py", "--check", cwd=root)
             tracked_sample = "tracked-fixture.txt"
             (root / tracked_sample).write_bytes(b"committed\n")
             run("git", "init", "-q", cwd=root)
@@ -292,6 +359,18 @@ class ReleaseTests(unittest.TestCase):
             (root / tracked_sample).write_bytes(b"uncommitted edit\n")
             build = [sys.executable, TOOL_DIR + "/build-release.py"]
             run(*build, str(base / "bad"), "--tag", tag + ".9", cwd=root, ok=False)
+            attributes = root / ".git/info/attributes"
+            attributes.parent.mkdir(exist_ok=True)
+            for i, override in enumerate(("text eol=crlf", "export-ignore", "export-subst")):
+                with self.subTest(override=override):
+                    rule = (tracked_sample + " " + override if i < 2 else "RELEASE-REVISION -export-subst")
+                    attributes.write_bytes((rule + "\n").encode())
+                    dest = base / f"override-{i}"
+                    result = subprocess.run([*build, str(dest), "--tag", tag], cwd=root, capture_output=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(b"differ from commit", result.stderr)
+                    self.assertFalse(list(dest.glob("*.zip")))
+            attributes.unlink()
             run(*build, str(base / "bundle"), "--tag", tag, cwd=root)
             output = root / "detached-install"
             stem = PROJECT + "-" + tag
@@ -308,7 +387,40 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(identity["kind"], "release-archive")
             self.assertEqual(identity["manifestDigest"], "sha256:" + hashlib.sha256(manifest).hexdigest())
             self.assertEqual(identity["verification"]["state"], "match")
-            self.assert_published_assets_verified(base / "bundle", tag, identity["commit"])
+            self.assert_published_assets_verified(base / "bundle", tag, identity["commit"], root)
+            # Even a perfectly self-consistent manifest must not authorize a different blob.
+            altered = base / "altered"
+            shutil.copytree(base / "bundle", altered)
+            meta_path = altered / (stem + ".manifest.json")
+            altered_meta = json.loads(manifest)
+            wrong = b"committed\r\n"
+            altered_meta["files"][tracked_sample] = hashlib.sha256(wrong).hexdigest()
+            meta_path.write_bytes((json.dumps(altered_meta, sort_keys=True, indent=2) + "\n").encode())
+            with zipfile.ZipFile(base / "bundle" / (stem + ".zip")) as old, \
+                    zipfile.ZipFile(altered / (stem + ".zip"), "w") as new:
+                for entry in old.infolist():
+                    data = old.read(entry)
+                    if entry.filename == tracked_sample:
+                        data = wrong
+                    elif entry.filename == "RELEASE-BUILD.json":
+                        data = meta_path.read_bytes()
+                    new.writestr(entry, data)
+            sums = altered / "SHA256SUMS"
+            names = [line.split("  ")[1] for line in sums.read_text(encoding="utf-8").splitlines()]
+            sums.write_bytes("".join(hashlib.sha256((altered / n).read_bytes()).hexdigest() +
+                                     "  " + n + "\n" for n in names).encode())
+            publisher = load_publisher()
+            publisher.ROOT = root
+            with patch.object(publisher, "gh") as cli, self.assertRaisesRegex(ValueError, "ZIP bytes differ"):
+                publisher.publish(altered, tag, identity["commit"])
+            cli.assert_not_called()
+            bad_guides = base / "bad-guides"
+            shutil.copytree(base / "bundle", bad_guides)
+            with zipfile.ZipFile(bad_guides / (stem + ".guides.zip"), "a") as guides:
+                guides.writestr("unexpected.md", b"extra\n")
+            with patch.object(publisher, "gh") as cli, self.assertRaisesRegex(ValueError, "Guide pack paths"):
+                publisher.publish(bad_guides, tag, identity["commit"])
+            cli.assert_not_called()
             (output / ".gitattributes").write_bytes(b"modified")
             self.assertEqual(json.loads(run(*status, cwd=output, ok=False))["source"]["verification"]["changed"], [".gitattributes"])
             (output / tracked_sample).unlink()

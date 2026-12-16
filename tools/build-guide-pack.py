@@ -18,10 +18,12 @@ MAX_GUIDE = 1024 * 1024
 def inventory(sources, version):
     files, entries, ids = {}, {}, set()
     for name in sorted(sources):
-        data = sources[name]().replace(b"\r\n", b"\n")
+        data = sources[name]()
+        if b"\r" in data:
+            raise ValueError(f"Expected LF in {name}. Check git ls-files --eol.")
         if data.startswith(b"<!-- devaiaye-guide-redirect -->\n"):
             continue
-        if len(data) > MAX_GUIDE or b"\r" in data:
+        if len(data) > MAX_GUIDE:
             raise ValueError(f"Unexpected guide encoding, size or source: {name}")
         data.decode("utf-8")
         record = {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
@@ -76,14 +78,31 @@ def compact(index, entries):
     return buffer.getvalue()
 
 
-def compact_from_release(archive, version):
+def release_contents(archive, version):
     sources = {n: (lambda name=n: archive.read(name)) for n in archive.namelist()
                if n.endswith(".md") and ("/" not in n or n.startswith("docs/"))}
     index, entries = inventory(sources, version)
     if archive.read("docs/guide-index.json") != index:
         raise ValueError("Committed Markdown, guide index and release version differ")
     check_release_reference(index, json.loads(archive.read("RELEASE.json")), archive.read("CHANGELOG.md").decode())
-    return compact(index, entries)
+    return index, entries
+
+
+def compact_from_release(archive, version):
+    return compact(*release_contents(archive, version))
+
+
+def verify_compact(archive, version, path):
+    # Compare expanded members, independent of zlib versions and ZIP headers.
+    index, expected = release_contents(archive, version)
+    expected.update({"docs/guide-index.json": index, "GUIDE-PACK": b"DevAiAye guide pack 1\n"})
+    with zipfile.ZipFile(path) as guides:
+        if sorted(guides.namelist()) != sorted(expected):
+            raise ValueError("Guide pack paths differ from the source archive")
+        for entry in guides.infolist():
+            data = expected[entry.filename]
+            if entry.file_size != len(data) or guides.read(entry) != data:
+                raise ValueError(f"Guide pack bytes differ from source: {entry.filename}")
 
 
 def main():
@@ -109,7 +128,7 @@ def main():
         finally:
             staged.unlink(missing_ok=True)
         return
-    if INDEX.read_bytes().replace(b"\r\n", b"\n") != index:
+    if INDEX.read_bytes() != index:
         parser.exit(1, "Guide index differs. Run python tools/build-guide-pack.py --write-index.\n")
     if args.archive:
         data = compact(index, entries)

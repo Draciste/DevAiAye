@@ -38,6 +38,10 @@ and the GitHub tag adds a `v` prefix. Dependencies retain their upstream version
 
 More than just another browser Dev Tool. Built for AI agents to browse websites, use online services, and conduct research, OSINT, and data mining across sources such as archives, map services, GIS portals, and satellite imagery platforms.
 
+**Verifying a download** — Extract the named release ZIP into a fresh directory.
+Run `node tools/release-status.mjs --verify-files` there to check the distributed
+files. For a source checkout, see [line endings and release checks](docs/RELEASES.md#source-bytes-and-line-endings).
+
 ## DevAiAye capabilities
 
 The CLI and MCP can retrieve the instructions for a single operation, an

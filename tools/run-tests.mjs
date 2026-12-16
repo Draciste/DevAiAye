@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { existsSync, openAsBlob, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, openAsBlob, realpathSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -59,27 +60,50 @@ if (full) {
   }
   const changed = [];
   const lineEndings = [];
+  const missing = [];
+  const hashes = new Map();
+  const base = realpathSync(fileURLToPath(root));
+  const gitSource = existsSync(resolve(base, '.git'));
+  let receipt;
   try {
     for await (const entry of reader.getEntriesGenerator()) {
-      if (entry.directory || !(entry.filename === maintenance || entry.filename === 'tools/package-smoke.test.mjs' ||
-          entry.filename.startsWith('tests/'))) continue;
-      if (archived.has(entry.filename)) throw Error('Duplicate test suite in release ZIP: ' + entry.filename);
-      archived.add(entry.filename);
-      if (!local.has(entry.filename)) continue;
-      const source = new URL(entry.filename.split('/').map(encodeURIComponent).join('/'), root);
-      const bytes = readFileSync(source);
+      if (entry.directory) continue;
+      const name = entry.filename;
+      if (hashes.has(name) || /[\\:\0]/.test(name) ||
+          name.split('/').some(part => !part || part === '.' || part === '..' || part.toLowerCase() === '.git'))
+        throw Error('Duplicate or invalid release ZIP path: ' + name);
+      if (name === maintenance || name === 'tools/package-smoke.test.mjs' || name.startsWith('tests/'))
+        archived.add(name);
       const archive = Buffer.from(await entry.getData(new Uint8ArrayWriter(), { checkSignature: true }));
-      if (!bytes.equals(archive)) {
-        changed.push(entry.filename);
-        const source = bytes.toString('utf8');
-        if (Buffer.from(source).equals(bytes) && Buffer.from(source.replace(/\r\n/g, '\n')).equals(archive)) lineEndings.push(entry.filename);
+      hashes.set(name, createHash('sha256').update(archive).digest('hex'));
+      const path = resolve(base, name);
+      if (name === 'RELEASE-BUILD.json') {
+        receipt = JSON.parse(archive.toString('utf8'));
+        if (gitSource && !existsSync(path)) continue;
       }
+      if (!existsSync(path)) { missing.push(name); continue; }
+      if (relative(path, realpathSync(path)) || !statSync(path).isFile())
+        throw Error('Indirect or non-regular release path: ' + name);
+      const bytes = readFileSync(path);
+      if (bytes.equals(archive)) continue;
+      if (gitSource && name === 'RELEASE-REVISION' && bytes.equals(Buffer.from('$Format:%H$\n'))) {
+        const head = spawnSync('git', ['rev-parse', '--verify', 'HEAD'], { cwd: base, timeout: 10000 });
+        if (head.status === 0 && archive.equals(Buffer.from(head.stdout.toString().trim() + '\n'))) continue;
+      }
+      changed.push(name);
+      const source = bytes.toString('utf8');
+      if (!bytes.includes(0) && !archive.includes(13) && Buffer.from(source).equals(bytes) &&
+          Buffer.from(source.replace(/\r\n/g, '\n')).equals(archive)) lineEndings.push(name);
     }
   } finally { await reader.close(); }
-  const missing = [...archived].filter(name => !local.has(name));
+  hashes.delete('RELEASE-BUILD.json');
+  if (receipt?.schema !== 1 || receipt.repository !== 'Draciste/DevAiAye' ||
+      !receipt.files || Object.keys(receipt.files).length !== hashes.size ||
+      [...hashes].some(([name, hash]) => receipt.files[name] !== hash))
+    throw Error('Release ZIP inventory missing or inconsistent.');
   const extra = [...local].filter(name => !archived.has(name));
   if (missing.length || extra.length || changed.length) {
-    throw Error('Test suites differ from the release ZIP. Missing locally: ' + JSON.stringify(missing)
+    throw Error('Source files differ from the release ZIP. Missing locally: ' + JSON.stringify(missing)
       + '. Only local: ' + JSON.stringify(extra) + '. Changed bytes: ' + JSON.stringify(changed)
       + (lineEndings.length ? '. Equivalent after CRLF-to-LF normalization: ' + JSON.stringify(lineEndings)
         + '. Check git ls-files --eol before retrying. Run full qualification from the extracted release ZIP to use exact bytes.' : ''));
@@ -92,7 +116,7 @@ if (full) {
   if(mismatch.length)throw Error('Required test inventory differs: '+JSON.stringify(mismatch));
   const {parse}=require('acorn');
   for(const name of plan.keys())checkRegistrations(name,readFileSync(new URL(name,root),'utf8'),parse);
-  console.log(`Matched ${local.size} test and fixture files to the release ZIP. Use release-status --verify-files to inspect the whole installation.`);
+  console.log(`Matched ${local.size} test and fixture files to the release ZIP. Verified all ${hashes.size} source files.`);
   if(plan.has('tests/offer-workflow.test.mjs')){
     // An actual launch also detects a broken Chrome installation. Do it once
     // before scheduling the dependent suites, with no user profile attached.

@@ -3,11 +3,13 @@ import argparse
 import hashlib
 import json
 import re
+import runpy
 import subprocess
 import tempfile
 import zipfile
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[2]
 REPO = "Draciste/DevAiAye"
 
 # Release requirements are independent of the workflow job inventory.
@@ -60,9 +62,14 @@ def publish(folder, tag, commit):
     with zipfile.ZipFile(folder / names[0]) as bundle:
         if bundle.read("RELEASE-BUILD.json") != (folder / names[1]).read_bytes():
             raise ValueError("External manifest differs from the tested archive inventory")
+        # Independently check the downloaded artifact before creating or resuming a draft.
+        verify_tree = runpy.run_path(str(ROOT / "tools/release-integrity.py"))["verify_tree"]
+        verify_tree(ROOT, commit, bundle, manifest)
         rows = bundle.read("CHANGELOG.md").decode().splitlines()
         row, = [r for r in rows if r.startswith("| [" + tag[1:] + "](")]
         meta = json.loads(bundle.read("RELEASE.json"))
+        guides = runpy.run_path(str(ROOT / "tools/build-guide-pack.py"))
+        guides["verify_compact"](bundle, meta["version"], folder / names[2])
         path, anchor = meta["changes"], meta["changesAnchor"]
         if (f"[Notes]({path}#{anchor})" not in row or
                 f'<a name="{anchor}"></a>\n<!-- guide: RELEASE_{tag[1:]} -->' not in bundle.read(path).decode()):
@@ -95,7 +102,7 @@ def publish(folder, tag, commit):
                 f"[Update instructions](https://github.com/{REPO}/blob/{tag}/docs/RELEASES.md)."
             )
             notes_file = folder / "release-notes.md"
-            notes_file.write_text(notes, encoding="utf-8")
+            notes_file.write_bytes(notes.encode("utf-8"))
             gh("release", "create", tag, "--repo", REPO, "--verify-tag", "--draft",
                "--title", "DevAiAye " + tag[1:], "--notes-file", str(notes_file))
             draft = json.loads(gh("release", "view", tag, "--repo", REPO, "--json", "databaseId"))

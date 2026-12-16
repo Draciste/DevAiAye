@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
@@ -71,16 +72,34 @@ test('test runner distinguishes package smoke, incomplete source and required fu
     'tests/fixture.test.mjs':['0 critical archive assertion'],[nested]:['0 nested checkout case']
   }});
   await writeFile(path.join(dir,'tests','qualification.json'),plan);
-  await archive.add('tests/qualification.json',new TextReader(plan));
-  await archive.add('tools/package-smoke.test.mjs', new TextReader(smoke));
-  await archive.add('tests/fixture.test.mjs', new TextReader(original));
-  await archive.add(nested, new TextReader(nestedSource));
+  const readme = 'Příliš 🐉\n';
+  const files = {};
+  for (const [name, text] of Object.entries({
+    'tests/qualification.json': plan, 'tools/package-smoke.test.mjs': smoke,
+    'tests/fixture.test.mjs': original, [nested]: nestedSource, 'README.md': readme
+  })) {
+    await archive.add(name, new TextReader(text));
+    files[name] = createHash('sha256').update(text).digest('hex');
+  }
+  const receipt = JSON.stringify({schema:1,repository:'Draciste/DevAiAye',files});
+  await archive.add('RELEASE-BUILD.json', new TextReader(receipt));
+  await writeFile(path.join(dir, 'RELEASE-BUILD.json'), receipt);
+  const doc = path.join(dir,'README.md');
+  await writeFile(doc, readme);
   await writeFile(path.join(dir, env.DEVAIAYE_TEST_RELEASE_ZIP), await archive.close());
   const omitted = invoke('--full');
   assert.notEqual(omitted.status, 0);
   assert.match(omitted.output, /Missing locally: \["tests\/nested\/second\.test\.mjs"\]/);
   await mkdir(path.join(dir, 'tests/nested'));
   await writeFile(path.join(dir, nested), nestedSource);
+  for (const text of ['Příliš 🐉\r\n', 'Updated\r\n', readme.trimEnd()]) {
+    await writeFile(doc, text);
+    const drift = invoke('--full');
+    assert.notEqual(drift.status, 0);
+    assert.match(drift.output, /Changed bytes: \["README\.md"\]/);
+    assert.equal(drift.output.includes('Equivalent after CRLF'), text === 'Příliš 🐉\r\n');
+  }
+  await writeFile(doc, readme);
   const complete = invoke('--full', '--serial');
   assert.equal(complete.status, 0, complete.output);
   assert.match(complete.output, /nested checkout case/);
