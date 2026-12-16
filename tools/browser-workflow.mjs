@@ -77,6 +77,7 @@ export function gridPageNextStep(result,request,{method='browser.readPage',maxIt
   if(activeRecovery&&required.reason==='active-option-not-in-returned-rows'){
    return {method,reason:'The active option is outside this last page. Restart at the beginning of the same listbox or omit gridPage for a bounded unpaged read.',
     reuseScope:true,optionsPatch:{gridPage:{rows:request.gridPage.rows,expectedDocument:page.document,
+     ...(request.gridPage.keyAttribute?{keyAttribute:request.gridPage.keyAttribute}:{}),
      ...(request.gridPage.guardContinuation||request.gridPage.cursor?{guardContinuation:true}:{})}}};
   }
   return null;
@@ -84,6 +85,7 @@ export function gridPageNextStep(result,request,{method='browser.readPage',maxIt
  if(page.cursorUnavailable)return {method,reason:'Guarded evidence was unavailable. Narrow the scope or explicitly choose unguarded paging.'};
  const gridPage=page.nextCursor?{rows:request.gridPage.rows,cursor:page.nextCursor}:
   {rows:request.gridPage.rows,offset:page.nextOffset,expectedDocument:page.document};
+ if(request.gridPage.keyAttribute)gridPage.keyAttribute=request.gridPage.keyAttribute;
  return {method,reason:'Continue within the same selected scope.',reuseScope:true,optionsPatch:{gridPage}};
 }
 
@@ -171,16 +173,19 @@ async function scrollWithinPage(element,{witness,deltaX,deltaY,viewport,waitMs,r
  return {geometry:{...geometry,after:{x:root.scrollLeft,y:root.scrollTop}},rows,beforeIntersectionRetries};
 }
 // Runs inside the provider callback on its clock. A sample at the deadline is late.
-export async function pollPostcondition(matches,now,deadline,pause){
- let observed;
+export async function pollPostcondition(matches,now,deadline,pause,stabilityMs=0){
+ let observed,since;
  while(now()<deadline){
   observed=await matches();
-  const left=deadline-now();
+  const current=now(),left=deadline-current;
   if(left<=0)return {reason:'observation-after-deadline'};
-  if(observed.matched===true)return {matched:true};
-  await pause(Math.min(100,left));
+  if(observed.matched===true){
+   since??=current;
+   if(current-since>=stabilityMs)return {matched:true};
+  }else since=undefined;
+  await pause(Math.min(100,left,since===undefined?100:stabilityMs-(current-since)));
  }
- return {reason:observed?.reason??'observation-deadline'};
+ return {reason:since!==undefined?'stability-window-incomplete':observed?.reason??'observation-deadline'};
 }
 function checkPostconditionResult(result,receipt,mode){
  if(result?.postconditionReceipt!==receipt)return;
@@ -250,7 +255,7 @@ function postcondition(p){
  }
 }
 function assertions(p){
- if(p.textMode!==undefined&&(!p.text||!['exact','rendered','equals'].includes(p.textMode)))throw Error('Invalid text mode');
+ if(p.textMode!==undefined&&(!p.text||!['exact','rendered','equals','rendered-equals'].includes(p.textMode)))throw Error('Invalid text mode');
  if(p.attribute!==undefined){const a=p.attribute;if(!a||typeof a!=='object'||Array.isArray(a)||Object.keys(a).some(k=>!['name','value'].includes(k))||typeof a.name!=='string'||! /^[a-zA-Z_:][a-zA-Z0-9_.:-]{0,127}$/.test(a.name)||typeof a.value!=='string'||!withinCodePoints(a.value,4096)||!p.selector)throw new Error('Invalid attribute assertion');}
  if(p.value!==undefined&&(typeof p.value!=='string'||!withinCodePoints(p.value,4096)||!p.selector))throw new Error('Invalid value assertion');
  if(p.atLeast!==undefined&&(!Number.isSafeInteger(p.atLeast)||p.atLeast<1||p.atLeast>10000||!p.selector||['count','text','attribute','value'].some(k=>p[k]!==undefined)))throw Error('Invalid minimum count assertion');
@@ -279,9 +284,10 @@ export function validateReadPageOptions(options={}){
  if(typeof relatedContext!=='boolean')throw Error('Invalid relatedContext');
  if(!['raw','path'].includes(urlMode))throw Error('Invalid readPage urlMode');
  positive(maxContextNodes,'maxContextNodes',10000);positive(maxContextChars,'maxContextChars',100000);
+ if(gridPage?.keyAttribute&&!gridPage.guardContinuation&&!gridPage.cursor)throw Error('gridPage.keyAttribute requires guarded continuation');
  const locator=locatorSpec(spec,sel);
  const gridBinding=gridPage&&(gridPage.guardContinuation||gridPage.cursor)?
-  createHash('sha256').update(JSON.stringify(['fields-v4',locator,exclude,visibility,gridPage.rows,includeFormValues])).digest('hex'):null;
+  createHash('sha256').update(JSON.stringify(['fields-v5',locator,exclude,visibility,gridPage.rows,includeFormValues,gridPage.keyAttribute??null])).digest('hex'):null;
  const selectorField=spec?.within!==undefined?(spec.selector!==undefined?'target.within-or-selector':'target.within'):spec?.selector!==undefined?'target.selector':'selector';
  return {locator,selectorField,defaultScope:options.selector===undefined&&spec===undefined,
   req:{selector:sel,exclude,includeFormValues,collectControls,maxNodes,maxChars,maxItems,
@@ -512,7 +518,7 @@ while(now()<end){
   }
  }
  const after=await identity();
- const sample={marker,selected,selectedCount,textIncomplete,markerIncomplete,...(p.text?{textMode:p.textMode??'exact',tree:'open-shadow-slots'}:{}),...after};
+ const sample={marker,selected,selectedCount,textIncomplete,markerIncomplete,...(p.text?{textMode:p.textMode??'exact',matchKind:p.textMode?.endsWith('equals')?'equality':'substring',tree:'open-shadow-slots'}:{}),...after};
  if(now()>=end)return late('final-identity',{...sample,sourceRelation:before.document===after.document&&before.url===after.url?'same-url-and-document':'source-changed'});
  last=sample;
  if(before.document!==after.document||before.url!==after.url)return {kind:'state',state:'source-changed',observed:last,before,coverage};
@@ -529,10 +535,14 @@ while(now()<end){
 }
 return {kind:'state',state:last?.textIncomplete?'incomplete':'timeout',...(last?.textIncomplete?{reason:'visible-text-incomplete'}:{}),observed:last,coverage};`,{timeoutMs:req.timeoutMs+5000});
  },
- async actOn(tabId,{id,kind,selector:sel,target:spec,value,by,postcondition:post,postconditionMode='state',requireUnsatisfiedBaseline=false,timeoutMs=10000,postconditionTimeoutMs,observeAfter,focusTarget=false,acknowledgeFocusChange=false}={}){
+ async actOn(tabId,{id,kind,selector:sel,target:spec,value,by,postcondition:post,postconditionMode='state',requireUnsatisfiedBaseline=false,timeoutMs=10000,postconditionTimeoutMs,stabilityMs,observeAfter,focusTarget=false,acknowledgeFocusChange=false}={}){
   if(!['state','transition'].includes(postconditionMode)||typeof requireUnsatisfiedBaseline!=='boolean')throw Error('Invalid postcondition mode or admission policy');
   if(post===undefined)throw schemaFailure082([{keyword:'required',instancePath:'',params:{missingProperty:'postcondition'}}],{method:'actOn'});
   const locator=locatorSpec(spec,sel);if(!['click','fill','select','check','scroll'].includes(kind))throw new Error('Invalid action kind');if(id!==undefined&&(typeof id!=='string'||!/^[a-zA-Z0-9_-]{1,96}$/.test(id)))throw new Error('Invalid operation id');positive(timeoutMs,'timeoutMs',30000);postcondition(post);const observation=postActionCode(observeAfter);if(observeAfter?.full)this.warn?.('HIGH OUTPUT COST: expanded post-action observation selected; source bounds and coverage still apply.');
+  if(stabilityMs!==undefined){
+   positive(stabilityMs,'stabilityMs',30000);
+   if(!post||stabilityMs>=(postconditionTimeoutMs??timeoutMs))throw Error('stabilityMs needs a postcondition and time for a second observation');
+  }
   if(postconditionTimeoutMs!==undefined)positive(postconditionTimeoutMs,'postconditionTimeoutMs',30000);
   if(typeof focusTarget!=='boolean'||typeof acknowledgeFocusChange!=='boolean'||focusTarget&&!acknowledgeFocusChange)throw Error('Focus change requires explicit focusTarget and acknowledgeFocusChange');if(focusTarget)this.warn?.('FOCUS CHANGE: target will be brought to foreground for this action.');
   if(kind==='select')select057(value,by);else if(by!==undefined||(kind==='fill'?typeof value!=='string'||value.length>100000:value!==undefined))throw Error('Invalid action value');const selection=kind==='select'?select057(value,by):null;
@@ -567,11 +577,11 @@ try{${operation};}catch(error){
 }
 ${selection?selectReceiptCode057('loc',selection.mode,value):''}
 ${postconditionTimeoutMs===undefined?'':`deadline=now()+${postconditionTimeoutMs};`}
-const check=await (${pollPostcondition.toString()})(matches,now,deadline,pause);
+const check=await (${pollPostcondition.toString()})(matches,now,deadline,pause,${stabilityMs??0});
 const postFailure=reason=>({verified:false,postconditionReceipt:${scriptValue(receipt)},baselineSatisfied:baseline.matched,reason});
 if(!check.matched)return postFailure(check.reason);
 if(${scriptValue(postconditionMode)}==='transition'&&baseline.matched!==false)return postFailure(baseline.matched===null?'baseline-unknown':'already-satisfied');
-return {${selection?'selection,':''}verified:true,dispatch:'completed',postcondition:'observed',verificationMode:${scriptValue(postconditionMode)},baselineSatisfied:baseline.matched,baselineObservation:baseline,observedTransition:baseline.matched===null?null:baseline.matched===false,verificationScope:{command:'completed',predicate:'observed-at-check',mode:${scriptValue(postconditionMode)},transition:baseline.matched===false?'observed':baseline.matched===true?'not-observed-already-satisfied':'unknown',causality:'not-established'},causality:'not-established',coverage:{selectorEngine:'playwright-locator',frame:'main',openShadowRoots:'included by Playwright CSS selectors',closedShadowRoots:'not covered',childFrames:'not covered'},observation:${observation}};}`;
+return {${selection?'selection,':''}verified:true,dispatch:'completed',postcondition:'observed',${stabilityMs?`sampledStabilityMs:${stabilityMs},`:''}verificationMode:${scriptValue(postconditionMode)},baselineSatisfied:baseline.matched,baselineObservation:baseline,observedTransition:baseline.matched===null?null:baseline.matched===false,verificationScope:{command:'completed',predicate:'observed-at-check',mode:${scriptValue(postconditionMode)},transition:baseline.matched===false?'observed':baseline.matched===true?'not-observed-already-satisfied':'unknown',causality:'not-established'},causality:'not-established',coverage:{selectorEngine:'playwright-locator',frame:'main',openShadowRoots:'included by Playwright CSS selectors',closedShadowRoots:'not covered',childFrames:'not covered'},observation:${observation}};}`;
   const transport=postconditionTimeoutMs===undefined&&timeoutMs<=25000?{}:{timeoutMs:Math.max(30000,timeoutMs+(postconditionTimeoutMs??0)+5000)};
   try{return await this.effect(tabId,{...(id===undefined?{}:{id}),summary:`${kind} on selected control`,code,...transport},guard,{effectDocument:original.document,url:original.url},{checkActionResult:result=>{
     checkPostconditionResult(result,receipt,postconditionMode);

@@ -159,6 +159,7 @@ export function inspectOaiPmh(text){
   recordStatus={active:0,deleted:0,unverified:0};
   recordEvidence={declaredActive:0,declaredDeleted:0,identityObserved:0,metadataObserved:0,
    usableActive:0,metadataExpected:requestVerb!=='ListIdentifiers'};
+  const candidates=new Map();
   for(const item of selected){
    const children=item.localName==='header'?[]:elements(item.children,item.namespaces)
     .filter(child=>child.namespace===protocolNamespace);
@@ -172,7 +173,9 @@ export function inspectOaiPmh(text){
    const ids=parts.filter(child=>child.localName==='identifier');
    const dates=parts.filter(child=>child.localName==='datestamp');
    const structure=parts[0]?.localName==='identifier'&&parts[1]?.localName==='datestamp'&&
-    parts.slice(2).every(e=>e.localName==='setSpec'&&protocolText(e).trim())&&
+    !headers[0].children.some(c=>c['#text']?.trim())&&
+    parts.length===elements(headers[0].children,headers[0].namespaces).length&&
+    parts.slice(2).every(e=>e.localName==='setSpec'&&/^[\w!'()*+.\-]+(?::[\w!'()*+.\-]+)*$/u.test(protocolText(e)))&&
     (itemName==='header'||children[0]?.localName==='header'&&children.slice(1).every((e,j)=>e.localName==='about'||!j&&e.localName==='metadata'));
    if(!structure)relevance.invalidStructure++;
    const identity=structure&&ids.length===1&&/^\S+$/.test(protocolText(ids[0]))&&dates.length===1&&validDatestamp(protocolText(dates[0]));
@@ -192,8 +195,21 @@ export function inspectOaiPmh(text){
     outside||recordBinding==='identifier-mismatch'?'mismatch':
     limits.some(k=>stamp.length<filters[k].length)?'unknown':'matched';
    relevance[state]++;
-   if(state==='matched'&&declaration==='active'&&identity&&(!recordBinding||recordBinding==='matched')&&(!recordEvidence.metadataExpected||metadataObserved))recordEvidence.usableActive++;
+   if(identity){
+    const key=protocolText(ids[0]);
+    const entry=candidates.get(key)??{count:0,stamp,declaration,conflict:false,eligible:false};
+    entry.count++;
+    entry.conflict||=entry.stamp!==stamp||entry.declaration!==declaration;
+    entry.eligible||=state==='matched'&&declaration==='active'&&(!recordBinding||recordBinding==='matched')&&(!recordEvidence.metadataExpected||metadataObserved);
+    if(stamp>responseDate)recordEvidence.futureStamps=(recordEvidence.futureStamps??0)+1;
+    candidates.set(key,entry);
+   }
    recordStatus[identity?declaration:'unverified']++;
+  }
+  for(const entry of candidates.values()){
+   if(entry.count>1)recordEvidence.duplicateIds=(recordEvidence.duplicateIds??0)+1;
+   if(entry.conflict)recordEvidence.conflictingIds=(recordEvidence.conflictingIds??0)+1;
+   else if(entry.eligible)recordEvidence.usableActive++;
   }
  }
  return {...result,state:'operation-envelope-observed',...binding,

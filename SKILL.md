@@ -6,10 +6,16 @@ description: Use DevAiAye for authorized browser control, web research, data ext
 # DevAiAye
 
 For a complete status use `textMode:"equals"` with a unique selector.
-`exact` still finds substrings. Bind clicks in recycled rows with
+`rendered-equals` compares the full rendered text after supported whitespace
+and case transformations. `exact` still finds substrings. For a transient
+status use `actOn.stabilityMs` within the postcondition budget. On an
+uncertain result inspect the affected record before any repeat. Bind clicks in recycled rows with
 `recordBinding` in `semanticAction`. Verify the resulting state separately.
 For offers use unique DOM CSS selectors and check the owner, price role,
-variant, tax, availability and stock source before comparing. If a viewer
+variant, tax, availability and stock source before comparing. Set
+`verifyOffer.expectedOrigin` for a known destination. Check the actual
+document after navigation. An empty or truncated scope cannot prove absence.
+Try a narrower selector, `composed:true` or a scoped frame read. If a viewer
 replaces a PDF tab, confirm native ownership independently before cleanup.
 
 For offline maintenance diagnostics, set `DEVAIAYE_UPDATE_MODE=manual` for the process. Quieting an upstream tool has a separate effect. For update notices and the connected MCP process's version, use the read-only `devaiaye_update_status` tool. After a managed switch, `node launch.mjs update verify --expect X.Y.Z` tests fresh CLI and MCP clients and checks the Playwright registry. Compatible earlier and later Playwright builds can attach when their session registry uses the supported protocol. See [maintenance and recovery](docs/updates.md) for partial installs, dependencies and update policies.

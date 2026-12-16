@@ -39,35 +39,83 @@ export function readPlan(filename) {
   return inventory;
 }
 
-// A Node test without a callback can pass. Check direct registrations as well
-// as the actual events. This guard does not measure assertion quality.
+// Guard direct registrations and simple immutable bindings. Runtime events
+// still have to match the plan. Arbitrary JS and assertion quality need tests.
 export function checkRegistrations(file,source,parse){
-  const stack=[parse(source,{ecmaVersion:'latest',sourceType:'module',locations:true})];
-  const names=new Set(['test']),functions=new Map();
-  for(const item of stack[0].body){
-    if(item.type==='ImportDeclaration'&&item.source.value==='node:test'){
-      for(const binding of item.specifiers)if(binding.type==='ImportDefaultSpecifier'||binding.imported?.name==='test')names.add(binding.local.name);
+  const tree=parse(source,{ecmaVersion:'latest',sourceType:'module',locations:true});
+  const fn=node=>['FunctionDeclaration','FunctionExpression','ArrowFunctionExpression'].includes(node?.type);
+  const prop=node=>node.computed?node.property?.value:node.property?.name;
+  const children=node=>Object.values(node).flat().filter(x=>typeof x?.type==='string');
+  function resolve(node,scope,seen=new Set()){
+    if(node?.type==='Identifier'){
+      const ref=scope.get(node.name);
+      if(!ref||seen.has(ref))return null;
+      if(typeof ref==='string')return ref;
+      seen.add(ref);return resolve(ref.node,ref.scope,seen);
     }
-    if(item.type==='FunctionDeclaration')functions.set(item.id.name,item);
-    if(item.type==='VariableDeclaration')for(const {id,init} of item.declarations){
-      if(init?.type==='Identifier'&&names.has(init.name))names.add(id.name);
-      if(['FunctionExpression','ArrowFunctionExpression'].includes(init?.type))functions.set(id.name,init);
+    if(node?.type==='MemberExpression' && ['test','it','default'].includes(prop(node))){
+      const base=resolve(node.object,scope,seen);
+      if(base==='module'||base==='register'||base==='context'&&prop(node)==='test')return 'register';
     }
+    return fn(node)?node:null;
   }
-  while(stack.length){
-    const node=stack.pop();
-    if(node.type==='CallExpression'&&(names.has(node.callee.name)||node.callee.property?.name==='test'&&node.callee.object?.name==='t')){
-      const last=node.arguments.at(-1),callback=last?.type==='Identifier'?functions.get(last.name):last;
-      const body=callback?.body?.type==='BlockStatement'?callback.body.body:null;
-      const first=body?.find(s=>s.type!=='EmptyStatement');
-      if(node.arguments.length<2||!['FunctionDeclaration','FunctionExpression','ArrowFunctionExpression'].includes(callback?.type)||
-          (body&&(!first||first.type==='ReturnStatement'&&!first.argument)))
-        throw Error('Missing test body: '+file+':'+node.loc.start.line);
+  function effect(node){
+    if(!node||fn(node))return false;
+    if(node.type==='BlockStatement'){
+      for(const statement of node.body){
+        if(effect(statement))return true;
+        if(statement.type==='ReturnStatement'||statement.type==='IfStatement'&&statement.test.value===true&&
+          statement.consequent.type==='ReturnStatement')break;
+      }
+      return false;
     }
-    for(const child of Object.values(node))if(Array.isArray(child)){
-      for(const value of child)if(value?.type)stack.push(value);
-    }else if(child?.type)stack.push(child);
+    if(node.type==='IfStatement'&&node.test.type==='Literal')return effect(node.test.value?node.consequent:node.alternate);
+    if(node.type==='ThrowStatement'||node.type==='NewExpression')return true;
+    if(node.type==='CallExpression'){
+      const method=prop(node.callee),args=node.arguments;
+      if(node.callee.object?.name==='Promise'&&method==='resolve')return args.some(effect);
+      if(node.callee.object?.name==='assert'&&args[0]?.type==='Literal'&&
+         (method==='ok'&&args[0].value===true||['equal','strictEqual','deepEqual','deepStrictEqual'].includes(method)&&
+           args[1]?.type==='Literal'&&Object.is(args[0].value,args[1].value)))return false;
+      return true;
+    }
+    return children(node).some(effect);
   }
+  const contexts=new Set();
+  function visit(node,inherited){
+    let scope=inherited;
+    if(node.type==='Program'||node.type==='BlockStatement'){
+      scope=new Map(scope);
+      for(const item of node.body){
+        if(item.type==='ImportDeclaration')for(const binding of item.specifiers){
+          const fromTest=['node:test','test'].includes(item.source.value);
+          scope.set(binding.local.name,fromTest?(binding.type==='ImportNamespaceSpecifier'?'module':
+            binding.type==='ImportDefaultSpecifier'||['test','default','it'].includes(binding.imported?.name)?'register':null):null);
+        }
+        if(item.type==='FunctionDeclaration')scope.set(item.id.name,{node:item,scope});
+        if(item.type==='VariableDeclaration')for(const {id,init} of item.declarations){
+          if(id.name)scope.set(id.name,item.kind==='const'?{node:init,scope}:null);
+        }
+      }
+    }else if(fn(node)){
+      scope=new Map(scope);
+      for(const param of node.params)if(param.name)scope.set(param.name,null);
+      if(contexts.has(node)&&node.params[0]?.name)scope.set(node.params[0].name,'context');
+    }
+    if(node.type==='CallExpression'&&resolve(node.callee,scope)==='register'){
+      const callback=resolve(node.arguments.at(-1),scope);
+      if(!fn(callback)){
+        const dynamic=['CallExpression','MemberExpression','ConditionalExpression'].includes(node.arguments.at(-1)?.type);
+        throw Error((dynamic?'Unresolved test callback':'Missing test body')+': '+file+':'+node.loc.start.line);
+      }
+      if(!effect(callback.body))throw Error('Missing test body: '+file+':'+node.loc.start.line);
+      contexts.add(callback);
+    }
+    for(const child of children(node))visit(child,scope);
+  }
+  // The second pass covers named callbacks declared before their registration.
+  const globals=new Map([['test','register'],['t','context']]);
+  visit(tree,globals);visit(tree,globals);
 }
 
 function expectedSkip(file,name,reason){

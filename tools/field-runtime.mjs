@@ -46,7 +46,16 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
   /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(node.tagName)||
   (node.namespaceURI==='http://www.w3.org/2000/svg'||node.namespaceURI==='http://www.w3.org/1999/xhtml')&&/^(script|style|noscript|template)$/.test(node.localName));
  const parent=n=>n.assignedSlot||n.parentElement||n.getRootNode?.().host||null;
- const rendered=e=>{if(!e)return false;for(let n=e;n;n=parent(n)){const s=getComputedStyle(n);if(s.display==='none'||s.contentVisibility==='hidden'||s.opacity==='0'||/^inset\(50%(?: 50%){0,3}\)$/u.test(s.clipPath)||/^rect\(0px, 0px, 0px, 0px\)$/u.test(s.clip)||s.overflowX==='hidden'&&n.getBoundingClientRect().width===0||s.overflowY==='hidden'&&n.getBoundingClientRect().height===0)return false;if(s.display!=='contents'&&typeof n.checkVisibility==='function'&&!n.checkVisibility({contentVisibilityAuto:true,visibilityProperty:false,opacityProperty:false}))return false;if(n!==e&&n.tagName==='DETAILS'&&!n.open){let child=e;while(child&&parent(child)!==n)child=parent(child);if(!child||child!==Array.from(n.children||[]).find(c=>c.tagName==='SUMMARY'))return false;}}return true;};
+ const fullyClipped=(clip,node)=>{
+  if(!clip||clip==='none')return false;
+  if(/^(?:circle|ellipse)\(0(?:%|px)?(?:\s|\))/u.test(clip))return true;
+  const args=/^inset\(([^)]+)\)/u.exec(clip)?.[1]?.split(' round ')[0].trim().split(/\s+/u);
+  if(!args||args.length>4||!args.every(v=>/^-?(?:\d*\.)?\d+(?:px|%)?$/u.test(v)))return false;
+  const [t,r=t,b=t,l=r]=args,box=node.getBoundingClientRect();
+  const px=(v,n)=>parseFloat(v)*(v.endsWith('%')?n/100:1);
+  return px(l,box.width)+px(r,box.width)>=box.width||px(t,box.height)+px(b,box.height)>=box.height;
+ };
+ const rendered=e=>{if(!e)return false;for(let n=e;n;n=parent(n)){const s=getComputedStyle(n);if(s.display==='none'||s.contentVisibility==='hidden'||s.opacity==='0'||fullyClipped(s.clipPath,n)||/^rect\(0px, 0px, 0px, 0px\)$/u.test(s.clip)||s.overflowX==='hidden'&&n.getBoundingClientRect().width===0||s.overflowY==='hidden'&&n.getBoundingClientRect().height===0)return false;if(s.display!=='contents'&&typeof n.checkVisibility==='function'&&!n.checkVisibility({contentVisibilityAuto:true,visibilityProperty:false,opacityProperty:false}))return false;if(n!==e&&n.tagName==='DETAILS'&&!n.open){let child=e;while(child&&parent(child)!==n)child=parent(child);if(!child||child!==Array.from(n.children||[]).find(c=>c.tagName==='SUMMARY'))return false;}}return true;};
  const layoutVisible=el=>{if(!el||!rendered(el))return false;const style=getComputedStyle(el),r=el.getBoundingClientRect();return style.visibility!=='hidden'&&style.visibility!=='collapse'&&(style.display==='contents'||r.width>0&&r.height>0);};
  const excludedAncestor=start=>{let n=start;const seen=new Set();while(n&&!seen.has(n)){seen.add(n);if(n.nodeType===1&&exclude.some(s=>n.matches(s)))return true;n=n.assignedSlot||n.parentNode||(n.getRootNode?.().host)||null;}return false;};
  let linkContextSamples=0,linkCount=0,linkTargetsReturned=0;
@@ -283,7 +292,8 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
   for(let i=0;i<value.length;i++)hash=Math.imul(hash^value.charCodeAt(i),16777619);
   return Math.imul(hash^65536,16777619);
  };
- const witnessAttributes=['id','data-id','data-key','data-sku','data-offer-id','href','alt','disabled','data-row-id','data-row-key','role','headers','scope','rowspan','colspan','aria-colindex','aria-rowspan','aria-colspan','aria-rowindex','aria-rowcount','aria-label','aria-labelledby','aria-selected','aria-checked','aria-disabled'];
+ const witnessAttributes=['id','data-id','data-key','data-sku','data-offer-id','href','alt','disabled','data-row-id','data-record-id','data-row-key','role','headers','scope','rowspan','colspan','aria-colindex','aria-rowspan','aria-colspan','aria-rowindex','aria-rowcount','aria-label','aria-labelledby','aria-selected','aria-checked','aria-disabled'];
+ if(gridPage?.keyAttribute&&!witnessAttributes.includes(gridPage.keyAttribute))witnessAttributes.push(gridPage.keyAttribute);
  let prefix=2166136261,witnessChars=0,witnessNodes=0,witnessComplete=true,nextPrefix=null,cursorMatched=false,gridScope=null;
  function activeNodeIdentity(element){
   if(!element)return '0';
@@ -806,7 +816,10 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
  const text=textParts.join('');
  const textSegmentResult=textSegments?{textSegments:{spans,offsetUnit:'utf16-code-unit',complete:!spanLimitReached&&!textOmitted&&!traversalStop}}:{};
  const noSubstantiveText=text.length>0&&/^[\s\p{Default_Ignorable_Code_Point}]+$/u.test(text);
- return {identity:sourceIdentity,...(httpStatus!==undefined?{navigationTiming:{status:httpStatus,source:'current-document-navigation-timing'}}:{}),text,...textSegmentResult,...(noSubstantiveText?{textSignal:'whitespace-or-default-ignorable-only'}:{}),...grid,...pagination,...inventory,...(listbox?{listboxOptions:optionRows,listboxActiveReference:activeReference,...(activeOption?{activeOption}:{})}:{}),...(widget?{widget}:{}),items,...(relatedContext?{relatedContext:context}:{}),coverage:{visited,chars,scopeEnded:endReason==='end-of-scope',
+ return {identity:sourceIdentity,...(httpStatus!==undefined?{navigationTiming:{status:httpStatus,source:'current-document-navigation-timing'}}:{}),text,...textSegmentResult,...(noSubstantiveText?{textSignal:'whitespace-or-default-ignorable-only'}:{}),...grid,...pagination,...inventory,...(listbox?{listboxOptions:optionRows,listboxActiveReference:activeReference,...(activeOption?{activeOption}:{})}:{}),...(widget?{widget}:{}),items,...(relatedContext?{relatedContext:context}:{}),coverage:{visited,
+  ...(!composed&&!gridPage&&!['OPTION','SELECT'].includes(root.tagName)&&!text.trim()?{readHint:'Empty light DOM scope. Check the same document with composed:true or inspect frameSummary.'}:{}),
+  ...(gridPage||textOmitted||endReason!=='end-of-scope'||root.tagName==='OPTION'||root.tagName==='SELECT'?{absenceUnverified:true}:{}),
+  ...(root.tagName==='OPTION'||root.tagName==='SELECT'?{optionText:'Option labels omitted from page text. Use semanticOptions on the select for labels, values and selected state.'}:{}),chars,scopeEnded:endReason==='end-of-scope',
   ...(endReason!=='end-of-scope'?{next:!independentBudgets?'Narrow the selector or use independentBudgets:true on the same document. Check textComplete separately.':'Narrow the selector and check the exhausted budget before continuing.'}:{}),
   ...(typeof document.contentType==='string'&&/pdf|xml/i.test(document.contentType)?{documentType:document.contentType.slice(0,96),documentHint:'Viewer DOM text does not establish original file contents. Use a unique XML scope or inspect authorized original document bytes.'}:{}),
   tree:composed?"open-shadow-slots":"light-dom",textComplete:!textOmitted&&endReason==="end-of-scope"&&!gridPage,truncated:truncated||gridStructure&&gridTruncated,representations,...(requireResolved.length?{required}:{}),omissions:['excluded nodes','script/style/template','password values','child frames',composed?'closed shadow roots and undistributed light DOM':'shadow roots'],formValues:includeFormValues?'included except passwords and file inputs':'omitted',endReason,...urlCoverage, ...(independentBudgets?{textChars,controlChars,controlsOmitted,textOmitted,budgetPolicy:'independent text and control character budgets; maxItems bounds controls and each requested grid collection'}:{}),...(textBlocks?{textBoundaries:'Newlines between observed DOM blocks and controls, preserving explicit HTML line breaks within budget.'}:{}),...(compactWhitespace?{whitespace:'HTML whitespace runs compacted outside computed preformatted text.'}:{}),textPolicy:visibility==='dom'?'DOM text, including hidden text':'CSS layout-visible approximation including selected-root ancestors and closed details; aria-hidden and inert do not establish visual hiding; zero opacity and common full clips excluded; viewport intersection, occlusion, partial opacity, content-visibility:auto and accessibility are not established',...visualHint,...(frameOwnerHint?{frameOwnerHint:{count:frameOwners,layoutVisibleCount:visibleFrameOwners,scope:'visited selected DOM under current exclusion and visibility policy only',complete:endReason==='end-of-scope',nextMethods:[{method:'frameSummary',surface:'library and developer feature'},{method:'targetGraph',surface:'library and developer feature'},{method:'inspectFrames',surface:'library and developer feature'}],limits:'Counts do not bind owners to frames or establish frame content, accessibility, viewport intersection or OOPIF coverage.'}}:{})}};
@@ -832,9 +845,18 @@ export function visibleTextPredicate(root,needle,mode){
   return {...text,matched,...(reason?{reason}:{}),identity:before};
  }
  const parent=n=>n.assignedSlot||n.parentElement||(n.getRootNode?.().host)||null;
- const renderedMatch=mode==='rendered',equals=mode==='equals';
+ const renderedMatch=mode==='rendered'||mode==='rendered-equals',equals=mode==='equals'||mode==='rendered-equals';
  let boundary=false;
  const whitespace=/[ \t\r\n\f]+/gu;
+ const fullyClipped=(clip,node)=>{
+  if(!clip||clip==='none')return false;
+  if(/^(?:circle|ellipse)\(0(?:%|px)?(?:\s|\))/u.test(clip))return true;
+  const args=/^inset\(([^)]+)\)/u.exec(clip)?.[1]?.split(' round ')[0].trim().split(/\s+/u);
+  if(!args||args.length>4||!args.every(v=>/^-?(?:\d*\.)?\d+(?:px|%)?$/u.test(v)))return false;
+  const [t,r=t,b=t,l=r]=args,box=node.getBoundingClientRect();
+  const px=(v,n)=>parseFloat(v)*(v.endsWith('%')?n/100:1);
+  return px(l,box.width)+px(r,box.width)>=box.width||px(t,box.height)+px(b,box.height)>=box.height;
+ };
  const unhidden=e=>{
   if(!e)return false;
   for(let n=e;n;n=parent(n)){
@@ -843,7 +865,7 @@ export function visibleTextPredicate(root,needle,mode){
    if(/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(n.tagName)||
       (n.namespaceURI==='http://www.w3.org/2000/svg'||n.namespaceURI==='http://www.w3.org/1999/xhtml')&&/^(script|style|noscript|template)$/.test(n.localName)||
       style.overflowX==='hidden'&&n.getBoundingClientRect().width===0||style.overflowY==='hidden'&&n.getBoundingClientRect().height===0||
-      style.display==='none'||style.contentVisibility==='hidden'||style.opacity!==''&&Number(style.opacity)===0||/^inset\(50%(?: 50%){0,3}\)$/u.test(style.clipPath)||/^rect\(0px, 0px, 0px, 0px\)$/u.test(style.clip))return false;
+      style.display==='none'||style.contentVisibility==='hidden'||style.opacity!==''&&Number(style.opacity)===0||fullyClipped(style.clipPath,n)||/^rect\(0px, 0px, 0px, 0px\)$/u.test(style.clip))return false;
    if(style.display!=='contents'&&typeof n.checkVisibility==='function'&&!n.checkVisibility({contentVisibilityAuto:true,visibilityProperty:false,opacityProperty:false}))return false;
    if(n!==e&&n.tagName==='DETAILS'&&!n.open){let child=e;while(child&&parent(child)!==n)child=parent(child);if(!child||child.tagName!=='SUMMARY'||child!==Array.from(n.children||[]).find(x=>x.tagName==='SUMMARY'))return false;}
   }
@@ -869,6 +891,13 @@ export function visibleTextPredicate(root,needle,mode){
   if(entry.exit){if(equals)boundary=true;else tail='';continue;}
   if(seen.has(node)){uncertain=true;continue;}seen.add(node);visited++;
   const skip=node.nodeType===1&&!unhidden(node)||node.nodeType===3&&node.parentElement?.tagName==='DETAILS'&&!node.parentElement.open,isBlock=node.nodeType===1&&block(node);
+  if(!skip&&equals&&node.nodeType===1){
+   for(const pseudo of ['::before','::after']){
+    const css=getComputedStyle(node,pseudo),value=css.content;
+    if(value&&value!=='none'&&value!=='normal'&&css.display!=='none'&&css.visibility==='visible'&&Number(css.opacity)!==0&&/[\p{L}\p{N}+\-−!?]/u.test(value))
+     return {matched:null,incomplete:true,visible:true,reason:'generated-text-unverified'};
+   }
+  }
   if(!skip&&(isBlock||node.nodeType===1&&node.tagName==='BR')){if(equals)boundary=true;else tail='';}
   if(!skip&&node.nodeType===3){
    const style=getComputedStyle(node.assignedSlot||node.parentElement||node.parentNode?.host||root);let rendered=style.visibility!=='hidden'&&style.visibility!=='collapse';
@@ -876,6 +905,8 @@ export function visibleTextPredicate(root,needle,mode){
    if(typeof document.createRange==='function'){const range=document.createRange();range.selectNodeContents(node);rendered=rendered&&Array.from(range.getClientRects()).some(r=>r.width>0&&r.height>0);range.detach?.();}
    if(!rendered&&!equals)tail='';
    if(rendered){
+    if(equals&&node.nodeValue?.trim()&&(/^(?:rgba\(.*,\s*0\)|transparent)$/iu.test(style.color)||style.textDecorationLine?.includes('line-through')))
+     return {matched:null,incomplete:true,visible:true,reason:'visual-text-unverified'};
     const raw=String(node.nodeValue||''),part=raw.slice(0,100000-chars);chars+=part.length;
     const preLine=style.whiteSpace==='pre-line';
     const collapse=renderedMatch&&(preLine||!/^(pre|break-spaces)/u.test(style.whiteSpace));
@@ -903,5 +934,14 @@ export function visibleTextPredicate(root,needle,mode){
   }
  }
  const incomplete=stack.some(x=>!x.exit)||uncertain;
+ if(equals&&!incomplete&&tail===needle){
+  const declared=root.getAttribute?.('aria-label');
+  const ids=root.getAttribute?.('aria-labelledby')?.trim().split(/\s+/u)??[];
+  if(ids.length>16)return {matched:null,incomplete:true,visible:true,reason:'label-budget'};
+  const refs=ids.map(id=>root.getRootNode()?.getElementById?.(id));
+  const labels=[declared,...(refs.length?[refs.map(el=>el?.textContent??'').join(' ')]:[])];
+  if(refs.some(el=>!el)||labels.some(label=>label?.trim()&&label.trim().replace(whitespace,' ')!==needle.trim().replace(whitespace,' ')))
+   return {matched:null,incomplete:true,visible:true,reason:'label-conflict'};
+ }
  return {matched:equals&&!incomplete&&tail===needle,incomplete,visible:!visibilityOnly};
 }

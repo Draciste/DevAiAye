@@ -121,7 +121,9 @@ export async function extensionPageProvider092(page,{action,binding,tabId,creati
  }
  if(action==='tab.closeCreated'||action==='tab.verifyCreatedClosed'){
   if(!record||action==='tab.closeCreated'&&record.tabId!==tabId)return fail('TARGET_DENIED','No matching task-owned creation in this Playwright connection');
-  const closeResult=result=>({ok:true,result,
+  const closeResult=result=>({ok:true,result:{...result,providerPageClosed:result.closed,
+   nativeCleanupState:'unverified',...(result.closeRequest==='already-closed'?{nativeReconciliationRequired:true,
+    next:'Check native tab continuity after viewer handoff. Title and URL alone cannot establish ownership.'}:{})},
    ...(state.bootstrap?.page?.isClosed()===true?{bootstrapClosureObserved:true}:{})});
   const verification=()=>({state:(record.state==='closed'||record.page?.isClosed())?'page-closure-observed':pages().some(p=>state.ids.get(p)===record.tabId)?'present':'unknown',
    tabId:record.tabId,scope:'Playwright Page only; native Chrome tab absence is unverified'});

@@ -1283,3 +1283,19 @@ stand-in for a clock, browser event or native API, including in disposable runs.
   with a live verification heading or provider denial and an article quoting
   those same words. Verify that only the first two are reported as candidates.
   [Renderer regressions](tests/audit-0542.test.mjs)
+
+## Repeatable contrasts for offer and status evidence
+
+- Compare [Sauto](https://www.sauto.cz/inzerce/osobni/skoda/octavia) and
+  [Firmy](https://www.firmy.cz/) with the actual origin after navigation.
+  A Seznam consent destination may display its own prices. Keep them out of
+  product results. Preserve the user's consent choices.
+- On [Selenium's web form](https://www.selenium.dev/selenium/web/web-form.html)
+  compare the selected option and its value with the bounded text read.
+  On [Internet Archive](https://archive.org/) compare ordinary and composed
+  reads of the same document. Record scope, limits and document identity.
+- In disposable fixtures contrast a decorative icon with a generated negative
+  prefix, a fleeting save with a stable save, a hidden separator with explicit
+  cents, and zero reservations with ten. Check the next step and count actual
+  dispatches. Replay the same grid with a substituted row key and changed
+  extraction definition.

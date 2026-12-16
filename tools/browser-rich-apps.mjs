@@ -152,7 +152,7 @@ export function compareNumericValues(expected,actual,options={}){
  if([expectedUnits,actualUnits].some(unit=>unit!==null&&(typeof unit!=='string'||!unit.trim())))throw Error('Invalid units');
  validateOperand(expected);
  validateOperand(actual);
- if(!Number.isFinite(absolute)||absolute<0||!Number.isFinite(relative)||relative<0)throw Error('Invalid tolerances');const differences=[];const walk=(a,b,p)=>{if(Array.isArray(a)||Array.isArray(b)){if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length){differences.push({path:p,reason:'dimension mismatch'});return;}for(let i=0;i<a.length;i++)walk(a[i],b[i],p+'['+i+']');return;}if(typeof a!==typeof b){differences.push({path:p,reason:'type mismatch'});return;}if(typeof a==='number'){if(Number.isNaN(a)&&Number.isNaN(b))return;if(!Number.isFinite(a)||!Number.isFinite(b)){if(!Object.is(a,b))differences.push({path:p,reason:'nonfinite mismatch'});return;}if(Number.isInteger(a)&&!Number.isSafeInteger(a)||Number.isInteger(b)&&!Number.isSafeInteger(b)){differences.push({path:p,reason:'unsafe integer; use bigint or decimal strings'});return;}const delta=Math.abs(a-b),threshold=absolute+relative*Math.max(Math.abs(a),Math.abs(b));if(a!==b&&outsideTolerance(a,b,absolute,relative))differences.push({path:p,reason:'outside tolerance',delta,threshold});return;}if(!Object.is(a,b))differences.push({path:p,reason:'exact mismatch'});};walk(expected,actual,'$');if(expectedUnits!==actualUnits)differences.push({path:'units',reason:'unit mismatch'});return {equal:differences.length===0,precision:'decimal-of-JS-number',differences,absolute,relative,units:{expected:expectedUnits,actual:actualUnits},meaning:'Comparison only; no independent scientific correctness or implicit unit conversion'};
+ if(!Number.isFinite(absolute)||absolute<0||!Number.isFinite(relative)||relative<0)throw Error('Invalid tolerances');const differences=[];const walk=(a,b,p)=>{if(Array.isArray(a)||Array.isArray(b)){if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length){differences.push({path:p,reason:'dimension mismatch'});return;}for(let i=0;i<a.length;i++)walk(a[i],b[i],p+'['+i+']');return;}if(typeof a!==typeof b){differences.push({path:p,reason:'type mismatch'});return;}if(typeof a==='number'){if(Number.isNaN(a)&&Number.isNaN(b))return;if(!Number.isFinite(a)||!Number.isFinite(b)){if(!Object.is(a,b))differences.push({path:p,reason:'nonfinite mismatch'});return;}if(Number.isInteger(a)&&!Number.isSafeInteger(a)||Number.isInteger(b)&&!Number.isSafeInteger(b)){differences.push({path:p,reason:'unsafe integer; use bigint or decimal strings'});return;}const delta=Math.abs(a-b),threshold=absolute+relative*Math.max(Math.abs(a),Math.abs(b));if(a!==b&&outsideTolerance(a,b,absolute,relative))differences.push({path:p,reason:'outside tolerance',delta,threshold,approximate:true});return;}if(!Object.is(a,b))differences.push({path:p,reason:'exact mismatch'});};walk(expected,actual,'$');if(expectedUnits!==actualUnits)differences.push({path:'units',reason:'unit mismatch'});return {equal:differences.length===0,precision:'decimal-of-JS-number',differences,absolute,relative,units:{expected:expectedUnits,actual:actualUnits},meaning:'Comparison only; no independent scientific correctness or implicit unit conversion'};
 }
 export function analyzeVirtualWindows(windows,options={}){
  numericOptions(options,['idKey','revisionKey','boundsMode']);
@@ -162,24 +162,33 @@ export function analyzeVirtualWindows(windows,options={}){
  if([idKey,revisionKey].some(k=>typeof k!=='string'||!k.trim()))throw Error('Invalid virtual window key');
  if(!Array.isArray(windows)||windows.length>1000)throw Error('Bounded windows required');
  let revision,revisionSet=false,previousIds=null;
- const positions=new Map();
+ const revisions=new Map();
  const ids=new Set(),issues=[],seenWindows=new Map();
  if(!windows.length)issues.push({reason:'no windows'});
  for(let i=0;i<windows.length;i++){
   const w=windows[i];
   if(!w||!Array.isArray(w.rows)||w.rows.length>10000)throw Error('Invalid window');
-  if(!Object.hasOwn(w,revisionKey)||w[revisionKey]==null||typeof w[revisionKey]==='string'&&!w[revisionKey].trim())issues.push({window:i,reason:'revision unavailable'});
-  else if(!revisionSet){revision=w[revisionKey];revisionSet=true;}
-  else if(J(revision)!==J(w[revisionKey]))issues.push({window:i,reason:'revision changed'});
+  const rev=Object.hasOwn(w,revisionKey)?w[revisionKey]:null;
+  const validRevision=typeof rev==='string'?/[^\p{White_Space}\p{Default_Ignorable_Code_Point}\p{Cc}]/u.test(rev):Number.isSafeInteger(rev);
+  if(!validRevision)issues.push({window:i,reason:'revision unavailable'});
+  else if(!revisionSet){revision=rev;revisionSet=true;}
+  else if(revision!==rev)issues.push({window:i,reason:'revision changed'});
+  if(validRevision&&!revisions.has(rev))revisions.set(rev,{positions:new Map(),byId:new Map(),intervals:[]});
+  const group=revisions.get(rev);
+  const indexed=group&&boundsMode==='contiguous'&&Number.isSafeInteger(w.start)&&w.start>=0&&Number.isSafeInteger(w.end)&&w.end>=w.start&&w.end-w.start===w.rows.length-1;
+  if(indexed)group.intervals.push({start:w.start,end:w.end,window:i});
   const now=new Set();
   for(const [index,row] of w.rows.entries()){
    const id=row&&Object.hasOwn(row,idKey)?row[idKey]:undefined;
-   if(typeof id==='string'?!id.trim():!Number.isSafeInteger(id)){
+   if(typeof id==='string'?!/[^\p{White_Space}\p{Default_Ignorable_Code_Point}\p{Cc}]/u.test(id):!Number.isSafeInteger(id)){
     issues.push({window:i,index,reason:'missing or unsafe stable id'});
     continue;
    }
    const key=J([typeof id,id]);
-   if(boundsMode==='contiguous'&&revisionSet&&J(revision)===J(w[revisionKey])&&Number.isSafeInteger(w.start)&&w.start>=0&&w.end-w.start===w.rows.length-1){
+   if(indexed){
+    const {positions,byId}=group;
+    if(byId.has(key)&&byId.get(key)!==w.start+index)issues.push({window:i,index,reason:'stable id moved',from:byId.get(key),to:w.start+index});
+    else byId.set(key,w.start+index);
     const position=w.start+index;
     if(positions.has(position)&&positions.get(position)!==key)issues.push({window:i,index,position,reason:'stable id changed at index'});
     else positions.set(position,key);
@@ -188,7 +197,7 @@ export function analyzeVirtualWindows(windows,options={}){
    now.add(key);
    ids.add(key);
   }
-  const signature=createHash('sha256').update(J([...now])).digest('hex');
+  const signature=createHash('sha256').update(J([validRevision?rev:null,...now])).digest('hex');
   if(previousIds===signature)issues.push({window:i,reason:'no progress'});
   else if(seenWindows.has(signature))issues.push({window:i,reason:'revisited window',previous:seenWindows.get(signature)});
   seenWindows.set(signature,i);
@@ -197,8 +206,14 @@ export function analyzeVirtualWindows(windows,options={}){
    issues.push({window:i,reason:'invalid window bounds'});
   else if(validIndex(w.start)&&validIndex(w.end)&&(boundsMode==='contiguous'?w.end-w.start!==w.rows.length-1:w.end-w.start<w.rows.length-1))
    issues.push({window:i,reason:'row count differs from inclusive bounds',rows:w.rows.length});
-  if(i&&boundsMode==='contiguous'&&validIndex(w.start)&&validIndex(windows[i-1].end)&&w.start>windows[i-1].end+1)issues.push({window:i,reason:'index gap'});
   previousIds=signature;
+ }
+ for(const {intervals} of revisions.values()){
+  let last=null;
+  for(const span of intervals.sort((a,b)=>a.start-b.start)){
+   if(last!==null&&span.start>last+1)issues.push({window:span.window,reason:'index gap',start:last+1,end:span.start-1});
+   last=last===null?span.end:Math.max(last,span.end);
+  }
  }
  return {uniqueCount:ids.size,windows:windows.length,issues,coverage:'Only supplied windows; overlap, end, row order and server completeness require independent evidence',complete:false};
 }

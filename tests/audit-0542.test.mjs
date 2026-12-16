@@ -263,7 +263,7 @@ test('local artifact identity and protocol outcome are independent of format and
   '<o:record><o:header>'+identity+'</o:header><o:metadata><d:item xmlns:d="urn:test"/></o:metadata></o:record><o:record/>';
  const ambiguous=await list(records+'<o:resumptionToken>one</o:resumptionToken><o:resumptionToken>two</o:resumptionToken>');
  assert.deepEqual(ambiguous.recordStatus,{active:1,deleted:1,unverified:1});
- assert.deepEqual(ambiguous.recordEvidence,{declaredActive:1,declaredDeleted:1,identityObserved:2,metadataObserved:1,usableActive:1,metadataExpected:true});
+ assert.deepEqual(ambiguous.recordEvidence,{declaredActive:1,declaredDeleted:1,identityObserved:2,metadataObserved:1,usableActive:0,metadataExpected:true,duplicateIds:1,conflictingIds:1,futureStamps:2});
  const partial=await list('<o:record><o:header/></o:record><o:record><o:header>'+identity+'</o:header></o:record>'+
   '<o:record><o:header>'+identity.replace('02-28','02-30')+'</o:header></o:record>');
  assert.deepEqual(partial.recordStatus,{active:1,deleted:0,unverified:2});

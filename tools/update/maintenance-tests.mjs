@@ -298,7 +298,7 @@ function fixtureStage(failure, failingVersion='0.3.2', schemas = {}) {
         [product.updater + '/cli.mjs']: '// Candidate has a maintenance manager.\n',
         [product.cli]:
           'const reply=process.argv[2]==="catalog"?{ok:true,result:{kind:"function-index",coverage:{total:1}}}:process.argv[2]==="doctor"?'+JSON.stringify({ok:true,result:{checks:{
-            release:{evidence:{version:v}},cliEntry:{state:'available'},cli:{state:'matched',evidence:{installed:'0.1.26'}},
+            release:{evidence:{version:broken==='doctor'?'0.1.0':v}},cliEntry:{state:'available'},cli:{state:'matched',evidence:{installed:'0.1.26'}},
             attachRegistry:{state:broken==='runtime'?'unsupported':'compatible',evidence:{protocol:1,cli:'0.1.26',core:'1.66.0'}}}}})+
           ':'+
           JSON.stringify({ name: product.name, version: broken === 'cli' ? '0.1.0' : v }) +
@@ -486,6 +486,7 @@ test('MCP qualification sends the same arguments that a compatible schema accept
 
 test('new launcher clients distinguish broken CLI, stale MCP and missing advertised tools; restoration is tested', async (t) => {
   for (const [failure, component, code] of [
+    ['doctor', 'runtime', 'ENTRY_IDENTITY_MISMATCH'],
     ['cli', 'cli', 'ENTRY_IDENTITY_MISMATCH'],
     ['mcp', 'mcp', 'ENTRY_IDENTITY_MISMATCH'],
     ['tools', 'mcp', 'MCP_TOOLS_UNAVAILABLE'],

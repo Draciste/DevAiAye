@@ -15,7 +15,7 @@ test('test runner distinguishes package smoke, incomplete source and required fu
   const entry = path.join(tools, 'run-tests.mjs');
   await copyFile(new URL('../tools/run-tests.mjs', import.meta.url), entry);
   await copyFile(new URL('../tools/test-qualification.mjs', import.meta.url), path.join(tools, 'test-qualification.mjs'));
-  const smoke = "import test from 'node:test'; test('packaged fixture', () => true);";
+  const smoke = "import test from 'node:test'; import assert from 'node:assert/strict'; test('packaged fixture', () => assert.ok(process.version));";
   await writeFile(path.join(tools, 'package-smoke.test.mjs'), smoke);
   const env = { ...process.env };
   const runtime = new URL('../runtime/', import.meta.url);
@@ -65,7 +65,7 @@ test('test runner distinguishes package smoke, incomplete source and required fu
   const { ZipWriter, Uint8ArrayWriter, TextReader } = createRequire(new URL('package.json', runtime))('@zip.js/zip.js');
   const archive = new ZipWriter(new Uint8ArrayWriter(), { useWebWorkers: false });
   const nested = 'tests/nested/second.test.mjs';
-  const nestedSource = "import test from 'node:test'; test('nested checkout case', () => true);";
+  const nestedSource = "import test from 'node:test'; import assert from 'node:assert/strict'; test('nested checkout case', () => assert.ok(process.version));";
   const plan=JSON.stringify({schema:1,files:{
     'tools/package-smoke.test.mjs':['0 packaged fixture'],
     'tests/fixture.test.mjs':['0 critical archive assertion'],[nested]:['0 nested checkout case']
@@ -180,8 +180,15 @@ test('full reporter requires exact, unique completed cases and excludes file sum
     assert.match(await check(rows),/Qualification lacks/);
   for(const fake of ["test('name')","test('name',{})","t.test('child',async()=>{})"])
     assert.throws(()=>checkRegistrations(file,fake,parse),/Missing test body/);
-  checkRegistrations(file,"test('one',()=>assert.ok(true))",parse);
-  checkRegistrations(file,"function real(){assert.ok(true)} test('one',real)",parse);
+  checkRegistrations(file,"test('one',()=>assert.ok(run()))",parse);
+  checkRegistrations(file,"function real(){verify()} const alias=real; test('one',alias)",parse);
+  checkRegistrations(file,"const probe={test(){}};probe.test();test('live',()=>other())",parse);
+  for(const sample of ["test('one',()=>false)","test('one',()=>assert.fail)","test('one',()=>assert.equal(1,1))",
+    "test('one',()=>{if(false)assert.fail()})","test('one',()=>{const x=42;return;assert.fail()})",
+    "test('one',()=>{if(true)return;assert.fail()})","test('one',async()=>{return Promise.resolve()})",
+    "import * as T from 'node:test'; T['test']('one',undefined)","function cb(){run()} {const cb=undefined;test('one',cb)}",
+    "test('one',async ctx=>ctx.test('child'))","function cb(ctx){ctx['test']('child',()=>{})}test('one',cb)"])
+    assert.throws(()=>checkRegistrations(file,sample,parse),/Missing test body/,sample);
   for(const sample of ["test('one',undefined)","const run=test;run('alias')",
     "import {test as check} from 'node:test';check('alias',void 0)","test('one',()=>{return;assert.fail()})"])
     assert.throws(()=>checkRegistrations(file,sample,parse),/Missing test body/);

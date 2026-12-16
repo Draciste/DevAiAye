@@ -81,10 +81,14 @@ the selected product, variant and currency separately from the price. A fee,
 an installment or a crossed-out price can refer to the correct product. Treat
 unresolved amounts as a reason to check the original offer. A quantity on
 a branch row may include reserved units. Check availability separately.
+Use `verifyOffer.expectedOrigin` when the destination matters. After a
+redirect, even a correctly parsed price may belong to a consent service.
 
 **Verifying results** — For a short status such as “Saved”, use
 `textMode: "equals"` on the specific status element. A substring would also
-match “Not Saved”. Check the affected record and any server confirmation
+match “Not Saved”. For a transient UI, choose `actOn.stabilityMs` to
+sample the result again without repeating the action. Check the affected
+record and any server confirmation
 separately. See [content and action checks](docs/READINESS084.md).
 
 Product and dependency updates default to notifications. Run `node bin/devaiaye.mjs update check` for current versions. After a managed update, `node launch.mjs update verify --expect X.Y.Z` checks the CLI and MCP through the installed launcher. The [update guide](docs/updates.md) covers update policies, rollback and checking which version your AI host loaded.

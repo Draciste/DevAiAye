@@ -547,3 +547,14 @@ versions and hoisted layouts also use controlled fixtures. Cross-check child
 working directories through aliases and ensure a redirected registry cannot
 leave a lock behind. Qualify browser
 access separately with an owned test tab.
+
+## Counterexamples and archive fidelity
+
+Check `git ls-files --eol` before qualification. Run full checks on a fresh
+extraction of the named ZIP if line endings differ. Keep the byte comparison.
+The registration guard checks simple static registrations, immutable aliases,
+contexts and obvious empty bodies. A callback factory may need a named
+function. Runtime events must also match the plan. Neither check proves that
+a test detects a wrong implementation. Change a critical output in a
+disposable fixture and check that its test fails for the expected reason.
+For prices, assert exact amounts, step outcomes and dependent call counts.

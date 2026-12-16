@@ -79,3 +79,11 @@ the byte limit applies. For trace recordings and ZIP validation, see
 Start with queries such as `archive`, `map`, `GIS`, `media`, `network`, or `batch`. The selected operation describes whether it reads existing evidence, repeats a request, or changes browser state. Use the compact path when it preserves what the task needs and ask for fuller evidence when required.
 
 Versioned guides describe their original scope. Historical receipts marked as local archive material belong to the managed archive. See [repository checks](docs/REPOSITORY_CHECKS.md) for the standalone suite.
+
+## Checking a decision
+
+Look up the exact operation, for example `browser.armDialog`, and inspect
+its schema, required capability and fallback before acting. For scope,
+price, continuity and stability examples see [field checks](docs/FIELD100.md)
+and [readiness](docs/READINESS084.md). A family guide covers related
+operations. The exact entry describes the individual invocation.

@@ -334,6 +334,8 @@ async function checkMcp(entry, args, version, options, runtime) {
 // own guard rather than inferring compatibility from its version number.
 async function checkRegistry(version, report, root, timeout) {
   const checks = report?.result?.checks;
+  if (checks?.release?.evidence?.version && checks.release.evidence.version !== version)
+    throw fault('ENTRY_IDENTITY_MISMATCH', 'Doctor reported a different release version.');
   if (report?.ok !== true || checks?.release?.evidence?.version !== version ||
       checks.cliEntry?.state !== 'available' || !checks.cli?.evidence?.installed)
     throw fault('CLI_RUNTIME_UNAVAILABLE', 'Doctor could not establish the installed Playwright CLI.');

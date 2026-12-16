@@ -345,3 +345,24 @@ budgets and source coverage are always reported.
 Release integration and live qualification are now recorded in AUDIT084_VERIFICATION.json (local project material). The earlier focused component scope above remains a description of those specific test receipts.
 
 Continuation and cleanup preserve an in-flight observation across other clients. A late sample retains its time-budget status. Returned history and identity can be annotated by the caller. The cleanup receipt distinguishes an explicitly closed watcher, a provider reset and a watch left to expire.
+
+## Confirmation and recovery
+
+`waitForState` and `actOn` distinguish a substring (`exact`, `rendered`)
+from the selected element's full text (`equals`, `rendered-equals`).
+The rendered modes apply supported CSS whitespace and case transformations.
+A generated prefix, contradictory accessible label or clipped status can
+make a success unverified. `actOn.stabilityMs` requires a postcondition and
+must be shorter than its observation budget. It samples without reissuing
+the command. Check the actual record after an uncertain action.
+
+For an incomplete probe, retry the same goal in a narrower scope before
+claiming absence. For open shadow DOM use `readPage` with `composed:true`.
+For a select use `semanticOptions` for labels, values and selected state.
+An inert ancestor can prevent interaction even when disabled is false.
+Use `frameSummary` and `readFrame050` for a scoped frame read. Before a
+dialog-triggering action check the provider capabilities for `armDialog`.
+A browser prompt may require native interaction. After a PDF handoff,
+`providerPageClosed` does not establish native tab or group cleanup.
+Reconcile identity before closing anything. Matching titles and URLs
+alone do not establish ownership.

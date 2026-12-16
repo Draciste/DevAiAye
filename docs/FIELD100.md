@@ -541,3 +541,46 @@ not prove a change. `text-transition-observed` describes the immediate DOM
 sample only. On `text-transition-not-observed` or `unverified`, inspect the
 same operation for a delayed or different result before any retry. Verify
 important outcomes against an independent receipt.
+
+## Evidence through the next decision
+
+When using `readProductOffer`, include `verifyOffer.expectedOrigin` if a
+redirect could change the subject. Supply the normalized HTTP(S) origin
+without a path or trailing slash, such as `https://shop.example`. Check the
+final document, SKU, owner and variant independently. A consent page can
+have an offer of its own. A wrong origin blocks comparison. A legitimate
+redirect requires a new check of the destination. Never fill in missing
+price evidence from another card.
+
+A title, ARIA label or nearby condition can contradict the selected price.
+Read `verification.blockers` and the price roles before relying on a number.
+Explicitly marked fractions can differ from adjacent digit runs. A range,
+fee, time rate, conditional discount or credit is not an ordinary purchase
+price. Check original terms even when no known language pattern matched.
+Use `stockRecordSelector` to keep branch, source, quantity and availability
+together. Ten reserved units do not mean zero reserved units.
+
+For `actOn`, select one status for the affected record. For example, with
+`postcondition: {selector: "#save-state", text: "Saved", textMode: "equals"}`,
+choose `postconditionMode: "transition"`, `requireUnsatisfiedBaseline: true`,
+`postconditionTimeoutMs: 3000` and `stabilityMs: 600` when a success message
+might disappear. The wait samples again after dispatch. A mismatch restarts
+the window within the same deadline. A sample cannot rule out changes between
+observations or establish persistence. Inspect the record after uncertainty.
+See [readiness](READINESS084.md).
+
+For `collectRecords062` use a fresh collection when changing the mapping.
+Snapshot v3 binds the extraction definition and the ordered observations.
+Earlier snapshots lack that evidence and remain suitable for historical
+inspection only. The chain detects inconsistent records. It cannot authenticate
+an untrusted author. User gaps persist, even if a gap has the same kind as a
+computed count warning. Count warnings are recomputed from the last supplied
+total. Blank and invisible-only keys stay provisional.
+
+Use `readPage` with `gridPage: {rows: 20, guardContinuation: true,
+keyAttribute: "data-customer-key"}` to include an extra stable data attribute
+in a bounded cursor. Keep it with `nextCursor` on continuation. The default
+list includes `data-record-id`. An old cursor can require a fresh first page.
+For `analyzeVirtualWindows`, pass contiguous inclusive bounds and a stable
+revision. Inspect gaps within each revision. Sparse windows cannot establish
+a contiguous range. A position change within a revision deserves review.

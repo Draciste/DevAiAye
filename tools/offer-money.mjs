@@ -21,7 +21,7 @@ const combination = new RegExp(
 const exactCurrency = new RegExp('^'+token+'$', 'u');
 const trailingCurrency = new RegExp(`(?<!\\p{L})(${token})$`,'u');
 const dangling = new RegExp(sign+space+'$', 'u');
-const rangesPattern=new RegExp(`(?<![\\p{L}\\p{Nd}.,])(?:(?<left>${token})${space})?(?<minSign>${sign})?${space}(?<min>${digits})(?:€(?<loMinor>\\p{Nd}{2})|${space}(?<leftSuffix>${token}))?${space}(?:[‐‑‒–—−~～-]|(?:až|to|bis|do|à|[Tt]hrough)(?!\\p{L}))${space}(?:(?<right>${token})${space})?(?<maxSign>${sign})?${space}(?<max>${digits})(?:€(?<hiMinor>\\p{Nd}{2})|${space}(?<suffix>${token})(?!\\p{L}))?`, 'gu');
+const rangesPattern=new RegExp(`(?<![\\p{L}\\p{Nd}.,])(?:(?<left>${token})${space})?(?<minSign>${sign})?${space}(?<min>${digits})(?:€(?<loMinor>\\p{Nd}{2})|${space}(?<leftSuffix>${token}))?${space}(?:[‐‑‒–—−~～…-]|(?:až|to|bis|do|à|[Tt]hrough)(?!\\p{L}))${space}(?:(?<right>${token})${space})?(?<maxSign>${sign})?${space}(?<max>${digits})(?:€(?<hiMinor>\\p{Nd}{2})|${space}(?<suffix>${token})(?!\\p{L}))?`, 'gu');
 const fractionDigits = new Map();
 const formats=new Map();
 

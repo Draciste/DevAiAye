@@ -486,6 +486,14 @@ function registry(){
     row.invoke.preconditions='Prepare args from the signature. Check method-specific types, permissions, session and claim requirements before calling.';
    }
   }
+  if(row.id==='browser.armDialog'){
+   row.guide='docs/READINESS084.md';
+   row.limits+=' Check cdp.send before dispatch. If unsupported, inspect routineAction with an explicit disposition. Browser security UI is outside this scope.';
+  }
+  if(['browser.frameSummary','browser.readFrame050'].includes(row.id))
+   row.limits+=' Use frameSummary to locate the frame, then readFrame050 with a fresh target. Detailed CDP access is separate.';
+  if(['browser.analyzeVirtualWindows','browser.collectRecords062','browser.actOn','browser.readProductOffer'].includes(row.id))
+   row.guide='docs/FIELD100.md';
   if(dev?.guideAnchor && row.guide===dev.guide) Object.assign(row,{guideId:dev.guideId,guideAnchor:dev.guideAnchor});
   else Object.assign(row,guideFields(row.guide));
  }

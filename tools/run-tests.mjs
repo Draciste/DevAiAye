@@ -82,7 +82,7 @@ if (full) {
     throw Error('Test suites differ from the release ZIP. Missing locally: ' + JSON.stringify(missing)
       + '. Only local: ' + JSON.stringify(extra) + '. Changed bytes: ' + JSON.stringify(changed)
       + (lineEndings.length ? '. Equivalent after CRLF-to-LF normalization: ' + JSON.stringify(lineEndings)
-        + '. Run full qualification from the extracted release ZIP to use exact bytes.' : ''));
+        + '. Check git ls-files --eol before retrying. Run full qualification from the extracted release ZIP to use exact bytes.' : ''));
   }
   const { readPlan, checkRegistrations } = await import('./test-qualification.mjs');
   env.QUALIFICATION_PLAN = fileURLToPath(new URL('tests/qualification.json',root));

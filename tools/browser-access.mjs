@@ -194,7 +194,7 @@ function transportNotStarted(error,stage){
  return Object.assign(Error(stage==='process-start'?'Playwright CLI process did not start.':'Playwright CLI command preparation failed.'),{
   code:stage==='process-start'?'TRANSPORT_START_FAILED':'TRANSPORT_PREPARATION_FAILED',dispatch:'not-attempted',effectUnknown:false,
   diagnostic:{kind:'data-boundary066',state:'unavailable',phase:'transport',reason:stage,...(systemCode?{systemCode}:{}),
-   next:stage==='process-start'?'Check Node.js and the working directory before retrying.':'Check the temporary directory and available storage before retrying.'}
+   next:stage==='process-start'?'Check Node.js and the working directory. On Windows, ENOENT can also indicate a long working path. Try a short existing directory before retrying.':'Check the temporary directory and available storage before retrying.'}
  });
 }
 export async function nativeCommand(session,args,{root=ROOT,cwd=root,timeoutMs=35000,env=process.env,maxOutputBytes=96*1024*1024,sensitiveCode=false,admissionGuard}={}){
