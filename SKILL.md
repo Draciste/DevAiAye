@@ -15,7 +15,12 @@ For offers use unique DOM CSS selectors and check the owner, price role,
 variant, tax, availability and stock source before comparing. Set
 `verifyOffer.expectedOrigin` for a known destination. Check the actual
 document after navigation. An empty or truncated scope cannot prove absence.
-Try a narrower selector, `composed:true` or a scoped frame read. If a viewer
+Try a narrower selector, `composed:true` or a scoped frame read.
+Use `ownerSelector` and `maxFrames` for frameSummary, `maxRows` for
+controlCandidates. Correct invalid templates before continuing a batch.
+Reconcile an uncertain action on its original tab before any replay. A
+completed command can lack an observed result. Check selection separately
+after fill. See [reading and recovery](docs/CONNECTION077.md#reading-and-recovery). If a viewer
 replaces a PDF tab, confirm native ownership independently before cleanup.
 
 For offline maintenance diagnostics, set `DEVAIAYE_UPDATE_MODE=manual` for the process. Quieting an upstream tool has a separate effect. For update notices and the connected MCP process's version, use the read-only `devaiaye_update_status` tool. After a managed switch, `node launch.mjs update verify --expect X.Y.Z` tests fresh CLI and MCP clients and checks the Playwright registry. Compatible earlier and later Playwright builds can attach when their session registry uses the supported protocol. See [maintenance and recovery](docs/updates.md) for partial installs, dependencies and update policies.

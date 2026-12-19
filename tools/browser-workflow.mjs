@@ -416,12 +416,18 @@ export const workflowMethods={
    coverage.scope=req.composed?'selected-open-shadow-slots-at-sample':'selected-light-dom-at-sample';
    coverage.datasetCompleteness='not-established';
   }
+  if(coverage?.openShadowHosts>0&&coverage.emptyTextHint&&!req.composed){
+   nextSteps.push({method:'browser.readPage',reason:coverage.emptyTextHint,
+    optionsHint:{...(options?.target?{target:structuredClone(options.target)}:defaultScope?{}:{selector:req.selector}),
+     visibility:'css-visible',composed:true,collectControls:false,maxChars:req.maxChars,maxNodes:req.maxNodes,
+     ...(publicResearch?{publicResearch:true}:{}),...(options?.exclude?.length?{exclude:[...options.exclude]}:{}),urlMode:req.urlMode}});
+  }
   const controlsRetry=controlBudgetRecovery(coverage,'browser.readPage');
   if(controlsRetry)nextSteps.push(controlsRetry);
   if(coverage?.controlsOmitted)nextSteps.push({method:'browser.semanticControls',surface:'developer and library',reason:'Control metadata omitted; inspect the selected control scope without repeating all prose.',optionsHint:'Choose selectorDetail hints/none and includeContext/includeCandidates only when needed.',detail:'catalog --method browser.semanticControls'});
   if(coverage?.textOmitted||coverage?.endReason==='maxNodes'||coverage?.endReason==='maxChars')nextSteps.push({method:'browser.readPage',surface:'developer and library',reason:'Selected text or traversal incomplete; choose a narrower meaningful scope or explicit larger budget.',detail:'catalog --method browser.readPage'});
   const paging=gridPageNextStep(result,req);
-  if(partialScopeRecovery(result)==='scope-without-text'){
+  if(partialScopeRecovery(result)==='scope-without-text'&&!(coverage?.openShadowHosts&&coverage?.emptyTextHint)&&!publicResearch){
    nextSteps.push({method:'browser.readPage',reason:'The selected scope yielded no text. Check the actual document and the intended panel or frame before assuming the requested content is absent.',reuseScope:false,
     options:{selector:'body',collectControls:false,frameOwnerHint:true,visualContentHint:true,urlMode:'path',maxNodes:500,maxChars:1500}});
   }
@@ -581,7 +587,7 @@ const check=await (${pollPostcondition.toString()})(matches,now,deadline,pause,$
 const postFailure=reason=>({verified:false,postconditionReceipt:${scriptValue(receipt)},baselineSatisfied:baseline.matched,reason});
 if(!check.matched)return postFailure(check.reason);
 if(${scriptValue(postconditionMode)}==='transition'&&baseline.matched!==false)return postFailure(baseline.matched===null?'baseline-unknown':'already-satisfied');
-return {${selection?'selection,':''}verified:true,dispatch:'completed',postcondition:'observed',${stabilityMs?`sampledStabilityMs:${stabilityMs},`:''}verificationMode:${scriptValue(postconditionMode)},baselineSatisfied:baseline.matched,baselineObservation:baseline,observedTransition:baseline.matched===null?null:baseline.matched===false,verificationScope:{command:'completed',predicate:'observed-at-check',mode:${scriptValue(postconditionMode)},transition:baseline.matched===false?'observed':baseline.matched===true?'not-observed-already-satisfied':'unknown',causality:'not-established'},causality:'not-established',coverage:{selectorEngine:'playwright-locator',frame:'main',openShadowRoots:'included by Playwright CSS selectors',closedShadowRoots:'not covered',childFrames:'not covered'},observation:${observation}};}`;
+return {${selection?'selection,':''}verified:true,dispatch:'completed',postcondition:'observed',${stabilityMs?`sampledStabilityMs:${stabilityMs},`:''}verificationMode:${scriptValue(postconditionMode)},baselineSatisfied:baseline.matched,baselineObservation:baseline,observedTransition:baseline.matched===null?null:baseline.matched===false,verificationScope:{command:'completed',predicate:'observed-at-check',${post.text!==undefined&&(post.textMode??'exact')==='exact'?"textMatch:'substring-preserving-whitespace',advice:'For the entire state use equals or rendered-equals. A negative phrase can contain the desired word.',":''}${kind==='fill'?"inputScope:'Value only. Verify popup opening and committed selection separately before any keyboard input.',":''}mode:${scriptValue(postconditionMode)},transition:baseline.matched===false?'observed':baseline.matched===true?'not-observed-already-satisfied':'unknown',causality:'not-established'},causality:'not-established',coverage:{selectorEngine:'playwright-locator',frame:'main',openShadowRoots:'included by Playwright CSS selectors',closedShadowRoots:'not covered',childFrames:'not covered'},observation:${observation}};}`;
   const transport=postconditionTimeoutMs===undefined&&timeoutMs<=25000?{}:{timeoutMs:Math.max(30000,timeoutMs+(postconditionTimeoutMs??0)+5000)};
   try{return await this.effect(tabId,{...(id===undefined?{}:{id}),summary:`${kind} on selected control`,code,...transport},guard,{effectDocument:original.document,url:original.url},{checkActionResult:result=>{
     checkPostconditionResult(result,receipt,postconditionMode);

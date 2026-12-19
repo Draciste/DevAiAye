@@ -19,11 +19,11 @@ const readFailureMeaning=category=>category==='execution-context-lost'
  :category==='source-unverified'?'The claim or document observations were insufficient; the read result was withheld.'
  :'Underlying error code is reported when available, not proof of root cause; the source message is not included.';
 
-function originalNavigationReference(value,tabId){
+function originalNavigationReference(value,tabId,responseEvidence=false){
  const get=dataProperty066,attemptId=get(value,'attemptId'),commandOutcome=get(value,'commandOutcome');
  if(!Number.isSafeInteger(tabId)||tabId<0||get(value,'tabId')!==tabId||
     typeof attemptId!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(attemptId)||
-    !navigationOutcomes072.includes(commandOutcome)||commandOutcome==='completed')return;
+    !navigationOutcomes072.includes(commandOutcome)||commandOutcome==='completed'&&!responseEvidence)return;
  const observation=get(value,'commandObservation')??value;
  const code=get(observation,'navigationErrorCode'),reason=get(observation,'transportReason');
  return {attemptId,tabId,commandOutcome,
@@ -31,12 +31,18 @@ function originalNavigationReference(value,tabId){
   ...(typeof reason==='string'&&/^[a-z_]{1,128}$/.test(reason)?{transportReason:reason}:{})};
 }
 
+function originalResponseHint(value){
+ const status=dataProperty066(value,'status');
+ return {...(Number.isInteger(status)&&status>=100&&status<=599?{status}:{}),
+  ...(dataProperty066(value,'representation')==='pdf'?{representation:'pdf'}:{}),
+  currentContent:'unverified',next:'Verify the original tab and document. Check downloads or a PDF viewer separately. HTTP status alone cannot confirm the current content.'};
+}
 export function readFailureReceipt076(value){
  const get=dataProperty066;
  if(get(value,'phase')!=='read-operation')return;
  const stage=get(value,'stage'),claim=get(value,'claim'),category=get(value,'category'),document=get(value,'document'),tabId=get(value,'tabId');
  const method=get(get(value,'next'),'method'),causeCode=get(get(value,'cause'),'code'),layer=get(value,'layer');
- const navigationAttempt=originalNavigationReference(get(value,'navigationAttempt'),tabId);
+ const navigationAttempt=originalNavigationReference(get(value,'navigationAttempt'),tabId,!!get(value,'initialResponse'));
  return {phase:'read-operation',meaning:readFailureMeaning(category),...(readStages.includes(stage)?{stage}:{}),
   ...(['present-locally','unverified'].includes(claim)?{claim}:{}),
   ...(['execution-context-lost','source-changed','source-unverified','invalid-selector','claim-unavailable'].includes(category)?{category}:{}),
@@ -44,7 +50,7 @@ export function readFailureReceipt076(value){
   ...(['target-preparation','target-binding','transport-result','browser-protocol','browser-context','selector','undetermined'].includes(layer)?{layer}:{}),
   ...(typeof causeCode==='string'&&/^[A-Z][A-Z0-9_]{0,127}$/.test(causeCode)?{cause:{code:causeCode}}:{}),
   ...(Number.isSafeInteger(tabId)&&tabId>=0?{tabId}:{}),
-  ...(navigationAttempt?{navigationAttempt}:{}),
+  ...(navigationAttempt?{navigationAttempt,...(get(value,'initialResponse')?{initialResponse:originalResponseHint(get(value,'initialResponse'))}:{})}:{}),
   ...(typeof method==='string'&&Object.hasOwn(readRecovery,method)?{next:recoveryFor(method)}:{})};
 }
 
@@ -335,6 +341,9 @@ export function errorFeedback076(raw,sanitize=s=>s){
      'CAPTURE_GEOMETRY_UNAVAILABLE','CAPTURE_SOURCE_CHANGED','CAPTURE_INVALID_ARGUMENT','CAPTURE_DEADLINE',
      'CAPTURE_CANCELLED','CAPTURE_OUTPUT_UNAVAILABLE'].includes(code)&&get(d,'kind')==='capture-result'){
   out.diagnostic=pick(d,['kind','phase','output','reason','field','matches','width','height','measuredBytes','limit','unit','browserEffects','next']);
+  for(const key of ['initialVisibility','visibility'])if(['visible','hidden','prerender'].includes(get(d,key)))out.diagnostic[key]=get(d,key);
+  for(const key of ['focusTarget','initialFocus','hasFocus','focusRequestCompleted'])if(typeof get(d,key)==='boolean')out.diagnostic[key]=get(d,key);
+  if(get(d,'afterCapture')==='unverified')out.diagnostic.afterCapture='unverified';
  }else if(code==='INVALID_TEXT_INPUT'){
   out.diagnostic=pick(d,['field','unit','limit']);
  }else if(get(d,'kind')==='response-capture075'){
@@ -357,12 +366,17 @@ export function errorFeedback076(raw,sanitize=s=>s){
   out.readFailure.layer=stage==='target-preparation'?'target-preparation':validCode==='TRANSPORT_RESULT_UNAVAILABLE'?'transport-result':validCode==='CHROME_ERROR'?'browser-protocol':'undetermined';
   out.readFailure.document='unverified';
   out.readFailure.next=recoveryFor('browser.pageReadiness');
+  const initialStatus=get(get(receipt,'response'),'status');
   const navigationAttempt=get(receipt,'kind')==='navigation-receipt072'&&get(receipt,'version')===1
-   ?originalNavigationReference(receipt,tabId):undefined;
+   ?originalNavigationReference(receipt,tabId,Number.isInteger(initialStatus)&&initialStatus>=400&&initialStatus<=599||get(get(receipt,'response'),'contentType')==='application/pdf'||get(receipt,'snapshotState')==='unavailable'||get(receipt,'targetAccess')==='provider-page-lost'):undefined;
   if(category==='claim-unavailable'||navigationAttempt){
    if(category==='claim-unavailable'){out.readFailure.layer='target-binding';out.readFailure.category=category;}
    if(Number.isSafeInteger(tabId)&&tabId>=0)out.readFailure.tabId=tabId;
-   if(navigationAttempt)out.readFailure.navigationAttempt=navigationAttempt;
+   if(navigationAttempt){
+    out.readFailure.navigationAttempt=navigationAttempt;
+    const response=get(receipt,'response'),status=get(response,'status');
+    out.readFailure.initialResponse=originalResponseHint({status,representation:get(response,'contentType')==='application/pdf'?'pdf':null});
+   }
    out.readFailure.next=recoveryFor('browser.navigationStatus072');
   }
   if(['execution-context-lost','source-changed','source-unverified'].includes(category)){
@@ -379,13 +393,21 @@ export function errorFeedback076(raw,sanitize=s=>s){
   }
   if(validCode==='CHROME_ERROR'&&get(causeDiagnostic,'stage')==='chrome.debugger.sendCommand'&&get(causeDiagnostic,'action')==='cdp.send')out.readFailure.cause.diagnostic=pick(causeDiagnostic,['stage','action','method','protocolCode','category','meaning']);
  }
+ if(code==='SEMANTIC_CURSOR_STALE'&&get(d,'kind')==='semantic-options'&&
+    ['expired-or-consumed','different-select','query-changed','source-changed','unverified'].includes(get(d,'reason')))
+  out.diagnostic={kind:'semantic-options',reason:get(d,'reason'),next:'Use only a current cursor from this select and query or restart from page one without merging observations.'};
+ if(['SEMANTIC_ACTION_UNCONFIRMED','ACTION_COMMAND_TIMEOUT','ACTION_POSTCONDITION_NOT_OBSERVED'].includes(code)&&
+    (get(raw,'dispatch')==='completed'||get(raw,'effectUnknown')===true)){
+  out.outcome={command:get(raw,'dispatch')==='completed'?'completed':'unconfirmed',application:'unverified',server:'unverified',
+   replay:'reconcile-first',next:'Check the original document, operation and object. Verify the intended state and whether it persists. Do not repeat input on timeout alone.'};
+ }
  const postconditionUnverified=['ACTION_POSTCONDITION_NOT_OBSERVED','ACTION_TRANSITION_BASELINE_UNKNOWN'].includes(code);
  if(postconditionUnverified){
   const check=get(raw,'postconditionCheck'),reason=get(check,'reason'),baseline=get(check,'baselineSatisfied'),mode=get(check,'mode');
   const reasons=['url-not-matched','selector-not-found','selector-ambiguous','count-mismatch','not-visible','text-not-matched','attribute-not-matched','value-not-matched','source-changed','observation-failed','text-read-incomplete','visible-text-incomplete','predicate-not-matched','already-satisfied','baseline-unknown','observation-after-deadline','observation-deadline'];
   out.postconditionCheck={reason:reasons.includes(reason)?reason:'undetermined',baselineSatisfied:typeof baseline==='boolean'?baseline:null,...(['state','transition'].includes(mode)?{mode}:{})};
  }
- if(postconditionUnverified||get(raw,'actionFollowup')==='same-tab-read'&&get(raw,'effectUnknown')===true){
+ if(postconditionUnverified||out.outcome||get(raw,'actionFollowup')==='same-tab-read'&&get(raw,'effectUnknown')===true){
   const tabId=get(raw,'tabId');
   out.sameTabRead={method:'browser.waitForState',...(Number.isSafeInteger(tabId)&&tabId>=0?{tabId}:{}),operation:'read-only',
    inspect:{method:'browser.readPage',options:{visibility:'css-visible',urlMode:'path',maxNodes:500,maxItems:12,maxChars:1000}},
@@ -425,6 +447,19 @@ export function errorFeedback076(raw,sanitize=s=>s){
   if(Array.isArray(ids)&&Number.isSafeInteger(count))
    out.suggestedSchemaIds=Array.from({length:Math.min(count,3)},(_,i)=>get(ids,i))
     .filter(id=>typeof id==='string'&&/^(?:mcp\.browser|browser|local)\.[\w-]{1,80}$/.test(id));
+ }
+ if(code==='ASSET_BROWSER_READER_FAILED'){
+  const phase=get(raw,'phase'),timeout=get(raw,'readerTimeoutMs'),metrics=get(raw,'transferMetrics');
+  if(['response-headers','response-body'].includes(phase)){
+   const transfer={phase,next:'Check the failure receipt and prefix before a new request. Budget for bridge calls and the final EOF read. Verify the file separately.'};
+   if(Number.isSafeInteger(timeout)&&timeout>0)transfer.timeoutMs=timeout;
+   for(const k of ['readRequests','returnedBytes','lastProgressRead','initialChunkBytes','maxChunkBytes']){
+    const value=get(metrics,k);
+    if(Number.isSafeInteger(value)&&value>=0)transfer[k]=value;
+   }
+   if(typeof get(metrics,'endOfStreamObserved')==='boolean')transfer.eofObserved=get(metrics,'endOfStreamObserved');
+   out.readerProgress=transfer;
+  }
  }
  if(['ASSET_EXPECTATION_MISMATCH','ASSET_CONTENT_DIGEST_MISMATCH','ASSET_CONTENT_INVALID'].includes(code)){
   const actual=get(raw,'actual'),bytes=get(actual,'bytes'),sha256=get(actual,'sha256');out.actual={};if(Number.isSafeInteger(bytes)&&bytes>=0)out.actual.bytes=bytes;if(typeof sha256==='string'&&/^[a-f0-9]{64}$/i.test(sha256))out.actual.sha256=sha256;

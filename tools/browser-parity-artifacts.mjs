@@ -31,7 +31,9 @@ async function capturePNG(target,o,document,measure,invalidSelector){
  let environment=await target.evaluate(measure,{fonts:o.fonts,mode:o.mode});
  if(environment.document!==document)return {refused:'document-changed'};
  if(environment.invalidFont!==undefined)return {refused:'argument',field:'fonts/'+environment.invalidFont};
- const initialVisibility=environment.visibility;
+ const initialVisibility=environment.visibility,initialFocus=environment.hasFocus;
+ const deadline=phase=>({refused:'deadline',phase,initialVisibility,initialFocus,visibility:environment.visibility,
+  hasFocus:environment.hasFocus,focusTarget:o.focusTarget,focusRequestCompleted:o.focusTarget===true});
  if(o.focusTarget){
   await target.bringToFront();
   environment=await target.evaluate(measure,{fonts:o.fonts,mode:o.mode});
@@ -46,16 +48,16 @@ async function capturePNG(target,o,document,measure,invalidSelector){
  }
  const masks=[];
  for(const [index,selector] of o.mask.entries()){
-  if(expired())return {refused:'deadline',phase:'preflight'};
+  if(expired())return deadline('preflight');
   const locator=target.locator(selector),result=await checkLocator(locator,'mask/'+index);
   if(result.refused)return result;
   masks.push(locator);
  }
- if(expired())return {refused:'deadline',phase:'preflight'};
+ if(expired())return deadline('preflight');
  let box;
  try{box=o.mode==='clip'?o.clip:o.mode==='element'?await subject.boundingBox({timeout:remaining()}):
   o.mode==='fullPage'?environment.scroll:environment.viewport;}
- catch(error){if(timedOut(error))return {refused:'deadline',phase:'preflight'};throw error;}
+ catch(error){if(timedOut(error))return deadline('preflight');throw error;}
  if(!box||!Number.isFinite(box.width)||!Number.isFinite(box.height)||box.width<=0||box.height<=0)
   return {refused:'geometry',reason:'no-positive-box'};
  const scale=o.scale==='css'?1:environment.dpr;
@@ -63,13 +65,13 @@ async function capturePNG(target,o,document,measure,invalidSelector){
  if(width*height>o.maxPixels)return {refused:'pixel-budget',width,height};
  if(o.mode==='clip'&&(o.clip.x+o.clip.width>environment.viewport.width||o.clip.y+o.clip.height>environment.viewport.height))
   return {refused:'geometry',reason:'clip-outside-viewport'};
- if(expired())return {refused:'deadline',phase:'preflight'};
+ if(expired())return deadline('preflight');
  const options={type:'png',scale:o.scale,animations:o.animations,caret:o.caret,mask:masks,timeout:remaining()};
  if(o.mode==='fullPage')options.fullPage=true;
  if(o.mode==='clip')options.clip=o.clip;
  let bytes;
  try{bytes=await subject.screenshot(options);}
- catch(error){if(timedOut(error))return {refused:'deadline',phase:'during-capture',visibility:environment.visibility,focusTarget:o.focusTarget};throw error;}
+ catch(error){if(timedOut(error))return deadline('during-capture');throw error;}
  if(bytes.length>o.maxBytes)return {refused:'transfer-budget',measuredBytes:bytes.length};
  const later=await target.evaluate(measure,null);
  const viewport=o.mode==='viewport'||o.mode==='clip';
@@ -77,7 +79,7 @@ async function capturePNG(target,o,document,measure,invalidSelector){
     later.dpr!==environment.dpr||(o.mode!=='element'&&(later.position.x!==environment.position.x||later.position.y!==environment.position.y))||
     (viewport&&JSON.stringify(later.visualGeometry)!==JSON.stringify(environment.visualGeometry)))
   return {refused:'viewport-changed'};
- return {base64:bytes.toString('base64'),environment:{...environment,initialVisibility,visibilityAfter:later.visibility,capturePositionAfter:later.position},box};
+ return {base64:bytes.toString('base64'),environment:{...environment,initialVisibility,initialFocus,visibilityAfter:later.visibility,focusAfter:later.hasFocus,capturePositionAfter:later.position},box};
 }
 
 export const parityBrowserMethods={
@@ -116,8 +118,10 @@ export const parityBrowserMethods={
     {field:r.field,next:'Correct the indicated selector or font before requesting another capture.'});
    if(r?.refused==='deadline')throw captureRefusal('CAPTURE_DEADLINE','Screenshot ran out of capture time',r.phase,
     {limit:captureTimeoutMs,unit:'milliseconds',...(r.phase==='during-capture'?{browserEffects:'capture-may-have-changed-scroll-or-animation'}:{}),
-     ...(r.visibility?{visibility:r.visibility,focusTarget:r.focusTarget}:{}),
-     next:r.visibility==='hidden'?'Revalidate the original claim. An explicitly authorized focusTarget:true can bring this page forward before another capture.':
+     ...Object.fromEntries(['initialVisibility','visibility'].filter(k=>['visible','hidden','prerender'].includes(r[k])).map(k=>[k,r[k]])),
+     ...Object.fromEntries(['focusTarget','initialFocus','hasFocus','focusRequestCompleted'].filter(k=>typeof r[k]==='boolean').map(k=>[k,r[k]])),
+     afterCapture:'unverified',
+     next:r.visibility==='hidden'&&!r.focusTarget?'Revalidate the original claim. An explicitly authorized focusTarget:true can bring this page forward before another capture.':
       'Check the same target with preflight. Use a stable element, smaller capture or suitable captureTimeoutMs and caller deadline.'});
    if(r?.refused==='pixel-budget')throw captureRefusal('CAPTURE_PIXEL_LIMIT','Screenshot dimensions exceed maxPixels','preflight',
     {width:r.width,height:r.height,limit:maxPixels,unit:'pixels',next:'Choose a smaller element, clip or CSS scale, or explicitly increase maxPixels.'});

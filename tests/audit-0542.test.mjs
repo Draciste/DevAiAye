@@ -53,6 +53,11 @@ test('live renderer separates textual, price, stock and verification evidence',{
    expected:{sku:'A42',variant:'L',branch:'Praha','stock-source':'Prodejna'},minimumStock:{kind:'branch-stock',units:3}}};
  const read=()=>client.readProductOffer(1,offer);
  assert.equal((await read()).verification.state,'matched-requested-evidence');
+ assert.equal((await read()).decisionScope.localAvailability,'unverified');
+ await page.locator('.branch').evaluate(n=>n.textContent='Praha / Brno');
+ assert.equal((await read()).decisionScope.price,'unverified');
+ await page.locator('.branch').evaluate(n=>n.textContent='Praha');
+ assert.equal((await read()).decisionScope.price,'comparable-within-checked-fields');
  for(const hint of [' '.repeat(121)+'supplier','centrální sklad','externí sklad','vyprodáno','3 rezervovány','online only']){
   await page.locator('.count').evaluate((n,hint)=>n.setAttribute('data-stock-source',hint),hint);
   assert.equal((await read()).verification.comparable,false,hint);

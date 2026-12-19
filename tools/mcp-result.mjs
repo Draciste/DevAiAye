@@ -41,7 +41,7 @@ function safeError(raw){
  if(e.diagnostic.kind==='routine-input')Object.assign(e.diagnostic,fields(get(raw,'diagnostic'),['visibility','hasFocus','visible','inViewport','hitState','stability'],64));
  if(['routine-input','data-boundary066','action-command'].includes(e.diagnostic.kind)){
   const providerStage=get(diagnostic,'providerStage'),nextMethod=get(diagnostic,'nextMethod');
-  if(['locator-wait-reported','locator-ambiguity-reported'].includes(providerStage))e.diagnostic.providerStage=providerStage;
+  if(['locator-wait-reported','locator-ambiguity-reported','locator-syntax-reported','pointer-interception-reported'].includes(providerStage))e.diagnostic.providerStage=providerStage;
   if(['browser.controlCandidates','browser.readPage'].includes(nextMethod))e.diagnostic.nextMethod=nextMethod;
  }
  const systemCode=get(get(raw,'diagnostic'),'systemCode');
@@ -126,6 +126,11 @@ export function mcpErrorResult(raw){
     reason:'The provider lost the original Playwright Page. Inspect its attempt without reloading. Native tab state and task success are unverified.'};
   const download=e.code==='OPEN_NAVIGATION_UNCERTAIN'&&e.dispatch!=='not-attempted'&&e.dispatch!=='not-dispatched'
    ?downloadHandoff072(e.navigationReceipt,e.navigationReceipt):null;
+  if(e.code==='OPEN_NAVIGATION_UNCERTAIN'){
+   out.navigationCheck={state:download?'download-started':'document-unverified',file:'unverified',
+    next:download?'Check the original download receipt, destination, length and format before using the file.':
+     'Use navigationStatus072 on the original tab. Verify the document, response and intended content before any new navigation.'};
+  }
   if(download){
    out.error='Browser reported a download start. File completion is unobserved.';
    out.download=download;
@@ -183,7 +188,7 @@ export function mcpErrorResult(raw){
  if(Object.keys(recovery).length)out.reconciliation=recovery;
  const targetDiagnostic=targetFailure050(e.message)||targetFailure050(e.cause?.message);if(targetDiagnostic)out.targetDiagnostic=targetDiagnostic;
  const sample=fields(get(raw,'targetDiagnostic'),['stage','reason','count','visible','enabled','inViewport','centerHit','documentFocused','width','height'],96);
- if(['SEMANTIC_ACTION_UNCONFIRMED','SEMANTIC_REFERENCE_STALE'].includes(e.code)&&sample.stage==='semantic-action'
+ if(['SEMANTIC_ACTION_UNCONFIRMED','SEMANTIC_ACTION_BLOCKED','SEMANTIC_REFERENCE_STALE'].includes(e.code)&&sample.stage==='semantic-action'
    ||['ACTION_TARGET_CHANGED','SCROLL_PRECONDITION_FAILED'].includes(e.code)&&sample.stage==='target-before-action')out.targetDiagnostic=sample;
  Object.assign(out,errorFeedback076(raw,redactError));return out;
 }

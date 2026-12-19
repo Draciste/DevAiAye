@@ -90,7 +90,7 @@ export function semanticRuntime(p,access){
    return {kind:'semantic-runtime-error',code:'SEMANTIC_OPTIONS_UNSUPPORTED',
     observedRole:role&&/^[a-z-]{1,32}$/.test(role)?role:null};
   }if(!visible(e))fail('SEMANTIC_HIDDEN','Select is hidden');let sourcePosition=0,matchedPosition=0,offset=p.offset;
-  if(p.cursor){const c=reg.cursors.get(p.cursor);if(!c||c.el!==e||c.query!==p.query||c.selector!==p.selector||c.observer.takeRecords().length||c.dirty||c.length!==e.options.length||c.selectedIndex!==e.selectedIndex){if(c)removeCursor(p.cursor);fail('SEMANTIC_CURSOR_STALE','Options cursor expired, changed source, query or select; restart scan');}sourcePosition=c.sourcePosition;matchedPosition=c.matchedPosition;offset=c.offset;removeCursor(p.cursor);}
+  if(p.cursor){const c=reg.cursors.get(p.cursor);if(!c||c.el!==e||c.query!==p.query||c.selector!==p.selector||c.observer.takeRecords().length||c.dirty||c.length!==e.options.length||c.selectedIndex!==e.selectedIndex){if(c)removeCursor(p.cursor);return {kind:'semantic-runtime-error',code:'SEMANTIC_CURSOR_STALE',reason:!c?'expired-or-consumed':c.el!==e?'different-select':c.query!==p.query||c.selector!==p.selector?'query-changed':'source-changed'};}sourcePosition=c.sourcePosition;matchedPosition=c.matchedPosition;offset=c.offset;removeCursor(p.cursor);}
   const start=sourcePosition,rows=[],q=p.query.toLocaleLowerCase(),total=e.options.length;let scanned=0;
   while(sourcePosition<total&&scanned<p.scanLimit&&rows.length<p.limit){const o=e.options[sourcePosition++];scanned++;const label=o.label,value=o.value;if(q&&!label.toLocaleLowerCase().includes(q)&&!value.toLocaleLowerCase().includes(q))continue;const position=matchedPosition++;if(position>=offset)rows.push({index:o.index,label:clip(label),value:clip(value),selected:o.selected,disabled:o.disabled||!!o.parentElement?.disabled});}
   const more=sourcePosition<total;let nextCursor=null;
@@ -136,6 +136,11 @@ async function invoke(client,tabId,req){
  },${scriptValue(req)});`);
  if(result?.kind==='semantic-runtime-error'&&result.code==='SEMANTIC_REFERENCE_STALE')
   throw Object.assign(Error('Semantic reference unavailable, expired, or from another document'),{code:'SEMANTIC_REFERENCE_STALE'});
+ if(result?.kind==='semantic-runtime-error'&&result.code==='SEMANTIC_CURSOR_STALE'){
+  const reason=['expired-or-consumed','different-select','query-changed','source-changed'].includes(result.reason)?result.reason:'unverified';
+  throw Object.assign(Error('Options cursor '+reason+'. Continue only with a current cursor from this select and query or restart without merging pages.'),
+   {code:result.code,dispatch:'attempted-result-unusable',effectUnknown:false,diagnostic:{kind:'semantic-options',reason}});
+ }
  if(result?.kind==='semantic-runtime-error'&&result.code==='SEMANTIC_OPTIONS_UNSUPPORTED')
   throw Object.assign(Error('semanticOptions requires a native select element.'),{
    code:result.code,dispatch:'not-attempted',effectUnknown:false,
@@ -242,15 +247,15 @@ return {${selection?'selection,':''}verified:true,dispatch:'completed',
 }finally{await h.dispose().catch(()=>{});}}`;
   try{return await this.effect(tabId,{...(id===undefined?{}:{id}),summary:kind+' on semantic reference',code},undefined,undefined,{checkActionResult:result=>{
    if(result?.semanticFailure!==nonce)return;
-   const allowed=['prior-state-mismatch','control-mismatch','stale-reference','record-binding-mismatch','record-binding-trial-unconfirmed','detached-or-different-document','no-visible-box','disabled-or-inert','center-outside-viewport','other-element-at-center','no-blocker-in-sample','sample-unavailable'];
+   const allowed=['prior-state-mismatch','control-mismatch','stale-reference','record-binding-mismatch','record-binding-trial-unconfirmed','detached-or-different-document','no-visible-box','disabled-or-inert','field-not-editable','center-outside-viewport','other-element-at-center','no-blocker-in-sample','sample-unavailable'];
    const sample=result.sample,reason=allowed.includes(sample?.reason)?sample.reason:'sample-unavailable';
    const targetDiagnostic={stage:'semantic-action',reason};
    for(const key of ['visible','enabled','inViewport','centerHit','documentFocused'])if(typeof sample?.[key]==='boolean')targetDiagnostic[key]=sample[key];
    for(const key of ['width','height'])if(Number.isFinite(sample?.[key])&&sample[key]>=0)targetDiagnostic[key]=sample[key];
    const started=result.actionStarted!==false;
    throw Object.assign(Error('Semantic action '+(started?'failed; later target sample: ':'was not called: ')+reason+
-    '. For a fresh inspection use semanticResolve and targetDiagnostics073 before another action.'),
-    {code:started?'SEMANTIC_ACTION_UNCONFIRMED':reason==='disabled-or-inert'?'SEMANTIC_ACTION_BLOCKED':reason==='prior-state-mismatch'?'SEMANTIC_PRIOR_STATE_MISMATCH':reason==='control-mismatch'?'SEMANTIC_CONTROL_MISMATCH':reason.startsWith('record-binding-')?'SEMANTIC_RECORD_BINDING_UNCONFIRMED':'SEMANTIC_REFERENCE_STALE',dispatch:started?'attempted-effect-unknown':'not-attempted',effectUnknown:started,targetDiagnostic});
+    (reason==='field-not-editable'?'. Check the current form state and edit permissions before any change.':'. For a fresh inspection use semanticResolve and targetDiagnostics073 before another action.')),
+    {code:started?'SEMANTIC_ACTION_UNCONFIRMED':['disabled-or-inert','field-not-editable'].includes(reason)?'SEMANTIC_ACTION_BLOCKED':reason==='prior-state-mismatch'?'SEMANTIC_PRIOR_STATE_MISMATCH':reason==='control-mismatch'?'SEMANTIC_CONTROL_MISMATCH':reason.startsWith('record-binding-')?'SEMANTIC_RECORD_BINDING_UNCONFIRMED':'SEMANTIC_REFERENCE_STALE',dispatch:started?'attempted-effect-unknown':'not-attempted',effectUnknown:started,targetDiagnostic});
   }});}catch(error){
    if(error?.code==='SEMANTIC_ACTION_UNCONFIRMED'&&kind!=='scroll'){
     error.tabId=tabId;

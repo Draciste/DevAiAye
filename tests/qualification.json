@@ -400,6 +400,17 @@
       "0 damaged observations report the cause and rebuild through an explicit refresh",
       "0 malformed nested dependency cache preserves a valid release observation",
       "0 notification handoff rechecks a pending skip, delay or reminder independently per offer"
+    ],
+    "tests/repair-0554.test.mjs": [
+      "0 strict read boundaries reject excess, conflicting and invalid options before any provider activity",
+      "0 wrong namespaces lead to real exact contracts without invoking them",
+      "0 catalogue reports the runtime lock bytes and a separate direct version digest",
+      "0 capture diagnostics retain only bounded focus evidence and separate a request from observation",
+      "0 asset deadline after a complete sized block cannot manufacture EOF",
+      "0 Chrome compares clipping with hit tests, shadow recovery, live references and delayed outcomes",
+      "0 retained Unicode slices verify exact bytes even when altered history still parses",
+      "0 capture deadline over the command boundary distinguishes focus request and completed capture",
+      "0 read-only diagnosis keeps matching original response evidence separate from current documents"
     ]
   },
   "offers": {

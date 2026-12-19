@@ -1,3 +1,4 @@
+import {playwrightSelectorSyntaxError} from './feedback076.mjs';
 import {scriptValue} from './script-data.mjs';
 import {domNative057} from './dom-native057.mjs';
 import {requireCodePointText} from './utf16-slice.mjs';
@@ -275,14 +276,18 @@ export const routineMethods={
     error.tabId=tabId;
     error.actionFollowup='same-tab-read';
     const message=typeof error.message==='string'?error.message.slice(0,2048):'';
+    const syntax=playwrightSelectorSyntaxError(message);
+    const interception=/^\s*(?:-\s*)?.{0,500}\bintercepts pointer events\b/im.test(message);
     const targetAmbiguous=/\bstrict mode violation\b[^\r\n]{0,1024}\bresolved to (?:[2-9]|[1-9]\d+) elements\b/i.test(message);
     const targetWait=/(?:locator\.[a-z]+: Timeout \d+ms exceeded|waiting for (?:locator|getBy[A-Z]))/i.test(message);
     error.diagnostic={...(diagnostic??{kind:'routine-input',phase:'pre-action',state:'not-requested'}),
      ...error.diagnostic,
      lastProvenPhase:error.phase??'dispatch-acknowledgement-unavailable',
-     nextMethod:targetAmbiguous||targetWait?'browser.controlCandidates':'browser.readPage',
-     ...(targetAmbiguous?{providerStage:'locator-ambiguity-reported'}:targetWait?{providerStage:'locator-wait-reported'}:{}),
-     next:targetAmbiguous?'Inspect the original tab and narrow the locator to one intended target before retrying. Verify the effect of the original request first.':
+     nextMethod:syntax||interception||targetAmbiguous||targetWait?'browser.controlCandidates':'browser.readPage',
+     ...(syntax?{providerStage:'locator-syntax-reported'}:interception?{providerStage:'pointer-interception-reported'}:targetAmbiguous?{providerStage:'locator-ambiguity-reported'}:targetWait?{providerStage:'locator-wait-reported'}:{}),
+     next:syntax?'Check the effect first, then correct the selector syntax. A parser error does not establish an absent target.':
+      interception?'Verify the effect and inspect the original target for an overlay. A pointer interception report does not establish the final state.':
+      targetAmbiguous?'Inspect the original tab and narrow the locator to one intended target before retrying. Verify the effect of the original request first.':
       targetWait?'Verify the original tab and intended effect, then inspect candidate visibility, stability and hit testing before retrying.':
       error.diagnostic?.next??'In the original claimed tab, read the specific result region and check the intended postcondition. Inspect any popup separately before repeating. Recorded visibility, focus and hit state do not establish the cause.'};
    }

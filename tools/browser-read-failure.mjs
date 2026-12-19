@@ -4,14 +4,14 @@ import {projectNavigationReceipt072} from './navigation-receipt072.mjs';
 import {dataProperty066} from './data-boundary066.mjs';
 import {playwrightSelectorSyntaxError} from './feedback076.mjs';
 
-async function failedOpen(client,tabId,lease){
+async function originalOpenEvidence(client,tabId,lease){
  if(lease?.owned!==true||typeof client.dir!=='string')return;
  try{
   const raw=await readBoundedJSON(path.join(client.dir,'navigation-'+tabId+'.json'),{maxBytes:32768});
   const receipt=projectNavigationReceipt072(raw);
   if(receipt?.tabId===tabId&&receipt.session===client.session&&receipt.attemptId===lease.creationId
     &&receipt.connectionDocument===lease.connectionDocument&&client.leases.get(tabId)===lease
-    &&(['reported-error','unknown','not-dispatched'].includes(receipt.commandOutcome)||receipt.targetAccess==='provider-page-lost'))return receipt;
+    &&(['reported-error','unknown','not-dispatched'].includes(receipt.commandOutcome)||receipt.targetAccess==='provider-page-lost'||receipt.snapshotState==='unavailable'||receipt.response?.status>=400||receipt.response?.contentType==='application/pdf'))return receipt;
  }catch{/* The original response remains useful if persistence is unavailable. */}
 }
 
@@ -44,8 +44,8 @@ export async function targetReadError(client,tabId,stage,cause,lease){
    dataProperty066(observation,'commandErrorObserved')===true&&
    dataProperty066(observation,'resultEnvelopeReceived')===true&&typeof message==='string'&&
    /^page\.evaluate: (?:Execution context was destroyed\b|Cannot find context with specified id\b)/i.test(message.slice(0,128));
-  const receipt=invalidSelector?undefined:await failedOpen(client,tabId,lease);
-  const category=invalidSelector?'invalid-selector':claimUnavailable?'claim-unavailable':contextLost?'execution-context-lost':undefined;
+  const receipt=invalidSelector?undefined:await originalOpenEvidence(client,tabId,lease);
+  const category=invalidSelector?'invalid-selector':claimUnavailable?'claim-unavailable':contextLost?'execution-context-lost':code==='OBSERVATION_SOURCE_CHANGED'?'source-changed':undefined;
   const err=Object.assign(Error(invalidSelector?'The provider rejected the CSS selector syntax.':
    claimUnavailable?'The provider could not resolve the original tab claim for this read.':
    contextLost?'The browser provider reported loss of the execution context during a read.':

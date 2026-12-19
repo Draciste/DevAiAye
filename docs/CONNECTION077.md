@@ -110,3 +110,72 @@ On detach, `complete` describes the connection and provider. If
 original creation receipts to check the exact native tabs independently.
 A truncated sample may omit IDs. A matching title or URL alone never justifies
 closing a tab. Check saved groups separately.
+
+## Reading and recovery
+
+1. **Identify the process and target.** Compare `catalog --runtime` or the
+   MCP catalogue with `runtime:true` to the selected installation. The
+   build record gives the archive revision when present and separate
+   fingerprints for runtime lock bytes and installed direct versions.
+   A null field means unavailable. Use `node tools/release-status.mjs --verify-files`
+   to check the installation. `sessionStatus` reports the provider recorded
+   on attachment. A scoped Playwright Page supports frame summaries and still
+   images. It cannot provide generic CDP watches or native window focus.
+   If a command reports a missing connection, inspect the original session
+   and attach explicitly. With `SESSION_BUSY`, wait for the pending operation
+   or read its status. Use `closeOwned` for an owned tab and `release` for a
+   borrowed claim. Check an unresolved close against the original tab.
+2. **Preserve scope.** Request `mcp.browser.attach` for the MCP attachment
+   contract. Use `browser.open`, `browser.dev` or the actual method ID for
+   other schemas. A catalogue entry can be library-only or lack a schema.
+   Review suggestions before use. Correct an invalid batch template once
+   and verify one case. Pass method options inside `request.options`.
+
+   | Method | Example options | What to check |
+   | --- | --- | --- |
+   | `frameSummary` | `{"ownerSelector":"iframe#report","maxFrames":1,"includeReadTargets":true}` | Owner binding and an issued target. The total includes unselected frames. |
+   | `controlCandidates` | `{"selector":"main","detail":"evidence","maxRows":1}` | Returned rows, truncation and the selected subtree. |
+   | `readPage` | `{"selector":"main","visibility":"css-visible","composed":true,"collectControls":false}` | Use the original scope. Open shadow roots and slots can contain text absent from light DOM. |
+
+   A clipped ancestor may have visible positioned children. Visibility,
+   pointer hit testing and accessibility are separate observations. Compare
+   `coverage.openShadowHosts`, `coverage.nextSteps`, frame ownership and CSS
+   results before inferring absence. DOM mode includes hidden text. A list
+   of visible controls cannot establish a full dataset.
+3. **Check the response that belongs to the task.** After a timeout, lost
+   context or failed read, consult `navigationStatus072` for the original
+   attempt. A redirect, 403 page, PDF viewer, XML download and usable HTML
+   have different evidence. Verify current document identity and the desired
+   content independently. A download start requires a separate file check.
+   For a browser asset, budget for response headers, body reads, bridge
+   calls, EOF, validation and publication. A larger `maxChunkBytes` with
+   `adaptiveChunks:true` can help when calls dominate. Check bytes returned,
+   EOF, the local receipt, checks and reader cleanup before resuming.
+4. **Separate dispatch from outcome.** On an unobserved postcondition,
+   `effectUnknown:false` can describe a completed command. Read the original
+   object, operation ID and baseline before considering more input. Use
+   `equals` or `rendered-equals` for the full state. The default `exact`
+   substring search also finds “approved” in “not approved”. Use `stabilityMs`
+   for transient confirmation and `atLeast` for legitimately multiple
+   results. Verify a server-side commitment separately.
+   A read-only field can have a valid reference. Inspect its actual state.
+   Filling a value does not guarantee per-key events or a committed choice.
+   Check the value and popup before typing. Distinguish a hidden dialog
+   from an open one and check movement on the intended scroll container.
+   On a stale options cursor use the current continuation for the same
+   source or restart. Never combine unrelated option lists.
+5. **Validate the decision.** A price comparison needs the same product,
+   variant, currency, terms and validity period. Check branch identity and
+   stock for the intended location. Identical amounts, a mixed city label or
+   a store link alone cannot prove availability. A partial response may
+   omit decisive evidence. Check nested coverage and missing frames too.
+6. **Preserve evidence.** For capture deadlines compare initial visibility,
+   focus request, sampled focus, phase and publication. A focus request
+   can complete while the document remains unfocused. Recheck the target
+   and request foreground focus only when authorized. Never dismiss a
+   possible unsaved-work prompt based on a screenshot timeout.
+   For retained results, follow `nextOffset` on the same handle. Verify the
+   joined UTF-8 bytes and SHA-256 against the receipt before release. A
+   host can shorten a historical record even when JSON still parses.
+   Keep the call state, record readability and evidence completeness
+   separate. A missing handle cannot reconstruct the original observation.

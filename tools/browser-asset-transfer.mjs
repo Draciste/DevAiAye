@@ -79,7 +79,7 @@ export function browserAssetRuntime(q){
  })();
  throw Error('Unknown reader operation');
 }
-function chunkOptions(options){const {chunkBytes=262144,maxChunkBytes=1048576,adaptiveChunks=false}=options;if(!Number.isSafeInteger(chunkBytes)||chunkBytes<16384||chunkBytes>1048576||!Number.isSafeInteger(maxChunkBytes)||maxChunkBytes<16384||maxChunkBytes>1048576||chunkBytes>maxChunkBytes||typeof adaptiveChunks!=='boolean')throw Error('Invalid browser asset chunk options');return {chunkBytes,maxChunkBytes,adaptiveChunks};}
+function chunkOptions(options){const {maxChunkBytes=1048576,chunkBytes=Number.isSafeInteger(maxChunkBytes)?Math.min(262144,maxChunkBytes):262144,adaptiveChunks=false}=options;if(!Number.isSafeInteger(chunkBytes)||chunkBytes<16384||chunkBytes>1048576||!Number.isSafeInteger(maxChunkBytes)||maxChunkBytes<16384||maxChunkBytes>1048576||chunkBytes>maxChunkBytes||typeof adaptiveChunks!=='boolean')throw Error('Invalid browser asset chunk options');return {chunkBytes,maxChunkBytes,adaptiveChunks};}
 function checkBrowserAssetHeaders({headers,headersForOrigin}){
  const emptyRecord=value=>value===undefined||(value!==null&&typeof value==='object'&&
   [Object.prototype,null].includes(Object.getPrototypeOf(value))&&Reflect.ownKeys(value).length===0);
@@ -119,7 +119,7 @@ export async function openBrowserAsset(client,tabId,url,options={},original){
  let opened;try{opened=await call({op:'open',url:u.href,offset:options.offset,validator:options.validator,range:options.range,timeoutMs});}catch(e){e.handle=handle;throw e;}
  if(opened?.failure==='deadline'&&opened.phase==='response-headers'&&opened.readerRemoved===true){
   throw Object.assign(Error('Browser asset deadline expired while waiting for response headers'),{
-   code:'ASSET_BROWSER_READER_FAILED',readerFailure:'deadline',phase:'response-headers',
+   code:'ASSET_BROWSER_READER_FAILED',readerFailure:'deadline',phase:'response-headers',readerTimeoutMs:timeoutMs,
    readerCleanup:{state:'registry-entry-removed',reason:'browser-header-deadline'}
   });
  }
@@ -155,7 +155,7 @@ export async function openBrowserAsset(client,tabId,url,options={},original){
     if(Number.isSafeInteger(r?.sourceReads)&&r.sourceReads>=0&&r.sourceReads<=64)transferMetrics.sourceReadCalls+=r.sourceReads;
     if(['reader-missing','deadline','stream-error','empty-read-budget'].includes(r?.failure)){
      transferMetrics.failureReason=r.failure;
-     throw Object.assign(Error('Browser asset reader: '+r.failure),{code:'ASSET_BROWSER_READER_FAILED',readerFailure:r.failure});
+     throw Object.assign(Error('Browser asset reader: '+r.failure),{code:'ASSET_BROWSER_READER_FAILED',readerFailure:r.failure,phase:'response-body',readerTimeoutMs:timeoutMs});
     }
     if(typeof r?.done!=='boolean')throw Error('Invalid browser asset read result');
     if(!r.done&&(typeof r.data!=='string'||r.data.length>4*Math.ceil(requestedBytes/3)))throw Error('Invalid browser asset chunk');
@@ -170,6 +170,7 @@ export async function openBrowserAsset(client,tabId,url,options={},original){
    }
    if(r.done){transferMetrics.endOfStreamObserved=true;break;}
    transferMetrics.returnedBytes+=b.length;
+   transferMetrics.lastProgressRead=transferMetrics.readRequests;
    transferMetrics.maxReturnedChunkBytes=Math.max(transferMetrics.maxReturnedChunkBytes,b.length);
    if(b.length<requestedBytes)transferMetrics.shortReads++;
    if(config.adaptiveChunks&&b.length===requestedBytes&&elapsedMs>=50)currentChunk=Math.min(requestedBytes*2,config.maxChunkBytes);

@@ -296,9 +296,9 @@ async function acquireAssetLocked({url,output,transport='node',openResponse,head
      if(!sameFile(empty,original)||empty.size!==0)throw Error('Empty partial file changed before cleanup');
      await unlink(part);
      prefix={state:'absent',bytes:0,sha256:null};
-     const headerFailure=['ASSET_BROWSER_READER_FAILED','ASSET_BROWSER_REDIRECT_BLOCKED'].includes(e.code)&&e.phase==='response-headers';
+     const readerFailure=['ASSET_BROWSER_READER_FAILED','ASSET_BROWSER_REDIRECT_BLOCKED'].includes(e.code)&&['response-headers','response-body'].includes(e.phase);
      await writeFile(failureFile,JSON.stringify({...prior,kind:'asset-acquisition-failure',errorCode:e.code||'TRANSFER_FAILED',
-      ...(headerFailure?{phase:e.phase,readerFailure:e.readerFailure}:{}),
+      ...(readerFailure?{phase:e.phase,readerFailure:e.readerFailure,readerTimeoutMs:e.readerTimeoutMs}:{}),
       ...(e.retryAfter?{retryAfter:e.retryAfter}:{}),
       ...(e.code==='ASSET_REDIRECT_DEFERRED'?{phase:e.phase,redirectDispatch:e.redirectDispatch}:{}),
       readerCleanup,assetEvidence:evidence(prefix,0),transferMetrics:response?.transferMetrics},null,2),{flag:'wx',mode:0o600});
@@ -313,6 +313,9 @@ async function acquireAssetLocked({url,output,transport='node',openResponse,head
        await f?.sync();
        await atomicJSON(metaFile,{...prior,schema:2,coverage:{kind:range?'selected-range':'full-prefix',start:range?.start??0,endExclusive:(range?.start??0)+bytes},requestedRange:range??null,bytes,prefixSha256,validator:outputLengthKnown?(info?.validator||old?.validator||null):null,total:range||!outputLengthKnown?null:info?.fullBytes??old?.total??null,
         resourceKey:response?.resourceKey||old?.resourceKey||null,representation:response?.representation||null,encoding:info?.encoding??null,
+        ...(e.code==='ASSET_BROWSER_READER_FAILED'&&e.phase==='response-body'?{
+         phase:e.phase,readerFailure:e.readerFailure,readerTimeoutMs:e.readerTimeoutMs,readerCleanup,
+         returnedBytes:response?.transferMetrics?.returnedBytes,endOfStreamObserved:response?.transferMetrics?.endOfStreamObserved}:{}),
         state:publication==='pending'?'publication-pending':transportState==='complete'?'validation-failed':'partial',errorCode:e.code||'TRANSFER_FAILED'});
        prefix={state:'checkpoint-written',bytes,sha256:prefixSha256};
       }

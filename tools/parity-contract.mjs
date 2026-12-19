@@ -43,8 +43,8 @@ function unknownSchema(method,browser,local){
  if(split){
   const [,prefix,query]=split,lower=query.toLowerCase();
   for(const [namespace,names] of [['browser.',Object.keys(browser)],['local.',Object.keys(local)],['mcp.browser.',['attach']]]){
-   if(prefix&&prefix!==namespace)continue;
    for(const name of names){
+    if(prefix&&prefix!==namespace&&query!==name)continue;
     const intent=namespace==='browser.'&&schemaIntentHints.get(lower)?.includes(name);
     const distance=intent?-1:nameDistance(lower,name.toLowerCase());
     if(distance<=Math.min(3,Math.max(1,Math.floor(query.length/4))))candidates.push({id:namespace+name,distance});

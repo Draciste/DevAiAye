@@ -1,3 +1,5 @@
+import {checkReadOptions} from './read-contract.mjs';
+import {advancedRead086Schemas} from './reading-input-schemas.mjs';
 import {scriptValue} from './script-data.mjs';
 import {randomUUID} from 'node:crypto';
 import {subtreeRuntime,frameOwnersRuntime} from './subtree-runtime.mjs';
@@ -112,7 +114,7 @@ async function collect(client,tabId,options,operation){
   visited+=lookup.visited||0;chars+=lookup.chars||0;sourceMs+=lookup.elapsedMs||0;
   const selectedScope=req.selectorPath?{selectorPath:req.selectorPath}:{selector:req.selector};
   const evidenceDetail=req.detail==='evidence'?{detail:req.detail,controlSelector:req.controlSelector}:{};
-  if(lookup.error||lookup.reason){await end(client,tabId,scope);return {kind:operation==='controls'?'control-candidates':'subtree-extraction',source:publicSource(tabId,scope),...(req.detail==='evidence'?{...selectedScope,...evidenceDetail}:{}),state:lookup.error==='selector_not_found'?'unavailable':'partial',error:lookup.error||lookup.reason,subtrees:[],coverage:{visited,chars,truncated:true,endReason:lookup.reason||lookup.error,closedShadow:closed},limitations};}
+  if(lookup.error||lookup.reason){await end(client,tabId,scope);return {kind:operation==='controls'?'control-candidates':'subtree-extraction',source:publicSource(tabId,scope),...(req.detail==='evidence'?{...selectedScope,...evidenceDetail}:{}),state:lookup.error==='selector_not_found'?'unavailable':'partial',error:lookup.error||lookup.reason,subtrees:[],coverage:{maxRows:req.maxRows,returnedRows:0,visited,chars,truncated:true,endReason:lookup.reason||lookup.error,closedShadow:closed},limitations};}
   const selected=await call(wrapper,'function(){return this.root;}',[],false),objectId=selected.result?.objectId;
   if(selected.exceptionDetails||!objectId)throw fail('SUBTREE_UNAVAILABLE','Selected subtree object unavailable');
   const read=async(id,shadow)=>{
@@ -142,10 +144,10 @@ async function collect(client,tabId,options,operation){
   await end(client,tabId,scope);
   const truncated=results.some(r=>r.coverage.truncated)||visited>=req.maxNodes||chars>=req.maxChars||sourceMs>=req.maxMs||req.includeClosedShadow&&['partial','unavailable'].includes(closed.state);
   const out={kind:operation==='controls'?'control-candidates':'subtree-extraction',source:publicSource(tabId,scope),...selectedScope,...evidenceDetail,state:truncated?'partial':'available',subtrees:results,
-   coverage:{visited,chars,sourceMs,sourceBytes,truncated,closedShadow:closed,completeWithinCollectedRepresentation:!truncated,completeWithinSelectedSource:false,wholeDocumentComplete:false,atomic:false,omissions:['child-frame contents: collect each explicit frame separately','nested closed roots','unobserved virtual rows','rendered slot/composed-tree reconstruction']},limitations};
+   coverage:{maxRows:req.maxRows,returnedRows,visited,chars,sourceMs,sourceBytes,truncated,closedShadow:closed,completeWithinCollectedRepresentation:!truncated,completeWithinSelectedSource:false,wholeDocumentComplete:false,atomic:false,omissions:['child-frame contents: collect each explicit frame separately','nested closed roots','unobserved virtual rows','rendered slot/composed-tree reconstruction']},limitations};
   // A final envelope cap is separate from each source-bounded subread. Never
   // transport an oversized aggregate and call it complete.
-  while(Buffer.byteLength(JSON.stringify(out))>req.maxBytes&&out.subtrees.length){out.subtrees.pop();out.state='partial';out.coverage.truncated=true;out.coverage.completeWithinCollectedRepresentation=false;out.coverage.endReason='maxBytes';}
+  while(Buffer.byteLength(JSON.stringify(out))>req.maxBytes&&out.subtrees.length){const omitted=out.subtrees.pop();out.coverage.returnedRows-=(omitted.rows||omitted.controls||[]).length;out.state='partial';out.coverage.truncated=true;out.coverage.completeWithinCollectedRepresentation=false;out.coverage.endReason='maxBytes';}
   return out;
  }finally{await client.cdp(tabId,'Runtime.releaseObjectGroup',{objectGroup:group}).catch(()=>{});}
 }
@@ -175,13 +177,13 @@ async function collectScopedControls(client,tabId,options,binding){
   parentFrameId:null,loaderId:null,document:read.before.document,...projectResourceURL(read.before.url),provider:'playwright-extension-pages'},
   ...scope,...(req.detail==='evidence'?{detail:req.detail,controlSelector:req.controlSelector}:{}),state,
   ...(part.error?{error:part.error}:{}),subtrees:Array.isArray(part.controls)?[{shadow:{type:'selected',hostPath:req.selectorPath??req.selector},state,...part}]:[],
-  coverage:{visited:part.coverage.visited,chars:part.coverage.chars,sourceMs:part.coverage.elapsedMs??null,truncated:part.coverage.truncated,
+  coverage:{maxRows:req.maxRows,returnedRows:part.controls?.length??0,visited:part.coverage.visited,chars:part.coverage.chars,sourceMs:part.coverage.elapsedMs??null,truncated:part.coverage.truncated,
    ...(part.coverage.viewportRegion?{viewportRegion:part.coverage.viewportRegion}:{}),
    endReason:part.coverage.endReason,completeWithinCollectedRepresentation:state==='available',completeWithinSelectedSource:false,
    wholeDocumentComplete:false,atomic:false,closedShadow:{requested:false,state:'excluded'},omissions:['child-frame contents','closed shadow roots','unobserved virtual rows','composed slot reconstruction']},
   limitations:['Read-only DOM evidence from the main Playwright Page. No native frame identity, browser accessibility tree, or action references are established.']};
  if(Buffer.byteLength(JSON.stringify(result))>req.maxBytes){
-  result.subtrees=[];result.state='partial';result.coverage.truncated=true;result.coverage.endReason='maxBytes';result.coverage.completeWithinCollectedRepresentation=false;
+  result.subtrees=[];result.coverage.returnedRows=0;result.state='partial';result.coverage.truncated=true;result.coverage.endReason='maxBytes';result.coverage.completeWithinCollectedRepresentation=false;
   if(Buffer.byteLength(JSON.stringify(result))>req.maxBytes){
    return {kind:'control-candidates',state:'partial',source:{tabId,document:read.before.document,provider:'playwright-extension-pages'},
     subtrees:[],coverage:{truncated:true,endReason:'maxBytes',completeWithinCollectedRepresentation:false,
@@ -213,8 +215,9 @@ export const subtreeMethods={
   if(!same(before,after)||ownerChildTreeChanged||seen.some(f=>{const current=findFrame(latest.frameTree,f.id);return !current||frameKey(f)!==frameKey(current);}))throw fail('SOURCE_CHANGED','Frame/document tree changed during inventory');
   return {kind:'frame-inventory',source:{session:source.session,connectionDocument:source.connection,tabId,document:before.document,url:safeResourceURL(before.url)},frames,ownerInventory,coverage:{truncated,returned:frames.length,total:null,treeCollection:'CDP returns its target frame tree before local count/depth bounds; individual probes and main-document owner source reads are bounded',oopif:'conditional; no target/session attachment; main-document owner inventory can reveal candidates absent from this tree'},limitations};
  },
- async extractSubtree(tabId,options={}){return collect(this,tabId,options,'extract');},
+ async extractSubtree(tabId,options={}){checkReadOptions('extractSubtree',advancedRead086Schemas.extractSubtree,options);return collect(this,tabId,options,'extract');},
  async controlCandidates(tabId,options={}){
+  checkReadOptions('controlCandidates',advancedRead086Schemas.controlCandidates,options);
   const binding=await this.pageProviderBinding092?.();
   return binding?collectScopedControls(this,tabId,options,binding):collect(this,tabId,options,'controls');
  }

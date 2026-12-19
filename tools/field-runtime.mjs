@@ -55,7 +55,26 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
   const px=(v,n)=>parseFloat(v)*(v.endsWith('%')?n/100:1);
   return px(l,box.width)+px(r,box.width)>=box.width||px(t,box.height)+px(b,box.height)>=box.height;
  };
- const rendered=e=>{if(!e)return false;for(let n=e;n;n=parent(n)){const s=getComputedStyle(n);if(s.display==='none'||s.contentVisibility==='hidden'||s.opacity==='0'||fullyClipped(s.clipPath,n)||/^rect\(0px, 0px, 0px, 0px\)$/u.test(s.clip)||s.overflowX==='hidden'&&n.getBoundingClientRect().width===0||s.overflowY==='hidden'&&n.getBoundingClientRect().height===0)return false;if(s.display!=='contents'&&typeof n.checkVisibility==='function'&&!n.checkVisibility({contentVisibilityAuto:true,visibilityProperty:false,opacityProperty:false}))return false;if(n!==e&&n.tagName==='DETAILS'&&!n.open){let child=e;while(child&&parent(child)!==n)child=parent(child);if(!child||child!==Array.from(n.children||[]).find(c=>c.tagName==='SUMMARY'))return false;}}return true;};
+ // This predicate travels alone to the page. A positioned descendant may
+ // bypass overflow clipping up to (but not including) its containing block.
+ const clipContext=(pending,style)=>{
+  if(!pending||style.display==='contents')return pending;
+  if(pending==='absolute'&&style.position&&style.position!=='static')return null;
+  const createsBlock=['transform','translate','rotate','scale','filter','backdropFilter','perspective']
+   .some(key=>style[key]&&style[key]!=='none')||/\b(layout|paint|strict|content)\b/.test(style.contain)||
+   /(?:^|,\s*)(?:transform|translate|rotate|scale|filter|backdrop-filter|perspective|contain)(?:,|$)/.test(style.willChange)||
+   style.contentVisibility==='auto';
+  return createsBlock?null:pending;
+ };
+ const nextContext=(pending,style)=>pending||(['fixed','absolute'].includes(style.position)&&style.display!=='contents'?style.position:null);
+ const clippedAxis=(n,s)=>s.display!=='contents'&&
+  (['hidden','clip'].includes(s.overflowX)&&n.getBoundingClientRect().width===0||
+   ['hidden','clip'].includes(s.overflowY)&&n.getBoundingClientRect().height===0);
+ const rendered=(e,branch=false)=>{if(!e)return false;let pending=null;
+  for(let n=e;n;n=parent(n)){const s=getComputedStyle(n);pending=clipContext(pending,s);
+   if(s.display==='none'||s.contentVisibility==='hidden'||s.opacity==='0'||fullyClipped(s.clipPath,n)||/^rect\(0px, 0px, 0px, 0px\)$/u.test(s.clip)||!branch&&!pending&&clippedAxis(n,s))return false;
+   pending=nextContext(pending,s);
+   if(s.display!=='contents'&&typeof n.checkVisibility==='function'&&!n.checkVisibility({contentVisibilityAuto:true,visibilityProperty:false,opacityProperty:false}))return false;if(n!==e&&n.tagName==='DETAILS'&&!n.open){let child=e;while(child&&parent(child)!==n)child=parent(child);if(!child||child!==Array.from(n.children||[]).find(c=>c.tagName==='SUMMARY'))return false;}}return true;};
  const layoutVisible=el=>{if(!el||!rendered(el))return false;const style=getComputedStyle(el),r=el.getBoundingClientRect();return style.visibility!=='hidden'&&style.visibility!=='collapse'&&(style.display==='contents'||r.width>0&&r.height>0);};
  const excludedAncestor=start=>{let n=start;const seen=new Set();while(n&&!seen.has(n)){seen.add(n);if(n.nodeType===1&&exclude.some(s=>n.matches(s)))return true;n=n.assignedSlot||n.parentNode||(n.getRootNode?.().host)||null;}return false;};
  let linkContextSamples=0,linkCount=0,linkTargetsReturned=0;
@@ -497,15 +516,16 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
   }
   for(let c=n.firstChild;c;c=c.nextSibling)yield c;
  }
- let node=root;
+ let node=root,openShadowHosts=0;
  while(node){
   if(composed){
    if(seen.has(node)){truncated=true;endReason='composed-repeat';break;}
    seen.add(node);
   }
   if(visited>=maxNodes){truncated=true;endReason='maxNodes';break;}visited++;
-  const omitted=skip(node)||(visibility==='css-visible'&&(node.nodeType===1&&!rendered(node)||
+  const omitted=skip(node)||(visibility==='css-visible'&&(node.nodeType===1&&!rendered(node,true)||
    node.nodeType===3&&node.parentElement?.tagName==='DETAILS'&&!node.parentElement.open));
+  if(!composed&&!omitted&&node.nodeType===1&&node.shadowRoot)openShadowHosts++;
   if(visualInventory&&!omitted&&node.nodeType===1&&visualTag.test(node.localName)&&(!visualTypes||visualTypes.includes(node.localName))){
    const visible=layoutVisible(node);
    if(visibility==='dom'||visible){
@@ -817,6 +837,8 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
  const textSegmentResult=textSegments?{textSegments:{spans,offsetUnit:'utf16-code-unit',complete:!spanLimitReached&&!textOmitted&&!traversalStop}}:{};
  const noSubstantiveText=text.length>0&&/^[\s\p{Default_Ignorable_Code_Point}]+$/u.test(text);
  return {identity:sourceIdentity,...(httpStatus!==undefined?{navigationTiming:{status:httpStatus,source:'current-document-navigation-timing'}}:{}),text,...textSegmentResult,...(noSubstantiveText?{textSignal:'whitespace-or-default-ignorable-only'}:{}),...grid,...pagination,...inventory,...(listbox?{listboxOptions:optionRows,listboxActiveReference:activeReference,...(activeOption?{activeOption}:{})}:{}),...(widget?{widget}:{}),items,...(relatedContext?{relatedContext:context}:{}),coverage:{visited,
+  ...(openShadowHosts?{openShadowHosts}:{}),
+  ...(visibility==='css-visible'&&(!text||noSubstantiveText)?{emptyTextHint:openShadowHosts?'Open shadow roots were outside this sample. Compare the same scope using composed:true.':'No text in this CSS sample. Check the same scope using controlCandidates, frames, or visibility dom. DOM text can be hidden.'}:{}),
   ...(!composed&&!gridPage&&!['OPTION','SELECT'].includes(root.tagName)&&!text.trim()?{readHint:'Empty light DOM scope. Check the same document with composed:true or inspect frameSummary.'}:{}),
   ...(gridPage||textOmitted||endReason!=='end-of-scope'||root.tagName==='OPTION'||root.tagName==='SELECT'?{absenceUnverified:true}:{}),
   ...(root.tagName==='OPTION'||root.tagName==='SELECT'?{optionText:'Option labels omitted from page text. Use semanticOptions on the select for labels, values and selected state.'}:{}),chars,scopeEnded:endReason==='end-of-scope',
@@ -857,21 +879,38 @@ export function visibleTextPredicate(root,needle,mode){
   const px=(v,n)=>parseFloat(v)*(v.endsWith('%')?n/100:1);
   return px(l,box.width)+px(r,box.width)>=box.width||px(t,box.height)+px(b,box.height)>=box.height;
  };
- const unhidden=e=>{
+ // This predicate travels alone to the page. A positioned descendant may
+ // bypass overflow clipping up to (but not including) its containing block.
+ const clipContext=(pending,style)=>{
+  if(!pending||style.display==='contents')return pending;
+  if(pending==='absolute'&&style.position&&style.position!=='static')return null;
+  const createsBlock=['transform','translate','rotate','scale','filter','backdropFilter','perspective']
+   .some(key=>style[key]&&style[key]!=='none')||/\b(layout|paint|strict|content)\b/.test(style.contain)||
+   /(?:^|,\s*)(?:transform|translate|rotate|scale|filter|backdrop-filter|perspective|contain)(?:,|$)/.test(style.willChange)||
+   style.contentVisibility==='auto';
+  return createsBlock?null:pending;
+ };
+ const nextContext=(pending,style)=>pending||(['fixed','absolute'].includes(style.position)&&style.display!=='contents'?style.position:null);
+ const clippedAxis=(n,s)=>s.display!=='contents'&&
+  (['hidden','clip'].includes(s.overflowX)&&n.getBoundingClientRect().width===0||
+   ['hidden','clip'].includes(s.overflowY)&&n.getBoundingClientRect().height===0);
+ const unhidden=(e,branch=false)=>{
   if(!e)return false;
+  let pending=null;
   for(let n=e;n;n=parent(n)){
    if(n.nodeType!==1)continue;
-   const style=getComputedStyle(n);
+   const style=getComputedStyle(n);pending=clipContext(pending,style);
    if(/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(n.tagName)||
       (n.namespaceURI==='http://www.w3.org/2000/svg'||n.namespaceURI==='http://www.w3.org/1999/xhtml')&&/^(script|style|noscript|template)$/.test(n.localName)||
-      style.overflowX==='hidden'&&n.getBoundingClientRect().width===0||style.overflowY==='hidden'&&n.getBoundingClientRect().height===0||
+      !branch&&!pending&&clippedAxis(n,style)||
       style.display==='none'||style.contentVisibility==='hidden'||style.opacity!==''&&Number(style.opacity)===0||fullyClipped(style.clipPath,n)||/^rect\(0px, 0px, 0px, 0px\)$/u.test(style.clip))return false;
+   pending=nextContext(pending,style);
    if(style.display!=='contents'&&typeof n.checkVisibility==='function'&&!n.checkVisibility({contentVisibilityAuto:true,visibilityProperty:false,opacityProperty:false}))return false;
    if(n!==e&&n.tagName==='DETAILS'&&!n.open){let child=e;while(child&&parent(child)!==n)child=parent(child);if(!child||child.tagName!=='SUMMARY'||child!==Array.from(n.children||[]).find(x=>x.tagName==='SUMMARY'))return false;}
   }
   return true;
  };
- if(!unhidden(root))return {matched:false,incomplete:false,visible:false};
+ if(!unhidden(root,needle!==undefined))return {matched:false,incomplete:false,visible:false};
  const visibilityOnly=needle===undefined;
  if(visibilityOnly){const r=root.getBoundingClientRect?.(),s=getComputedStyle(root);if(s.display!=='contents'){const visible=s.visibility!=='hidden'&&s.visibility!=='collapse'&&(!r||!!(r.width&&r.height));return {matched:visible,incomplete:false,visible};}needle='';}
  let visited=0,chars=0,tail='',uncertain=false;
@@ -890,8 +929,8 @@ export function visibleTextPredicate(root,needle,mode){
   const entry=stack.pop(),node=entry.node;
   if(entry.exit){if(equals)boundary=true;else tail='';continue;}
   if(seen.has(node)){uncertain=true;continue;}seen.add(node);visited++;
-  const skip=node.nodeType===1&&!unhidden(node)||node.nodeType===3&&node.parentElement?.tagName==='DETAILS'&&!node.parentElement.open,isBlock=node.nodeType===1&&block(node);
-  if(!skip&&equals&&node.nodeType===1){
+  const skip=node.nodeType===1&&!unhidden(node,true)||node.nodeType===3&&node.parentElement?.tagName==='DETAILS'&&!node.parentElement.open,isBlock=node.nodeType===1&&block(node);
+  if(!skip&&equals&&node.nodeType===1&&unhidden(node)){
    for(const pseudo of ['::before','::after']){
     const css=getComputedStyle(node,pseudo),value=css.content;
     if(value&&value!=='none'&&value!=='normal'&&css.display!=='none'&&css.visibility==='visible'&&Number(css.opacity)!==0&&/[\p{L}\p{N}+\-−!?]/u.test(value))
@@ -900,7 +939,8 @@ export function visibleTextPredicate(root,needle,mode){
   }
   if(!skip&&(isBlock||node.nodeType===1&&node.tagName==='BR')){if(equals)boundary=true;else tail='';}
   if(!skip&&node.nodeType===3){
-   const style=getComputedStyle(node.assignedSlot||node.parentElement||node.parentNode?.host||root);let rendered=style.visibility!=='hidden'&&style.visibility!=='collapse';
+   const owner=node.assignedSlot||node.parentElement||node.parentNode?.host||root;
+   const style=getComputedStyle(owner);let rendered=unhidden(owner)&&style.visibility!=='hidden'&&style.visibility!=='collapse';
    if(rendered&&style.contentVisibility==='auto'){rendered=false;uncertain=true;}
    if(typeof document.createRange==='function'){const range=document.createRange();range.selectNodeContents(node);rendered=rendered&&Array.from(range.getClientRects()).some(r=>r.width>0&&r.height>0);range.detach?.();}
    if(!rendered&&!equals)tail='';

@@ -45,11 +45,12 @@ function enterSession({session,action,request,tabId,interactiveConsent}){
  sessionCalls.set(session,operation);
  return ()=>{if(sessionCalls.get(session)===operation)sessionCalls.delete(session);};
 }
+const sessionProviders=new WeakMap();
 function sessionStatus(session){
  const current=clients.get(session),operation=sessionCalls.get(session);
  const attempt=current?.attachAttempt077;
  return {kind:'mcp-session-status',state:operation?'busy':current?'idle':'unattached',
-  scope:'This MCP process and named session',operation:operation?{...operation}:null,
+  scope:'This MCP process and named session',provider:sessionProviders.get(current)??'unverified',operation:operation?{...operation}:null,
   concurrency:'One ordinary operation per named session. Other sessions may share the same browser and profile.',
   ...(!current&&!operation?{recovery:'No session is recorded in this process. This does not establish that a previous process closed its browser tabs. Check the original session receipts and owned-target inventory.'}:{}),
   attachment:attempt?{phase:attempt.phase??'unknown',state:attempt.state,consentPrompt:'unverified'}:null,
@@ -113,6 +114,10 @@ server.setRequestHandler(CallToolRequestSchema,async({params},{signal})=>{
   try{inspectData066(params,{phase:'input',...(revisionRequest?{maxDepth:70}:{})});}catch(e){e.dispatch='not-attempted';e.effectUnknown=false;throw e;}
   const rawArgs=params.arguments??{},validate=validators.get(params.name);if(!validate||!validate(rawArgs)){
    const error=schemaFailure082(validate?.errors,{method:params.name,code:'INVALID_MCP_INPUT'});
+   if(params.name==='devaiaye_browser'&&rawArgs.action==='close'){
+    error.diagnostic.next='Check the original claim. Use closeOwned for an owned tab or release for a borrowed claim.';
+    error.message+=' '+error.diagnostic.next;
+   }
    if(params.name==='devaiaye_browser'&&rawArgs.action==='dev'&&typeof rawArgs.request?.method==='string'&&
       Object.keys(rawArgs.request).some(key=>!['method','options','handle'].includes(key))){
     error.diagnostic.next='Place browser method arguments inside request.options, alongside request.method. Inspect the exact method schema.';
@@ -158,14 +163,16 @@ server.setRequestHandler(CallToolRequestSchema,async({params},{signal})=>{
     if(client)throw Error('Session already attached');
     client=new BrowserAccess(a.session);
     clients.set(a.session,client);
-    try{result=await client.attach({interactiveConsent:a.interactiveConsent??false,timeoutMs:a.timeoutMs??45000});}
+    try{result=await client.attach({interactiveConsent:a.interactiveConsent??false,timeoutMs:a.timeoutMs??45000});
+     if(['playwright-extension-pages','legacy-connection-page'].includes(result?.provider))sessionProviders.set(client,result.provider);
+    }
     catch(e){
      if(e.dispatch==='not-attempted'&&clients.get(a.session)===client)clients.delete(a.session);
      throw e;
     }
    }
    else if(a.action==='detach'&&!client)result=await new BrowserAccess(a.session).detach({historicalOnly:true});
-   else{if(!client)throw Error('Attach this session explicitly first');
+   else{if(!client)throw Object.assign(Error('Attach this session explicitly first using action attach.'),{code:'SESSION_NOT_ATTACHED',dispatch:'not-attempted',effectUnknown:false});
     if(a.action!=='detach'&&client.attachAttempt077?.state!=='ready')throw Object.assign(Error('Attachment is incomplete. Reconcile this session before opening or controlling tabs.'),{code:'ATTACH_RECOVERY_REQUIRED',dispatch:'not-attempted',effectUnknown:false});
     if(a.action==='open'){if(typeof a.url!=='string')throw Error('URL required');result=a.progressive===true?await client.openProgressive({url:a.url,readiness:a.readiness??{},...(a.dispatchBudgetMs!==undefined?{dispatchBudgetMs:a.dispatchBudgetMs}:{})}):await client.open(a.url,{waitUntil:a.waitUntil??'load',background:a.background??false,...(a.navigationTimeoutMs!==undefined?{timeoutMs:a.navigationTimeoutMs}:{})});}
     else if(a.action==='tabs')result=await client.discover();

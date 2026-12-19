@@ -150,6 +150,6 @@ Primary sources and first-hand examples:
   [Puppeteer request-map growth report #9186](https://github.com/puppeteer/puppeteer/issues/9186),
   [MutationObserver queues](https://developer.mozilla.org/en-US/docs/Web/API/MutationObserver/takeRecords).
 - [MCP UriTemplate ReDoS advisory](https://github.com/modelcontextprotocol/typescript-sdk/security/advisories/GHSA-cqwc-fm46-7fff):
-  local pinned SDK is 1.32.2, outside that advisory's affected range; this particular
+  local pinned SDK is 1.32.3, outside that advisory's affected range; this particular
   advisory is research context, not a newly demonstrated local exposure. Stdio
   operation also must not be conflated with unrelated HTTP/OAuth transport flaws.

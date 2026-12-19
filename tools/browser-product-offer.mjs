@@ -884,6 +884,9 @@ export const productOfferMethods={
      'The native snapshot has nested entries and no top-level price candidate. Select the intended price node within the same card and read it directly.':
      sample.state==='observed'?'Check the same card and variant. If the displayed locale is known, supply priceLocale. For split amounts, compare explicit major/minor/currency parts or read the price node through native ARIA.':'Check the selected card in the same claimed tab. If the intended card is still loading, re-read only that scope when it is present.'};
   const result={kind:'product-offer-evidence',tabId,selector:request.selector,...sample,
+   decisionScope:{price:!partial&&verification?.comparable===true?'comparable-within-checked-fields':'unverified',
+    localAvailability:'unverified',purchase:'unverified',
+    next:'Bind the same product, variant, price, currency, terms and validity period to a specific store and stock record. A branch label or unchanged price alone is insufficient.'},
    ...(sample.state==='observed'?{state:partial?'partial':'observed',fields,prices,
     ...(purchaseContext.length?{purchaseContext}:{}),
     contentTrust:pageContentTrust108(fields.map(field=>{

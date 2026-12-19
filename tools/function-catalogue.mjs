@@ -278,6 +278,7 @@ const pageDownloadRequirement={capability:'watch.open',commands:['Page.enable'],
  omits:['download events','Blob contents','Save As UI','proof of local file completion']}};
 const isolatedRead={capability:'cdp.send',commands:['Page.getFrameTree','Page.createIsolatedWorld','Runtime.evaluate'],fallback:domReadFallback};
 const nativeRequirements={
+ 'browser.focusInfo':{capability:'legacy-connection-page'},
  'browser.representationInfo':isolatedRead,
  'browser.extractTargets':isolatedRead,
  'browser.diagnoseAction':isolatedRead,
@@ -329,9 +330,11 @@ function providerRoute(row,provider){
   meaning:requiredCapability(row.id)==='legacy-response-bridge'
    ? 'This response capture needs the legacy connection-page observer. Select a provider with that observer for this result.'
    : requirement?.capability==='legacy-connection-page'
-    ? 'Action trace ownership uses the legacy connection page. This scoped connection cannot start or stop that trace.'
+    ? 'This method needs the legacy connection page. The scoped provider does not expose it.'
     : 'This provider exposes the assigned Playwright Pages without a separate CDP session. Use an authorized CDP-capable connection for the native result.'
  }};
+ if(row.name==='diagnoseSharedCapture074')return {providerFit:{provider,state:'scoped-page-route',
+  meaning:'Diagnosis only. Generic CDP send and shared capture watches are unavailable on this provider.'}};
  if(row.name==='findTargets')return {providerFit:{provider,state:'native-route-unavailable',...scopedTargetDiscovery100()}};
  if(['pageReadiness','observeContent','continueContent','closeContentObservation','navigationStatus072','frameSummary','readFrame050','diagnoseRoutes','waitAndRead068','scrollPage','routineAction','claimScopedPopup','closeScopedPopup','readPage','release',
   'inspectDOMHazards','inspectPageSafety','preflight','observeAria','observeRetained082','readProductOffer','auditParityAccessibility'].includes(row.name))return {providerFit:{provider,state:'scoped-page-route',meaning:'Uses the selected Playwright Page. Native events, independent CDP identity and server-side effects require separate evidence.'}};
@@ -560,7 +563,7 @@ function describeCatalogueCore083(o={}){
    ...(!o.provider&&Object.hasOwn(scopedFieldRecipes069,o.recipe)?{providerSelection:'Choose the actual provider. For a scoped Chrome connection, query this recipe with provider:playwright-extension-pages.'}:{}),
    availability:'Recipes are navigation, not provider qualification or mandatory execution.'};
  }
- if(o.id){if(o.query||o.family||o.surface||o.offset!==undefined||o.limit!==undefined)throw Error('Select exact ID or filters, not both');let matches=all.filter(x=>x.id===o.id);if(!matches.length)matches=all.filter(x=>x.name===o.id&&x.id!==attachMcpSchemaId085);if(matches.length!==1)throw Error(matches.length?'Ambiguous method; use exact catalogue ID':'Unknown catalogue ID');const item=matches[0];return {kind:'function-detail',item:{...structuredClone(item),...providerRoute(item,o.provider)},...(o.minimal?{}:{depth:depthRoutes080(families[item.family],all)}),schema:item.schemaAvailable?'included':'not-available; method implementation/guide authoritative',availability:'not-probed',warning:methodWarning(item),familyBoundary:families[item.family].boundary};}
+ if(o.id){if(o.query||o.family||o.surface||o.offset!==undefined||o.limit!==undefined)throw Error('Select exact ID or filters, not both');let matches=all.filter(x=>x.id===o.id);if(!matches.length)matches=all.filter(x=>x.name===o.id&&x.id!==attachMcpSchemaId085);if(matches.length!==1)throw Object.assign(Error(matches.length?'Ambiguous method; use exact catalogue ID':'Unknown catalogue ID'),{code:matches.length?'CATALOGUE_ID_AMBIGUOUS':'CATALOGUE_ID_UNKNOWN',dispatch:'not-attempted',effectUnknown:false});const item=matches[0];return {kind:'function-detail',item:{...structuredClone(item),...providerRoute(item,o.provider)},...(o.minimal?{}:{depth:depthRoutes080(families[item.family],all)}),schema:item.schemaAvailable?'included':'not-available; method implementation/guide authoritative',availability:'not-probed',warning:methodWarning(item),familyBoundary:families[item.family].boundary};}
  const inScope=all.filter(x=>(!o.family||x.family===o.family)&&(!o.surface||matchesSurface(x,o.surface)));
  const filtered=inScope.filter(x=>!o.query||matchesQuery(o.query,`${x.id} ${x.family} ${x.guide?.split('/').at(-1)} ${x.guideId??''} ${x.guideAnchor??''} ${families[x.family].purpose} ${aliases[x.id]??''}`));
  const normalizedQuery=o.query?normalize(o.query):'';

@@ -1,3 +1,4 @@
+import {checkReadOptions} from './read-contract.mjs';
 import {projectResourceURL} from './browser-inspection.mjs';
 import {prefixUTF16,requireCodePointText} from './utf16-slice.mjs';
 import {scriptValue} from './script-data.mjs';
@@ -105,7 +106,9 @@ export async function runSelectedFrame(client,tabId,selected,request,collect,{ve
 // targetCode preserves the existing claimed-tab/native mapping. Both document checks
 // and the Playwright frame snapshot execute in the same target run.
 export const frameSummaryMethods={
- async frameSummary(tabId,{provider='playwright',includeReadTargets=false,maxFrames=includeReadTargets?16:200,ownerSelector}={}){
+ async frameSummary(tabId,options={}){
+  checkReadOptions('frameSummary',frameSummarySchemas.frameSummary,options);
+  const {provider='playwright',includeReadTargets=false,maxFrames=includeReadTargets?16:200,ownerSelector}=options;
   if(!['playwright','both'].includes(provider)||typeof includeReadTargets!=='boolean'||!natural(maxFrames,includeReadTargets?24:1000)||maxFrames===0)throw Error('Invalid frame summary options');
   if(ownerSelector!==undefined&&(provider!=='playwright'||typeof ownerSelector!=='string'||!ownerSelector.trim()||ownerSelector.length>4096))
    throw frameInputFailure('/ownerSelector','type',{},'browser.frameSummary');
@@ -167,7 +170,7 @@ export const frameSummaryMethods={
   if(!value?.before||!value.after||value.before.document!==value.after.document||value.before.url!==value.after.url)throw Error('Frame summary source document changed');
   const frames=value.frames.map(({url,transportUrlTruncated,...frame})=>({...frame,
    ...(transportUrlTruncated?{url:null,urlTruncated:true,urlState:'transport-limit'}:projectResourceURL(url))}));
-  const out={kind:'frame-summary',provider:'playwright',identity:{...projectResourceURL(value.before.url),document:value.before.document},count:value.total,frames,truncated:value.total>frames.length,coverage:{scope:'Playwright page.frames() as seen in this claimed target at collection time.',limits:'Frame content, owner-element binding, permissions, sandbox, workers and universal out-of-process coverage are not established. Parent index is null for the main frame or a parent omitted by the limit. Names and URLs are bounded; URL paths may contain secrets.',requestsMade:0}};
+  const out={kind:'frame-summary',provider:'playwright',identity:{...projectResourceURL(value.before.url),document:value.before.document},count:value.total,frames,truncated:value.total>frames.length,coverage:{maxFrames,returnedFrames:frames.length,scope:'Playwright page.frames() as seen in this claimed target at collection time.',limits:'Frame content, owner-element binding, permissions, sandbox, workers and universal out-of-process coverage are not established. Parent index is null for the main frame or a parent omitted by the limit. Names and URLs are bounded; URL paths may contain secrets.',requestsMade:0}};
   if(frames.some(frame=>frame.navigationState==='blank-document-observed'||frame.readTargetState==='sample-budget-expired'||frame.readTargetState==='unavailable'))
    out.next='A blank or unreadable child may still load. Reinspect the original tab and the exact frame owner before interpreting an empty result.';
   if(ownerSelector){

@@ -274,6 +274,11 @@ export async function nativeCommand(session,args,{root=ROOT,cwd=root,timeoutMs=3
    if(reason||code!==0||out?.isError||!out){
     const modal=observation().modal;
     const error=failure(reason||(modal?'Playwright CLI reported a blocking '+(modal.kind==='file-chooser'?'file chooser':modal.type+' dialog')+' on its current Page.':reportedError)||stderr||'native_command_failed');
+    // A provider message is a recovery hint only. Preserve dispatch uncertainty.
+    if(!modal&&!reason&&code!==0&&(reportedError??stderr.trim())==="The browser '"+session+"' is not open, please run open first"){
+     error.message='Playwright reports that this session is not open. Inspect existing state, then attach this session before use. Do not retry an uncertain operation automatically.';
+     error.diagnostic.next='Inspect the original session and operation receipts. Use attach to connect, not open.';
+    }
     if(modal)Object.assign(error,{code:modal.kind==='file-chooser'?'PLAYWRIGHT_FILE_CHOOSER_REPORTED':'PLAYWRIGHT_PAGE_DIALOG_REPORTED',
      diagnostic:{kind:'browser-modal',state:'blocked',reason:modal.type,phase:'provider-command',next:modal.next}});
     reject(error);return;

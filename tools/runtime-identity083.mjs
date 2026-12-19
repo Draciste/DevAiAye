@@ -1,4 +1,5 @@
 import path from 'node:path';
+import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 import {lstatSync,openSync,fstatSync,readSync,closeSync,realpathSync} from 'node:fs';
@@ -28,12 +29,49 @@ function selector(file,managed,portable){
   return {state:e.code==='ENOENT'?(managed?'required-selector-missing':'not-managed'):'unavailable',meaning:e.code==='ENOENT'?'No selector exists at the supported installation boundary.':'Selection metadata could not be read as a bounded valid selector; no fallback version was invented.'};
  }finally{if(fd!==undefined)closeSync(fd);}
 }
+// Compare release stamps, lock bytes and installed version metadata separately.
+// An installation can drift while an older process is still serving requests.
+function sample(file,maxBytes){
+ let fd;
+ try{
+  const pathName=path.join(root,file);
+  if(!lstatSync(pathName).isFile())return null;
+  fd=openSync(pathName,'r');
+  const stat=fstatSync(fd);
+  if(!stat.isFile()||stat.size>maxBytes)return null;
+  const bytes=Buffer.alloc(stat.size+1);
+  return readSync(fd,bytes,0,bytes.length,0)===stat.size?bytes.subarray(0,stat.size):null;
+ }catch{return null;}
+ finally{if(fd!==undefined)closeSync(fd);}
+}
+function dependencies(){
+ const revision=sample('RELEASE-REVISION',128)?.toString().trim();
+ const lock=sample('runtime/package-lock.json',4194304);
+ const digest=value=>createHash('sha256').update(value).digest('hex');
+ const observation={revision:/^[a-f0-9]{40}$/.test(revision??'')?revision:null,
+  runtimeLockSHA256:lock?digest(lock):null,installedVersionsSHA256:null,
+  scope:'Current on-disk release stamp, runtime lock bytes and direct dependency version metadata. No file verification or loaded module attestation.'};
+ try{
+  const declared=JSON.parse(sample('runtime/package.json',65536).toString()).dependencies;
+  const names=Object.keys(declared).sort();
+  if(!names.length||names.length>128)return observation;
+  const versions=[];
+  for(const name of names){
+   if(!/^(?:@[a-z0-9_-][a-z0-9_.-]*\/)?[a-z0-9_-][a-z0-9_.-]*$/.test(name))return observation;
+   const meta=JSON.parse(sample('runtime/node_modules/'+name+'/package.json',131072).toString());
+   if(meta.name!==name||typeof meta.version!=='string'||!meta.version)return observation;
+   versions.push([name,meta.version]);
+  }
+  observation.installedVersionsSHA256=digest(JSON.stringify(versions));
+ }catch{/* An absent optional installation is not an identity. */}
+ return observation;
+}
 // Deliberately on demand: no environment/config/credential dump or automatic probing.
 export function runtimeIdentity083(){
  const stable=process.env.DEVAIAYE_PREVIOUS_INSTALLATION,managed=typeof stable==='string'&&path.isAbsolute(stable);
  const portable=managed&&root===path.join(stable,'releases',version)&&process.env.DEVAIAYE_MANAGED_RELEASES_ROOT===path.dirname(root);
  const record=portable?'managed.json':'ACTIVE_RELEASE.json';
- return {kind:'runtime-identity083',running:{version,sourceRoot:root},selection:{...selector(path.join(managed?stable:root,record),managed,portable),record,checkedAt:new Date().toISOString(),basis:'Current on-disk selector structure only. Starting a process also validates selected sibling files.'},lifetime:'Running version and source root are fixed for this loaded module graph. A changed selector applies to future processes; no hot reload or retained-result migration.',scope:'Local installation identity only; no browser contact, permission check, environment dump or model call.'};
+ return {kind:'runtime-identity083',running:{version,sourceRoot:root},build:dependencies(),selection:{...selector(path.join(managed?stable:root,record),managed,portable),record,checkedAt:new Date().toISOString(),basis:'Current on-disk selector structure only. Starting a process also validates selected sibling files.'},lifetime:'Running version and source root are fixed for this loaded module graph. A changed selector applies to future processes; no hot reload or retained-result migration.',scope:'Local installation identity only; no browser contact, permission check, environment dump or model call.'};
 }
 
 // Check only the trusted sibling loader. An installation hint grants no authority

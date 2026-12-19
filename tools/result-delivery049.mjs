@@ -63,7 +63,7 @@ export function createResultDelivery({maxItemBytes=16*1024*1024,maxTotalBytes=32
   let first=Infinity;for(const v of entries.values())first=Math.min(first,v.expires);
   if(first!==Infinity){expiryTimer=setTimeout(()=>{prune();scheduleExpiry();},Math.min(2147483647,Math.max(1,first-now())));expiryTimer.unref();}
  };
- const get=handle=>{prune();const v=entries.get(handle);if(!v)throw Error('Result unavailable: unknown, released, expired, or MCP process restarted');return v;};
+ const get=handle=>{prune();const v=entries.get(handle);if(!v)throw Object.assign(Error('Result unavailable: unknown, released, expired, or MCP process restarted. Check the original receipt before any new action.'),{code:'RETAINED_RESULT_UNAVAILABLE'});return v;};
  const provenance=(handle,v)=>({handle,sourceBytes:v.bytes,sourceSha256:v.sha256,expiresAt:new Date(v.expires).toISOString(),limits:v.limits,source:'immutable retained result; no new browser observation'});
  const safe=(v,k)=>dataProperty066(v,k);
  const recoveryStep=row=>{
@@ -155,7 +155,7 @@ export function createResultDelivery({maxItemBytes=16*1024*1024,maxTotalBytes=32
    if(release===true&&(Object.hasOwn(request,'offset')||Object.hasOwn(request,'maxChars')))
     throw Error('Read a result page or release the result in a separate request');
    prune();if(typeof handle!=='string'||!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(maxChars)||maxChars<2||maxChars>16384||typeof release!=='boolean')throw Error('Invalid result request');
-   const v=entries.get(handle);if(!v)throw Error('Result unavailable: unknown, released, expired, or MCP process restarted');
+   const v=entries.get(handle);if(!v)throw Object.assign(Error('Result unavailable: unknown, released, expired, or MCP process restarted. Check the original receipt before any new action.'),{code:'RETAINED_RESULT_UNAVAILABLE'});
    if(release){remove(handle);scheduleExpiry();return {state:'released',handle};}
    if(offset>v.text.length)throw Error('Offset outside result');
    if(splitsSurrogatePair(v.text,offset))throw Error('Offset splits Unicode surrogate pair');
