@@ -218,7 +218,7 @@ test('Chrome compares clipping with hit tests, shadow recovery, live references 
  assert.equal((await read('output')).text,'approved');
  await assert.rejects(click('ready'),failed);
  assert.equal((await read('output')).text,'ready');
- assert.equal((await click('not approved','exact')).verificationScope.textMatch,'substring-preserving-whitespace');
+ await assert.rejects(click('not approved','exact'),{code:'ACTION_POSTCONDITION_NOT_OBSERVED'});
  await assert.rejects(click('not approved'),failed);
  assert.equal(await page.evaluate(()=>globalThis.total),5);
 });

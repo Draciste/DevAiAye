@@ -67,6 +67,29 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
   return createsBlock?null:pending;
  };
  const nextContext=(pending,style)=>pending||(['fixed','absolute'].includes(style.position)&&style.display!=='contents'?style.position:null);
+ // This code must serialize independently in both page entry points.
+ const readableInk=(range,owner)=>Array.from(range.getClientRects()).some(r=>{
+  if(!(r.width>0&&r.height>0))return false;
+  let left=r.left,right=r.right,top=r.top,bottom=r.bottom,pending=null;
+  for(let n=owner;n;n=parent(n)){
+   if(n.nodeType!==1)continue;
+   const s=getComputedStyle(n);
+   pending=clipContext(pending,s);
+   if(/opacity\(0(?:\.0+)?%?\)/u.test(s.filter)||s.maskImage&&s.maskImage!=='none')return false;
+   if(!pending&&s.display!=='contents'&&s.display!=='inline'&&n!==document.documentElement){
+    const cuts=v=>['hidden','clip','scroll','auto'].includes(v);
+    const x=cuts(s.overflowX),y=cuts(s.overflowY);
+    if(x||y){
+     const b=n.getBoundingClientRect();
+     if(x){left=Math.max(left,b.left);right=Math.min(right,b.right);}
+     if(y){top=Math.max(top,b.top);bottom=Math.min(bottom,b.bottom);}
+     if(left>=right||top>=bottom)return false;
+    }
+   }
+   pending=nextContext(pending,s);
+  }
+  return true;
+ });
  const clippedAxis=(n,s)=>s.display!=='contents'&&
   (['hidden','clip'].includes(s.overflowX)&&n.getBoundingClientRect().width===0||
    ['hidden','clip'].includes(s.overflowY)&&n.getBoundingClientRect().height===0);
@@ -516,16 +539,20 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
   }
   for(let c=n.firstChild;c;c=c.nextSibling)yield c;
  }
- let node=root,openShadowHosts=0;
+ let node=root,openShadowHosts=0,sampledFrames=0,sampledControls=0;
  while(node){
   if(composed){
    if(seen.has(node)){truncated=true;endReason='composed-repeat';break;}
    seen.add(node);
   }
   if(visited>=maxNodes){truncated=true;endReason='maxNodes';break;}visited++;
-  const omitted=skip(node)||(visibility==='css-visible'&&(node.nodeType===1&&!rendered(node,true)||
+  const omitted=skip(node)||!!(exclude.length&&node.assignedSlot&&excludedAncestor(node))||(visibility==='css-visible'&&(node.nodeType===1&&!rendered(node,true)||
    node.nodeType===3&&node.parentElement?.tagName==='DETAILS'&&!node.parentElement.open));
-  if(!composed&&!omitted&&node.nodeType===1&&node.shadowRoot)openShadowHosts++;
+  if(!omitted&&node.nodeType===1){
+   if(!composed&&node.shadowRoot)openShadowHosts++;
+   if(/^(IFRAME|FRAME)$/.test(node.tagName))sampledFrames++;
+   if(/^(INPUT|SELECT|BUTTON|TEXTAREA)$/.test(node.tagName))sampledControls++;
+  }
   if(visualInventory&&!omitted&&node.nodeType===1&&visualTag.test(node.localName)&&(!visualTypes||visualTypes.includes(node.localName))){
    const visible=layoutVisible(node);
    if(visibility==='dom'||visible){
@@ -553,7 +580,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
    let visible=visibility==='dom'||layoutVisible(p);
    if(visible&&visibility==='css-visible'&&typeof document.createRange==='function'){
     const range=document.createRange();range.selectNodeContents(node);
-    visible=Array.from(range.getClientRects()).some(r=>r.width>0&&r.height>0);range.detach?.();
+    visible=readableInk(range,parent(node)??p);range.detach?.();
    }
    if(!p?.closest('input,textarea,select,option')&&visible){
     let raw=node.nodeValue;
@@ -734,7 +761,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
    let n=ref,parts=[],complete=true;
    while(n){
     if(contextNodes>=maxContextNodes){contextTruncated=true;complete=false;break;}contextNodes++;
-    const omitted=skip(n);
+    const omitted=skip(n)||!!(exclude.length&&excludedAncestor(n));
     if(!omitted&&n.nodeType===3&&!n.parentElement?.closest('input,textarea,select,option')){
      const part=bounded(n.nodeValue);if(part)parts.push(part);
      if(contextTruncated&&contextChars===maxContextChars){complete=false;break;}
@@ -838,6 +865,8 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
  const noSubstantiveText=text.length>0&&/^[\s\p{Default_Ignorable_Code_Point}]+$/u.test(text);
  return {identity:sourceIdentity,...(httpStatus!==undefined?{navigationTiming:{status:httpStatus,source:'current-document-navigation-timing'}}:{}),text,...textSegmentResult,...(noSubstantiveText?{textSignal:'whitespace-or-default-ignorable-only'}:{}),...grid,...pagination,...inventory,...(listbox?{listboxOptions:optionRows,listboxActiveReference:activeReference,...(activeOption?{activeOption}:{})}:{}),...(widget?{widget}:{}),items,...(relatedContext?{relatedContext:context}:{}),coverage:{visited,
   ...(openShadowHosts?{openShadowHosts}:{}),
+  ...(!text||noSubstantiveText?{emptyScope:{sampledFrames,sampledControls,openShadowHosts,scope:'visited non-excluded nodes only',absenceProven:false,
+   next:openShadowHosts?'readPage composed:true':sampledFrames?'frameSummary':sampledControls?'semanticControls':'check scope and readiness'}}:{}),
   ...(visibility==='css-visible'&&(!text||noSubstantiveText)?{emptyTextHint:openShadowHosts?'Open shadow roots were outside this sample. Compare the same scope using composed:true.':'No text in this CSS sample. Check the same scope using controlCandidates, frames, or visibility dom. DOM text can be hidden.'}:{}),
   ...(!composed&&!gridPage&&!['OPTION','SELECT'].includes(root.tagName)&&!text.trim()?{readHint:'Empty light DOM scope. Check the same document with composed:true or inspect frameSummary.'}:{}),
   ...(gridPage||textOmitted||endReason!=='end-of-scope'||root.tagName==='OPTION'||root.tagName==='SELECT'?{absenceUnverified:true}:{}),
@@ -891,6 +920,29 @@ export function visibleTextPredicate(root,needle,mode){
   return createsBlock?null:pending;
  };
  const nextContext=(pending,style)=>pending||(['fixed','absolute'].includes(style.position)&&style.display!=='contents'?style.position:null);
+ // This code must serialize independently in both page entry points.
+ const readableInk=(range,owner)=>Array.from(range.getClientRects()).some(r=>{
+  if(!(r.width>0&&r.height>0))return false;
+  let left=r.left,right=r.right,top=r.top,bottom=r.bottom,pending=null;
+  for(let n=owner;n;n=parent(n)){
+   if(n.nodeType!==1)continue;
+   const s=getComputedStyle(n);
+   pending=clipContext(pending,s);
+   if(/opacity\(0(?:\.0+)?%?\)/u.test(s.filter)||s.maskImage&&s.maskImage!=='none')return false;
+   if(!pending&&s.display!=='contents'&&s.display!=='inline'&&n!==document.documentElement){
+    const cuts=v=>['hidden','clip','scroll','auto'].includes(v);
+    const x=cuts(s.overflowX),y=cuts(s.overflowY);
+    if(x||y){
+     const b=n.getBoundingClientRect();
+     if(x){left=Math.max(left,b.left);right=Math.min(right,b.right);}
+     if(y){top=Math.max(top,b.top);bottom=Math.min(bottom,b.bottom);}
+     if(left>=right||top>=bottom)return false;
+    }
+   }
+   pending=nextContext(pending,s);
+  }
+  return true;
+ });
  const clippedAxis=(n,s)=>s.display!=='contents'&&
   (['hidden','clip'].includes(s.overflowX)&&n.getBoundingClientRect().width===0||
    ['hidden','clip'].includes(s.overflowY)&&n.getBoundingClientRect().height===0);
@@ -942,7 +994,7 @@ export function visibleTextPredicate(root,needle,mode){
    const owner=node.assignedSlot||node.parentElement||node.parentNode?.host||root;
    const style=getComputedStyle(owner);let rendered=unhidden(owner)&&style.visibility!=='hidden'&&style.visibility!=='collapse';
    if(rendered&&style.contentVisibility==='auto'){rendered=false;uncertain=true;}
-   if(typeof document.createRange==='function'){const range=document.createRange();range.selectNodeContents(node);rendered=rendered&&Array.from(range.getClientRects()).some(r=>r.width>0&&r.height>0);range.detach?.();}
+   if(typeof document.createRange==='function'){const range=document.createRange();range.selectNodeContents(node);rendered=rendered&&readableInk(range,owner);range.detach?.();}
    if(!rendered&&!equals)tail='';
    if(rendered){
     if(equals&&node.nodeValue?.trim()&&(/^(?:rgba\(.*,\s*0\)|transparent)$/iu.test(style.color)||style.textDecorationLine?.includes('line-through')))

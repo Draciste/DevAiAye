@@ -24,7 +24,7 @@ import {openResponse072} from './open-response072.mjs';
 import {downloadHandoff072,pdfHandoff072} from './navigation-assessment072.mjs';
 import {googleChrome071Methods,cleanupVitals071} from './googlechrome071.mjs';
 import {fieldDownload069Methods} from './browser-field-download069.mjs';
-import {closureEvidence070,ownedLifecycle070Methods} from './owned-lifecycle070.mjs';
+import {closureEvidence070,normalizeClosure,ownedLifecycle070Methods} from './owned-lifecycle070.mjs';
 import {request069Methods} from './browser-request069.mjs';
 import {readBoundedJSON} from './bounded-json.mjs';
 import {createRequire} from 'node:module';
@@ -368,7 +368,10 @@ export class BrowserAccess {
   throw Object.assign(Error('Attachment does not identify a ready provider. Inspect the original session.'),{code:'ATTACH_RECOVERY_REQUIRED',dispatch:'not-attempted',effectUnknown:false});
  }
  async pageProviderCall092(action,binding,options={},transport){
-  const request={...options,action,binding};
+  const extension=this.env?.DEVAIAYE_TAB_WITNESS_ID;
+  const witness=['tab.create','tab.closeCreated'].includes(action)&&/^[a-p]{32}$/.test(extension??'')
+   ?{extension,challenge:randomUUID().replaceAll('-',''),marker:randomUUID()}:null;
+  const request={...options,action,binding,...(witness?{witness}:{})};
   const r=await this.run(`async page=>(${extensionPageProvider092.toString()})(page,${scriptValue(request, json)},(${prefixUTF16.toString()}))`,transport);
   if(!r?.ok){
    const notAttempted=r?.error?.attempted===false;
@@ -387,7 +390,7 @@ export class BrowserAccess {
     }};
    }
   }
-  return r.result;
+  return ['tab.closeCreated','tab.verifyCreatedClosed'].includes(action)?normalizeClosure(r.result,true):r.result;
  }
  async info({allowMissingConnectionPage=false}={}){
   const binding=await this.pageProviderBinding092();
@@ -484,6 +487,7 @@ export class BrowserAccess {
      await this.#recordAttachment(attempt);
      return {...info,...(attempt.pageBinding?{providerLimits:{
       backgroundTabCreation:false,nativeTabAndGroupVerification:false,
+      pairedTabObservation:/^[a-p]{32}$/.test(this.env?.DEVAIAYE_TAB_WITNESS_ID??'')?'configured-not-yet-paired':'off',
       sessionAdvice:'Shared Chrome profile and transport. Concurrent sessions can contend. Reconcile an uncertain outcome in its original session before using a serial follow-up.'
      }}:{}),releaseStatus:await connectionReleaseStatus083()};
     }catch(e){
@@ -731,7 +735,7 @@ export class BrowserAccess {
   try{created=await this.bridgeCall('tab.create',{creationId:id,background,expectedConnectionDocument:before.connectionDocument});}catch(e){if(['not-attempted','not-dispatched'].includes(e.dispatch)||['CREATION_LIMIT','ENROLLMENT_UNAVAILABLE','PROVIDER_CAPABILITY_UNAVAILABLE'].includes(e.code)){e.dispatch='not-attempted';e.effectUnknown=false;e.creationId=id;e.creationDispatch='not-attempted';e.navigationDispatch='not-attempted';await persistOpenReceipt(receiptPath,{...prepared,state:'not-dispatched',creationDispatch:'not-attempted',navigationDispatch:'not-attempted'}).catch(()=>{});throw e;}creationError=e;try{created=await this.bridgeCall('tab.creation',{creationId:id,expectedConnectionDocument:before.connectionDocument});}catch{}}
   if(!Number.isSafeInteger(created?.tabId)){const e=new Error('Created-tab identity unknown; no automatic create retry.');e.code='CREATED_IDENTITY_UNKNOWN';e.creationId=id;e.creationDispatch='attempted-effect-unknown';e.navigationDispatch='not-attempted';e.effectUnknown=true;e.cause=creationError;throw e;}
   if(created.reused&&!creationError)throw Object.assign(Error('Creation already exists; reconcile its original navigation and lease.'),{code:'OPEN_RECONCILE_REQUIRED',tabId:created.tabId,creationId:id,creationState:created.state,creationDispatch:'command-completed',navigationDispatch:'not-attempted',navigation:'prior-effect-unknown',currentDispatch:'none'});
-  const lease={tabId:created.tabId,owned:true,creationId:id,connectionDocument:before.connectionDocument,claimedAt:now(),claimGeneration:randomUUID(),enrolled:created.state==='enrolled'};this.leases.set(lease.tabId,lease);let leasePersistence='failed';
+  const lease={tabId:created.tabId,owned:true,creationId:id,connectionDocument:before.connectionDocument,claimedAt:now(),claimGeneration:randomUUID(),enrolled:created.state==='enrolled',...(created.tabWitness?{tabWitness:created.tabWitness}:{})};this.leases.set(lease.tabId,lease);let leasePersistence='failed';
   try{await this.persistLeases();leasePersistence='saved';const enrolled={...prepared,tabId:lease.tabId,state:created.state};await persistOpenReceipt(receiptPath,enrolled);await persistOpenReceipt(lastOpen,enrolled).catch(()=>this.warn('Last-open hint unavailable; per-creation evidence was saved.'));}
   catch(cause){
    lease.navigationNotAttempted=true;
@@ -1225,6 +1229,7 @@ export class BrowserAccess {
    e.effectUnknown??=!notDispatched||!!priorClose;
    throw e;
   }
+  r=normalizeClosure(r);
   if(priorClose&&['kept-open','present-after-external-dialog'].includes(r?.closePhase)&&r.retryAllowed===true&&r.creationId===creationId&&r.verification?.tabId===tabId&&r.verification.state==='present'){
    guard.check();delete lease.closeReconciliationPending;
    try{await this.persistLeases();}catch(e){lease.closeReconciliationPending=true;throw e;}
@@ -1235,7 +1240,7 @@ export class BrowserAccess {
   }
   if(priorClose&&r?.reconciled&&r.closed===false){
    guard.check();
-   return closureEvidence070({...r,leasePersistence:'retained'},{tabId,creationId,scoped:r.verification?.scope?.startsWith('Playwright Page')===true});
+   return closureEvidence070({...r,leasePersistence:'retained'},{tabId,creationId});
   }
   if(!priorClose&&r?.closed===false&&r.closePhase&&r.verification?.tabId===tabId){
    guard.check();
@@ -1252,14 +1257,18 @@ export class BrowserAccess {
    });
   }
   const verified=['absent-observed','page-closure-observed'].includes(verificationState);
-  const receipt={tabId,creationId:creationId??null,closeRequest:'accepted',verificationState:verificationState??(verifyAbsent?'unknown':'not-requested')};
+  const receipt={tabId,creationId:creationId??null,closeRequest:r?.closeRequest??'accepted',verificationState:verificationState??(verifyAbsent?'unknown':'not-requested')};
   try{guard.check();if(lease.creationId!==creationId)throw Error('Original creation changed');}
   catch{throw Object.assign(Error('The original close command returned after the claim changed. Inspect the original creation before any repeat.'),{code:'OWNED_CLOSE_CLAIM_CHANGED',phase:'claim-postcheck',dispatch:'command-completed',effectUnknown:!verified,tabId,ownedCloseReceipt:{...receipt,leasePersistence:'unchanged'}});}
   if(verifyAbsent&&!verified){
    await retainClose();
-   return closureEvidence070({...r,verification:r.verification??{state:'unknown'},leasePersistence:'retained'},{tabId,creationId,
-    scoped:r.nativeTabClosure==='unverified'||r.verification?.scope?.startsWith('Playwright Page')===true});
+   return closureEvidence070({...r,verification:r.verification??{state:'unknown'},leasePersistence:'retained'},{tabId,creationId});
   }
+  if(r?.tabWitness&&(!lease.tabWitness||lease.tabWitness.nativeTabId!==r.tabWitness.nativeTabId))
+   r={...r,tabWitness:{state:'unverified',reason:'binding-mismatch'}};
+  const pairedNativeTabId=lease.tabWitness?.state==='paired'?lease.tabWitness.nativeTabId:undefined;
+  const outcome=closureEvidence070(r||{closed:true},{tabId,creationId,pairedNativeTabId});
+  const witnessConfirmed=r?.tabWitness?.state==='removed'&&!outcome.nativeReconciliationRequired;
   this.leases.delete(tabId);
   try{await this.persistLeases();}
   catch(cause){
@@ -1271,13 +1280,13 @@ export class BrowserAccess {
    try{
     const open=await readBoundedJSON(file,{maxBytes:8192,maxNodes:64,maxDepth:4});
     if(open.id===creationId&&open.connectionDocument===lease.connectionDocument&&(open.tabId==null||open.tabId===tabId))
-     await persistOpenReceipt(file,{...open,tabId,closureVerification:verificationState,
+     await persistOpenReceipt(file,{...open,tabId,closureVerification:witnessConfirmed?'absent-observed':verificationState,closureObservedAtUTC:now(),
+      ...(witnessConfirmed?{closureBasis:'paired-tab-witness'}:{}),
       ...(r?.closeRequest==='already-closed'?{providerCloseDispatch:'not-dispatched-page-already-closed'}:{}),
       ...(lease.navigationNotAttempted?{state:'closed-verified',verification:verificationState,navigationDispatch:'not-attempted'}:{})});
    }catch{this.warn?.('The closure is verified. Per-creation receipt reconciliation remains available on the original connection.');}
   }
-  return closureEvidence070(r||{closed:true},{tabId,creationId,
-   scoped:r?.nativeTabClosure==='unverified'||r?.verification?.scope?.startsWith('Playwright Page')===true});
+  return outcome;
  }
  async #ownedTabsForDetach(attempt){
   const document=attempt.connectionDocument??attempt.pageBinding;
@@ -1313,7 +1322,8 @@ export class BrowserAccess {
    const local=accounted.get(creationId);
    if(local&&!local.navigationNotAttempted)continue;
    const record=await readBoundedJSON(path.join(this.dir,name),{maxBytes:8192,maxNodes:64,maxDepth:4});
-   const prior=record?.closureVerification??(record?.state==='closed-verified'?record.verification:null);
+   const saved=record?.closureVerification??(record?.state==='closed-verified'?record.verification:null);
+   const prior=attempt.pageBinding&&saved==='absent-observed'&&record.closureBasis!=='paired-tab-witness'?'page-closure-observed':saved;
    if(!local&&record?.connectionDocument===document&&record.id===creationId&&Number.isSafeInteger(record.tabId)&&
       ['absent-observed','page-closure-observed'].includes(prior)){
     ownedTabs.priorObservedClosures??={nativeAbsentObserved:0,providerPageClosureOnly:0};
@@ -1330,7 +1340,7 @@ export class BrowserAccess {
      const matches=known?.creationId===creationId&&known.connectionDocument===document&&Number.isSafeInteger(known.tabId)&&known.tabId>=0&&
       (record.tabId==null||record.tabId===known.tabId)&&(!local||known.tabId===local.tabId);
      if(matches&&known.state==='closed'){
-      const checked=await this.bridgeCall('tab.verifyCreatedClosed',expected),v=checked?.verification;
+      const checked=normalizeClosure(await this.bridgeCall('tab.verifyCreatedClosed',expected),!!attempt.pageBinding),v=checked?.verification;
       if(checked?.creationId===creationId&&v?.tabId===known.tabId&&['absent-observed','page-closure-observed'].includes(v.state)&&await registered()){
        if(local){
         // Keep the existing lease until closeOwned verifies the exact closure and commits its removal.
@@ -1395,7 +1405,7 @@ export class BrowserAccess {
    const nativeUnverifiedCreations=[];let skippedProviderCloses=0;
    const rememberNativeUnverified=(tabId,creationId,providerCloseDispatch)=>{
     if(providerCloseDispatch==='not-dispatched-page-already-closed')skippedProviderCloses++;
-    if(nativeUnverifiedCreations.length<16)nativeUnverifiedCreations.push({tabId,creationId,
+    if(nativeUnverifiedCreations.length<128)nativeUnverifiedCreations.push({tabId,creationId,
      ...(providerCloseDispatch==='not-dispatched-page-already-closed'?{providerCloseDispatch}:{})});
    };
    try{
@@ -1412,7 +1422,7 @@ export class BrowserAccess {
       const closed=await this.closeOwned(lease.tabId,{verifyAbsent:true});
       if(['absent-observed','page-closure-observed'].includes(closed?.verification?.state)){
        ownedTabs.observedClosed++;
-       if(closed.verification.state==='absent-observed')ownedTabs.nativeAbsentObserved++;
+       if(closed.nativeCleanupState==='absent-observed'&&!closed.nativeReconciliationRequired)ownedTabs.nativeAbsentObserved++;
        else {ownedTabs.providerPageClosureOnly++;rememberNativeUnverified(lease.tabId,lease.creationId,closed.closureEvidence?.providerCloseDispatch);}
        current=await lookup();
        continue;
@@ -1513,15 +1523,17 @@ export class BrowserAccess {
    const bridgeUnresolved=!['not-applicable-page-provider','completed'].includes(cleanup.bridgeCleanup);
    const welcomeUnresolved=!attempt.pageBinding&&cleanup.welcome?.state!=='not-owned-no-close'&&cleanup.welcome?.verifiedClosed!==true;
    const nativeUnverified=ownedTabs.providerPageClosureOnly+(ownedTabs.priorObservedClosures?.providerPageClosureOnly??0);
-   const nativeCleanup={state:nativeUnverified?'unverified':ownedTabs.nativeAbsentObserved||ownedTabs.priorObservedClosures?.nativeAbsentObserved?'observed-for-recorded-closures':'not-observed',
+   const nativeCleanup={reportedAtUTC:now(),automaticReplay:false,groupState:'unverified',state:nativeUnverified?'unverified':ownedTabs.nativeAbsentObserved||ownedTabs.priorObservedClosures?.nativeAbsentObserved?'observed-for-recorded-closures':'not-observed',
     providerPageClosureWithoutNativeProof:nativeUnverified,skippedProviderCloses,
-    ...(nativeUnverified?{creations:nativeUnverifiedCreations,truncated:nativeUnverified>nativeUnverifiedCreations.length,
-     next:'Resolve the recorded creations in an independent authorized native inventory, or request manual cleanup. A matching title or URL does not identify a tab. No native close was dispatched by this cleanup path.'}:{}),
+    ...(nativeUnverified?{creations:nativeUnverifiedCreations.slice(0,16),truncated:nativeUnverified>16,
+     ...(nativeUnverified>16?{additionalPages:Array.from({length:Math.ceil(nativeUnverifiedCreations.length/16)-1},(_,i)=>nativeUnverifiedCreations.slice(16*(i+1),16*(i+2))),
+      inventoryComplete:nativeUnverified===nativeUnverifiedCreations.length}:{}),
+     next:'Resolve the recorded creations in an independent authorized native inventory, or request manual cleanup. A matching title or URL does not identify a tab. For these Page-only receipts, skippedProviderCloses counts missing Pages. Other provider calls do not prove native removal.'}:{}),
     meaning:'The complete flag describes transport detach and provider cleanup. Native tab and group removal have separate evidence.'};
    const detachment={provider:daemon,originalAttachmentReady:attempt.state==='ready',bootstrap,bridgeCleanup:cleanup.bridgeCleanup??null,claimPersistence:claimPersistence.state,ownedTabs,groupCleanup,nativeCleanup,componentCleanup:cleanup.componentCleanup??[],
     complete:!cleanup.componentCleanup?.length&&attempt.state==='ready'&&claimPersistence.state!=='unavailable'&&!bridgeUnresolved&&!welcomeUnresolved&&!['close-pending','cleanup-unverified','initial-page-unverified','ownership-unverified'].includes(bootstrap?.state)};
    try{await this.#recordAttachment({...attempt,state:'disconnected',phase:'transport-detach',detachment});}catch{attachmentPersistence={state:'unavailable'};}
-   return {sessionDetached:result?.status==='detached'||result?.status==='not-attached',nativeCleanupState:nativeCleanup.state,nativeReconciliationRequired:nativeUnverified>0,
+   return {resolution:nativeUnverified?'native-reconciliation-required':'inspect-detachment',sessionDetached:result?.status==='detached'||result?.status==='not-attached',nativeCleanupState:nativeCleanup.state,nativeReconciliationRequired:nativeUnverified>0,
      ...(nativeUnverified?{next:nativeCleanup.next}:{}),...cleanup,result,claimPersistence,attachmentPersistence,ownedTabs,groupCleanup,nativeCleanup,detachment,kind:'connection-recovery077',complete:detachment.complete&&attachmentPersistence.state==='saved',daemon};
    } finally { await flight.release().catch(e=>this.warn('Tab lifecycle single-flight cleanup failed: '+e.code)); }
   });

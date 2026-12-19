@@ -12,11 +12,11 @@ test('distributed manifests agree and referenced release files exist', () => {
   const release = read('RELEASE.json');
   const packageInfo = read('package.json');
   const lock = read('runtime/package-lock.json');
-  for (const manifest of [packageInfo, read('runtime/package.json'), lock, lock.packages['']]) {
+  for (const manifest of [packageInfo, read('tools/tab-witness/manifest.json'), read('runtime/package.json'), lock, lock.packages['']]) {
     assert.equal(manifest.version, release.version);
   }
   for (const path of [release.entry, release.library, release.vendorPins, release.verification,
-    release.changes, ...Object.values(packageInfo.bin)]) {
+    release.changes, 'tools/tab-witness/witness.js', ...Object.values(packageInfo.bin)]) {
     assert.equal(statSync(new URL(path, root)).isFile(), true, path);
   }
 });

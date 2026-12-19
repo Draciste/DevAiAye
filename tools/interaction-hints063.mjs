@@ -32,7 +32,7 @@ export function interactionHints063(el,access){
  const menuControl=['menu','true'].includes(attr(el,'aria-haspopup'))||related.some(r=>r.relation==='aria-controls'&&r.role==='menu');
  const inlineHoverHandler=['onmouseenter','onmouseover','onpointerenter','onpointerover'].some(name=>has(el,name));
  const type=tag==='input'?String(el.type).toLowerCase():null,role=attr(el,'role');
- const readOnly=el.readOnly===true||attr(el,'aria-readonly')==='true',disabled=el.disabled===true||attr(el,'aria-disabled')==='true';
+ const readOnly=el.readOnly===true||attr(el,'aria-readonly')?.trim().toLowerCase()==='true',disabled=el.disabled===true||attr(el,'aria-disabled')?.trim().toLowerCase()==='true';
  const fillable=(tag==='input'&&['text','email','number','password','search','tel','url','date','time','datetime-local','month','week','range'].includes(type))||tag==='textarea'||prop(el,'isContentEditable')===true||['textbox','searchbox','spinbutton'].includes(role);
  const toggle=type==='checkbox'||type==='radio'||['switch','checkbox','radio'].includes(role),ariaChecked=attr(el,'aria-checked');
  const visualLabelHints=[];

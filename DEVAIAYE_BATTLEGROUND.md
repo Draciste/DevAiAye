@@ -1299,3 +1299,66 @@ stand-in for a clock, browser event or native API, including in disposable runs.
   cents, and zero reservations with ten. Check the next step and count actual
   dispatches. Replay the same grid with a substituted row key and changed
   extraction definition.
+
+## When the command succeeds but the task may not · 2026-12-19
+
+Inquisitor retest of the merged 0.5.53 observations from Inquisitor,
+AnArcheolog, Axiom and Auto. DevAiAye 0.5.54 on Windows 11 Pro 26H2
+build 26300.10253, Chrome 159.0.8154.113. **MCP** used the installed
+Playwright extension connection. **Isolated** used BrowserAccess with a
+direct Playwright test adapter in disposable Chrome. That route checks
+the page logic and does not qualify the extension transport. Existing
+entries named below keep their original URLs. Treat timings, prices,
+labels, branch identities and counts as observations that may change.
+
+| Starting point and route | Experiment and observed result | What to verify on replay |
+| --- | --- | --- |
+| [Example Domain](https://example.com/) and Photopea · MCP | In two fresh owned tabs, capture A with `focusTarget`, repeat on A without requesting focus, capture B with focus, then capture A without it. Reverse direction. The four cross-tab attempts without focus timed out at 7.5 or 15 s even with `hasFocus:true`. All eight explicitly focused and both consecutive same-tab controls produced PNGs. | Use blank documents. Check phase, target, file and actual image. If permitted, request focus on the original tab and retry only capture. Do not infer a blocking dialog or discard work. |
+| Google Patents US7657849B2 · MCP | On the same document, cross explicit `body` vs default scope with `css-visible` vs default visibility. Limit to 20,000 nodes and 26,000 characters, then repeat in reverse. The first explicit visible read timed out with one match. Seven later reads returned truncated text, only three containing the publication number. | Distinguish evaluation timeout, missing scope and missing evidence in a truncated result. Record the original query before changing scope. |
+| [IPR Prague 3D](https://app.iprpraha.cz/apl/app/model3d/) · isolated and ČÚZK Archiv · both | IPR initially had no text, then exposed controls after settling. On ČÚZK a repeated visible light-tree read was still empty while the composed tree exposed navigation. | Keep document and scope fixed. Vary time and tree traversal separately. Check a real control. Neither result alone proves a canvas is readable. |
+| [Leaflet quick start](https://leafletjs.com/examples/quick-start/example.html) · isolated | One zoom changed several tile URLs from level 13 to 14. A single map container containing matching tiles gave a unique postcondition. | Compare the tile level before and after. Many tiles can corroborate one action. Do not click again to compensate for a non-unique proof selector. |
+| [W3C editable combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-autocomplete-list/) · isolated | A fill wrote `Al` while the list stayed collapsed. Requiring expansion caught it. A separate keyboard control from an empty field opened the list and selected Alabama. | Observe value, expansion, active option and committed choice separately. Contrast the W3C select-only listbox with a native Selenium select. Do not append the same text twice. |
+| [Kupi flyer](https://www.kupi.cz/letak/kaufland-letak-spotrebni-zbozi-63) · isolated | In separate visits the same “platí pro 150 poboček” link led to Praha–Libeň and [Brno–Ponava](https://www.kupi.cz/obchod/kaufland/kaufland-brno-ponava). Each destination matched its own pre-click link. | Record the current locality and href just before choosing. Check the destination branch, product, amount and period separately. An expired flyer needs a fresh equivalent. A different default city does not establish a misclick. |
+| [ECB daily XML](https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml) · isolated and W3C dummy PDF · both | XML triggered a download while the previous document remained. The PDF viewer did not supply the PDF text. The original bytes agreed across independent download paths. | Check the response, resulting document, download and parsed content separately. Use the same response window for moving data. Correlate uncertain opens with their creation receipts before cleanup. Check native closure independently as described below. |
+| [W3C before page](https://www.w3.org/WAI/demos/bad/before/home.html) · MCP | Three budgets returned completed axe runs with seven violations and one incomplete result each. | Check incomplete entries, included frames and omissions before reporting coverage. Do not require fixed counts on a changing page. |
+
+### Disposable controls paired with these visits
+
+- **Late and invisible results.** Count clicks. Delay a change beyond the
+  observation window and contrast a page that never changes. Read the
+  same object before deciding to retry. Repeat with `approved` and
+  `not approved`, an unchanged pre-existing success, and a result clipped
+  inside a 12 px parent. Compare full-string equality with substring
+  matching and the painted result with the DOM.
+- **Forms and cursors.** Start with 2024-02-29 and try 2023-02-29.
+  A completed input command left an empty string. Check the final value.
+  Disable an ancestor fieldset after page one of the options, then compare
+  the first legend exemption and a replaced select. Verify both the next
+  cursor and effective availability before trusting the list.
+- **Prices and stock.** Insert U+200B or U+2060 inside `Doprava` before
+  a shipping amount. Compare the plain label, a real current price and
+  German `Streichpreis`. Set stock to four with a second explicit count
+  of zero available. The tested reader accepted conflicting evidence.
+  Require a resolved quantity for the intended variant and branch.
+- **Response and transfer.** Serve a 403 with and without a body and
+  a 200 with the same refusal text. Only the empty 403 caused uncertain
+  navigation here. Transfer 32,768 identical bytes with 16 and 64 KiB
+  caps in both orders. At 2.5 s the smaller cap twice yielded all bytes
+  without EOF. At 8 s both passed. Check the final read, publication
+  and byte equality. Do not relax the integrity check to beat a timeout.
+
+### PDF viewer handoff and native cleanup
+
+- **MCP with an independent Chrome inventory.** Start with no matching
+  tabs. Use the same fresh, non-sensitive URL fragment on Example Domain
+  and the W3C dummy PDF in separate task-owned tabs. Record the original
+  browser, creation receipt and identity. Inspect, close each owned page
+  with `verifyAbsent` and detach. Compare the native tab and group
+  inventory with the baseline. Do not equate transport loss with closure.
+- In this run the HTML control disappeared. The PDF returned
+  `OPEN_NAVIGATION_UNCERTAIN` with HTTP 200. Its `closeOwned` result
+  included `closed: true` and `nativeCleanupState: unverified`. Chrome
+  still showed the uniquely marked PDF after detach. Independent cleanup
+  removed it. A provider page can be gone while the viewer survives.
+  If ownership of a successor is uncertain, report incomplete cleanup.
+  Never close by title or URL match alone.

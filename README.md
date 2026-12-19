@@ -90,11 +90,22 @@ Use `verifyOffer.expectedOrigin` when the destination matters. After a
 redirect, even a correctly parsed price may belong to a consent service.
 
 **Verifying results** — For a short status such as “Saved”, use
-`textMode: "equals"` on the specific status element. A substring would also
+`textMode: "equals"` on the specific status element. This is also the default
+for `actOn` text checks. Other operations may match substrings. A substring would also
 match “Not Saved”. For a transient UI, choose `actOn.stabilityMs` to
 sample the result again without repeating the action. Check the affected
 record and any server confirmation
 separately. See [content and action checks](docs/READINESS084.md).
+
+**Native tab diagnostics** — A PDF viewer can outlive the Playwright Page.
+The close receipt distinguishes a dispatched command, loss of a Page and a
+confirmed native tab removal. [Optional Chrome observation](docs/CONNECTION077.md#optional-native-tab-observation)
+can check a previously paired tab. It never closes another tab by matching a URL.
+
+**Dynamic forms** — DevAiAye checks whether a browser can represent a value
+before filling it. For an empty autocomplete field, `actOn.keyDelayMs` can
+send individual keystrokes. Opening the list and selecting a result still
+need their own checks.
 
 Product and dependency updates default to notifications. Run `node bin/devaiaye.mjs update check` for current versions. After a managed update, `node launch.mjs update verify --expect X.Y.Z` checks the CLI and MCP through the installed launcher. The [update guide](docs/updates.md) covers update policies, rollback and checking which version your AI host loaded.
 

@@ -1,3 +1,4 @@
+import {checkFieldValue} from './field-value.mjs';
 import {targetClock as actionClockCode} from './target-clock.mjs';
 import {scriptValue} from './script-data.mjs';
 import {projectFailedPreflight} from './error-redaction.mjs';
@@ -334,7 +335,7 @@ export const workflowMethods={
   if(publicResearch){
    if(defaultScope||['html','body',':root','*'].includes(req.selector.trim().toLowerCase())&&options?.target===undefined||req.includeFormValues)
     throw Object.assign(Error('Public research requires an explicit content scope and omits form values. Inspect the layout and supply one verified public section, for example main, [role=main], article or the exact site-specific content selector. Check for personalized descendants before reading.'),{code:'READ_PUBLIC_SCOPE_REQUIRED',dispatch:'not-attempted',effectUnknown:false});
-   req.exclude=[...req.exclude,'header, nav, [role=banner], [role=navigation]'];
+   req.exclude=[...req.exclude,'header, nav, [role~="banner" i], [role~="navigation" i]'];
   }
   if(tableInventory){req.gridStructure=true;req.tableInventory=true;}
   const timing=transport?.timing052;
@@ -541,8 +542,12 @@ while(now()<end){
 }
 return {kind:'state',state:last?.textIncomplete?'incomplete':'timeout',...(last?.textIncomplete?{reason:'visible-text-incomplete'}:{}),observed:last,coverage};`,{timeoutMs:req.timeoutMs+5000});
  },
- async actOn(tabId,{id,kind,selector:sel,target:spec,value,by,postcondition:post,postconditionMode='state',requireUnsatisfiedBaseline=false,timeoutMs=10000,postconditionTimeoutMs,stabilityMs,observeAfter,focusTarget=false,acknowledgeFocusChange=false}={}){
+ async actOn(tabId,{id,kind,selector:sel,target:spec,value,by,keyDelayMs,postcondition:post,postconditionMode='state',requireUnsatisfiedBaseline=false,timeoutMs=10000,postconditionTimeoutMs,stabilityMs,observeAfter,focusTarget=false,acknowledgeFocusChange=false}={}){
   if(!['state','transition'].includes(postconditionMode)||typeof requireUnsatisfiedBaseline!=='boolean')throw Error('Invalid postcondition mode or admission policy');
+  if(keyDelayMs!==undefined&&(kind!=='fill'||typeof value!=='string'||!value||value.length>512||!Number.isSafeInteger(keyDelayMs)||keyDelayMs<1||keyDelayMs>500||value.length*keyDelayMs>=timeoutMs))
+   throw Object.assign(Error('keyDelayMs requires a short fill and sufficient timeout'),{code:'INVALID_ARGUMENT',dispatch:'not-attempted',effectUnknown:false});
+  // Actions should not accept a negated status as a positive transition.
+  if(post?.text!==undefined&&(post.textMode===undefined||post.textMode==='exact'))post={...post,textMode:'equals'};
   if(post===undefined)throw schemaFailure082([{keyword:'required',instancePath:'',params:{missingProperty:'postcondition'}}],{method:'actOn'});
   const locator=locatorSpec(spec,sel);if(!['click','fill','select','check','scroll'].includes(kind))throw new Error('Invalid action kind');if(id!==undefined&&(typeof id!=='string'||!/^[a-zA-Z0-9_-]{1,96}$/.test(id)))throw new Error('Invalid operation id');positive(timeoutMs,'timeoutMs',30000);postcondition(post);const observation=postActionCode(observeAfter);if(observeAfter?.full)this.warn?.('HIGH OUTPUT COST: expanded post-action observation selected; source bounds and coverage still apply.');
   if(stabilityMs!==undefined){
@@ -565,7 +570,7 @@ return {kind:'state',state:last?.textIncomplete?'incomplete':'timeout',...(last?
   if(diagnosis.sourceChanged||typeof original?.document!=='string'||typeof original.url!=='string'||diagnosis.count!==1||!candidate||!candidate.visible||(kind!=='scroll'&&!candidate.enabled)||(kind==='fill'&&!candidate.editable)){
    const e=new Error('Action preflight did not identify one actionable control; no operation was dispatched.');e.code='ACTION_PREFLIGHT_FAILED';e.dispatch='not-attempted';e.effectUnknown=false;e.preflight=projectFailedPreflight(diagnosis);throw e;
   }
-  const operation=kind==='click'?`await loc.click({timeout:${timeoutMs}})` :kind==='fill'?`await loc.fill(${scriptValue(value)},{timeout:${timeoutMs}})`:kind==='select'?`await loc.selectOption(${scriptValue(selection.argument)},{timeout:${timeoutMs}})`:kind==='check'?`await loc.check({timeout:${timeoutMs}})`:`await loc.scrollIntoViewIfNeeded({timeout:${timeoutMs}})`;
+  const operation=kind==='click'?`await loc.click({timeout:${timeoutMs}})` :kind==='fill'?keyDelayMs?`await field.type(${scriptValue(value)},{timeout:budget(),delay:${keyDelayMs}})`:`await field.fill(${scriptValue(value)},{timeout:budget()})`:kind==='select'?`await loc.selectOption(${scriptValue(selection.argument)},{timeout:${timeoutMs}})`:kind==='check'?`await loc.check({timeout:${timeoutMs}})`:`await loc.scrollIntoViewIfNeeded({timeout:${timeoutMs}})`;
   // Only a returned receipt for this call can establish command completion.
   const receipt='DEVAIAYE_DISPATCH_'+randomUUID().replaceAll('-','');
   const code=`async target=>{${actionClockCode}let deadline=now()+${timeoutMs};const loc=${locator};const count=await loc.count();if(count!==1)return {verified:false,preActionReceipt:${scriptValue(receipt)},targetCount:count};const p=${scriptValue(post)};
@@ -575,12 +580,21 @@ const original=${scriptValue(original)},sameSource=async()=>{try{const current=a
 const sourceRefusal=()=>({verified:false,preActionReceipt:${scriptValue(receipt)},sourceChanged:true});
 if(!await sameSource())return sourceRefusal();
 if(${focusTarget}){await target.bringToFront();if(!await sameSource())return {verified:false,preActionReceipt:${scriptValue(receipt)},sourceChanged:true,focusChanged:true};}
+${kind==='fill'?`const budget=()=>Math.max(1,Math.floor(deadline-now()));
+const field=await loc.elementHandle({timeout:budget()});
+try{
+ const issue=await field.evaluate(${checkFieldValue.toString()},${scriptValue({value,sequential:!!keyDelayMs})});
+ if(issue||now()>=deadline||!await sameSource())return {verified:false,fieldReceipt:${scriptValue(receipt)},issue:issue??'field-admission-expired'};
+`:''}
 try{${operation};}catch(error){
  if(error?.name!=='TimeoutError')throw error;
  const log=typeof error.message==='string'?error.message.slice(0,16384):'';
  return {verified:false,commandTimeoutReceipt:${scriptValue(receipt)},
   interceptionReported:/ intercepts pointer events(?:\\x1b\\[\\d+m)*(?:\\r?\\n|$)/.test(log)};
 }
+${kind==='fill'?`const mismatch=await field.evaluate(${checkFieldValue.toString()},${scriptValue({value,after:true,sequential:!!keyDelayMs})}).catch(()=>'field-detached');
+ if(mismatch)return {verified:false,fieldReceipt:${scriptValue(receipt)},issue:mismatch,started:true};
+}finally{await field.dispose().catch(()=>{});}`:''}
 ${selection?selectReceiptCode057('loc',selection.mode,value):''}
 ${postconditionTimeoutMs===undefined?'':`deadline=now()+${postconditionTimeoutMs};`}
 const check=await (${pollPostcondition.toString()})(matches,now,deadline,pause,${stabilityMs??0});
@@ -589,7 +603,13 @@ if(!check.matched)return postFailure(check.reason);
 if(${scriptValue(postconditionMode)}==='transition'&&baseline.matched!==false)return postFailure(baseline.matched===null?'baseline-unknown':'already-satisfied');
 return {${selection?'selection,':''}verified:true,dispatch:'completed',postcondition:'observed',${stabilityMs?`sampledStabilityMs:${stabilityMs},`:''}verificationMode:${scriptValue(postconditionMode)},baselineSatisfied:baseline.matched,baselineObservation:baseline,observedTransition:baseline.matched===null?null:baseline.matched===false,verificationScope:{command:'completed',predicate:'observed-at-check',${post.text!==undefined&&(post.textMode??'exact')==='exact'?"textMatch:'substring-preserving-whitespace',advice:'For the entire state use equals or rendered-equals. A negative phrase can contain the desired word.',":''}${kind==='fill'?"inputScope:'Value only. Verify popup opening and committed selection separately before any keyboard input.',":''}mode:${scriptValue(postconditionMode)},transition:baseline.matched===false?'observed':baseline.matched===true?'not-observed-already-satisfied':'unknown',causality:'not-established'},causality:'not-established',coverage:{selectorEngine:'playwright-locator',frame:'main',openShadowRoots:'included by Playwright CSS selectors',closedShadowRoots:'not covered',childFrames:'not covered'},observation:${observation}};}`;
   const transport=postconditionTimeoutMs===undefined&&timeoutMs<=25000?{}:{timeoutMs:Math.max(30000,timeoutMs+(postconditionTimeoutMs??0)+5000)};
-  try{return await this.effect(tabId,{...(id===undefined?{}:{id}),summary:`${kind} on selected control`,code,...transport},guard,{effectDocument:original.document,url:original.url},{checkActionResult:result=>{
+  try{return await this.effect(tabId,{...(id===undefined?{}:{id}),summary:`${kind} on selected control`,code,...(kind==='fill'?{sensitiveCode:true}:{}),...transport},guard,{effectDocument:original.document,url:original.url},{checkActionResult:result=>{
+    if(result?.fieldReceipt===receipt){
+     const sent=result.started===true;
+     throw Object.assign(Error(sent?'The entered value was not confirmed. Read the field again before more input.':'Input refused before writing. Check value, type, editability and initial content.'),{
+      code:sent?'ACTION_FIELD_UNCONFIRMED':'ACTION_FIELD_BLOCKED',dispatch:sent?'attempted-effect-unknown':'not-attempted',effectUnknown:sent,
+      targetDiagnostic:{stage:sent?'field-readback':'field-preflight',reason:/^field-[a-z-]{1,36}$/.test(result.issue)?result.issue:'unavailable'}});
+    }
     checkPostconditionResult(result,receipt,postconditionMode);
     if(result?.commandTimeoutReceipt===receipt)throw Object.assign(Error('Provider action timed out before it supplied a completion receipt.'),{
      code:'ACTION_COMMAND_TIMEOUT',tabId,effectUnknown:true,dispatch:'attempted-effect-unknown',
@@ -749,8 +769,9 @@ workflowSchemas.actOn={
   id:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,96}$'},kind:{enum:['click','fill','select','check','scroll']},
   selector:actionText,
   target:{type:'object',additionalProperties:false,properties:{selector:actionText,role:actionText,name:actionText,label:actionText,text:actionText,within:actionText,nth:{type:'integer',minimum:0,maximum:10000}},oneOf:['selector','role','label','text'].map(key=>({required:[key]}))},
+  keyDelayMs:{type:'integer',minimum:1,maximum:500,description:'Fill an empty text control once with keyboard input (1–512 UTF-16 units). Budget for the whole input. Verify suggestion opening separately.'},
   value:selectValueSchema057,by:selectBySchema057,
-  postcondition:workflowSchemas.scrollPage.properties.postcondition,postconditionMode:{enum:['state','transition']},
+  postcondition:{...workflowSchemas.scrollPage.properties.postcondition,description:'Action text defaults to full equality. exact is an alias for equals here. rendered is a CSS-normalized substring. Use rendered-equals for a whole rendered state.'},postconditionMode:{enum:['state','transition']},
   requireUnsatisfiedBaseline:unsatisfiedBaselineSchema078,
   timeoutMs:{type:'integer',minimum:1,maximum:30000},postconditionTimeoutMs:{type:'integer',minimum:1,maximum:30000},
   observeAfter:{type:'object'},focusTarget:{type:'boolean'},acknowledgeFocusChange:{type:'boolean'}

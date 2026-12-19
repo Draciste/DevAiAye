@@ -3,7 +3,7 @@
 import {scriptValue} from './script-data.mjs';
 import {prefixUTF16} from './utf16-slice.mjs';
 
-export async function extensionPageProvider092(page,{action,binding,tabId,creationId,background,verifyAbsent,automaticAdmission,closeWitness,popupRef,claimGeneration,dialogRef,closeDialog},prefix=prefixUTF16){
+export async function extensionPageProvider092(page,{action,binding,tabId,creationId,background,verifyAbsent,automaticAdmission,closeWitness,popupRef,claimGeneration,dialogRef,closeDialog,witness},prefix=prefixUTF16){
  const context=page.context(),key=Symbol.for('DevAiAye.extension-page-provider092');
  const fail=(code,message,attempted=false)=>({ok:false,error:{code,message,attempted}});
  const visible=()=>context.pages().filter(candidate=>!candidate.isClosed()&&/^(https?:|about:blank$|file:)/.test(candidate.url()));
@@ -104,8 +104,47 @@ export async function extensionPageProvider092(page,{action,binding,tabId,creati
   state.released.add(target);
   return {ok:true,result:{leaseReleased:true,browserDetached:false,requiresSessionDetach:true,closed:false,scope:'DevAiAye session; extension access remains until detached or changed in Chrome'}};
  }
+ // Opt-in only. Intercept a fresh loopback document on a fresh owned
+ // Page. No tokens in the URL or in the result. Do not send anything to a
+ // destination document, re-use a borrowed tab or look up a tab by URL.
+ function witnessURL(){
+  const origin='http://127.0.0.1:'+(49152+parseInt(witness.challenge.slice(0,4),16)%16384);
+  return origin+'/devaiaye/'+witness.challenge;
+ }
+ async function sampleWitness(p,paired){
+  const url=witnessURL();
+  let served=false;
+  async function serve(route){
+   if(route.request().frame()!==p.mainFrame()||served)return route.abort();
+   served=true;
+   return route.fulfill({status:200,contentType:'text/html',headers:{'cache-control':'no-store','referrer-policy':'no-referrer',
+    'content-security-policy':"default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"},
+    body:'<!doctype html><title>DevAiAye</title><body>'+witness.marker});
+  }
+  if(p.url()!=='about:blank')return null;
+  await p.route(url,serve);
+  try{
+   await p.goto(url,{waitUntil:'domcontentloaded',timeout:2500});
+   if(!served||p.url()!==url)return null;
+   // Bind a handle to this exact execution context before passing any
+   // capability. A navigation destroys that handle instead of retargeting it.
+   const doc=await p.evaluateHandle(()=>document);
+   try{
+    if(!await doc.evaluate((d,m)=>d===document&&d.body?.textContent===m&&!navigator.serviceWorker?.controller,witness.marker))return null;
+    const result=await doc.evaluate(async(d,{extension,url,query})=>{
+     if(document!==d||location.href!==url||!globalThis.chrome?.runtime?.sendMessage)return null;
+     return Promise.race([chrome.runtime.sendMessage(extension,query),new Promise(resolve=>setTimeout(()=>resolve(null),1200))]);
+    },{extension:witness.extension,url,query:{op:paired?'observe':'bind',challenge:witness.challenge,...paired}});
+    if(!result||result.challenge!==witness.challenge||!Number.isSafeInteger(result.id)||result.id<0)return null;
+    if(!paired)return /^[a-f0-9-]{72}$/.test(result.handle)&&/^[a-f0-9-]{36}$/.test(result.epoch)?
+     {handle:result.handle,id:result.id,epoch:result.epoch}:null;
+    if(result.epoch!==paired.epoch||result.id!==paired.id||!['present','removed','replaced','conflict','unverified'].includes(result.state))return null;
+    return {state:result.state,nativeTabId:paired.id,moved:result.moved===true,basis:'paired-tab-witness'};
+   }finally{await doc.dispose().catch(()=>{});}
+  }finally{await p.unroute(url,serve).catch(()=>{});}
+ }
  const record=state.creations.get(creationId);
- const receipt=(entry,reused=false)=>({tabId:entry.tabId,creationId,connectionDocument:binding,state:entry.state,reused});
+ const receipt=(entry,reused=false)=>({tabId:entry.tabId,creationId,connectionDocument:binding,state:entry.state,reused,...(entry.tabWitness?{tabWitness:entry.tabWitness}:{})});
  if(action==='tab.creation')return {ok:true,result:record?receipt(record,true):{state:'created-identity-unknown'}};
  if(action==='tab.create'){
   if(background)return fail('PROVIDER_CAPABILITY_UNAVAILABLE','This Playwright binding cannot guarantee a background tab. Use ordinary open or choose a provider that supports background creation.');
@@ -116,17 +155,51 @@ export async function extensionPageProvider092(page,{action,binding,tabId,creati
   const p=await context.newPage();
   entry.tabId=idFor(p);
   entry.page=p;
+  if(witness){
+   const paired=await sampleWitness(p,null).catch(()=>null);
+   if(paired){entry.paired=paired;entry.extension=witness.extension;}
+   entry.tabWitness=paired?{state:'paired',nativeTabId:paired.id}:{state:'unavailable'};
+   if(p.url()===witnessURL()){
+    await p.evaluate(()=>{location.replace('about:blank');}).catch(()=>{});
+    await p.waitForURL('about:blank',{timeout:2200,waitUntil:'domcontentloaded'}).catch(()=>{});
+   }
+   if(p.isClosed()||p.url()!=='about:blank'){
+    entry.state='witness-interrupted';
+    return {ok:true,result:receipt(entry)};
+   }
+  }
   entry.state='enrolled';
   return {ok:true,result:receipt(entry)};
  }
  if(action==='tab.closeCreated'||action==='tab.verifyCreatedClosed'){
   if(!record||action==='tab.closeCreated'&&record.tabId!==tabId)return fail('TARGET_DENIED','No matching task-owned creation in this Playwright connection');
-  const closeResult=result=>({ok:true,result:{...result,providerPageClosed:result.closed,
-   nativeCleanupState:'unverified',...(result.closeRequest==='already-closed'?{nativeReconciliationRequired:true,
+  const observeNative=async()=>{
+   if(!record.paired||record.extension!==witness?.extension||action!=='tab.closeCreated')return null;
+   if(record.lastWitness)return {...record.lastWitness,historical:true};
+   let control,observation,helper='not-created';
+   try{
+    control=await context.newPage();helper='unverified';
+    observation=await sampleWitness(control,record.paired);
+   }catch{/* Observer failure is not failure of the original close. */}
+   finally{
+    if(control&&!control.isClosed()&&(control.url()==='about:blank'||control.url()===witnessURL())){
+     const observed=control.waitForEvent('close',{timeout:1400}).catch(()=>{});
+     await control.close({runBeforeUnload:true}).catch(()=>{});
+     await observed;
+     if(control.isClosed())helper='page-closure-observed';
+    }
+   }
+   record.lastWitness={...(observation??{state:'unverified'}),helper,observedAtUTC:new Date().toISOString()};
+   return record.lastWitness;
+  };
+  const closeResult=async result=>{
+   const observation=result.closed?await observeNative():null;
+   return {ok:true,result:{...result,...(observation&&!result.verification?{verification:verification()}:{}),providerPageClosed:result.closed,...(observation?{tabWitness:observation}:{}),
+   nativeCleanupState:'unverified',...(result.closeRequest==='already-closed'&&observation?.state!=='removed'?{nativeReconciliationRequired:true,
     next:'Check native tab continuity after viewer handoff. Title and URL alone cannot establish ownership.'}:{})},
-   ...(state.bootstrap?.page?.isClosed()===true?{bootstrapClosureObserved:true}:{})});
+   ...(state.bootstrap?.page?.isClosed()===true?{bootstrapClosureObserved:true}:{})};};
   const verification=()=>({state:(record.state==='closed'||record.page?.isClosed())?'page-closure-observed':pages().some(p=>state.ids.get(p)===record.tabId)?'present':'unknown',
-   tabId:record.tabId,scope:'Playwright Page only; native Chrome tab absence is unverified'});
+   tabId:record.tabId,evidenceScope:'provider-page',scope:'Playwright Page only; native Chrome tab absence is unverified'});
   const pending=()=>{
    const dialog=record.closeDialog;
    const awaiting=dialog?.state==='open'&&!record.closeFlight?.documentChanged;
@@ -164,7 +237,7 @@ export async function extensionPageProvider092(page,{action,binding,tabId,creati
    if(observed.state==='page-closure-observed'){
     if(record.state==='enrolled'&&!record.closeFlight&&!record.lastKeep)record.closedBeforeDispatch=true;
     record.cleanupClose?.();record.state='closed';
-    return {ok:true,result:{creationId,closeRequest:record.closedBeforeDispatch?'already-closed':'unknown',verification:observed,dispatch:'none'}};
+    return {ok:true,result:{creationId,closeRequest:record.closedBeforeDispatch?'already-closed':record.closeFlight?.outcome??'unknown',verification:observed,dispatch:'none'}};
    }
    if(record.state==='enrolled'&&record.lastKeep&&observed.state==='present')return {ok:true,result:{...record.lastKeep,dispatch:'none'}};
    if(!['closed','close-pending'].includes(record.state))return fail('TARGET_DENIED','No recorded close attempt to verify');
@@ -196,11 +269,11 @@ export async function extensionPageProvider092(page,{action,binding,tabId,creati
     dialogDecision:{decision:closeDialog.decision,state:outcome},...pending()});
   }
   if(record.state==='closed')return closeResult({closed:true,nativeTabClosure:'unverified',reused:true,
-   ...(record.closedBeforeDispatch?{closeRequest:'already-closed'}:{}),...(verifyAbsent?{verification:verification()}:{} )});
+   closeRequest:record.closedBeforeDispatch?'already-closed':record.closeFlight?.outcome??'unknown',...(verifyAbsent?{verification:verification()}:{} )});
   if(record.page?.isClosed()){
    if(record.state==='enrolled'&&!record.closeFlight&&!record.lastKeep)record.closedBeforeDispatch=true;
    record.state='closed';
-   return closeResult({closed:true,closeRequest:record.closedBeforeDispatch?'already-closed':'unknown',nativeTabClosure:'unverified',verification:verification()});
+   return closeResult({closed:true,closeRequest:record.closedBeforeDispatch?'already-closed':record.closeFlight?.outcome??'unknown',nativeTabClosure:'unverified',verification:verification()});
   }
   if(record.state==='close-pending')return fail('CLOSE_RECONCILIATION_REQUIRED','Original close outcome is unknown; inspect before repeating');
   // A failed navigation may leave a Chrome error document that is excluded
@@ -243,7 +316,7 @@ export async function extensionPageProvider092(page,{action,binding,tabId,creati
   if(!closing.isClosed())return closeResult({closed:false,closeRequest:flight.outcome??'pending',nativeTabClosure:'unverified',verification:verification(),...pending()});
   cleanup();
   record.state='closed';
-  return closeResult({closed:true,nativeTabClosure:'unverified',...(verifyAbsent?{verification:verification()}:{} )});
+  return closeResult({closed:true,closeRequest:flight.outcome??'sent',nativeTabClosure:'unverified',...(verifyAbsent?{verification:verification()}:{} )});
  }
  return fail('PROVIDER_CAPABILITY_UNAVAILABLE','This operation requires a browser capability unavailable on the connected Playwright page provider');
 }

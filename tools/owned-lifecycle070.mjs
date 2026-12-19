@@ -1,19 +1,46 @@
 import {inspectData066} from './data-boundary066.mjs';
-export function closureEvidence070(result,{tabId,creationId,scoped=false}={}){
+// Scope is a capability of the provider, never inferred from closed:true.
+// Accept older Page-only receipts as weaker evidence during upgrade.
+export function pageOnly(result,scoped=false){
+ const v=result?.verification;
+ return scoped||result?.nativeTabClosure==='unverified'||result?.nativeCleanupState==='unverified'||
+  v?.evidenceScope==='provider-page'||v?.state==='page-closure-observed'||typeof v?.scope==='string'&&v.scope.startsWith('Playwright Page');
+}
+export function normalizeClosure(result,scoped=false){
+ const v=result?.verification;
+ if(!v)return result;
+ if(v.state==='absent-observed'&&(pageOnly(result,scoped)||v.evidenceScope!==undefined&&v.evidenceScope!=='native-tab'))
+  return {...result,verification:{...v,state:'unknown',reason:'conflicting-evidence-scope'}};
+ return result;
+}
+export function closureEvidence070(raw,{tabId,creationId,scoped=false,pairedNativeTabId}={}){
+ const result=normalizeClosure(raw,scoped);
+ scoped=pageOnly(result,scoped);
  const verification=result.verification?.state;
- const nativeTab=verification==='absent-observed'?'absent-observed':
+ const w=result.tabWitness;
+ const paired=scoped&&w?.basis==='paired-tab-witness'&&w.historical!==true&&Number.isSafeInteger(w.nativeTabId)&&w.nativeTabId>=0&&w.nativeTabId===pairedNativeTabId&&
+  verification==='page-closure-observed'&&result.closed===true;
+ const nativeTab=paired&&w.state==='removed'?'absent-observed':paired&&w.state==='present'?'present-observed':verification==='absent-observed'?'absent-observed':
   !scoped&&verification==='present'?'present-observed':'unverified';
- const providerPage=verification==='page-closure-observed'||scoped&&result.closed===true?'closure-observed':
+ const providerPage=verification==='page-closure-observed'||scoped&&result.closed===true&&verification!=='present'?'closure-observed':
   scoped&&verification==='present'?'present-observed':'unverified';
- return {...result,nativeCleanupState:nativeTab,nativeReconciliationRequired:nativeTab!=='absent-observed',
+ const labels={'already-closed':'skipped',accepted:'returned',pending:'pending',rejected:'failed',returned:'returned',sent:'sent'};
+ const closeDispatch=Object.hasOwn(labels,result.closeRequest)?labels[result.closeRequest]:'unknown';
+ const resolution=nativeTab==='absent-observed'?'native-tab-absent':nativeTab==='present-observed'?'native-tab-present':
+  providerPage==='closure-observed'?'provider-page-closed-native-unverified':'closure-unverified';
+ const next=paired&&w.state==='present'?'The paired native tab is still open. Inspect the original tab without replaying the close.':
+  paired&&['replaced','conflict'].includes(w.state)?'Reconcile the original and any successor independently. No authority transfers to a replacement.':result.next??(closeDispatch==='skipped'?'The original provider page disappeared. No close was sent. Check the exact native tab independently, especially after a PDF handoff. Do not retry by title or URL.':
+  'Verify the original native tab independently. A PDF viewer can replace the provider Page. Keep a possible successor open unless its ownership and continuity are established.');
+ return {...result,resolution,...(paired?{nativeTabClosure:nativeTab,providerNativeTabClosure:'unverified'}:{}),providerPageClosed:providerPage==='unverified'?null:providerPage==='closure-observed',
+  closeDispatch,nativeTabState:nativeTab,groupState:'unverified',basis:paired?'paired-tab-witness':scoped?'provider-page':nativeTab==='unverified'?'unknown':'native-tab',
+  reportedAtUTC:new Date().toISOString(),automaticReplay:false,
+  ...(nativeTab!=='absent-observed'?{next}:w?.helper==='unverified'?{next:'Independently verify cleanup of the observer control Page.'}:{}),nativeCleanupState:nativeTab,nativeReconciliationRequired:nativeTab!=='absent-observed'||w?.helper==='unverified',
   ...(providerPage!=='unverified'?{providerClosed:providerPage==='closure-observed'}:{}),
-  ...(scoped&&result.closeRequest==='already-closed'?{next:'No native close was sent. The original provider page disappeared. Check the exact native tab, especially after a PDF viewer handoff. Do not retry by title or URL.'}:{}),
   closureEvidence:{nativeTab,providerPage,group:'unverified',
   ...(result.closeRequest==='already-closed'?{providerCloseDispatch:'not-dispatched-page-already-closed'}:{}),
-  outcome:nativeTab==='absent-observed'?'native-tab-absent':nativeTab==='present-observed'?'native-tab-present':
-   providerPage==='closure-observed'?'provider-page-closed-native-unverified':'closure-unverified',
+  outcome:resolution,
   ...(tabId!==undefined?{tabId}:{}),...(creationId?{creationId}:{}),
-  ...(nativeTab==='unverified'?{next:'Verify the original native tab and its group independently. PDF viewers can replace a Playwright Page. Keep a possible successor open unless its ownership and continuity are established. Matching URLs or titles are insufficient.'}:{})}};
+  ...(nativeTab==='unverified'?{next}:{} )}};
 }
 export const ownedLifecycle070Schemas={verifyOwnedTabClosure070:{type:'object',additionalProperties:false,required:['creationId'],properties:{creationId:{type:'string',pattern:'^[A-Za-z0-9_-]{1,96}$'}}}};
 export const ownedLifecycle070Methods={
@@ -21,6 +48,6 @@ export const ownedLifecycle070Methods={
   inspectData066(o,{maxBytes:1024,maxNodes:8,maxDepth:2,phase:'input'});
   if(!o||typeof o!=='object'||Array.isArray(o)||Object.keys(o).some(k=>k!=='creationId')||typeof o.creationId!=='string'||!/^[A-Za-z0-9_-]{1,96}$/.test(o.creationId))throw Error('Original creation ID required; arbitrary historical tab IDs are not accepted');
   const result=await this.bridgeCall('tab.verifyCreatedClosed',{creationId:o.creationId});
-  return closureEvidence070(result,{tabId:result.verification?.tabId,creationId:o.creationId,scoped:result.verification?.scope?.startsWith('Playwright Page')===true});
+  return closureEvidence070(result,{tabId:result.verification?.tabId,creationId:o.creationId});
  }
 };

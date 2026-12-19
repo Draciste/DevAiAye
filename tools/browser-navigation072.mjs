@@ -54,7 +54,8 @@ export const navigation072Methods={
     scope:'original-attempt',source:attempt.recordedResponseSource??'goto-response',currentApplicability:'unverified'}:null;
    const result={kind:'navigation-assessment072',version:1,
     navigationOutcome:{state:identity?(identity.url==='about:blank'?'blank-document':'document-observed'):'current-document-unavailable',
-     source:identity?'scoped-playwright-page':sensor?'current-observation-unavailable':'saved-navigation-attempt',attempt,download,...(pdf?{documentHandoff:pdf}:{}),
+     ...(attempt.targetAccess==='provider-page-lost'?{resolution:'provider-page-lost',nativeTabState:'unverified',groupState:'unverified',automaticReplay:false,basis:'original-navigation'}:{}),
+    source:identity?'scoped-playwright-page':sensor?'current-observation-unavailable':'saved-navigation-attempt',attempt,download,...(pdf?{documentHandoff:pdf}:{}),
      transport:{state:httpNavigationState072(status),status,source:status===null?'native-observation-unavailable':'scoped-page-navigation-timing'},
      ...(originalTransport?{originalTransport}:{})},
     contentGate:accessObservation072({page,status,attempt}),taskPostcondition:page?.goal??{state:'not-checked'},

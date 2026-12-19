@@ -11,6 +11,9 @@ entry points and guides. The current regression cases live in `tests/`.
 Use `npm test -- --no-browser` for a local run without the optional Chrome
 and native extension suites. Ordinary runs opt into these suites using the
 environment flags below. Skipped browser and archive checks leave gaps.
+The release checks run an offline npm packlist test with dummy updater
+dependencies and local files. When adding a new tool directory, check
+`package.json` and confirm all runtime sources survive `npm pack --dry-run --json`.
 For a distributable npm package, run `npm pack` in a fresh, verified release
 extraction. Local packaging uses working files, including uncommitted changes
 and local line endings. Check the packed files against the release inventory
@@ -103,7 +106,11 @@ status. Use the bundled Chromium for loading the unpacked fixture. Branded
 Chrome and Edge commonly do not support the command-line extension flags.
 This fixture is separate from tests of an installed extension in system Chrome.
 Check enrollment, reconnect or handoff with Microsoft Playwright's
-actual extension separately when that transport is affected.
+actual extension separately when that transport is affected. The companion
+test loads the shipped Tab Witness in a separate disposable profile, verifies
+a successful removal and simulates Page loss while leaving the real tab open.
+It checks both outcomes independently with the native API. A passing fixture
+cannot establish that any particular viewer loses its Page in system Chrome.
 
 The product-offer workflow test varies the role of one unchanged amount and
 the evidence that binds it to the requested offer. It compares rendered, native

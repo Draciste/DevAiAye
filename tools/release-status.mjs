@@ -134,7 +134,7 @@ try {
   const { version, name } = await json('RELEASE.json');
   if (name !== 'DevAiAye' || !versionPattern.test(version)) throw Error('Invalid product manifest');
   const lock = await json('runtime/package-lock.json');
-  for (const part of [await json('package.json'), await json('runtime/package.json'), lock, lock.packages['']]) {
+  for (const part of [await json('package.json'), await json('tools/tab-witness/manifest.json'), await json('runtime/package.json'), lock, lock.packages['']]) {
     if (part?.version !== version) throw Error('Component version differs from the product manifest');
   }
   const source = await localSource(version, args.includes('--verify-files'));

@@ -7,7 +7,8 @@ description: Use DevAiAye for authorized browser control, web research, data ext
 
 For a complete status use `textMode:"equals"` with a unique selector.
 `rendered-equals` compares the full rendered text after supported whitespace
-and case transformations. `exact` still finds substrings. For a transient
+and case transformations. `actOn` uses full equality by default and for
+`exact`. In `waitForState`, `exact` still finds substrings. For a transient
 status use `actOn.stabilityMs` within the postcondition budget. On an
 uncertain result inspect the affected record before any repeat. Bind clicks in recycled rows with
 `recordBinding` in `semanticAction`. Verify the resulting state separately.
@@ -20,7 +21,9 @@ Use `ownerSelector` and `maxFrames` for frameSummary, `maxRows` for
 controlCandidates. Correct invalid templates before continuing a batch.
 Reconcile an uncertain action on its original tab before any replay. A
 completed command can lack an observed result. Check selection separately
-after fill. See [reading and recovery](docs/CONNECTION077.md#reading-and-recovery). If a viewer
+after fill. On an empty field that needs key events, choose `actOn.keyDelayMs`
+before typing and verify the suggestion list. Do not retry an uncertain input.
+See [reading and recovery](docs/CONNECTION077.md#reading-and-recovery). If a viewer
 replaces a PDF tab, confirm native ownership independently before cleanup.
 
 For offline maintenance diagnostics, set `DEVAIAYE_UPDATE_MODE=manual` for the process. Quieting an upstream tool has a separate effect. For update notices and the connected MCP process's version, use the read-only `devaiaye_update_status` tool. After a managed switch, `node launch.mjs update verify --expect X.Y.Z` tests fresh CLI and MCP clients and checks the Playwright registry. Compatible earlier and later Playwright builds can attach when their session registry uses the supported protocol. See [maintenance and recovery](docs/updates.md) for partial installs, dependencies and update policies.

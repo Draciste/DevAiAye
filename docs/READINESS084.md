@@ -6,7 +6,8 @@ the full observed text, preserving characters and separating block runs.
 An incomplete scan cannot confirm equality. `exact` preserves whitespace
 for a substring. `rendered` collapses ordinary whitespace and accounts for
 simple CSS case transformations. Readiness defaults to rendered matching.
-Action assertions and waits default to exact substring matching.
+`actOn` defaults to whole text and treats `exact` as `equals`. For a substring
+use `rendered` explicitly. Independent waits retain their substring default.
 
 These checks traverse the accessible open shadow and slot tree. Narrow
 the selector when the scan is incomplete. Opacity, visibility and common
@@ -348,9 +349,21 @@ Continuation and cleanup preserve an in-flight observation across other clients.
 
 ## Confirmation and recovery
 
-`waitForState` and `actOn` distinguish a substring (`exact`, `rendered`)
-from the selected element's full text (`equals`, `rendered-equals`).
+Use `equals` or `rendered-equals` for the whole status in both operations.
+`waitForState` accepts `exact` for a literal substring. As of 0.5.55, `actOn`
+compares the whole text when the mode is omitted or `exact`. Use `rendered`
+only if a substring is sufficient.
 The rendered modes apply supported CSS whitespace and case transformations.
+With `kind:"fill"` on an empty text control, `actOn` can use `keyDelayMs`
+(1–500 ms, 1–512 UTF-16 units). Allow enough time for the sequence. Check
+the actual value and a unique menu or selection postcondition. A value alone
+does not confirm selection. An invalid date or a value that the native
+control would silently change is refused. Page code can change a value
+after dispatch. Inspect the affected record before any further action.
+For recycled rows, supply `semanticAction.recordBinding`. A key change during
+the click invalidates confirmation even though the click can already have
+run. These checks are not atomic with the site's event handlers.
+
 A generated prefix, contradictory accessible label or clipped status can
 make a success unverified. `actOn.stabilityMs` requires a postcondition and
 must be shorter than its observation budget. It samples without reissuing

@@ -19,7 +19,9 @@ export function readPlan(filename) {
     }
   }
   const inventory=new Map();
-  if(plan?.schema!==1 || !plan.files || Array.isArray(plan.files) || !Object.keys(plan.files).length)
+  if(plan?.schema!==1 || Object.keys(plan).some(key=>!['schema','offers','files'].includes(key))||
+      plan.offers!==undefined&&(!plan.offers||typeof plan.offers!=='object'||Array.isArray(plan.offers))||
+      !plan.files||typeof plan.files!=='object' || Array.isArray(plan.files) || !Object.keys(plan.files).length)
     throw Error('Invalid test plan');
   for(const [file,cases] of Object.entries(plan.files)){
     if(!Array.isArray(cases)||!cases.length||cases.some(id=>typeof id!=='string'||!/^\d+ \S/.test(id))||

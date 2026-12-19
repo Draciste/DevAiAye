@@ -1,7 +1,7 @@
 // Consume the entire adjacent numeric token. A malformed group must never
 // become a plausible prefix price. Preserve the observed spelling separately.
 const iso = new Set(Intl.supportedValuesOf('currency'));
-const named = {kč:'CZK',zł:'PLN',ft:'HUF',円:'JPY','€':'EUR','£':'GBP','₹':'INR','₩':'KRW','₽':'RUB','₺':'TRY','₫':'VND','₱':'PHP','₪':'ILS',
+const named = {kč:'CZK',zł:'PLN',ft:'HUF',円:'JPY','€':'EUR','£':'GBP','₹':'INR','₩':'KRW','₽':'RUB','₺':'TRY','₫':'VND','₱':'PHP','₪':'ILS','฿':'THB','৳':'BDT',
   'us$':'USD','ca$':'CAD','c$':'CAD','au$':'AUD','a$':'AUD','nz$':'NZD','hk$':'HKD','sg$':'SGD','s$':'SGD','mx$':'MXN','r$':'BRL','د.إ':'AED','ر.س':'SAR','د.ك':'KWD','ج.م':'EGP','ج.م.':'EGP','د.ب':'BHD','د.ب.':'BHD','ریال':'IRR',rm:'MYR',rp:'IDR'};
 // Currency symbols shared by multiple markets remain unresolved as ISO codes.
 export const currencyCode = value => iso.has(value) ? value : Object.hasOwn(named,value.toLowerCase()) ? named[value.toLowerCase()] : /^\$\p{Zs}+US$/u.test(value) ? 'USD' : null;

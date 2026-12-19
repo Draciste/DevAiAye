@@ -123,7 +123,7 @@ function sampleOffer(request,inspectSource){
    el.textContent??'');
   return bounded([explicit,...values].filter(Boolean).join(' '));
  }
- function visibleText(node,omit){
+ function visibleText(node,omit,recordMarker){
   if(!accessibleScope(node)&&getComputedStyle(node).visibility==='visible')return {state:'not-css-visible'};
   const admission=inspectSource(node,sourceBudget);
   if(admission.error)return {state:'field-source-limit',reason:admission.error};
@@ -133,6 +133,7 @@ function sampleOffer(request,inspectSource){
   function collect(element){
    if(performance.now()>=deadline){overBudget=true;return;}
    if(element===omit)return;
+   if(recordMarker&&element!==node&&element.matches(recordMarker)){filtered=true;chunks.push(' ');return;}
    if(/^(?:SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(element.tagName))return;
    const style=getComputedStyle(element),boxless=style.display==='contents';
    if(style.display==='none')return;
@@ -246,12 +247,13 @@ function sampleOffer(request,inspectSource){
   if(['branch','branch-stock','stock-source','stock-variant','variant','fulfilment','pickup','seller-stock','supplier-stock'].includes(kind)){
    descriptor.stockRecord=stockRecordFor(field.node);
    if(kind==='branch-stock'){
-    const row=field.node.closest(request.stockRecordSelector??'tr,[role="row"],[data-branch-id],[data-store-id],[data-stock-record],li');
+    const marker=request.stockRecordSelector??'tr,[role="row"],[data-branch-id],[data-store-id],[data-stock-record],li';
+    const row=descriptor.stockRecord==null?null:field.node.closest(marker)??field.node.parentElement;
     const parts=[field.node.getAttribute('aria-label'),field.node.title,row?.getAttribute('aria-label'),row?.title,field.node.closest('[data-stock-source]')?.getAttribute('data-stock-source')];
     const sources=[field.node.previousElementSibling,field.node.nextElementSibling].filter(n=>n&&stockRecordFor(n)===descriptor.stockRecord);
     if(row&&card.node.contains(row))sources.push(row);
     for(const n of sources){
-     const result=visibleText(n);
+     const result=visibleText(n,undefined,marker);
      if(result.state==='observed')parts.push(result.text);
      else if(!['empty','not-css-visible'].includes(result.state))descriptor.stockSourceHint='incomplete';
     }
@@ -260,7 +262,16 @@ function sampleOffer(request,inspectSource){
     // zero in a multi-digit count is not evidence of zero reservations.
     const normalized=raw.slice(0,4096).normalize('NFKC').replace(/[\u00ad\p{Default_Ignorable_Code_Point}]/gu,'').replace(/\s+/gu,' ');
     const source=normalized.replace(/(?<![\p{L}\p{N}.,])(?<!\p{N} )(?:not (?:a )?supplier|(?:nikoli|není) u dodavatele|no reservations|not reserved|bez rezervac[íe]|lze rezervovat|0 (?:ks )?rezervováno|rezervováno 0(?: ks)?)(?![\p{L}\p{N}.,])/giu,'');
-    const negative=/(?<!\p{L})(?:nen[ií] (?:skladem|na skladě|dostupn\p{L}*)|nelze vyzvednout|prodej pozastaven|vše prodáno|na cestě|na (?:externím|centrálním) skladu|očekáváme|naskladníme|pouze k doručení|kusy jsou blokované|volných 0|zbývá \d+ voln\p{L}*|not (?:in stock|available|for sale)|on backorder|pre[- ]order only|out-of-stock|sold-out|coming soon|all units allocated|nicht (?:lieferbar|auf lager|vorrätig)|na zamówienie|brak towaru|nie je (?:skladom|k dispozícii)|en rupture|indisponible)(?![\p{L}\p{N}])/iu;
+    const negative=/(?<!\p{L})(?:nen[ií] (?:skladem|na skladě|dostupn\p{L}*)|nelze vyzvednout|prodej pozastaven|vše prodáno|na cestě|na (?:externím|centrálním) skladu|očekáváme|naskladníme|pouze k doručení|kusy jsou blokované|not (?:in stock|available|for sale)|on backorder|pre[- ]order only|out-of-stock|sold-out|coming soon|all units allocated|nicht (?:lieferbar|auf lager|vorrätig)|na zamówienie|brak towaru|nie je (?:skladom|k dispozícii)|en rupture|indisponible)(?![\p{L}\p{N}])/iu;
+    // Compare explicit availability evidence only within this offer's record.
+    // Avoid joining the last word of a label with the first number of another.
+    const counts=new Set();
+    for(const part of parts.filter(Boolean)){
+     const text=part.slice(0,4096).normalize('NFKC').replace(/\p{Default_Ignorable_Code_Point}/gu,'').replace(/\s+/gu,' ');
+     // A shared marker can end one count and start another ("4 ks available 0").
+     for(const match of text.matchAll(/(?=(?<!\p{L})(?:k dispozici|k dispozícii|voln[áéýí]|volných|dostupn[áéýí]|dostupných|zbývá|zostáva|available(?: for pickup)?|in stock|na prodejně|ihned k odběru|frei verfügbar|verfügbar|dostępne|skladem|skladom|disponibles?)\s*[:：]?\s*(\p{Nd}+)(?![\p{Nd}.,])(?:\s*(?:ks|kusy?|kusů|szt|stück|pcs?|units?|pièces?))?(?=$|[\s.,;:)])|(?<![\p{L}\p{N}.,])(\p{Nd}+)\s*(?:ks|kusy?|kusů|szt\.?|stück|pcs?|units?|pièces?)\s+(?:voln\p{L}*|dostupn\p{L}*|k dispozici|available|(?:frei )?verfügbar|dostępne|disponibles?)(?!\p{L}))/giu))counts.add(match[1]??match[2]);
+    }
+    if(counts.size)descriptor.availabilityCounts=[...counts];
     if(raw.length>4096)descriptor.stockSourceHint='incomplete';
     else if(/(?<!\p{L})(?:supplier|central warehouse|online only|dodavatel(?:e)?|dodávateľ(?:a)?|zentrallager|lieferant|entrepôt central|dostawca|centr[aá]ln[íy] sklad|extern[íý] sklad|(?:pouze|iba|jen) online|skladem v e-?shopu)(?!\p{L})/iu.test(source))
      descriptor.stockSourceHint='outside-branch';
@@ -329,6 +340,10 @@ function sampleOffer(request,inspectSource){
      // An independently selected field has its own meaning. Do not treat
      // its expected value as evidence that the amount carries that condition.
      if(other.nodeType===1&&request.fields.some(f=>f.selector!==selector&&select(card.node,f.selector).node===other))continue;
+     // An explicitly separate stock row may include a lower bound (e.g. ≥ 4 ks).
+     // Only exclude the declared row that actually owns the selected stock field.
+     if(other.nodeType===1&&request.stockRecordSelector&&request.fields.some(f=>f.kind==='branch-stock'&&
+      select(card.node,f.selector).node?.closest(request.stockRecordSelector)===other))continue;
      const seen=other.nodeType===3?bounded(other.nodeValue):other.nodeType===1?visibleText(other):null;
      if(seen?.state==='observed'&&seen.text.length<=160){
        neighbors.push(seen.text);
@@ -452,7 +467,7 @@ const quantityWords=[
  /(?:when you buy|with purchase of)\s+(\p{L}+)\s+(items?|packs?)(?!\p{L})/giu,
  /przy\s+zakupie\s+(\p{L}+)\s+(sztuk\p{L}*|opakowa\p{L}+)(?!\p{L})/giu,
 ];
-const netTax=/\+\s*(?:dph|vat|mwst)|bez daně|nezahrnuje dph|(?:before|excluding) tax(?:es)?|(?:plus|zzgl\.?|zuzüglich)\s*(?:mwst|vat|dph)|bez\s+(?:dph|vat)|ex(?:cl(?:uding)?)?\.?\s*vat|vat\s+excluded|ohne\s+(?:\d+(?:[.,]\d+)?\s*%\s*)?(?:mwst|ust)\.?\b|\bnetto\b|ekskl\.?\s*moms|hors\s+taxes|\d\s*\p{Sc}\s*HT\b|\bHT\s+\p{Sc}?\s*\d|\b(?:sin|sem)\s+IVA\b|\bIVA\s+esclusa\b/iu;
+const netTax=/exkl\.?\s*(?:ust|mwst)\b|\+\s*(?:dph|vat|mwst)|bez daně|nezahrnuje dph|(?:before|excluding) tax(?:es)?|(?:plus|zzgl\.?|zuzüglich)\s*(?:mwst|vat|dph)|bez\s+(?:dph|vat)|ex(?:cl(?:uding)?)?\.?\s*vat|vat\s+excluded|ohne\s+(?:\d+(?:[.,]\d+)?\s*%\s*)?(?:mwst|ust)\.?\b|\bnetto\b|ekskl\.?\s*moms|hors\s+taxes|\d\s*\p{Sc}\s*HT\b|\bHT\s+\p{Sc}?\s*\d|\b(?:sin|sem)\s+IVA\b|\bIVA\s+esclusa\b/iu;
 const grossTax=/včetně\s+dph|vč\.?\s*dph|vrátane\s+dph|\bs\s+dph|incl(?:uding)?\.?\s*vat|vat\s+included|inkl\.?\s*(?:\d+(?:[.,]\d+)?\s*%\s*)?(?:mwst|moms|ust)\.?\b|\b(?:w\s+tym|z)\s+vat\b|\bbrutto\b|\bT\.?T\.?C\b|toutes\s+taxes\s+comprises|\bIVA\s+inclu(?:s[ao]|id[ao]|íd[ao])\b/iu;
 const taxBases=value=>[netTax.test(value)?'net':null,grossTax.test(value)?'gross':null].filter(Boolean);
 const czechFormerLabel=String.raw`(?:(?:běžná|původní|pôvodná|dřívější|předchozí)\s+cena|nejnižší\s+cena\s+(?:za|z)\s+(?:(?:posledních|předchozích)\s+)?30\s+d[nň][íiůu](?:\s+před\s+poskytnutím\s+slevy)?)`;
@@ -475,7 +490,7 @@ const freeDeliveryClause=new RegExp(String.raw`(?<=\s)\(${freeDeliveryPhrase}\)(
 function withoutDeliveryClause(value){
  // Remove only a standalone benefit. A label such as "shipping fee 8 €"
  // must still describe the amount even if another benefit appears nearby.
- value=value.replace(freeDeliveryClause,' ').replace(/\bwith\s+free\s+(?:shipping|delivery)\b/giu,' ');
+ value=value.replace(/(?<=[\p{Nd}\p{Sc}]|\b(?:eur|kč|usd|pln))\s+doprava zdarma\s*$/iu,' ').replace(freeDeliveryClause,' ').replace(/\bwith\s+free\s+(?:shipping|delivery)\b/giu,' ');
  const included=value.replace(includedDelivery,' ');
  const excluded=value.replace(excludedDelivery,' ');
  return included!==value&&excluded!==value?value:included!==value?included:excluded;
@@ -555,7 +570,7 @@ const additionalRoles=[
 ].map(([name,re])=>[name,new RegExp('(?:(?<!\\p{L})|(?=/))(?:'+re.source+')(?!\\p{L})','iu')]);
 function priceRoles(field,contextText){
  const hint=label(field.fieldHint);
- const clean=value=>label(value).normalize('NFKC').replace(/\u00ad/gu,'').replace(/\u200b/gu,' ')
+ const clean=value=>label(value).normalize('NFKC').replace(/\p{Default_Ignorable_Code_Point}/gu,'')
   .replace(/(?<!\p{L})(?:poštovné zdarma|sleva (?:už je|již) započtena|bez nutnosti výkupu|žádná akontace|no (?:trade[- ]in|deposit) required|není nutný slevový kód|bez kup[oó]nu|without coupon)(?!\p{L})/giu,' ').replace(/\s+/gu,' ').replace(/\bno (?:coupon|membership|code) (?:required|needed)\b/giu,'')
   .replace(/(?:^|\s)(?:bez kup[oó]nu|bez akontace|no deposit|zdarma doprava|sleva již započtena)["']?\s*$/iu,'').trim();
  const text=clean(field.text??field.roleEvidence?.rendered.text);
@@ -563,6 +578,10 @@ function priceRoles(field,contextText){
   /^(?:při nákupu nad|minimum order)/iu.test(v));
  const additional=[clean(field.roleEvidence?.rendered.text),clean(field.roleEvidence?.declaredLabel.text),clean(contextText),...(field.roleEvidence?.qualifiers??[]).map(clean),...(field.roleEvidence?.generated??[]).map(clean),...neighbors]
   .filter(value=>value&&value!==text);
+ // An invisible boundary can occur inside a word or between two words.
+ const spaced=[field.text,field.roleEvidence?.rendered.text,field.roleEvidence?.declaredLabel.text,contextText,...(field.roleEvidence?.qualifiers??[]),...(field.roleEvidence?.generated??[]),...(field.roleEvidence?.neighbors??[])]
+  .filter(v=>v&&/\p{Default_Ignorable_Code_Point}/u.test(v)).map(v=>clean(v.replace(/\p{Default_Ignorable_Code_Point}/gu,' ')));
+ additional.push(...spaced);
  const terms=[text,...additional];
  const conditionEvidence=[...new Map(terms.flatMap(observedPriceConditions).map(entry=>[JSON.stringify(entry),entry])).values()];
  const conditions=[...new Set(conditionEvidence.map(entry=>entry.kind))];
@@ -592,6 +611,12 @@ function priceRoles(field,contextText){
   ['time-rate',/(?:\/\s*|(?<!\p{L})(?:per|pro|je|za|par)\s+)(?:\d+(?:[.,]\d+)?\s*)?(?:noc|nacht|minut[auy]?|min\.?|hodin[auy]|hrs?\.?|h)(?![\p{L}\p{N}])|(?<!\p{L})à\s+la\s+minute(?!\p{L})|\bbilled\s+daily\b/iu],
   ['person-rate',/(?<!\p{L})(?:p\.\s*p\.(?!\p{L})|(?:per|pour|na|za)\s+(?:1\s+)?(?:adults?|personnes?|osob[ęuay])(?!\p{L}))/iu],
   ['preorder',/pendant\s+la\s+précommande|pre[- ]order\s+(?:price|only)|nur\s+bei\s+vorbestellung|pouze\s+(?:při\s+předobjednávce|na\s+předobjednávku)|cena\s+při\s+předobjedn[aá]n[íi]/iu],
+  ['former',/(?<!\p{L})(?:ancien prix|avant|vorher|streichpreis|msrp|regular price before discount)(?!\p{L})/iu],
+  ['conditional',/(?<!\p{L})(?:mit rabattcode|avec (?:la )?carte (?:de )?fidélité)(?!\p{L})/iu],
+  ['fee',/\btax only\b/iu],
+  ['unit',/(?<!\p{L})(?:par (?:litre|kilo)|pr\.\s*(?:kg|l))(?!\p{L})/iu],
+  ['time-rate',/\/\s*\d+\s*(?:tage?|jours?|days?|wochen?)(?!\p{L})/iu],
+  ['estimate',/(?<!\p{L})\/\s*\d+\s*$|(?<!\p{L})(?:dès|et plus|od(?=\s+\p{Nd}))(?!\p{L})/iu],
   ['shipping',deliveryTerm],
   ['deposit',/(?<!\p{L})(?:pfand(?:betrag)?|anzahlung|deposit|záloha|kauce|kaucia|kaucja|acompte|dépôt\s+de\s+garantie)(?!\p{L})/iu],
   ['credit',/(?<!\p{L})(?:počáteční\s+kredit|počiatočný\s+kredit|startguthaben|initial\s+credit|store\s+credit|(?:odložte|našetřete)(?:\s+[^.]{1,80})?\s+na\s+(?:další|příští)\s+nákup)(?!\p{L})/iu],
@@ -622,23 +647,28 @@ function agreesWithPriceConditions(selected, expected){
  return expected.every(term=>selected.some(item=>matches(item,term)))&&selected.every(item=>
   expected.some(term=>matches(item,term)||item.kind===term.kind&&item.value===null));
 }
+function stockDigits(value){
+ return value.replace(/[٠-٩۰-۹०-९০-৯๐-๙]/gu,ch=>String(ch.codePointAt(0)-[0x660,0x6f0,0x966,0x9e6,0xe50].find(n=>ch.codePointAt(0)>=n&&ch.codePointAt(0)<n+10)));
+}
 function verifyMinimumStock(stock,fields,owners,expected){
  const quantities=fields.filter(field=>field.kind===stock.kind);
  const evidence=fields.filter(field=>['stock-source',...(stock.kind==='branch-stock'?['branch']:[])].includes(field.kind));
  const [quantity]=quantities;
  const sameRecord=field=>field.state==='observed'&&owners.has(field.owner)&&field.stockRecord===quantity.stockRecord;
- const amount=quantity?.state==='observed'?/^(?:skladem\s+)?(\d{1,10})(\+)?\s*(?:ks|kus(?:y|ů|ov)?|szt\.?|stück(?: verfügbar)?|pcs\.?|units?|pièces?|in stock)$/iu.exec(label(quantity.text)):null;
+ const amount=quantity?.state==='observed'?/^(?:skladem\s+)?(≥\s*)?(\d{1,10})(\+)?\s*(?:ks|kus(?:y|ů|ov)?|szt\.?|stück(?: verfügbar)?|pcs\.?|units?|pièces?|in stock)$/iu.exec(stockDigits(label(quantity.text))):null;
  const declaredVariants=fields.filter(field=>field.kind==='stock-variant');
  const variants=declaredVariants.length?declaredVariants:fields.filter(field=>field.kind==='variant'&&field.stockRecord===quantity?.stockRecord);
  const variantBinding=!quantity||quantity.stockRecord==null||!variants.length||variants.some(field=>!sameRecord(field))?'unverified':
   variants.every(field=>label(field.selectedValue??field.text)===label(expected.variant))?'matched':'conflict';
- const recordVerified=quantities.length===1&&quantity.stockRecord!=null&&owners.size===1&&owners.has(quantity.owner)&&
+ const observedUnits=amount?Number(amount[2]):null;
+ const quantityBasis=!amount?null:(amount[1]||amount[3])?'lower-bound':'exact';
+ const conflict=quantity?.availabilityCounts?.some(n=>Number(stockDigits(n))!==observedUnits);
+ const recordVerified=!conflict&&quantities.length===1&&quantity.stockRecord!=null&&owners.size===1&&owners.has(quantity.owner)&&
   evidence.length>0&&evidence.every(field=>sameRecord(field)&&label(field.text)===label(expected[field.kind]))&&
   evidence.some(field=>field.kind==='stock-source')&&
   (stock.kind!=='branch-stock'||evidence.some(field=>field.kind==='branch')&&!quantity.stockSourceHint);
- const observedUnits=amount?Number(amount[1]):null;
- const quantityBasis=!amount?null:amount[2]?'lower-bound':'exact';
- return {kind:'minimum-stock',stockKind:stock.kind,minimumUnits:stock.units,observedUnits,quantityBasis,variantBinding,
+
+ return {kind:'minimum-stock',stockKind:stock.kind,minimumUnits:stock.units,observedUnits,quantityBasis,variantBinding,...(conflict?{reason:'availability-count-conflict'}:{}),
   state:!amount||!recordVerified||variantBinding!=='matched'?'unverified':observedUnits>=stock.units?'matched':quantityBasis==='exact'?'insufficient':'unverified'};
 }
 function verifyOffer(request,fields,price,publicVariant,origin){
@@ -740,7 +770,7 @@ export function comparableOfferSnapshot(offer){
   const text=label(field.selectedValue??field.text);
   const parsed=field.kind==='delivery-charge'&&field.state==='observed'?priceCandidates({...field,text}):null;
   const value=parsed?.candidates.length===1&&!parsed.unresolved?valueKey(parsed.candidates[0]):text;
-  return [field.kind,field.state,value,field.stockSourceHint??null,field.controlDisabled??null];
+  return [field.kind,field.state,value,field.stockSourceHint??null,field.availabilityCounts??null,field.controlDisabled??null];
  });
  const terms=fields.filter(field=>field.kind==='current-price').map(field=>[
   field.contextDigest??null,field.shipping??null,ordered(field.priceConditions??[]),ordered(field.priceConditionEvidence??[]),

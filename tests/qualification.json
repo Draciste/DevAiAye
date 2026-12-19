@@ -122,7 +122,8 @@
       "0 fixture shutdown releases a client that is still receiving a response"
     ],
     "tests/native-extension-lifecycle.test.mjs": [
-      "0 native extension cleanup waits for disconnect and removes only its owned document"
+      "0 native extension cleanup waits for disconnect and removes only its owned document",
+      "0 real companion distinguishes Page loss from actual tab removal without closing survivors"
     ],
     "tests/offer-workflow.test.mjs": [
       "0 only the product price can authorize the dependent read",
@@ -284,6 +285,29 @@
       "0 harvest filters, ordered headers and continuation estimates remain distinct",
       "0 Chrome checks complete text, scoped offers and detached collection history"
     ],
+    "tests/repair-0554.test.mjs": [
+      "0 strict read boundaries reject excess, conflicting and invalid options before any provider activity",
+      "0 wrong namespaces lead to real exact contracts without invoking them",
+      "0 catalogue reports the runtime lock bytes and a separate direct version digest",
+      "0 capture diagnostics retain only bounded focus evidence and separate a request from observation",
+      "0 asset deadline after a complete sized block cannot manufacture EOF",
+      "0 Chrome compares clipping with hit tests, shadow recovery, live references and delayed outcomes",
+      "0 retained Unicode slices verify exact bytes even when altered history still parses",
+      "0 capture deadline over the command boundary distinguishes focus request and completed capture",
+      "0 read-only diagnosis keeps matching original response evidence separate from current documents"
+    ],
+    "tests/repair-0555.test.mjs": [
+      "0 unverified Page loss cannot be promoted to native absence or group removal",
+      "0 observer uses the original sender, distinguishes replacement, move, worker restart and removal",
+      "0 language signatures survive invisible separators without accepting prose",
+      "0 transfer and test-plan failures retain their real boundary",
+      "0 Chrome values are checked before input, after input and across alternate field paths",
+      "0 native option pages preserve disabled, selected and label evidence across ancestors",
+      "0 visual clipping and slotted exclusions cannot authorize an action outcome",
+      "0 price roles and availability respect distinct records, threshold direction and label boundaries",
+      "0 keyboard entry verifies the menu and a pointer race cannot prove a record effect",
+      "0 routine locator failures report their boundary with and without preflight"
+    ],
     "tests/screenshot-publication.test.mjs": [
       "0 captureVisual leaves the final path absent during successful and refused captures",
       "0 captureVisual rejects invalid destinations before contacting the renderer",
@@ -400,17 +424,6 @@
       "0 damaged observations report the cause and rebuild through an explicit refresh",
       "0 malformed nested dependency cache preserves a valid release observation",
       "0 notification handoff rechecks a pending skip, delay or reminder independently per offer"
-    ],
-    "tests/repair-0554.test.mjs": [
-      "0 strict read boundaries reject excess, conflicting and invalid options before any provider activity",
-      "0 wrong namespaces lead to real exact contracts without invoking them",
-      "0 catalogue reports the runtime lock bytes and a separate direct version digest",
-      "0 capture diagnostics retain only bounded focus evidence and separate a request from observation",
-      "0 asset deadline after a complete sized block cannot manufacture EOF",
-      "0 Chrome compares clipping with hit tests, shadow recovery, live references and delayed outcomes",
-      "0 retained Unicode slices verify exact bytes even when altered history still parses",
-      "0 capture deadline over the command boundary distinguishes focus request and completed capture",
-      "0 read-only diagnosis keeps matching original response evidence separate from current documents"
     ]
   },
   "offers": {

@@ -13,7 +13,7 @@ from pathlib import Path
 PROJECT = "DevAiAye"
 ROOT = Path(__file__).resolve().parents[1]
 META = "RELEASE.json"
-PACKAGES = ["package.json","runtime/package.json"]
+PACKAGES = ["package.json","tools/tab-witness/manifest.json","runtime/package.json"]
 LOCK = "runtime/package-lock.json"
 
 

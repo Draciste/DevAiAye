@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TOOL_DIR = "tools"
 PROJECT = "DevAiAye"
 META = "RELEASE.json"
-PACKAGES = ["package.json","runtime/package.json"]
+PACKAGES = ["package.json","tools/tab-witness/manifest.json","runtime/package.json"]
 LOCK = "runtime/package-lock.json"
 
 
@@ -209,6 +209,35 @@ class PublisherTests(unittest.TestCase):
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_npm_pack_excludes_local_updater_state_and_keeps_runtime_sources(self):
+        # Use the actual npm packlist. The root gitignore is not a packing policy.
+        expected = {"tools/field-value.mjs", "tools/tab-witness/witness.js",
+                    "tools/tab-witness/manifest.json", "tools/update/contract.json",
+                    "tools/update/package-lock.json", "tools/update/portable-node/package.json",
+                    "tools/update/portable-node/package-lock.json", "runtime/package-lock.json"}
+        unwanted = {"tools/update/node_modules/demo/index.js",
+                    "tools/update/portable-node/node_modules/demo/index.js",
+                    "tools/update/diagnostics.local.json", "tools/update/.env",
+                    "tools/tab-witness/session.log", "bridge.config.json"}
+        with tempfile.TemporaryDirectory(prefix="DevAiAye pack ") as tmp:
+            root = Path(tmp)
+            shutil.copyfile(ROOT / "package.json", root / "package.json")
+            for item in expected | unwanted:
+                target = root / item
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if item in expected:
+                    shutil.copyfile(ROOT / item, target)
+                else:
+                    target.write_bytes(b"fixture")
+            npm = shutil.which("npm.cmd" if os.name == "nt" else "npm")
+            self.assertTrue(npm, "Node.js with npm is needed for the package checks")
+            result = subprocess.check_output(
+                [npm, "pack", "--ignore-scripts", "--offline", "--dry-run", "--json"],
+                cwd=root, env={**os.environ, "npm_config_update_notifier": "false"})
+            files = {f["path"] for f in json.loads(result)[0]["files"]}
+            self.assertEqual(expected - files, set())
+            self.assertEqual(unwanted & files, set())
+
     def test_publisher_reads_current_source_despite_matching_bytecode(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "publish-release.py"

@@ -88,7 +88,7 @@ export function validateTransferResponse(status,headers,{offset=0,validator,tota
    range&&end!==range.end||total!=null&&size!==total||requiresCompleteTail&&(size===null||end!==size-1))
    throw Error('Range coverage/total mismatch');
   expectedBytes=length;fullBytes=size;
-  if(validator){const now=resumeValidator(headers);if(!now||now.type!==validator.type||now.value!==validator.value)throw Error('Resource validator changed; reconciliation required');}
+  if(validator){const now=resumeValidator(headers);if(!now||now.type!==validator.type||now.value!==validator.value)throw Object.assign(Error('Resource validator changed; reconciliation required'),{code:'ASSET_VALIDATOR_CHANGED',phase:'response-headers'});}
  }else{if(status!==200)throw Object.assign(Error('Expected complete HTTP200 response'),{code:'HTTP_STATUS_'+status});}
  const length=headers['content-length'];if(length!==undefined){if(!/^\d+$/.test(String(length))||!Number.isSafeInteger(Number(length)))throw Error('Invalid Content-Length');if(expectedBytes!==null&&Number(length)!==expectedBytes)throw Error('Range length mismatch');expectedBytes=Number(length);if(!range&&!offset)fullBytes=expectedBytes;}
  return {expectedBytes,fullBytes,encoding,validator:resumeValidator(headers)};
@@ -244,7 +244,7 @@ async function acquireAssetLocked({url,output,transport='node',openResponse,head
   ranges=rangeEvidence(response.headers,false);
   if(offset&&(!old.resourceKey||old.resourceKey!==response.resourceKey))throw Error('Final response resource changed; do not combine redirected representations');
   if(offset&&old.representation&&old.representation!==response.representation)throw Error('Response representation changed; do not append');
-  info=validateTransferResponse(response.status,response.headers,{offset,validator:old?.validator,total:old?.total,range});outputLengthKnown=!(response.representation?.startsWith('browser-decoded')&&info.encoding!=='identity');if(outputLengthKnown&&info.expectedBytes!==null&&bytes+info.expectedBytes>maxBytes)throw Error('Expected body exceeds budget');
+  info=validateTransferResponse(response.status,response.headers,{offset,validator:old?.validator,total:old?.total,range});outputLengthKnown=!(response.representation?.startsWith('browser-decoded')&&info.encoding!=='identity');if(outputLengthKnown&&info.expectedBytes!==null&&bytes+info.expectedBytes>maxBytes)throw Object.assign(Error('Expected body exceeds budget'),{code:'ASSET_BODY_LIMIT',phase:'response-headers',limit:maxBytes});
   ranges=rangeEvidence(response.headers,!!(offset||range));
   transportState='incomplete';
   for await(const chunk of response.body){if(signal?.aborted)throw Error('Transfer aborted');const size=typeof chunk==='string'?Buffer.byteLength(chunk):chunk?.byteLength;if(!Number.isSafeInteger(size)||size<0)throw Error('Invalid transfer chunk');if(size>maxBytes-bytes)throw dataError066('bytes-budget',{phase:'transport',limit:maxBytes,observed:bytes+size});const b=Buffer.isBuffer(chunk)?chunk:Buffer.from(chunk);await put(f,b,bytes);bytes+=b.length;received+=b.length;digest.update(b);if(onProgress)await onProgress({bytes,received,expected:outputLengthKnown?info.expectedBytes:null});}
@@ -271,6 +271,8 @@ async function acquireAssetLocked({url,output,transport='node',openResponse,head
   await finishReader();
   const result={kind:'asset-acquisition',state:'complete',output:destination,bytes,sha256,status:response.status,source:publicURL(url),urlKey,resourceKey:response.resourceKey,headerVisibility:response.headerVisibility,transferMetrics:response.transferMetrics,transport,representation:response.representation,validator:info.validator,range:range||null,resumedBytes:offset,readerCleanup,contentEncoding:info.encoding,contentType:response.headers['content-type']||null,checks,assetEvidence:evidence({state:offset?'verified-on-resume':'not-applicable',bytes:offset,sha256:old?.prefixSha256??null}),meaning:'Complete selected acquired response representation; local prefix checkpoint is not authenticated and cannot prevent all concurrent modification. Not proof of publisher original, all variants, intended content or decoder validity.'};await writeFile(receiptFile,JSON.stringify(result,null,2),{flag:'wx',mode:0o600});Object.defineProperty(result,'internalFinalURL',{value:response.internalFinalURL||u.href});return result;
  }catch(e){
+  if(e.code==='ASSET_BROWSER_READER_FAILED'&&e.phase==='response-body'&&outputLengthKnown&&
+     received>0&&received===info?.expectedBytes&&response?.transferMetrics?.endOfStreamObserved!==true)e.phase='end-of-stream';
   if([429,503].includes(response?.status)){
    e.retryAfter=observeRetryAfter(response.headers['retry-after'],{
     status:response.status,origin:new URL(response.internalFinalURL||u.href).origin,
@@ -296,7 +298,7 @@ async function acquireAssetLocked({url,output,transport='node',openResponse,head
      if(!sameFile(empty,original)||empty.size!==0)throw Error('Empty partial file changed before cleanup');
      await unlink(part);
      prefix={state:'absent',bytes:0,sha256:null};
-     const readerFailure=['ASSET_BROWSER_READER_FAILED','ASSET_BROWSER_REDIRECT_BLOCKED'].includes(e.code)&&['response-headers','response-body'].includes(e.phase);
+     const readerFailure=['ASSET_BROWSER_READER_FAILED','ASSET_BROWSER_REDIRECT_BLOCKED'].includes(e.code)&&['response-headers','response-body','end-of-stream'].includes(e.phase);
      await writeFile(failureFile,JSON.stringify({...prior,kind:'asset-acquisition-failure',errorCode:e.code||'TRANSFER_FAILED',
       ...(readerFailure?{phase:e.phase,readerFailure:e.readerFailure,readerTimeoutMs:e.readerTimeoutMs}:{}),
       ...(e.retryAfter?{retryAfter:e.retryAfter}:{}),
@@ -313,7 +315,7 @@ async function acquireAssetLocked({url,output,transport='node',openResponse,head
        await f?.sync();
        await atomicJSON(metaFile,{...prior,schema:2,coverage:{kind:range?'selected-range':'full-prefix',start:range?.start??0,endExclusive:(range?.start??0)+bytes},requestedRange:range??null,bytes,prefixSha256,validator:outputLengthKnown?(info?.validator||old?.validator||null):null,total:range||!outputLengthKnown?null:info?.fullBytes??old?.total??null,
         resourceKey:response?.resourceKey||old?.resourceKey||null,representation:response?.representation||null,encoding:info?.encoding??null,
-        ...(e.code==='ASSET_BROWSER_READER_FAILED'&&e.phase==='response-body'?{
+        ...(e.code==='ASSET_BROWSER_READER_FAILED'&&['response-body','end-of-stream'].includes(e.phase)?{
          phase:e.phase,readerFailure:e.readerFailure,readerTimeoutMs:e.readerTimeoutMs,readerCleanup,
          returnedBytes:response?.transferMetrics?.returnedBytes,endOfStreamObserved:response?.transferMetrics?.endOfStreamObserved}:{}),
         state:publication==='pending'?'publication-pending':transportState==='complete'?'validation-failed':'partial',errorCode:e.code||'TRANSFER_FAILED'});

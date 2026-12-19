@@ -450,7 +450,7 @@ export function errorFeedback076(raw,sanitize=s=>s){
  }
  if(code==='ASSET_BROWSER_READER_FAILED'){
   const phase=get(raw,'phase'),timeout=get(raw,'readerTimeoutMs'),metrics=get(raw,'transferMetrics');
-  if(['response-headers','response-body'].includes(phase)){
+  if(['response-headers','response-body','end-of-stream'].includes(phase)){
    const transfer={phase,next:'Check the failure receipt and prefix before a new request. Budget for bridge calls and the final EOF read. Verify the file separately.'};
    if(Number.isSafeInteger(timeout)&&timeout>0)transfer.timeoutMs=timeout;
    for(const k of ['readRequests','returnedBytes','lastProgressRead','initialChunkBytes','maxChunkBytes']){

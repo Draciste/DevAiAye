@@ -2,16 +2,16 @@
 // of markup, visible text or declarations. No frame navigation or token reads.
 export function verificationSignals107(){
  const normalize=value=>value.normalize('NFKC').toLowerCase()
-  .replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu,'')
+  .replace(/\p{Default_Ignorable_Code_Point}/gu,'')
   .replace(/\s+/gu,' ').trim().replace(/[.!?…。！？؟:： ]+$/u,'');
  const control=new Map(),status=new Map(),title=new Map();
  const languageRows=[
   ['en',["are you human","are you a human","verify you are human","verify that you are human","i am human","i'm human","i'm not a robot","i am not a robot"],
-   ["checking your browser","verifying your browser","checking your browser before accessing","checking if the site connection is secure","verifying you are human","verify you are human","performing security verification","please wait while we verify that you are human","please wait while we verify you are human","please wait while we check your browser"],["just a moment","please wait","one moment"]],
+   ["checking your browser","verifying your browser","checking your browser before accessing","checking if the site connection is secure","verifying you are human","verify you are human","performing security verification","please wait while we verify that you are human","please wait while we verify you are human","please wait while we check your browser","please wait while we verify your browser"],["just a moment","please wait","one moment"]],
   ['cs',['jsem člověk','nejsem robot','jste člověk','ověřte, že jste člověk','prosím, potvrďte, že jste z masa a kostí','potvrďte, že jste z masa a kostí'],['ověřujeme, zda jste člověk','ověřujeme, že jste člověk','ověřování prohlížeče','provádění bezpečnostního ověření','probíhá ověření přístupu'],['chvilku strpení','okamžik','jen okamžik']],
-  ['sk',['som človek','nie som robot','ste človek'],['overujeme, či ste človek','overujeme, že ste človek','overovanie prehliadača'],['chvíľku strpenia','okamih']],
+  ['sk',['som človek','nie som robot','ste človek','overte, že ste človek','potvrďte, že ste človek','nie som robotom'],['overujeme, či ste človek','overujeme, že ste človek','overovanie prehliadača','kontrola, či je pripojenie bezpečné','overujeme, či je pripojenie bezpečné'],['chvíľku strpenia','okamih']],
   ['de',['ich bin ein mensch','ich bin kein roboter','sind sie ein mensch','bestätigen sie, dass sie ein mensch sind'],['ihr browser wird überprüft','wir überprüfen, ob sie ein mensch sind','überprüfung, ob sie ein mensch sind','sicherheitsüberprüfung wird durchgeführt'],['einen moment','einen augenblick','bitte warten']],
-  ['fr',['je suis humain','je ne suis pas un robot','êtes-vous humain','vérifiez que vous êtes humain'],['vérification de votre navigateur','vérification que vous êtes humain','nous vérifions que vous êtes humain'],['un instant','un moment','veuillez patienter']],
+  ['fr',['je suis humain','je ne suis pas un robot','êtes-vous humain','vérifiez que vous êtes humain','veuillez confirmer que vous êtes un humain'],['vérification de votre navigateur','vérification que vous êtes humain','nous vérifions que vous êtes humain'],['un instant','un moment','veuillez patienter']],
   ['es',['soy humano','no soy un robot','eres humano','verifica que eres humano','comprueba que eres humano'],['verificando que eres humano','comprobando si eres humano','comprobando tu navegador'],['un momento','solo un momento','espere un momento']],
   ['it',['sono umano','non sono un robot','sei umano','verifica di essere umano'],['verifica del browser in corso','stiamo verificando che tu sia umano'],['un momento','attendere prego']],
   ['pt',['sou humano','não sou um robô','você é humano','verifique se você é humano'],['verificando se você é humano','verificação do navegador'],['aguarde um momento','só um momento']],

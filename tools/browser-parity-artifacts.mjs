@@ -121,7 +121,7 @@ export const parityBrowserMethods={
      ...Object.fromEntries(['initialVisibility','visibility'].filter(k=>['visible','hidden','prerender'].includes(r[k])).map(k=>[k,r[k]])),
      ...Object.fromEntries(['focusTarget','initialFocus','hasFocus','focusRequestCompleted'].filter(k=>typeof r[k]==='boolean').map(k=>[k,r[k]])),
      afterCapture:'unverified',
-     next:r.visibility==='hidden'&&!r.focusTarget?'Revalidate the original claim. An explicitly authorized focusTarget:true can bring this page forward before another capture.':
+     next:(r.visibility==='hidden'||r.phase==='during-capture')&&!r.focusTarget?'Revalidate this exact target and check for dialogs. Even hasFocus:true does not guarantee capture readiness after switching tabs. With explicit permission use focusTarget:true and acknowledgeFocusChange:true and retry only the capture.':
       'Check the same target with preflight. Use a stable element, smaller capture or suitable captureTimeoutMs and caller deadline.'});
    if(r?.refused==='pixel-budget')throw captureRefusal('CAPTURE_PIXEL_LIMIT','Screenshot dimensions exceed maxPixels','preflight',
     {width:r.width,height:r.height,limit:maxPixels,unit:'pixels',next:'Choose a smaller element, clip or CSS scale, or explicitly increase maxPixels.'});

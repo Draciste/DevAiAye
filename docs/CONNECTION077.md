@@ -111,6 +111,41 @@ original creation receipts to check the exact native tabs independently.
 A truncated sample may omit IDs. A matching title or URL alone never justifies
 closing a tab. Check saved groups separately.
 
+Read `resolution`, `closeDispatch`, `providerPageClosed`, `nativeTabState` and
+`groupState` separately. `skipped` means the original Page was already gone.
+`reportedAtUTC` dates the receipt, not the browser event. `verifyOwnedTabClosure070`
+can reconcile the original creation without sending another close. It cannot
+establish native absence through a Page-only connection. For a public PDF whose
+bytes you need, consider a bounded authorized transfer instead of opening a
+viewer. Validate the response type, size and continuity before using it.
+
+### Optional native tab observation
+
+For an authorized Chrome profile, load the release directory
+`tools/tab-witness` as an unpacked extension in `chrome://extensions` and set
+`DEVAIAYE_TAB_WITNESS_ID` to **that extension's** 32-letter ID in the process
+launching DevAiAye. Restart the CLI or MCP client and use a new connection.
+Unset it to disable observation. The extension is optional and never installed
+or granted permissions by setup. It requires a browser that permits unpacked
+extensions. Keep its directory available while loaded and select the new
+directory and ID after changing installations.
+
+This is an experimental, read-only adjunct for new owned tabs on the scoped
+Playwright provider. It does not list tabs or read their content. Before
+navigation the provider intercepts a single-use loopback document to pair the
+new blank Page with its Chrome tab. After a close it can briefly open a
+control Page to query that pairing. This can change focus. Check
+`tabWitness.helper` separately. A missing reply, browser policy, an interrupted
+pairing, worker restart or expiration (15 minutes at most, 128 active pairs)
+can leave native cleanup unverified. It does not run in private windows.
+
+The native ID is distinct from the provider's tab ID. A `paired-tab-witness`
+receipt combines a removal event with a matching readback. A surviving tab
+is `present-observed`. A replacement, conflicting signals or a missing pairing
+cannot authorize a close. Group removal is never inferred. The observer has
+no close command. It does not follow a replacement or prove that a page saved
+its work. Always reconcile unresolved tabs in the original browser.
+
 ## Reading and recovery
 
 1. **Identify the process and target.** Compare `catalog --runtime` or the
@@ -154,8 +189,9 @@ closing a tab. Check saved groups separately.
 4. **Separate dispatch from outcome.** On an unobserved postcondition,
    `effectUnknown:false` can describe a completed command. Read the original
    object, operation ID and baseline before considering more input. Use
-   `equals` or `rendered-equals` for the full state. The default `exact`
-   substring search also finds “approved” in “not approved”. Use `stabilityMs`
+   `equals` or `rendered-equals` for the full state. `actOn` uses full equality by default and for
+   `exact`. In `waitForState`, `exact` is a substring search that can also
+   find “approved” in “not approved”. Use `stabilityMs`
    for transient confirmation and `atLeast` for legitimately multiple
    results. Verify a server-side commitment separately.
    A read-only field can have a valid reference. Inspect its actual state.

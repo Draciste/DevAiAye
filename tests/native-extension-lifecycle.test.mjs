@@ -80,3 +80,41 @@ test('native extension cleanup waits for disconnect and removes only its owned d
     assert.ok(tabs.includes(otherId));
     assert.ok(!tabs.includes(pin.tabId));
   });
+
+import {randomUUID} from 'node:crypto';
+import {fileURLToPath} from 'node:url';
+import {extensionPageProvider092 as provider} from '../tools/extension-page-provider092.mjs';
+import {closureEvidence070} from '../tools/owned-lifecycle070.mjs';
+
+test('real companion distinguishes Page loss from actual tab removal without closing survivors',
+ {skip:process.env.DEVAIAYE_TEST_NATIVE_EXTENSION!=='1',timeout:45000},async t=>{
+ const dirs=fileURLToPath(new URL('../tools/tab-witness',import.meta.url));
+ const {chromium}=createRequire(new URL('../runtime/package.json',import.meta.url))('playwright-core');
+ const ctx=await chromium.launchPersistentContext('',{headless:true,
+  executablePath:process.env.DEVAIAYE_TEST_NATIVE_CHROMIUM||chromium.executablePath(),
+  ignoreDefaultArgs:['--disable-extensions'],args:['--disable-extensions-except='+dirs,'--load-extension='+dirs]});
+ t.after(()=>ctx.close());
+ const worker=ctx.serviceWorkers()[0]??await ctx.waitForEvent('serviceworker',{timeout:8500});
+ const extension=new URL(worker.url()).hostname,control=ctx.pages()[0],binding='a'.repeat(64);
+ const op=(action,o={})=>provider(control,{action,binding,witness:{extension,challenge:randomUUID().replaceAll('-',''),marker:randomUUID()},...o});
+ assert.ok((await op('bind')).ok);
+ for(const lost of [false,true]){
+  const creationId=randomUUID();
+  const {tabId,tabWitness}=(await op('tab.create',{creationId})).result;
+  assert.equal(tabWitness.state,'paired');
+  const owned=ctx.pages().at(-1),id=tabWitness.nativeTabId;
+  assert.equal(owned.url(),'about:blank');
+  const present=()=>worker.evaluate(async id=>!!await chrome.tabs.get(id).catch(()=>null),id);
+  assert.ok(await present());
+  // Simulate only the provider handoff. The tab, extension and readback are real.
+  if(lost)ctx[Symbol.for('DevAiAye.extension-page-provider092')].creations.get(creationId).page={isClosed:()=>true};
+  const r=(await op('tab.closeCreated',{tabId,creationId,verifyAbsent:lost})).result;
+  const outcome=closureEvidence070(r,{pairedNativeTabId:id});
+  assert.equal(outcome.nativeTabState,lost?'present-observed':'absent-observed');
+  assert.equal(outcome.nativeReconciliationRequired,lost);
+  assert.equal(outcome.groupState,'unverified');
+  assert.equal(await present(),lost);
+  if(lost){assert.equal(outcome.closeDispatch,'skipped');await owned.close();}
+  assert.deepEqual(ctx.pages(),[control]);
+ }
+});

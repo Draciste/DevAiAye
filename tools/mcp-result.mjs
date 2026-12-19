@@ -70,6 +70,9 @@ export function mcpErrorResult(raw){
  if(['not-opened','close-returned','registry-entry-removed','unverified'].includes(readerCleanup.state))out.readerCleanup=readerCleanup;
  if(details.retryAfter)out.retryAfter=details.retryAfter;
  if(details.redirectDispatch)out.redirectDispatch=details.redirectDispatch;
+ if(e.code==='ASSET_BODY_LIMIT'||e.code==='ASSET_VALIDATOR_CHANGED'||e.phase==='end-of-stream')
+  out.transferDecision={automaticReplay:false,next:e.phase==='end-of-stream'?'Length reached without verified EOF. No completion. Review the timeout and chunk size before another authorized transfer.':
+   e.code==='ASSET_BODY_LIMIT'?'Check the expected size and budget before requesting the file.':'Keep the prefix separate. Verify the new representation before a fresh transfer.'};
  if(e.code==='ASSET_BROWSER_READER_FAILED'){
   const reason=get(raw,'readerFailure');
   if(['reader-missing','deadline','stream-error','empty-read-budget'].includes(reason))out.readerFailure=reason;
@@ -122,8 +125,9 @@ export function mcpErrorResult(raw){
   if(Object.keys(timing).length===5&&Object.values(timing).every(value=>Number.isSafeInteger(value)&&value>=0))
    out.navigationTiming={...timing,meaning:'Local elapsed time through receipt handling. The navigation timeout governs goto only.'};
   if(e.navigationReceipt.targetAccess==='provider-page-lost'&&Number.isSafeInteger(e.navigationReceipt.tabId))
-   out.navigationRecovery={method:'browser.navigationStatus072',tabId:e.navigationReceipt.tabId,options:{includePage:false},
-    reason:'The provider lost the original Playwright Page. Inspect its attempt without reloading. Native tab state and task success are unverified.'};
+   Object.assign(out,{resolution:'provider-page-lost',nativeTabState:'unverified',groupState:'unverified',automaticReplay:false,
+    navigationRecovery:{method:'browser.navigationStatus072',tabId:e.navigationReceipt.tabId,options:{includePage:false},
+    reason:'The provider lost the original Playwright Page. Inspect its attempt without reloading. Native tab state and task success are unverified.'}});
   const download=e.code==='OPEN_NAVIGATION_UNCERTAIN'&&e.dispatch!=='not-attempted'&&e.dispatch!=='not-dispatched'
    ?downloadHandoff072(e.navigationReceipt,e.navigationReceipt):null;
   if(e.code==='OPEN_NAVIGATION_UNCERTAIN'){

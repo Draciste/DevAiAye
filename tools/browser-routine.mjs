@@ -1,3 +1,4 @@
+import {checkFieldValue} from './field-value.mjs';
 import {playwrightSelectorSyntaxError} from './feedback076.mjs';
 import {scriptValue} from './script-data.mjs';
 import {domNative057} from './dom-native057.mjs';
@@ -200,7 +201,7 @@ export function nativeFormFill(node,{expected,original,remainingMs,scope,scopeMo
 }
 const nativeFormPreDispatch=['FORM_SOURCE_CHANGED','FORM_DEADLINE_EXPIRED','FIELD_OWNER_OR_SOURCE_CHANGED',
  'FIELD_NATIVE_FILL_UNSUPPORTED','FIELD_NATIVE_FILL_NOT_EDITABLE','FIELD_NATIVE_FILL_MAX_LENGTH'];
-const formPreDispatch=new Set([...nativeFormPreDispatch,'FORM_SCOPE_NOT_UNIQUE','FORM_SCOPE_NOT_FOUND','FIELD_SCAN_LIMIT',
+const formPreDispatch=new Set([...nativeFormPreDispatch,'FIELD_VALUE_INVALID','FIELD_MAX_LENGTH','FORM_SCOPE_NOT_UNIQUE','FORM_SCOPE_NOT_FOUND','FIELD_SCAN_LIMIT',
  'FIELD_NOT_FOUND','FIELD_COMMAND_TARGET_UNRESOLVED','FIELD_NOT_UNIQUE','FIELD_NOT_UNIQUE_OR_NOT_OWNED','FORM_SCOPE_NOT_FORM_OR_STALE','FIELD_RESOLUTION_FAILED','FORM_SOURCE_UNAVAILABLE_BEFORE_DISPATCH','FIELD_READ_ONLY','FIELD_DISABLED']);
 async function observeFormSource(client,tabId,original,guard,deadline){
  const remaining=deadline-performance.now();
@@ -215,6 +216,7 @@ async function observeFormSource(client,tabId,original,guard,deadline){
 }
 export const routineMethods={
  async routineAction(tabId,o={}){
+  const routineReceipt=randomUUID();
   const timeout=actionSpec(o),dialog=o.dialog??null,popupMs=o.observePopupMs??0;
   const guard=(popupMs||o.diagnoseInput)&&this.leases?.has(tabId)?originalClaimGuard083(this,tabId):null;
   let diagnostic,source;
@@ -251,7 +253,15 @@ export const routineMethods={
    if(${!!dialog})target.on('dialog',onDialog);
    if(${popupMs})target.on('popup',onPopup);
    try{
-    ${command(o,timeout)};
+    try{${command(o,timeout)};}catch(error){
+     const message=String(error?.message??'').slice(0,16384);
+     const reason=/strict mode violation/i.test(message)?'ambiguous':
+      /intercepts pointer events/i.test(message)?'intercepted':
+      /invalid selector|while parsing|is not a valid selector|unexpected token|unknown engine/i.test(message)?'syntax':
+      error?.name==='TimeoutError'?'timeout':'unconfirmed';
+     await Promise.allSettled(pending);
+     return {verified:false,routineReceipt:${scriptValue(routineReceipt)},reason};
+    }
     await Promise.all(pending);
     if(dialogs.some(d=>d.state==='failed'))throw Error('Dialog resolution failed');
     if(${popupMs})await target.waitForTimeout(${popupMs});
@@ -269,17 +279,23 @@ export const routineMethods={
     if(${popupMs})target.off('popup',onPopup);
    }}`;
   try{
-   const reply=await this.effect(tabId,{...(o.id?{id:o.id}:{}),summary:`Routine ${o.kind} input`,code,...(popupMs?{timeoutMs:timeout+popupMs+5000}:{})},guard??undefined,source);
+   const reply=await this.effect(tabId,{...(o.id?{id:o.id}:{}),summary:`Routine ${o.kind} input`,code,...(popupMs?{timeoutMs:timeout+popupMs+5000}:{})},guard??undefined,source,{checkActionResult:result=>{
+    if(result?.routineReceipt!==routineReceipt)return;
+    const reason=['ambiguous','intercepted','syntax','timeout'].includes(result.reason)?result.reason:'unconfirmed';
+    throw Object.assign(Error('Routine input '+reason+'. Verify the original target and effect before further input.'),{
+     code:'ROUTINE_INPUT_'+reason.toUpperCase(),effectUnknown:true,dispatch:'attempted-effect-unknown',
+     diagnostic:{providerStage:'locator-'+reason+'-reported',reason}});
+   }});
    return diagnostic?{...reply,inputDiagnostic:diagnostic}:reply;
   }catch(error){
    if(error?.effectUnknown===true){
     error.tabId=tabId;
     error.actionFollowup='same-tab-read';
     const message=typeof error.message==='string'?error.message.slice(0,2048):'';
-    const syntax=playwrightSelectorSyntaxError(message);
-    const interception=/^\s*(?:-\s*)?.{0,500}\bintercepts pointer events\b/im.test(message);
-    const targetAmbiguous=/\bstrict mode violation\b[^\r\n]{0,1024}\bresolved to (?:[2-9]|[1-9]\d+) elements\b/i.test(message);
-    const targetWait=/(?:locator\.[a-z]+: Timeout \d+ms exceeded|waiting for (?:locator|getBy[A-Z]))/i.test(message);
+    const syntax=error.code==='ROUTINE_INPUT_SYNTAX'||playwrightSelectorSyntaxError(message);
+    const interception=error.code==='ROUTINE_INPUT_INTERCEPTED'||/^\s*(?:-\s*)?.{0,500}\bintercepts pointer events\b/im.test(message);
+    const targetAmbiguous=error.code==='ROUTINE_INPUT_AMBIGUOUS'||/\bstrict mode violation\b[^\r\n]{0,1024}\bresolved to (?:[2-9]|[1-9]\d+) elements\b/i.test(message);
+    const targetWait=error.code==='ROUTINE_INPUT_TIMEOUT'||/(?:locator\.[a-z]+: Timeout \d+ms exceeded|waiting for (?:locator|getBy[A-Z]))/i.test(message);
     error.diagnostic={...(diagnostic??{kind:'routine-input',phase:'pre-action',state:'not-requested'}),
      ...error.diagnostic,
      lastProvenPhase:error.phase??'dispatch-acknowledgement-unavailable',
@@ -463,6 +479,8 @@ export const routineMethods={
      if(atDispatch.sourceRelation!=='unchanged')return sourceFailure(atDispatch);
      if(!atDispatch.ownerIntact)return pre('FIELD_OWNER_OR_SOURCE_CHANGED');
      if(${scriptValue(x.fillMethod??null)}!=='native-dom'&&['FIELD_READ_ONLY','FIELD_DISABLED'].includes(atDispatch.notEditable))return pre(atDispatch.notEditable);
+     ${x.kind==='fill'?`const issue=await loc.evaluate(${checkFieldValue.toString()},${scriptValue({value:x.value})});
+     if(issue)return pre(issue==='field-not-editable'?${scriptValue(x.fillMethod==='native-dom'?'FIELD_NATIVE_FILL_NOT_EDITABLE':'FIELD_READ_ONLY')}:issue==='field-max-length'?${scriptValue(x.fillMethod==='native-dom'?'FIELD_NATIVE_FILL_MAX_LENGTH':'FIELD_MAX_LENGTH')}:'FIELD_VALUE_INVALID');`:''}
      if(remaining()<=0)return pre('FORM_DEADLINE_EXPIRED');
      try{
       ${x.fillMethod==='native-dom'?

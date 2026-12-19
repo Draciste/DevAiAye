@@ -79,7 +79,7 @@ export async function browserRuntime(req,tabFirst=tabScopedNativeMethods) {
               if (!Number.isSafeInteger(tab?.id) || tab.id < 0) throw Error('Incomplete tab identity');
             }
           }
-          return {state:present?'present':'absent-observed',tabId:record.tabId,checkedAt,method:'Exact recorded tab ID compared with one provider-visible browser-session inventory; other tab metadata not returned.',meaning:'Point-in-time presence under current extension context/permissions only; inaccessible profiles/tabs, OS processes and physical windows are not independently checked.'};
+          return {state:present?'present':'absent-observed',evidenceScope:'native-tab',tabId:record.tabId,checkedAt,method:'Exact recorded tab ID compared with one provider-visible browser-session inventory; other tab metadata not returned.',meaning:'Point-in-time presence under current extension context/permissions only; inaccessible profiles/tabs, OS processes and physical windows are not independently checked.'};
         } catch {
           return {state:'unknown',tabId:record.tabId,checkedAt,meaning:'Tab inventory unavailable or missing tab identities; verification did not issue another remove.'};
         }

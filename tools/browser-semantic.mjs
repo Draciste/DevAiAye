@@ -1,3 +1,4 @@
+import {checkFieldValue} from './field-value.mjs';
 import {scriptValue} from './script-data.mjs';
 import {withinCodePoints} from './utf16-slice.mjs';
 import {domNative057} from './dom-native057.mjs';
@@ -90,12 +91,13 @@ export function semanticRuntime(p,access){
    return {kind:'semantic-runtime-error',code:'SEMANTIC_OPTIONS_UNSUPPORTED',
     observedRole:role&&/^[a-z-]{1,32}$/.test(role)?role:null};
   }if(!visible(e))fail('SEMANTIC_HIDDEN','Select is hidden');let sourcePosition=0,matchedPosition=0,offset=p.offset;
-  if(p.cursor){const c=reg.cursors.get(p.cursor);if(!c||c.el!==e||c.query!==p.query||c.selector!==p.selector||c.observer.takeRecords().length||c.dirty||c.length!==e.options.length||c.selectedIndex!==e.selectedIndex){if(c)removeCursor(p.cursor);return {kind:'semantic-runtime-error',code:'SEMANTIC_CURSOR_STALE',reason:!c?'expired-or-consumed':c.el!==e?'different-select':c.query!==p.query||c.selector!==p.selector?'query-changed':'source-changed'};}sourcePosition=c.sourcePosition;matchedPosition=c.matchedPosition;offset=c.offset;removeCursor(p.cursor);}
+  const selectDisabled=disabled(e)||explicitlyInert(e);
+  if(p.cursor){const c=reg.cursors.get(p.cursor);if(!c||c.el!==e||c.query!==p.query||c.selector!==p.selector||c.observer.takeRecords().length||c.dirty||c.selectDisabled!==selectDisabled||c.length!==e.options.length||c.selectedIndex!==e.selectedIndex){if(c)removeCursor(p.cursor);return {kind:'semantic-runtime-error',code:'SEMANTIC_CURSOR_STALE',reason:!c?'expired-or-consumed':c.el!==e?'different-select':c.query!==p.query||c.selector!==p.selector?'query-changed':'source-changed'};}sourcePosition=c.sourcePosition;matchedPosition=c.matchedPosition;offset=c.offset;removeCursor(p.cursor);}
   const start=sourcePosition,rows=[],q=p.query.toLocaleLowerCase(),total=e.options.length;let scanned=0;
-  while(sourcePosition<total&&scanned<p.scanLimit&&rows.length<p.limit){const o=e.options[sourcePosition++];scanned++;const label=o.label,value=o.value;if(q&&!label.toLocaleLowerCase().includes(q)&&!value.toLocaleLowerCase().includes(q))continue;const position=matchedPosition++;if(position>=offset)rows.push({index:o.index,label:clip(label),value:clip(value),selected:o.selected,disabled:o.disabled||!!o.parentElement?.disabled});}
+  while(sourcePosition<total&&scanned<p.scanLimit&&rows.length<p.limit){const o=e.options[sourcePosition++];scanned++;const label=o.label,value=o.value;if(q&&!label.toLocaleLowerCase().includes(q)&&!value.toLocaleLowerCase().includes(q))continue;const position=matchedPosition++;if(position>=offset)rows.push({index:o.index,label:clip(label),value:clip(value),selected:o.selected,disabled:selectDisabled||disabled(o)||explicitlyInert(o)||!!o.parentElement?.disabled,hidden:!!(o.hidden||o.parentElement?.hidden)});}
   const more=sourcePosition<total;let nextCursor=null;
-  if(more){while(reg.cursors.size>=100)removeCursor(reg.cursors.keys().next().value);const c={el:e,selector:p.selector,query:p.query,offset,sourcePosition,matchedPosition,length:total,selectedIndex:e.selectedIndex,expires:now+300000,dirty:false};c.changed=()=>{c.dirty=true;};c.observer=new MutationObserver(c.changed);c.observer.observe(e,{subtree:true,childList:true,characterData:true,attributes:true});e.addEventListener('input',c.changed);e.addEventListener('change',c.changed);nextCursor=token();reg.cursors.set(nextCursor,c);const cursorId=nextCursor;c.timer=setTimeout(()=>{if(reg.cursors.get(cursorId)===c)removeCursor(cursorId);},300000);c.timer?.unref?.();}
-  return {kind:'semantic-options',identity,selector:p.selector,options:rows,nextCursor,coverage:{totalOptions:total,sourceStart:start,sourcePosition,matchedPosition,scanned,offset,limit:p.limit,scanTruncated:more&&scanned>=p.scanLimit,more,valuesTruncatedTo:p.maxValueChars,scope:'one native select, current main document',cursor:'Single-use five-minute document-bound source cursor; expires or is evicted. DOM changes, input/change and selectedIndex changes invalidate; silent selected-property changes within multiple selects may not be detected.'}};
+  if(more){while(reg.cursors.size>=100)removeCursor(reg.cursors.keys().next().value);const c={el:e,selectDisabled,selector:p.selector,query:p.query,offset,sourcePosition,matchedPosition,length:total,selectedIndex:e.selectedIndex,expires:now+300000,dirty:false};c.changed=()=>{c.dirty=true;};c.observer=new MutationObserver(c.changed);c.observer.observe(e,{subtree:true,childList:true,characterData:true,attributes:true});e.addEventListener('input',c.changed);e.addEventListener('change',c.changed);nextCursor=token();reg.cursors.set(nextCursor,c);const cursorId=nextCursor;c.timer=setTimeout(()=>{if(reg.cursors.get(cursorId)===c)removeCursor(cursorId);},300000);c.timer?.unref?.();}
+  return {kind:'semantic-options',identity,selector:p.selector,options:rows,nextCursor,coverage:{totalOptions:total,sourceStart:start,sourcePosition,matchedPosition,scanned,offset,limit:p.limit,scanTruncated:more&&scanned>=p.scanLimit,more,valuesTruncatedTo:p.maxValueChars,scope:'one native select, current main document',cursor:'Single-use five-minute document-bound source cursor; expires or is evicted. Select subtree or effective availability changes, input/change and selectedIndex changes invalidate; silent selected-property changes within multiple selects may not be detected.'}};
  }
  const rows=[],candidates=[];let candidateTruncated=false,scanned=0,truncated=false;const src=source();let e=src.first;
  const role=e=>{const explicit=attr(e,'role');if(explicit)return explicit.trim().split(/\s+/)[0];if(prop(e,'tagName')==='SUMMARY'&&prop(e,'parentElement')?.tagName==='DETAILS'&&e.parentElement.querySelector(':scope > summary')===e)return 'button';if(prop(e,'tagName')==='SELECT')return e.multiple||e.size>1?'listbox':'combobox';if(prop(e,'tagName')==='BUTTON')return 'button';if(prop(e,'tagName')==='TEXTAREA')return 'textbox';if(prop(e,'tagName')==='INPUT')return ({file:'button',range:'slider',checkbox:'checkbox',radio:'radio',number:'spinbutton',search:'searchbox',button:'button',submit:'button',reset:'button',image:'button',hidden:null})[e.type]??(e.type==='hidden'?null:'textbox');if(prop(e,'tagName')==='A'&&has(e,'href'))return 'link';return prop(e,'isContentEditable')?'textbox':null;};
@@ -114,8 +116,8 @@ export function semanticRuntime(p,access){
   const item={reference:addRef(e),...detail(e,p.includeSelector?'full':'none'),...(p.includeContext?{ancestors}:{}),role:r,name:name(e,r,nameReference),
    ...(nameReference.state==='not-declared'?{}:{nameEvidence:{...nameEvidence,computed:false,next:'Verify the computed accessible name and current locator before use.'}}),value,valueText:secret?null:fieldAttr('aria-valuetext'),min:fieldAttr('aria-valuemin')??fieldAttr('min'),max:fieldAttr('aria-valuemax')??fieldAttr('max'),step:fieldAttr('step'),checked:has(e,'aria-checked')?fieldAttr('aria-checked'):(prop(e,'tagName')!=='FORM'&&'checked' in e?e.checked:null),disabled:disabled(e),inertAncestor:explicitlyInert(e),...(explicitlyInert(e)?{inert:true}:{}),expanded:fieldAttr('aria-expanded'),selected:fieldAttr('aria-selected'),
    ...(has(e,'aria-current')?{current:fieldAttr('aria-current')}:{}),...(has(e,'aria-pressed')?{pressed:fieldAttr('aria-pressed')}:{}),contentEditable:!!prop(e,'isContentEditable'),
-   readOnly:!!prop(e,'readOnly')||attr(e,'aria-readonly')==='true',
-   editable:!disabled(e)&&!explicitlyInert(e)&&!prop(e,'readOnly')&&attr(e,'aria-readonly')!=='true'&&
+   readOnly:!!prop(e,'readOnly')||attr(e,'aria-readonly')?.trim().toLowerCase()==='true',
+   editable:!disabled(e)&&!explicitlyInert(e)&&!prop(e,'readOnly')&&attr(e,'aria-readonly')?.trim().toLowerCase()!=='true'&&
     (!!prop(e,'isContentEditable')||prop(e,'tagName')==='TEXTAREA'||prop(e,'tagName')==='INPUT'&&
      /^(?:text|password|search|email|tel|url|number|date|datetime-local|time|month|week|range|color)$/.test(e.type)),passwordValueOmitted:secret};if(prop(e,'tagName')==='SELECT'){const selected=e.selectedOptions;item.select={count:e.options.length,selectedCount:selected.length,selected:Array.from({length:Math.min(selected.length,10)},(_,i)=>{const o=selected[i];return {index:o.index,label:clip(o.label),value:clip(o.value)};}),selectedTruncated:selected.length>10};}rows.push(item);}e=src.next(e);}
  if(p.includeContext){const counts=new Map();for(const row of rows)if(row.name!==null)counts.set(row.name,(counts.get(row.name)||0)+1);for(const row of rows)row.sameNameReturned=row.name===null?null:counts.get(row.name);}
@@ -186,7 +188,7 @@ const h=await target.evaluateHandle(reference=>{const r=globalThis.__devAiAyeSem
 try{const el=h.asElement();if(!el)return failure(false,{reason:'stale-reference'});
 const valid=await el.evaluate((node,reference)=>{const r=globalThis.__devAiAyeSemantic010?.refs?.get(reference);return !!r&&r.el===node&&r.expires>Date.now()&&Object.getOwnPropertyDescriptor(Node.prototype,'isConnected').get.call(node)&&Object.getOwnPropertyDescriptor(Node.prototype,'ownerDocument').get.call(node)===document;},${scriptValue(reference)});
 if(!valid)return failure(false,{reason:'stale-reference'});
-if(${kind==='fill'}&&await el.evaluate(n=>!!n.readOnly||n.getAttribute('aria-readonly')==='true'||n.matches(':disabled')||!!n.closest('[inert],[aria-disabled="true"]')))return failure(false,{reason:'field-not-editable'});
+${kind==='fill'?`const fieldReason=await el.evaluate(${checkFieldValue.toString()},${scriptValue({value})});if(fieldReason)return failure(false,{reason:fieldReason});`:''}
 const binding=${scriptValue(recordBinding??null)};
 const now=()=>typeof performance==='undefined'?Date.now():performance.now();
 let actionTimeout=${timeoutMs};
@@ -212,8 +214,9 @@ const enabled=()=>el.evaluate(node=>{
  return aria!=='true';
 });
 if(${kind!=='scroll'}&&!await enabled())return failure(false,{reason:'disabled-or-inert'});
+let current;
 if(binding){
- const current=()=>el.evaluate((node,b)=>{
+ current=()=>el.evaluate((node,b)=>{
   try{
    const row=Element.prototype.closest.call(node,b.ancestor);
    return node.isConnected&&row!==null&&Element.prototype.getAttribute.call(row,b.attribute)===b.value;
@@ -238,16 +241,20 @@ if(change){
  actionTimeout=Math.floor(${timeoutMs}-(now()-recordStarted));
  if(actionTimeout<=0)return failure(false,{reason:'prior-state-mismatch'});
 }
+if(binding&&!await current())return failure(false,{reason:'record-binding-mismatch'});
 try{${op};}catch{let sample;try{sample=await el.evaluate(${semanticActionSample.toString()});}catch{}return failure(true,sample??{reason:'sample-unavailable'});}
 ${selection?selectReceiptCode057('el',selection.mode,value):''}
+if(binding&&!await current())return failure(true,{reason:'record-binding-changed'});
+${kind==='fill'?`const mismatch=await el.evaluate(${checkFieldValue.toString()},${scriptValue({value,after:true})}).catch(()=>'field-detached');if(mismatch)return failure(true,{reason:mismatch});`:''}
+${kind==='check'?`if(!await el.isChecked().catch(()=>false))return failure(true,{reason:'field-value-mismatch'});`:''}
 const after=change?await statusMatches('after'):null;
 return {${selection?'selection,':''}verified:true,dispatch:'completed',
  applicationPostcondition:!change?'not-checked':after===true?'text-transition-observed':after===false?'text-transition-not-observed':'unverified',
- ...(change?{postconditionScope:'Immediate DOM text only. No causal or server effect established. Reconcile before any retry.'}:{}),target:'retained semantic element',targetIntegrity:{registry:'page-main-world',originalNodeBinding:'unverified',businessRecordBinding:'unverified',...(expected?{controlPrecondition:'unique-role-and-name',atomicWithDispatch:false}:{}),...(binding?{recordPrecondition:'matched-after-actionability-trial',atomicWithDispatch:false}:{})},coverage:'Current page-maintained reference, document membership and Playwright actionability'};
+ ...(change?{postconditionScope:'Immediate DOM text only. No causal or server effect established. Reconcile before any retry.'}:{}),target:'retained semantic element',targetIntegrity:{registry:'page-main-world',originalNodeBinding:'unverified',businessRecordBinding:'unverified',...(expected?{controlPrecondition:'unique-role-and-name',atomicWithDispatch:false}:{}),...(binding?{recordPostcondition:'same-key-observed',recordPrecondition:'matched-after-actionability-trial',atomicWithDispatch:false}:{})},coverage:'Current page-maintained reference, document membership and Playwright actionability'};
 }finally{await h.dispose().catch(()=>{});}}`;
-  try{return await this.effect(tabId,{...(id===undefined?{}:{id}),summary:kind+' on semantic reference',code},undefined,undefined,{checkActionResult:result=>{
+  try{return await this.effect(tabId,{...(id===undefined?{}:{id}),summary:kind+' on semantic reference',code,...(kind==='fill'?{sensitiveCode:true}:{})},undefined,undefined,{checkActionResult:result=>{
    if(result?.semanticFailure!==nonce)return;
-   const allowed=['prior-state-mismatch','control-mismatch','stale-reference','record-binding-mismatch','record-binding-trial-unconfirmed','detached-or-different-document','no-visible-box','disabled-or-inert','field-not-editable','center-outside-viewport','other-element-at-center','no-blocker-in-sample','sample-unavailable'];
+   const allowed=['field-detached','field-max-length','field-value-invalid','field-value-mismatch','record-binding-changed','prior-state-mismatch','control-mismatch','stale-reference','record-binding-mismatch','record-binding-trial-unconfirmed','detached-or-different-document','no-visible-box','disabled-or-inert','field-not-editable','center-outside-viewport','other-element-at-center','no-blocker-in-sample','sample-unavailable'];
    const sample=result.sample,reason=allowed.includes(sample?.reason)?sample.reason:'sample-unavailable';
    const targetDiagnostic={stage:'semantic-action',reason};
    for(const key of ['visible','enabled','inViewport','centerHit','documentFocused'])if(typeof sample?.[key]==='boolean')targetDiagnostic[key]=sample[key];
@@ -255,7 +262,7 @@ return {${selection?'selection,':''}verified:true,dispatch:'completed',
    const started=result.actionStarted!==false;
    throw Object.assign(Error('Semantic action '+(started?'failed; later target sample: ':'was not called: ')+reason+
     (reason==='field-not-editable'?'. Check the current form state and edit permissions before any change.':'. For a fresh inspection use semanticResolve and targetDiagnostics073 before another action.')),
-    {code:started?'SEMANTIC_ACTION_UNCONFIRMED':['disabled-or-inert','field-not-editable'].includes(reason)?'SEMANTIC_ACTION_BLOCKED':reason==='prior-state-mismatch'?'SEMANTIC_PRIOR_STATE_MISMATCH':reason==='control-mismatch'?'SEMANTIC_CONTROL_MISMATCH':reason.startsWith('record-binding-')?'SEMANTIC_RECORD_BINDING_UNCONFIRMED':'SEMANTIC_REFERENCE_STALE',dispatch:started?'attempted-effect-unknown':'not-attempted',effectUnknown:started,targetDiagnostic});
+    {code:started?'SEMANTIC_ACTION_UNCONFIRMED':['disabled-or-inert','field-not-editable','field-max-length','field-value-invalid','field-detached'].includes(reason)?'SEMANTIC_ACTION_BLOCKED':reason==='prior-state-mismatch'?'SEMANTIC_PRIOR_STATE_MISMATCH':reason==='control-mismatch'?'SEMANTIC_CONTROL_MISMATCH':reason.startsWith('record-binding-')?'SEMANTIC_RECORD_BINDING_UNCONFIRMED':'SEMANTIC_REFERENCE_STALE',dispatch:started?'attempted-effect-unknown':'not-attempted',effectUnknown:started,targetDiagnostic});
   }});}catch(error){
    if(error?.code==='SEMANTIC_ACTION_UNCONFIRMED'&&kind!=='scroll'){
     error.tabId=tabId;
