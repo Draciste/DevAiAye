@@ -53,7 +53,9 @@ export function browserAssetRuntime(q){
   if(s.readFailed)return {failure:'stream-error',sourceReads:0};
   if(!s.reader||s.eof)return {done:true,sourceReads:0};
   const parts=[];let bytes=0,sourceReads=0,flushAt=Infinity;
-  while(bytes<q.chunkBytes){
+  // An exact multiple can finish in this call too. In the remaining flush
+  // window peek at the reader, retaining pending data or the pending promise.
+  while(bytes<=q.chunkBytes){
    if(!s.pending||s.at>=s.pending.length){
     if(bytes&&(sourceReads>=64||Date.now()>=flushAt))break;
     if(!s.input){sourceReads++;s.input=s.reader.read().catch(()=>({failed:true}));}
@@ -69,11 +71,12 @@ export function browserAssetRuntime(q){
     if(!s.pending.length&&sourceReads>=64)break;
    }
    if(s.expired){if(bytes)break;return {failure:'deadline',sourceReads};}
+   if(bytes===q.chunkBytes)break;
    const part=s.pending.subarray(s.at,s.at+q.chunkBytes-bytes);
    if(!bytes&&part.length)flushAt=Date.now()+40;
    s.at+=part.length;bytes+=part.length;parts.push(part);
   }
-  if(bytes){let text='';for(const part of parts)for(let at=0;at<part.length;at+=8192)text+=String.fromCharCode(...part.subarray(at,at+8192));return {done:false,data:btoa(text),bytes,sourceReads};}
+  if(bytes){let text='';for(const part of parts)for(let at=0;at<part.length;at+=8192)text+=String.fromCharCode(...part.subarray(at,at+8192));return {done:false,data:btoa(text),bytes,sourceReads,endOfStream:s.eof};}
   if(s.readFailed)return {failure:'stream-error',sourceReads};
   return {done:s.eof,sourceReads,...(!s.eof?{failure:'empty-read-budget'}:{})};
  })();
@@ -116,6 +119,7 @@ export async function openBrowserAsset(client,tabId,url,options={},original){
   admit();
   return client.run(code,{admissionGuard:admit,timeoutMs:req.op==='close'?5000:Math.min(timeoutMs+5000,3605000),sensitiveCode:true});
  };
+ const openBegan=performance.now();
  let opened;try{opened=await call({op:'open',url:u.href,offset:options.offset,validator:options.validator,range:options.range,timeoutMs});}catch(e){e.handle=handle;throw e;}
  if(opened?.failure==='deadline'&&opened.phase==='response-headers'&&opened.readerRemoved===true){
   throw Object.assign(Error('Browser asset deadline expired while waiting for response headers'),{
@@ -129,23 +133,31 @@ export async function openBrowserAsset(client,tabId,url,options={},original){
    readerCleanup:{state:'registry-entry-removed',reason:'browser-redirect-blocked'}
   });
  }
+ const openElapsedMs=performance.now()-openBegan;
+ // One bounded bridge call for a small, declared identity response. The
+ // consumer still gets the selected chunk size. Length never certifies EOF.
+ const declared=opened.headers?.['content-length'];
+ const smallBody=opened.headerVisibility?.contentEncoding==='absent-same-origin'&&
+  typeof declared==='string'&&/^[1-9]\d{0,4}$/.test(declared)&&Number(declared)<=Math.min(65536,config.maxChunkBytes)?Number(declared):0;
  let closed=false, closing;
  const close=async()=>{
   if(closed)return;
+  const started=performance.now();
   closing??=call({op:'close'}).then(result=>{
    if(result?.closed!==true)throw Error('Browser did not confirm asset reader closure');
    closed=true;
-  }).finally(()=>{closing=undefined;});
+  }).finally(()=>{transferMetrics.cleanupElapsedMs=performance.now()-started;closing=undefined;});
   return closing;
  };
- const transferMetrics={readRequests:0,failedReads:0,shortReads:0,maxReturnedChunkBytes:0,endOfStreamObserved:false,sourceReadCalls:0,
+ const transferMetrics={openElapsedMs,lastDataElapsedMs:null,eofElapsedMs:null,cleanupElapsedMs:null,maxBridgePayloadBytes:0,readRequests:0,failedReads:0,shortReads:0,maxReturnedChunkBytes:0,endOfStreamObserved:false,sourceReadCalls:0,
   returnedBytes:0,readElapsedMs:0,initialChunkBytes:config.chunkBytes,maxChunkBytes:config.maxChunkBytes,
   adaptiveChunks:config.adaptiveChunks,readSamples:[],omittedReadSamples:0,
-  meaning:'Attempted read calls include the terminal read. Elapsed time covers bridge and browser/network waits. The largest returned chunk measures payload size.'};
+  meaning:'Attempted read calls include the terminal read. Read time includes bridge and browser waits. Data and EOF times start at open. Small declared bodies can cross the bridge together before bounded delivery.'};
  let currentChunk=config.chunkBytes;
  async function* body(){
   for(;;){
-   const began=performance.now(),requestedBytes=currentChunk;
+   const began=performance.now(),deliveryBytes=currentChunk;
+   const requestedBytes=transferMetrics.readRequests?deliveryBytes:Math.max(deliveryBytes,smallBody);
    transferMetrics.readRequests++;
    let r,b,elapsedMs,failed=false;
    try{
@@ -157,7 +169,7 @@ export async function openBrowserAsset(client,tabId,url,options={},original){
      transferMetrics.failureReason=r.failure;
      throw Object.assign(Error('Browser asset reader: '+r.failure),{code:'ASSET_BROWSER_READER_FAILED',readerFailure:r.failure,phase:'response-body',readerTimeoutMs:timeoutMs});
     }
-    if(typeof r?.done!=='boolean')throw Error('Invalid browser asset read result');
+    if(typeof r?.done!=='boolean'||(r.endOfStream!==undefined&&typeof r.endOfStream!=='boolean')||(r.done&&(r.data!==undefined||r.bytes>0)))throw Error('Invalid browser asset read result');
     if(!r.done&&(typeof r.data!=='string'||r.data.length>4*Math.ceil(requestedBytes/3)))throw Error('Invalid browser asset chunk');
     b=r.done?null:Buffer.from(r.data,'base64');
     if(b&&(b.length!==r.bytes||b.length>requestedBytes||b.length===0))throw Error('Invalid browser asset chunk');
@@ -165,16 +177,24 @@ export async function openBrowserAsset(client,tabId,url,options={},original){
    finally{
     elapsedMs??=performance.now()-began;
     transferMetrics.readElapsedMs+=elapsedMs;
-    const metric={requestedBytes,returnedBytes:failed?0:b?.length??0,elapsedMs,done:r?.done===true,...(failed?{failed:true}:{})};
+    const metric={requestedBytes,returnedBytes:failed?0:b?.length??0,elapsedMs,done:r?.done===true||r?.endOfStream===true,...(failed?{failed:true}:{})};
     if(transferMetrics.readSamples.length<1000)transferMetrics.readSamples.push(metric);else transferMetrics.omittedReadSamples++;
    }
+   if(r.done||r.endOfStream===true)transferMetrics.eofElapsedMs=performance.now()-openBegan;
    if(r.done){transferMetrics.endOfStreamObserved=true;break;}
+   transferMetrics.lastDataElapsedMs=performance.now()-openBegan;
+   transferMetrics.maxBridgePayloadBytes=Math.max(transferMetrics.maxBridgePayloadBytes,b.length);
    transferMetrics.returnedBytes+=b.length;
    transferMetrics.lastProgressRead=transferMetrics.readRequests;
-   transferMetrics.maxReturnedChunkBytes=Math.max(transferMetrics.maxReturnedChunkBytes,b.length);
+   transferMetrics.maxReturnedChunkBytes=Math.max(transferMetrics.maxReturnedChunkBytes,Math.min(deliveryBytes,b.length));
    if(b.length<requestedBytes)transferMetrics.shortReads++;
    if(config.adaptiveChunks&&b.length===requestedBytes&&elapsedMs>=50)currentChunk=Math.min(requestedBytes*2,config.maxChunkBytes);
-   yield b;
+   for(let at=0;at<b.length;at+=deliveryBytes){
+    guard.check();
+    options.signal?.throwIfAborted();
+    yield b.subarray(at,at+deliveryBytes);
+   }
+   if(r.endOfStream===true){transferMetrics.endOfStreamObserved=true;break;}
   }
  }
  return {...opened,resourceKey:createHash('sha256').update(u.href).digest('hex'),internalFinalURL:u.href,body:body(),close,handle,transferMetrics};

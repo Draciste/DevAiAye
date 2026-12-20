@@ -360,6 +360,25 @@ the actual value and a unique menu or selection postcondition. A value alone
 does not confirm selection. An invalid date or a value that the native
 control would silently change is refused. Page code can change a value
 after dispatch. Inspect the affected record before any further action.
+
+When a complete status is required, carry `sameTabRead.textMode` into a
+passive check of the original selector and text. A previous `Not Saved`
+must never be treated as a match for `Saved`. A transition also requires
+the original baseline. The observation only covers the sampled instants.
+
+For paced typing, each code point starts with a check of the retained
+field, its focus chain, document and prefix. Page event handlers can move
+focus during a stroke. Check the resulting field, any error and the actual
+selected suggestion independently. `fieldState.valid` records native
+constraint validation when available. It cannot certify application
+acceptance. Avoid relying on keyup for every character, particularly
+when entering composed or non-Latin text.
+
+An `access-check-candidate` can be triggered by a restricted path and a
+matching title or visible heading. A `maintenance-candidate` needs
+corroborating signals. Either can occur on HTTP 200. Check the actual goal
+in the original document, respect access refusals and leave required human
+interaction to the user. An article quoting a prompt can be ordinary content.
 For recycled rows, supply `semanticAction.recordBinding`. A key change during
 the click invalidates confirmation even though the click can already have
 run. These checks are not atomic with the site's event handlers.

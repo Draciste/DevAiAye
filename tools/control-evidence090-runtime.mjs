@@ -214,6 +214,32 @@ export function controlEvidenceRuntime({tick,clip,bounded,locatorPath}) {
   }
   return matched===null||hit.shadowRoot?'unavailable':'different-element';
  }
+ // Test ancestor clips in the same viewport space as the candidate.
+ // An absolute/fixed element may escape an intervening overflow container.
+ function intersectsClip(node,rect){
+  let {left,right,top,bottom}=rect,pending=null;
+  for(let n=node;n;n=n.assignedSlot??n.parentElement??n.getRootNode()?.host){
+   if(typeof n.getBoundingClientRect!=='function')break;
+   const css=getComputedStyle(n);
+   if(css.display==='contents')continue;
+   if(/opacity\(0(?:\.0+)?%?\)/u.test(css.filter))return false;
+   const paint=/\b(paint|content|strict)\b/.test(css.contain);
+   if(pending==='absolute'&&css.position!=='static'||paint||/\blayout\b/.test(css.contain)||
+     [css.transform,css.filter,css.perspective].some(v=>v&&v!=='none'))pending=null;
+   if(!pending&&n!==node&&n!==document.documentElement&&css.display!=='inline'){
+    const viewport=n===document.body&&getComputedStyle(document.documentElement).overflow==='visible'&&!paint;
+    const cut=v=>paint||!viewport&&['auto','hidden','clip','scroll'].includes(v);
+    if(cut(css.overflowX)||cut(css.overflowY)){
+     const b=n.getBoundingClientRect();
+     if(cut(css.overflowX)){left=Math.max(left,b.left);right=Math.min(right,b.right);}
+     if(cut(css.overflowY)){top=Math.max(top,b.top);bottom=Math.min(bottom,b.bottom);}
+     if(left>=right||top>=bottom)return false;
+    }
+   }
+   if(!pending&&['absolute','fixed'].includes(css.position))pending=css.position;
+  }
+  return true;
+ }
  function read(node,basis,associated) {
   const t=tag(node),r=role(node),name=label(node,associated),context=nearby(node);
   const locator=locatorPath(node,true);
@@ -221,7 +247,7 @@ export function controlEvidenceRuntime({tick,clip,bounded,locatorPath}) {
   const title=rawTitle.text&&name.source!=='title'?rawTitle:null;
   const id=clip(attr(node,'id'),128);
   const style=getComputedStyle(node),rect=node.getBoundingClientRect();
-  const visible=style.display!=='none'&&!/^(hidden|collapse)$/.test(style.visibility)&&rect.width>0&&rect.height>0&&
+  const visible=intersectsClip(node,rect)&&style.display!=='none'&&!/^(hidden|collapse)$/.test(style.visibility)&&rect.width>0&&rect.height>0&&
    (typeof node.checkVisibility!=='function'||node.checkVisibility({visibilityProperty:true,opacityProperty:true,contentVisibilityAuto:true}));
   const vw=globalThis.innerWidth,vh=globalThis.innerHeight;
   const inViewport=visible&&rect.left<vw&&rect.top<vh&&rect.right>0&&rect.bottom>0;

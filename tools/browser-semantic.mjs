@@ -2,7 +2,7 @@ import {checkFieldValue} from './field-value.mjs';
 import {scriptValue} from './script-data.mjs';
 import {withinCodePoints} from './utf16-slice.mjs';
 import {domNative057} from './dom-native057.mjs';
-import {select057,selectBySchema057,selectValueSchema057,selectReceiptCode057} from './browser-select057.mjs';
+import {unambiguousOption,select057,selectBySchema057,selectValueSchema057,selectReceiptCode057} from './browser-select057.mjs';
 import {randomUUID} from 'node:crypto';
 import {actionRecovery076} from './feedback076.mjs';
 import {runTargetRead} from './browser-read-failure.mjs';
@@ -242,7 +242,14 @@ if(change){
  if(actionTimeout<=0)return failure(false,{reason:'prior-state-mismatch'});
 }
 if(binding&&!await current())return failure(false,{reason:'record-binding-mismatch'});
-try{${op};}catch{let sample;try{sample=await el.evaluate(${semanticActionSample.toString()});}catch{}return failure(true,sample??{reason:'sample-unavailable'});}
+${selection?`if(!await el.evaluate(${unambiguousOption.toString()},${scriptValue({mode:selection.mode,value})}))return failure(false,{reason:'option-not-unique'});`:''}
+try{${op};}catch(error){
+ const log=typeof error?.message==='string'?error.message.slice(0,16384):'';
+ const providerStage=error?.name!=='TimeoutError'?'command-error':
+  / intercepts pointer events(?:\\x1b\\[\\d+m)*(?:\\r?\\n|$)/.test(log)?'pointer-interception-reported':'provider-timeout';
+ let sample;try{sample=await el.evaluate(${semanticActionSample.toString()});}catch{}
+ return failure(true,{...(sample??{reason:'sample-unavailable'}),providerStage});
+}
 ${selection?selectReceiptCode057('el',selection.mode,value):''}
 if(binding&&!await current())return failure(true,{reason:'record-binding-changed'});
 ${kind==='fill'?`const mismatch=await el.evaluate(${checkFieldValue.toString()},${scriptValue({value,after:true})}).catch(()=>'field-detached');if(mismatch)return failure(true,{reason:mismatch});`:''}
@@ -254,15 +261,16 @@ return {${selection?'selection,':''}verified:true,dispatch:'completed',
 }finally{await h.dispose().catch(()=>{});}}`;
   try{return await this.effect(tabId,{...(id===undefined?{}:{id}),summary:kind+' on semantic reference',code,...(kind==='fill'?{sensitiveCode:true}:{})},undefined,undefined,{checkActionResult:result=>{
    if(result?.semanticFailure!==nonce)return;
-   const allowed=['field-detached','field-max-length','field-value-invalid','field-value-mismatch','record-binding-changed','prior-state-mismatch','control-mismatch','stale-reference','record-binding-mismatch','record-binding-trial-unconfirmed','detached-or-different-document','no-visible-box','disabled-or-inert','field-not-editable','center-outside-viewport','other-element-at-center','no-blocker-in-sample','sample-unavailable'];
+   const allowed=['option-not-unique','field-detached','field-max-length','field-value-invalid','field-value-mismatch','record-binding-changed','prior-state-mismatch','control-mismatch','stale-reference','record-binding-mismatch','record-binding-trial-unconfirmed','detached-or-different-document','no-visible-box','disabled-or-inert','field-not-editable','center-outside-viewport','other-element-at-center','no-blocker-in-sample','sample-unavailable'];
    const sample=result.sample,reason=allowed.includes(sample?.reason)?sample.reason:'sample-unavailable';
    const targetDiagnostic={stage:'semantic-action',reason};
+   if(['pointer-interception-reported','provider-timeout','command-error'].includes(sample?.providerStage))targetDiagnostic.providerStage=sample.providerStage;
    for(const key of ['visible','enabled','inViewport','centerHit','documentFocused'])if(typeof sample?.[key]==='boolean')targetDiagnostic[key]=sample[key];
    for(const key of ['width','height'])if(Number.isFinite(sample?.[key])&&sample[key]>=0)targetDiagnostic[key]=sample[key];
    const started=result.actionStarted!==false;
    throw Object.assign(Error('Semantic action '+(started?'failed; later target sample: ':'was not called: ')+reason+
     (reason==='field-not-editable'?'. Check the current form state and edit permissions before any change.':'. For a fresh inspection use semanticResolve and targetDiagnostics073 before another action.')),
-    {code:started?'SEMANTIC_ACTION_UNCONFIRMED':['disabled-or-inert','field-not-editable','field-max-length','field-value-invalid','field-detached'].includes(reason)?'SEMANTIC_ACTION_BLOCKED':reason==='prior-state-mismatch'?'SEMANTIC_PRIOR_STATE_MISMATCH':reason==='control-mismatch'?'SEMANTIC_CONTROL_MISMATCH':reason.startsWith('record-binding-')?'SEMANTIC_RECORD_BINDING_UNCONFIRMED':'SEMANTIC_REFERENCE_STALE',dispatch:started?'attempted-effect-unknown':'not-attempted',effectUnknown:started,targetDiagnostic});
+    {code:started?'SEMANTIC_ACTION_UNCONFIRMED':['option-not-unique','disabled-or-inert','field-not-editable','field-max-length','field-value-invalid','field-detached'].includes(reason)?'SEMANTIC_ACTION_BLOCKED':reason==='prior-state-mismatch'?'SEMANTIC_PRIOR_STATE_MISMATCH':reason==='control-mismatch'?'SEMANTIC_CONTROL_MISMATCH':reason.startsWith('record-binding-')?'SEMANTIC_RECORD_BINDING_UNCONFIRMED':'SEMANTIC_REFERENCE_STALE',dispatch:started?'attempted-effect-unknown':'not-attempted',effectUnknown:started,targetDiagnostic});
   }});}catch(error){
    if(error?.code==='SEMANTIC_ACTION_UNCONFIRMED'&&kind!=='scroll'){
     error.tabId=tabId;

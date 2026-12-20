@@ -4,7 +4,14 @@ const str=(x,max=1024)=>{if(typeof x!=='string'||!x.length||x.length>max)throw E
 const arr=(x,max)=>{if(!Array.isArray(x)||x.length>max)throw Error('Invalid bounded array');return x;};
 const num=(x,min=0,max=Number.MAX_SAFE_INTEGER)=>{if(!Number.isFinite(x)||x<min||x>max)throw Error('Invalid bounded number');return x;};
 const hash=x=>createHash('sha256').update(x,'utf8').digest('hex');
-const utc=x=>{str(x,32);if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(x)||new Date(x).toISOString()!==x)throw Error('Expected canonical UTC timestamp');return Date.parse(x);};
+const utcPattern='^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$';
+const utcSchema={type:'string',pattern:utcPattern,description:'Canonical UTC with three fractional digits, e.g. 2026-01-02T03:04:05.000Z.'};
+const utc=x=>{
+ const time=typeof x==='string'&&new RegExp(utcPattern).test(x)?Date.parse(x):NaN;
+ if(!Number.isFinite(time)||new Date(time).toISOString()!==x)
+  throw Object.assign(Error('Expected canonical UTC timestamp with milliseconds (.sssZ)'),{code:'INVALID_OBSERVATION_TIME'});
+ return time;
+};
 const bool=x=>{if(typeof x!=='boolean')throw Error('Expected boolean');return x;};
 // Map WHATWG input preprocessing back to UTF-16 offsets in the supplied text.
 function schemeLineage(text){
@@ -20,7 +27,7 @@ export function assessBrowserEvidence(request){
   const rows=arr(e.representations,maxItems).map(x=>{obj(x,['representation','mime','payload']);str(x.representation,80);str(x.mime,120);if(typeof x.payload!=='string'||!x.payload.isWellFormed()||Buffer.byteLength(x.payload,'utf8')>65536)throw Error('Payload exceeds bound');const n=norm==='line-endings'?x.payload.replace(/\r\n?/g,'\n'):norm==='none'?x.payload:x.payload.normalize(norm);return {representation:x.representation,mime:x.mime,raw:{bytes:Buffer.byteLength(x.payload),utf16Units:x.payload.length,sha256:hash(x.payload)},normalized:{bytes:Buffer.byteLength(n),utf16Units:n.length,sha256:hash(n)}};});
   result={identity,normalization:norm,representations:rows,rawAgreement:rows.length>1?rows.every(x=>x.raw.sha256===rows[0].raw.sha256):null,normalizedAgreement:rows.length>1?rows.every(x=>x.normalized.sha256===rows[0].normalized.sha256):null,semanticEquivalence:'unknown',authority:'none'};
  }else if(mode==='freshness'){
-  const observed=utc(e.observedAt),reference=utc(e.referenceAt),age=reference-observed;if(age<0)throw Error('Reference precedes observation');if(e.maxAgeMs!==undefined)num(e.maxAgeMs);for(const k of ['observedVersion','currentVersion'])if(e[k]!==undefined)str(e[k],256);for(const k of ['cache','bfcache'])if(e[k]!==undefined)bool(e[k]);
+  const observed=utc(e.observedAt),reference=utc(e.referenceAt),age=reference-observed;if(age<0)throw Object.assign(Error('Reference precedes observation'),{code:'INVALID_OBSERVATION_INTERVAL'});if(e.maxAgeMs!==undefined)num(e.maxAgeMs);for(const k of ['observedVersion','currentVersion'])if(e[k]!==undefined)str(e[k],256);for(const k of ['cache','bfcache'])if(e[k]!==undefined)bool(e[k]);
   result={ageMs:age,ageThresholdExceeded:e.maxAgeMs===undefined?null:age>e.maxAgeMs,versionEqual:e.observedVersion===undefined||e.currentVersion===undefined?null:e.observedVersion===e.currentVersion,cache:e.cache??null,bfcache:e.bfcache??null,state:'caller-observation-only; server freshness unknown'};
  }else if(mode==='outcome'){
   str(e.entity,256);str(e.operation,256);const layers={};for(const k of ['command','ui','application','server']){if(e[k]===undefined){layers[k]=null;continue;}const v=obj(e[k],['entity','operation','state']);str(v.entity,256);str(v.operation,256);str(v.state,120);layers[k]={bound:v.entity===e.entity&&v.operation===e.operation,state:v.state};}result={entity:e.entity,operation:e.operation,layers,state:'unverified caller evidence; independent server status not established'};
@@ -40,7 +47,7 @@ const list=(items,maxItems)=>({type:'array',maxItems,items});
 const number={type:'number',minimum:0},str256=boundedString(256),layer=shape({entity:str256,operation:str256,state:boundedString(120)},['entity','operation','state']);
 const evidenceSchemas={
  fidelity:shape({identity:shape(Object.fromEntries(['source','record','field','unit','locale','time'].map(k=>[k,str256]))),normalization:{enum:['none','NFC','NFKC','line-endings']},representations:list(shape({representation:boundedString(80),mime:boundedString(120),payload:{type:'string',maxLength:65536}},['representation','mime','payload']),100)},['identity','representations']),
- freshness:shape({observedAt:boundedString(32),referenceAt:boundedString(32),maxAgeMs:number,observedVersion:str256,currentVersion:str256,cache:{type:'boolean'},bfcache:{type:'boolean'}},['observedAt','referenceAt']),
+ freshness:shape({observedAt:utcSchema,referenceAt:utcSchema,maxAgeMs:number,observedVersion:str256,currentVersion:str256,cache:{type:'boolean'},bfcache:{type:'boolean'}},['observedAt','referenceAt']),
  outcome:shape({entity:str256,operation:str256,command:layer,ui:layer,application:layer,server:layer},['entity','operation']),
  pagination:shape({pages:list(shape({cursor:str256,ids:list(str256,100),indices:list({type:'integer',minimum:0,maximum:1000000},100)},['ids']),100),declaredTotal:{type:'integer',minimum:0,maximum:1000000}},['pages']),
  progress:shape({samples:list(shape({tickMs:number,units:number,resource:number},['tickMs','units']),100),stallMs:number},['samples']),

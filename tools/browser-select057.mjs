@@ -37,3 +37,16 @@ export function selectedOptions057(node,requireConnected){
 }
 // A failed observation must not turn completed dispatch into an unknown effect.
 export const selectReceiptCode057=(element,mode,requested,{requireConnected=false,stateExpression}={})=>`let selection={mode:${scriptValue(mode)},observation:'unavailable',match:'unavailable',matchMeaning:'Point-in-time selected option comparison only; application and server acceptance not checked.',applicationPostcondition:'not-checked'};try{const state=${stateExpression??`await ${element}.evaluate((${selectedOptions057.toString()}),${requireConnected})`};if(state)selection={...selection,observation:'observed-after-dispatch',...state,match:(${selectMatch057.toString()})(${scriptValue(mode)},${scriptValue({requested})}.requested,state)};}catch{}`;
+
+// Runs against the same select as the action. Duplicate labels and a value
+// colliding with another label must not silently resolve by document order.
+export function unambiguousOption(node,{mode,value,selected=false}){
+ if(node?.localName!=='select'||!node.isConnected)return false;
+ let found=0;
+ for(const o of node.options){
+  if(mode==='index'?o.index===value:mode==='value'?o.value===value:mode==='label'?o.label===value:o.value===value||o.label===value){
+   if(++found>1||selected&&!o.selected)return false;
+  }
+ }
+ return found===1;
+}

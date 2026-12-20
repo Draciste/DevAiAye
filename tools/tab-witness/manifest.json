@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "DevAiAye Tab Witness",
-  "version": "0.5.55",
+  "version": "0.5.56",
   "description": "Optional read-only observation of a paired DevAiAye tab. No browsing history or page content.",
   "background": { "service_worker": "witness.js" },
   "externally_connectable": { "matches": ["http://127.0.0.1/*"] }

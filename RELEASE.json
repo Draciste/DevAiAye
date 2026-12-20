@@ -1,12 +1,12 @@
 {
   "name": "DevAiAye",
-  "version": "0.5.55",
+  "version": "0.5.56",
   "state": "qualified-scoped",
   "date": "2026-12-20",
   "entry": "tools/devaiaye.mjs",
   "library": "tools/browser-access.mjs",
   "vendorPins": "runtime/package-lock.json",
-  "scope": "Native tab observations, field and status verification, offer evidence and transfer recovery",
+  "scope": "Scoped controls, guarded input, offer and visibility checks, transfer and tab evidence",
   "verification": "docs/REPOSITORY_CHECKS.md",
   "sessionOriginsVersion": 1,
   "changes": "docs/releases/0.5.md",
@@ -18,5 +18,5 @@
     "ffmpeg": "n9.1-55-g7b14643730",
     "qualification": "Windows checkout regression suite and local runtime checks"
   },
-  "changesAnchor": "v0-5-55"
+  "changesAnchor": "v0-5-56"
 }

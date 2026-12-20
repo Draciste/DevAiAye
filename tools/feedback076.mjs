@@ -404,8 +404,9 @@ export function errorFeedback076(raw,sanitize=s=>s){
  const postconditionUnverified=['ACTION_POSTCONDITION_NOT_OBSERVED','ACTION_TRANSITION_BASELINE_UNKNOWN'].includes(code);
  if(postconditionUnverified){
   const check=get(raw,'postconditionCheck'),reason=get(check,'reason'),baseline=get(check,'baselineSatisfied'),mode=get(check,'mode');
-  const reasons=['url-not-matched','selector-not-found','selector-ambiguous','count-mismatch','not-visible','text-not-matched','attribute-not-matched','value-not-matched','source-changed','observation-failed','text-read-incomplete','visible-text-incomplete','predicate-not-matched','already-satisfied','baseline-unknown','observation-after-deadline','observation-deadline'];
-  out.postconditionCheck={reason:reasons.includes(reason)?reason:'undetermined',baselineSatisfied:typeof baseline==='boolean'?baseline:null,...(['state','transition'].includes(mode)?{mode}:{})};
+  const reasons=['url-not-matched','selector-not-found','selector-ambiguous','count-mismatch','not-visible','text-not-matched','attribute-not-matched','value-not-matched','source-changed','observation-failed','text-read-incomplete','visible-text-incomplete','predicate-not-matched','already-satisfied','baseline-unknown','observation-after-deadline','observation-deadline','selection-changed'];
+  const effective=get(check,'effectiveTextMode');
+  out.postconditionCheck={...(['equals','rendered-equals','exact','rendered'].includes(effective)?{effectiveTextMode:effective}:{}),reason:reasons.includes(reason)?reason:'undetermined',baselineSatisfied:typeof baseline==='boolean'?baseline:null,...(['state','transition'].includes(mode)?{mode}:{})};
  }
  if(postconditionUnverified||out.outcome||get(raw,'actionFollowup')==='same-tab-read'&&get(raw,'effectUnknown')===true){
   const tabId=get(raw,'tabId');
@@ -413,6 +414,10 @@ export function errorFeedback076(raw,sanitize=s=>s){
    inspect:{method:'browser.readPage',options:{visibility:'css-visible',urlMode:'path',maxNodes:500,maxItems:12,maxChars:1000}},
    ...(typeof get(raw,'operationId')==='string'?{operationId:get(raw,'operationId')}:{}),
    next:'Revalidate the original claim and observe the expected result in the same tab without reloading. Compare with the baseline before considering another action.'};
+  if(out.postconditionCheck?.effectiveTextMode){
+   out.sameTabRead.textMode=out.postconditionCheck.effectiveTextMode;
+   out.sameTabRead.next+=' Preserve the original selector and text. Set textMode to '+out.sameTabRead.textMode+' when checking the same condition.';
+  }
   const reason=out.postconditionCheck?.reason;
   if(code==='ACTION_POSTCONDITION_NOT_OBSERVED'&&get(raw,'dispatch')==='completed'
      &&Number.isSafeInteger(tabId)&&tabId>=0

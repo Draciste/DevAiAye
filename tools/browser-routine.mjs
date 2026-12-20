@@ -3,7 +3,7 @@ import {playwrightSelectorSyntaxError} from './feedback076.mjs';
 import {scriptValue} from './script-data.mjs';
 import {domNative057} from './dom-native057.mjs';
 import {requireCodePointText} from './utf16-slice.mjs';
-import {select057,selectBySchema057,selectValueSchema057,selectReceiptCode057,selectedOptions057} from './browser-select057.mjs';
+import {unambiguousOption,select057,selectBySchema057,selectValueSchema057,selectReceiptCode057,selectedOptions057} from './browser-select057.mjs';
 import {originalClaimGuard083} from './claim-guard083.mjs';
 import {watchSetupFailure} from './browser-diagnostics.mjs';
 import {projectCommandObservation072} from './command-observation072.mjs';
@@ -481,6 +481,7 @@ export const routineMethods={
      if(${scriptValue(x.fillMethod??null)}!=='native-dom'&&['FIELD_READ_ONLY','FIELD_DISABLED'].includes(atDispatch.notEditable))return pre(atDispatch.notEditable);
      ${x.kind==='fill'?`const issue=await loc.evaluate(${checkFieldValue.toString()},${scriptValue({value:x.value})});
      if(issue)return pre(issue==='field-not-editable'?${scriptValue(x.fillMethod==='native-dom'?'FIELD_NATIVE_FILL_NOT_EDITABLE':'FIELD_READ_ONLY')}:issue==='field-max-length'?${scriptValue(x.fillMethod==='native-dom'?'FIELD_NATIVE_FILL_MAX_LENGTH':'FIELD_MAX_LENGTH')}:'FIELD_VALUE_INVALID');`:''}
+     ${x.selection?`if(!await loc.evaluate(${unambiguousOption.toString()},${scriptValue({mode:x.selection.mode,value:x.value})}))return pre('FIELD_OPTION_NOT_UNIQUE');`:''}
      if(remaining()<=0)return pre('FORM_DEADLINE_EXPIRED');
      try{
       ${x.fillMethod==='native-dom'?

@@ -104,8 +104,16 @@ can check a previously paired tab. It never closes another tab by matching a URL
 
 **Dynamic forms** — DevAiAye checks whether a browser can represent a value
 before filling it. For an empty autocomplete field, `actOn.keyDelayMs` can
-send individual keystrokes. Opening the list and selecting a result still
-need their own checks.
+pace the input and stop if focus, the document or the expected text changes.
+Some characters reach the field without a matching key event. Check the
+suggestions and selected value separately. Duplicate option names require a
+unique alternative, such as a distinct value.
+
+**Scoped reads** — `controlCandidates` checks for a unique explicit scope.
+Use `scopeMode:"all"` to inspect matching sections together. A partial result
+with zero rows leaves the question open. A warning, a maintenance screen or
+a verification page can also return HTTP 200. Check the requested content
+before treating a page as usable.
 
 Product and dependency updates default to notifications. Run `node bin/devaiaye.mjs update check` for current versions. After a managed update, `node launch.mjs update verify --expect X.Y.Z` checks the CLI and MCP through the installed launcher. The [update guide](docs/updates.md) covers update policies, rollback and checking which version your AI host loaded.
 

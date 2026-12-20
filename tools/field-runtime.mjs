@@ -68,6 +68,17 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
  };
  const nextContext=(pending,style)=>pending||(['fixed','absolute'].includes(style.position)&&style.display!=='contents'?style.position:null);
  // This code must serialize independently in both page entry points.
+ // Kept identical across standalone serialized page entry points.
+ const viewportOverflow=n=>{
+  if(n!==document.body||n?.localName!=='body')return false;
+  const html=getComputedStyle(document.documentElement);
+  return html.overflowX==='visible'&&html.overflowY==='visible'&&
+   ![html,getComputedStyle(n)].some(css=>/\b(?:paint|layout|strict|content|size|inline-size)\b/.test(css.contain));
+ };
+ const paintClip=s=>/\b(?:paint|strict|content)\b/.test(s.contain);
+ const obscured=s=>s.display!=='contents'&&(/opacity\(0(?:\.0+)?%?\)/u.test(s.filter)||
+  s.maskImage&&s.maskImage!=='none'&&!(s.maskMode!=='luminance'&&s.maskSize==='auto'&&
+   s.maskRepeat==='repeat'&&/^linear-gradient\(rgb\(\d+, \d+, \d+\), rgb\(\d+, \d+, \d+\)\)$/u.test(s.maskImage)));
  const readableInk=(range,owner)=>Array.from(range.getClientRects()).some(r=>{
   if(!(r.width>0&&r.height>0))return false;
   let left=r.left,right=r.right,top=r.top,bottom=r.bottom,pending=null;
@@ -75,10 +86,11 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
    if(n.nodeType!==1)continue;
    const s=getComputedStyle(n);
    pending=clipContext(pending,s);
-   if(/opacity\(0(?:\.0+)?%?\)/u.test(s.filter)||s.maskImage&&s.maskImage!=='none')return false;
+   if(obscured(s))return false;
    if(!pending&&s.display!=='contents'&&s.display!=='inline'&&n!==document.documentElement){
     const cuts=v=>['hidden','clip','scroll','auto'].includes(v);
-    const x=cuts(s.overflowX),y=cuts(s.overflowY);
+    const paint=paintClip(s);
+    const x=paint||cuts(s.overflowX)&&!viewportOverflow(n),y=paint||cuts(s.overflowY)&&!viewportOverflow(n);
     if(x||y){
      const b=n.getBoundingClientRect();
      if(x){left=Math.max(left,b.left);right=Math.min(right,b.right);}
@@ -90,12 +102,12 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
   }
   return true;
  });
- const clippedAxis=(n,s)=>s.display!=='contents'&&
+ const clippedAxis=(n,s)=>s.display!=='contents'&&!viewportOverflow(n)&&
   (['hidden','clip'].includes(s.overflowX)&&n.getBoundingClientRect().width===0||
    ['hidden','clip'].includes(s.overflowY)&&n.getBoundingClientRect().height===0);
  const rendered=(e,branch=false)=>{if(!e)return false;let pending=null;
   for(let n=e;n;n=parent(n)){const s=getComputedStyle(n);pending=clipContext(pending,s);
-   if(s.display==='none'||s.contentVisibility==='hidden'||s.opacity==='0'||fullyClipped(s.clipPath,n)||/^rect\(0px, 0px, 0px, 0px\)$/u.test(s.clip)||!branch&&!pending&&clippedAxis(n,s))return false;
+   if(s.display==='none'||s.display!=='contents'&&(s.contentVisibility==='hidden'||s.opacity==='0')||fullyClipped(s.clipPath,n)||/^rect\(0px, 0px, 0px, 0px\)$/u.test(s.clip)||!branch&&!pending&&clippedAxis(n,s))return false;
    pending=nextContext(pending,s);
    if(s.display!=='contents'&&typeof n.checkVisibility==='function'&&!n.checkVisibility({contentVisibilityAuto:true,visibilityProperty:false,opacityProperty:false}))return false;if(n!==e&&n.tagName==='DETAILS'&&!n.open){let child=e;while(child&&parent(child)!==n)child=parent(child);if(!child||child!==Array.from(n.children||[]).find(c=>c.tagName==='SUMMARY'))return false;}}return true;};
  const layoutVisible=el=>{if(!el||!rendered(el))return false;const style=getComputedStyle(el),r=el.getBoundingClientRect();return style.visibility!=='hidden'&&style.visibility!=='collapse'&&(style.display==='contents'||r.width>0&&r.height>0);};
@@ -921,6 +933,17 @@ export function visibleTextPredicate(root,needle,mode){
  };
  const nextContext=(pending,style)=>pending||(['fixed','absolute'].includes(style.position)&&style.display!=='contents'?style.position:null);
  // This code must serialize independently in both page entry points.
+ // Kept identical across standalone serialized page entry points.
+ const viewportOverflow=n=>{
+  if(n!==document.body||n?.localName!=='body')return false;
+  const html=getComputedStyle(document.documentElement);
+  return html.overflowX==='visible'&&html.overflowY==='visible'&&
+   ![html,getComputedStyle(n)].some(css=>/\b(?:paint|layout|strict|content|size|inline-size)\b/.test(css.contain));
+ };
+ const paintClip=s=>/\b(?:paint|strict|content)\b/.test(s.contain);
+ const obscured=s=>s.display!=='contents'&&(/opacity\(0(?:\.0+)?%?\)/u.test(s.filter)||
+  s.maskImage&&s.maskImage!=='none'&&!(s.maskMode!=='luminance'&&s.maskSize==='auto'&&
+   s.maskRepeat==='repeat'&&/^linear-gradient\(rgb\(\d+, \d+, \d+\), rgb\(\d+, \d+, \d+\)\)$/u.test(s.maskImage)));
  const readableInk=(range,owner)=>Array.from(range.getClientRects()).some(r=>{
   if(!(r.width>0&&r.height>0))return false;
   let left=r.left,right=r.right,top=r.top,bottom=r.bottom,pending=null;
@@ -928,10 +951,11 @@ export function visibleTextPredicate(root,needle,mode){
    if(n.nodeType!==1)continue;
    const s=getComputedStyle(n);
    pending=clipContext(pending,s);
-   if(/opacity\(0(?:\.0+)?%?\)/u.test(s.filter)||s.maskImage&&s.maskImage!=='none')return false;
+   if(obscured(s))return false;
    if(!pending&&s.display!=='contents'&&s.display!=='inline'&&n!==document.documentElement){
     const cuts=v=>['hidden','clip','scroll','auto'].includes(v);
-    const x=cuts(s.overflowX),y=cuts(s.overflowY);
+    const paint=paintClip(s);
+    const x=paint||cuts(s.overflowX)&&!viewportOverflow(n),y=paint||cuts(s.overflowY)&&!viewportOverflow(n);
     if(x||y){
      const b=n.getBoundingClientRect();
      if(x){left=Math.max(left,b.left);right=Math.min(right,b.right);}
@@ -943,7 +967,7 @@ export function visibleTextPredicate(root,needle,mode){
   }
   return true;
  });
- const clippedAxis=(n,s)=>s.display!=='contents'&&
+ const clippedAxis=(n,s)=>s.display!=='contents'&&!viewportOverflow(n)&&
   (['hidden','clip'].includes(s.overflowX)&&n.getBoundingClientRect().width===0||
    ['hidden','clip'].includes(s.overflowY)&&n.getBoundingClientRect().height===0);
  const unhidden=(e,branch=false)=>{
@@ -955,7 +979,7 @@ export function visibleTextPredicate(root,needle,mode){
    if(/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(n.tagName)||
       (n.namespaceURI==='http://www.w3.org/2000/svg'||n.namespaceURI==='http://www.w3.org/1999/xhtml')&&/^(script|style|noscript|template)$/.test(n.localName)||
       !branch&&!pending&&clippedAxis(n,style)||
-      style.display==='none'||style.contentVisibility==='hidden'||style.opacity!==''&&Number(style.opacity)===0||fullyClipped(style.clipPath,n)||/^rect\(0px, 0px, 0px, 0px\)$/u.test(style.clip))return false;
+      style.display==='none'||style.display!=='contents'&&(style.contentVisibility==='hidden'||style.opacity!==''&&Number(style.opacity)===0)||fullyClipped(style.clipPath,n)||/^rect\(0px, 0px, 0px, 0px\)$/u.test(style.clip))return false;
    pending=nextContext(pending,style);
    if(style.display!=='contents'&&typeof n.checkVisibility==='function'&&!n.checkVisibility({contentVisibilityAuto:true,visibilityProperty:false,opacityProperty:false}))return false;
    if(n!==e&&n.tagName==='DETAILS'&&!n.open){let child=e;while(child&&parent(child)!==n)child=parent(child);if(!child||child.tagName!=='SUMMARY'||child!==Array.from(n.children||[]).find(x=>x.tagName==='SUMMARY'))return false;}
@@ -997,7 +1021,7 @@ export function visibleTextPredicate(root,needle,mode){
    if(typeof document.createRange==='function'){const range=document.createRange();range.selectNodeContents(node);rendered=rendered&&readableInk(range,owner);range.detach?.();}
    if(!rendered&&!equals)tail='';
    if(rendered){
-    if(equals&&node.nodeValue?.trim()&&(/^(?:rgba\(.*,\s*0\)|transparent)$/iu.test(style.color)||style.textDecorationLine?.includes('line-through')))
+    if(node.nodeValue?.trim()&&(/^(?:rgba\(.*,\s*0\)|transparent)$/iu.test(style.color)||style.textDecorationLine?.includes('line-through')))
      return {matched:null,incomplete:true,visible:true,reason:'visual-text-unverified'};
     const raw=String(node.nodeValue||''),part=raw.slice(0,100000-chars);chars+=part.length;
     const preLine=style.whiteSpace==='pre-line';

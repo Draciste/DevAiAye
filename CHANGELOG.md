@@ -37,6 +37,7 @@ and [test improvements](docs/releases/0.5.md#v0-5-22) ship in 0.5.23.
 
 | Version | Published (UTC) | Main changes |
 | --- | --- | --- |
+| [0.5.56](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.56) | 2026-12-20 | Guard input and control scope, preserve offer and visibility evidence, and verify transfer and tab outcomes. [Notes](docs/releases/0.5.md#v0-5-56) |
 | [0.5.55](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.55) | 2026-12-20 | Distinguish PDF handoffs from native closure, verify fields and status text, and check price and stock evidence. [Notes](docs/releases/0.5.md#v0-5-55) |
 | [0.5.54](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.54) | 2026-12-19 | Enforce read scope, recover positioned text, distinguish action outcomes and improve browser diagnostics. [Notes](docs/releases/0.5.md#v0-5-54) |
 | [0.5.53](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.53) | 2026-12-16 | Detect hidden line-ending changes and verify every shipped source file and guide against the release tree. [Notes](docs/releases/0.5.md#v0-5-53) |

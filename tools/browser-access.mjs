@@ -800,7 +800,8 @@ export class BrowserAccess {
     reason:'The provider lost the original Playwright Page. Inspect the saved attempt before another navigation. Native tab state and task success are unverified.'}:
     receipt.snapshotState==='unavailable'?{method:'browser.readPage',tabId:originalLease.tabId,reason:'Read the current document on the same tab. The navigation command completed but a subsequent document snapshot was unavailable.'}:null;
    const pdf=pdfHandoff072(receipt,receipt);
-   return {...originalLease,navigation:'succeeded',...(nextStep?{nextStep}:{}),...(pdf?{documentHandoff:pdf}:{}),waitUntil,navigationReceipt:receipt,navigationReceiptPersistence:saved,navigationTiming:timings(),taskPostcondition:'not-checked'};
+   return {...originalLease,navigation:'succeeded',...(receipt.targetAccess==='provider-page-lost'?{
+     resolution:'provider-page-lost',documentReadable:false,nativeTabState:'unverified',groupState:'unverified',automaticReplay:false}:{}),...(nextStep?{nextStep}:{}),...(pdf?{documentHandoff:pdf}:{}),waitUntil,navigationReceipt:receipt,navigationReceiptPersistence:saved,navigationTiming:timings(),taskPostcondition:'not-checked'};
   };
   } finally { await flight.release().catch(e=>this.warn?.('Tab lifecycle single-flight cleanup failed: '+e.code)); }
   return finishNavigation();

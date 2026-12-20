@@ -18,11 +18,19 @@ variant, tax, availability and stock source before comparing. Set
 document after navigation. An empty or truncated scope cannot prove absence.
 Try a narrower selector, `composed:true` or a scoped frame read.
 Use `ownerSelector` and `maxFrames` for frameSummary, `maxRows` for
-controlCandidates. Correct invalid templates before continuing a batch.
+`controlCandidates`. It requires a unique explicit scope unless you choose
+`scopeMode:"all"` or deliberately select `"first"`. Set `detail:"evidence"`
+for `visibleOnly`. Inspect `coverage` and `nextSteps` even after a nonempty
+read. Check `item.preparation` before using a catalogue template and
+`mcpRoute.outsideMcp` before running a recipe through MCP.
 Reconcile an uncertain action on its original tab before any replay. A
 completed command can lack an observed result. Check selection separately
 after fill. On an empty field that needs key events, choose `actOn.keyDelayMs`
-before typing and verify the suggestion list. Do not retry an uncertain input.
+before typing and verify the suggestion list. Inspect `fieldState` and the
+selected record. Some characters have no keyup event. If focus moves, check
+both controls without replaying the input. For a passive follow-up, preserve
+the same selector, text and effective comparison mode from `sameTabRead`.
+A lost provider Page can leave a native tab open even on an HTML site.
 See [reading and recovery](docs/CONNECTION077.md#reading-and-recovery). If a viewer
 replaces a PDF tab, confirm native ownership independently before cleanup.
 

@@ -368,6 +368,12 @@ function matchesQuery(query,value){
  return terms.length>0&&terms.every(term=>term.length<=3?words.has(term):normalized.includes(term));
 }
 const intentHints=[
+ {prefer:true,all:[/^\s*(?:cena(?: (?:vyrobku|produktu|zbozi))?|skladem|price|in stock|stock status)\s*$/],ids:['browser.readProductOffer'],recipe:'compare-product-offers'},
+ {prefer:true,all:[/\b(?:autocomplete|typeahead|naseptavac\w*|keydelayms|stabilityms)\b/],ids:['browser.actOn']},
+ {prefer:true,all:[/\b(?:snimek obrazovky|screenshot|zachytit obrazovku)\b/],ids:['browser.captureParityVisual','browser.annotatedCapture073']},
+ {prefer:true,all:[/\b(?:vyplnit formular|vyplnovani formulare|fill (?:a )?form)\b/],ids:['browser.fillForm','browser.actOn']},
+ {prefer:true,all:[/^\s*(?:strankovani|dalsi stranka|pagination|next page)\s*$/],ids:['browser.traverse','browser.traverseVirtualList']},
+
  {all:[/\bpdf\b/,/\b(?:text|read|cist|lesen|extract|viewer|prohlizec\w*)\b/],ids:['local.inspectBrowserArtifact','browser.navigationStatus072'],prefer:true},
  {all:[/\b(?:sha-?256|hash|checksum|otisk\w*|prufsumme)\b/,/\b(?:download\w*|staz\w*|soubor\w*|file|datei)\b/],ids:['browser.verifyDownloadArtifact'],prefer:true},
  {all:[/\b(?:offline|cache|mezipamet\w*|worker)\b/,/\b(?:inspect|state|stav|observ\w*|over\w*|pruf\w*|status|cache)\b/],ids:['browser.offlineSnapshot071','local.analyzeOffline071'],prefer:true},
@@ -404,6 +410,17 @@ const intentHints=[
  {all:[/\b(?:vysledek|ucinek|outcome)\b/,/\b(?:klik\w*|akce|action)\b/],ids:['browser.waitForState','browser.actOn'],recipe:'verify-result'},
  {all:[/\b(?:audit\w*|kontrol\w*|check)\b/,/\b(?:pristupnost\w*|accessibility)\b/],ids:['browser.auditParityAccessibility']},
 ];
+function invocationReadiness(row,invoke){
+ const route=invoke?.mcp;
+ if(!route)return {route:'outside-mcp',availability:'not-probed'};
+ const args=route.exampleArguments,query=args?.request;
+ const provided=row.schemaArgument==='options'?query?.options:query??args;
+ const missing=(row.inputSchema?.required??[]).filter(key=>!Object.hasOwn(provided??{},key));
+ const template=route.exampleKind==='request-template'||!args||!!missing.length;
+ return {route:'mcp',availability:'not-probed',sample:template?'template':'example-with-placeholders',
+  missingRequiredKeys:missing,needsLiveHandle:!!route.exampleBindings?.['request.handle'],
+  next:'Bind the session, target and inputs. Check the method schema, provider, permissions and live target before use. Listed keys exclude conditional requirements.'};
+}
 const fields=(o,ks)=>{if(!o||typeof o!=='object'||Array.isArray(o)||Object.keys(o).some(k=>!ks.includes(k)))throw Error('Invalid catalogue request');};
 let cached;
 function registry(){
@@ -549,12 +566,13 @@ function describeCatalogueCore083(o={}){
     invoke.mcp.exampleArguments.request.options=structuredClone(step.exampleOptions);
    return {...step,availableInCatalogue:true,via:row.surface,typed:row.schemaAvailable,
     ...(row.inputSchema?{schemaArgument:row.schemaArgument,inputFields:Object.keys(row.inputSchema.properties??{}),requiredFields:[...new Set([...(row.inputSchema.required??[]),...(step.requiredFields??[])])]}:{}),
-    detail:'catalog --method '+row.id,invoke,...route,
+    detail:'catalog --method '+row.id,invoke,preparation:invocationReadiness(row,invoke),...route,
     ...(row.resultHint?{resultHint:row.resultHint}:{}),...(row.resultContract?{resultContract:row.resultContract}:{})};
   });
+  const outsideMcp=steps.filter(step=>step.method&&!step.invoke?.mcp).map(step=>step.method);
   const excluded=o.recipeSurface==='mcp'?steps.filter(step=>step.method&&!step.invoke?.mcp):[];
   const unavailable=steps.filter(step=>step.providerFit?.state==='native-route-unavailable');
-  return {kind:'task-recipe069',id:o.recipe,guide:'docs/FIELD069.md',...recipe,steps:steps.filter(step=>!excluded.includes(step)),...(o.provider?{provider:o.provider}:{}),
+  return {kind:'task-recipe069',id:o.recipe,mcpRoute:{outsideMcp,registrationComplete:!outsideMcp.length,availability:'not-probed'},guide:'docs/FIELD069.md',...recipe,steps:steps.filter(step=>!excluded.includes(step)),...(o.provider?{provider:o.provider}:{}),
    ...(variant?.goalCoverage?{goalCoverage:structuredClone(variant.goalCoverage)}:{}),
    ...(o.provider?{providerCoverage:{state:unavailable.length?'known-gaps':'no-known-native-gaps',
     unavailable:unavailable.map(({method,providerFit})=>({method,...providerFit})),
@@ -563,7 +581,7 @@ function describeCatalogueCore083(o={}){
    ...(!o.provider&&Object.hasOwn(scopedFieldRecipes069,o.recipe)?{providerSelection:'Choose the actual provider. For a scoped Chrome connection, query this recipe with provider:playwright-extension-pages.'}:{}),
    availability:'Recipes are navigation, not provider qualification or mandatory execution.'};
  }
- if(o.id){if(o.query||o.family||o.surface||o.offset!==undefined||o.limit!==undefined)throw Error('Select exact ID or filters, not both');let matches=all.filter(x=>x.id===o.id);if(!matches.length)matches=all.filter(x=>x.name===o.id&&x.id!==attachMcpSchemaId085);if(matches.length!==1)throw Object.assign(Error(matches.length?'Ambiguous method; use exact catalogue ID':'Unknown catalogue ID'),{code:matches.length?'CATALOGUE_ID_AMBIGUOUS':'CATALOGUE_ID_UNKNOWN',dispatch:'not-attempted',effectUnknown:false});const item=matches[0];return {kind:'function-detail',item:{...structuredClone(item),...providerRoute(item,o.provider)},...(o.minimal?{}:{depth:depthRoutes080(families[item.family],all)}),schema:item.schemaAvailable?'included':'not-available; method implementation/guide authoritative',availability:'not-probed',warning:methodWarning(item),familyBoundary:families[item.family].boundary};}
+ if(o.id){if(o.query||o.family||o.surface||o.offset!==undefined||o.limit!==undefined)throw Error('Select exact ID or filters, not both');let matches=all.filter(x=>x.id===o.id);if(!matches.length)matches=all.filter(x=>x.name===o.id&&x.id!==attachMcpSchemaId085);if(matches.length!==1)throw Object.assign(Error(matches.length?'Ambiguous method; use exact catalogue ID':'Unknown catalogue ID'),{code:matches.length?'CATALOGUE_ID_AMBIGUOUS':'CATALOGUE_ID_UNKNOWN',dispatch:'not-attempted',effectUnknown:false});const item=matches[0];return {kind:'function-detail',item:{...structuredClone(item),preparation:invocationReadiness(item,item.invoke),...providerRoute(item,o.provider)},...(o.minimal?{}:{depth:depthRoutes080(families[item.family],all)}),schema:item.schemaAvailable?'included':'not-available; method implementation/guide authoritative',availability:'not-probed',warning:methodWarning(item),familyBoundary:families[item.family].boundary};}
  const inScope=all.filter(x=>(!o.family||x.family===o.family)&&(!o.surface||matchesSurface(x,o.surface)));
  const filtered=inScope.filter(x=>!o.query||matchesQuery(o.query,`${x.id} ${x.family} ${x.guide?.split('/').at(-1)} ${x.guideId??''} ${x.guideAnchor??''} ${families[x.family].purpose} ${aliases[x.id]??''}`));
  const normalizedQuery=o.query?normalize(o.query):'';
@@ -574,8 +592,8 @@ function describeCatalogueCore083(o={}){
   const priority=new Map(mcpEntrypoints.map((id,index)=>[id,index]));
   const rank=row=>priority.get(row.id)??mcpEntrypoints.length;
   const relevance=row=>o.query?queryWords(o.query).reduce((score,term)=>
-   score+(matchesQuery(term,row.id)?3:matchesQuery(term,aliases[row.id]??'')?2:0),0):0;
-  filtered.sort((a,b)=>Number(b.id===o.query)-Number(a.id===o.query)||Number(inferredIds.has(b.id))-Number(inferredIds.has(a.id))||rank(a)-rank(b)||relevance(b)-relevance(a));
+   score+(Object.hasOwn(row.inputSchema?.properties??{},term)?6:queryWords(row.id+' '+(aliases[row.id]??'')).includes(term)?5:matchesQuery(term,row.id)?3:matchesQuery(term,aliases[row.id]??'')?2:0),0):0;
+  filtered.sort((a,b)=>Number(b.id===o.query)-Number(a.id===o.query)||Number(inferredIds.has(b.id))-Number(inferredIds.has(a.id))||relevance(b)-relevance(a)||rank(a)-rank(b));
  }
  const words=o.query?queryWords(o.query).filter(word=>word.length>2):[];
  const suggestions=words.length&&!filtered.length?inScope.map(x=>({x,score:words.reduce((score,word)=>score+
@@ -584,7 +602,7 @@ function describeCatalogueCore083(o={}){
  const relatedRecipes=o.query?Object.entries(fieldRecipes069).filter(([id,r])=>matchesQuery(o.query,`${id} ${r.purpose} ${r.tags??''}`)).map(([id])=>({id,detail:'catalog --recipe '+id})):[];
  for(const {recipe} of inferred)if(recipe&&Object.hasOwn(fieldRecipes069,recipe)&&!relatedRecipes.some(row=>row.id===recipe))
   relatedRecipes.push({id:recipe,detail:'catalog --recipe '+recipe});
- const brief=x=>({id:x.id,via:x.surface,typed:x.schemaAvailable,...(x.requiredCapability?{requiredCapability:x.requiredCapability}:{}),...(x.role==='internal-low-level'?{advanced:true}:{}),
+ const brief=x=>({id:x.id,...(o.query?{matchedBy:x.id===o.query?'exact-id':inferredIds.has(x.id)?'intent':'catalogue-text'}:{}),via:x.surface,typed:x.schemaAvailable,...(x.requiredCapability?{requiredCapability:x.requiredCapability}:{}),...(x.role==='internal-low-level'?{advanced:true}:{}),
   ...(x.invoke.mcp&&(o.surface==='mcp'||x.invoke.mcp.schemaId)?{invoke:{mcp:structuredClone(x.invoke.mcp)}}:{}),
   ...(o.query&&aliases[x.id]?{invoke:structuredClone(x.invoke),boundary:methodWarning(x),familyBoundary:families[x.family].boundary}:{})});
  if(o.full)return {kind:'full-function-manifest',warning:'HIGH CONTEXT OUTPUT: entire selected registry with scope/route metadata; input schemas are still fetched one method at a time.',coverage,matched:filtered.length,items:filtered.map(({inputSchema,...x})=>structuredClone(x)),depth:Object.fromEntries(Object.entries(families).map(([id,depth])=>[id,depthRoutes080(depth,all,o.surface)])),availability:'registration only; no execution or probing'};

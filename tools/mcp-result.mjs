@@ -78,7 +78,7 @@ export function mcpErrorResult(raw){
   if(['reader-missing','deadline','stream-error','empty-read-budget'].includes(reason))out.readerFailure=reason;
   if(details.partial!==undefined)out.partial=details.partial;
   const metrics=get(raw,'transferMetrics');
-  if(metrics)out.transferMetrics=fields(metrics,['readRequests','failedReads','sourceReadCalls','returnedBytes','endOfStreamObserved']);
+  if(metrics)out.transferMetrics=fields(metrics,['readRequests','failedReads','sourceReadCalls','returnedBytes','endOfStreamObserved','lastDataElapsedMs','eofElapsedMs','openElapsedMs','cleanupElapsedMs','maxBridgePayloadBytes']);
  }
  if(typeof e.phase==='string'&&/^[a-z][a-z0-9-]{0,63}$/.test(e.phase))out.phase=e.phase;
  if(e.code==='OPERATION_RECONCILE_REQUIRED'&&typeof details.operationId==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(details.operationId))
@@ -125,7 +125,7 @@ export function mcpErrorResult(raw){
   if(Object.keys(timing).length===5&&Object.values(timing).every(value=>Number.isSafeInteger(value)&&value>=0))
    out.navigationTiming={...timing,meaning:'Local elapsed time through receipt handling. The navigation timeout governs goto only.'};
   if(e.navigationReceipt.targetAccess==='provider-page-lost'&&Number.isSafeInteger(e.navigationReceipt.tabId))
-   Object.assign(out,{resolution:'provider-page-lost',nativeTabState:'unverified',groupState:'unverified',automaticReplay:false,
+   Object.assign(out,{resolution:'provider-page-lost',documentReadable:false,nativeTabState:'unverified',groupState:'unverified',automaticReplay:false,
     navigationRecovery:{method:'browser.navigationStatus072',tabId:e.navigationReceipt.tabId,options:{includePage:false},
     reason:'The provider lost the original Playwright Page. Inspect its attempt without reloading. Native tab state and task success are unverified.'}});
   const download=e.code==='OPEN_NAVIGATION_UNCERTAIN'&&e.dispatch!=='not-attempted'&&e.dispatch!=='not-dispatched'
@@ -191,8 +191,11 @@ export function mcpErrorResult(raw){
  }
  if(Object.keys(recovery).length)out.reconciliation=recovery;
  const targetDiagnostic=targetFailure050(e.message)||targetFailure050(e.cause?.message);if(targetDiagnostic)out.targetDiagnostic=targetDiagnostic;
- const sample=fields(get(raw,'targetDiagnostic'),['stage','reason','count','visible','enabled','inViewport','centerHit','documentFocused','width','height'],96);
- if(['SEMANTIC_ACTION_UNCONFIRMED','SEMANTIC_ACTION_BLOCKED','SEMANTIC_REFERENCE_STALE'].includes(e.code)&&sample.stage==='semantic-action'
+ const sample=fields(get(raw,'targetDiagnostic'),['stage','reason','count','visible','enabled','inViewport','centerHit','documentFocused','width','height','sentCodePoints'],96);
+ const commandStage=get(get(raw,'targetDiagnostic'),'providerStage');
+ if(sample.stage==='semantic-action'&&['pointer-interception-reported','provider-timeout','command-error'].includes(commandStage))sample.providerStage=commandStage;
+ if(['ACTION_FIELD_BLOCKED','ACTION_FIELD_UNCONFIRMED'].includes(e.code)&&['field-preflight','field-readback'].includes(sample.stage)
+   ||['SEMANTIC_ACTION_UNCONFIRMED','SEMANTIC_ACTION_BLOCKED','SEMANTIC_REFERENCE_STALE'].includes(e.code)&&sample.stage==='semantic-action'
    ||['ACTION_TARGET_CHANGED','SCROLL_PRECONDITION_FAILED'].includes(e.code)&&sample.stage==='target-before-action')out.targetDiagnostic=sample;
  Object.assign(out,errorFeedback076(raw,redactError));return out;
 }

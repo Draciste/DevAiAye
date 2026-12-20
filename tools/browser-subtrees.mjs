@@ -9,7 +9,9 @@ import {originalClaimGuard083} from './claim-guard083.mjs';
 import {scopedControlCapability100} from './scoped-control-capability100.mjs';
 
 const integer=(v,d,min,max,name)=>{v??=d;if(!Number.isSafeInteger(v)||v<min||v>max)throw new Error('Invalid '+name);return v;};
-const selector=(v,name,optional=false)=>{if(optional&&v==null)return null;if(typeof v!=='string'||!v.trim()||v.length>512||/:has\s*\(/i.test(v))throw new Error('Invalid '+name);return v;};
+const selector=(v,name,optional=false)=>{if(optional&&v==null)return null;if(typeof v!=='string'||!v.trim()||v.length>512)throw fail('INVALID_SELECTOR','Invalid '+name);
+ if(/:has(?:-text)?\s*\(/i.test(v))throw fail('UNSUPPORTED_SELECTOR','Invalid '+name+': native CSS without :has or :has-text is required. Narrow the scope or use readPage.');
+ return v;};
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 const valueOf=r=>{if(r?.exceptionDetails||!Object.hasOwn(r?.result||{},'value'))throw fail('FRAME_EVALUATION_UNAVAILABLE','Requested frame evaluation failed; no main-frame fallback.');return r.result.value;};
 const same=(a,b)=>a?.document===b?.document&&a?.url===b?.url;
@@ -45,7 +47,10 @@ function limits(options={},operation) {
   Array.from(selectorPath).some(part=>typeof part!=='string'||part.length>512||part.split(' > ').some(step=>!/^[a-zA-Z_][a-zA-Z0-9_-]{0,63}:nth-child\([1-9][0-9]{0,5}\)$/.test(step)))||
   selectorPath.reduce((sum,part)=>sum+part.length,0)>2048))throw new Error('Invalid selectorPath; supply a structural evidence path without selector');
  const evidence=detail==='evidence';
- return {selector:selectorPath?null:selector(options.selector??'body','selector'),rowSelector,fields,stableKey:options.stableKey??null,
+ if(options.scopeMode!==undefined&&(operation!=='controls'||!['unique','first','all'].includes(options.scopeMode)||
+    options.selector===undefined||selectorPath||options.scopeMode==='all'&&options.includeClosedShadow))
+  throw fail('INVALID_SCOPE_MODE','Use an explicit selector. all cannot include closed shadow roots.');
+ return {...(operation==='controls'?{scopeMode:options.scopeMode??(selectorPath?'path':options.selector===undefined?'document':'unique')}:{}),selector:selectorPath?null:selector(options.selector??'body','selector'),rowSelector,fields,stableKey:options.stableKey??null,
   ...(evidence?{detail,controlSelector:selector(options.controlSelector,'controlSelector',true),visibleOnly:options.visibleOnly===true,
    includeVisualCandidates:options.includeVisualCandidates===true,...(region?{viewportRegion:{...region}}:{}),...(selectorPath?{selectorPath:[...selectorPath]}:{})}:{}),
   includeOpenShadow:options.includeOpenShadow!==false,includeClosedShadow:options.includeClosedShadow===true,includeFormFields:options.includeFormFields===true,includeContext:options.includeContext===true,includeAssociatedLabels:options.includeAssociatedLabels===true,
@@ -110,11 +115,12 @@ async function collect(client,tabId,options,operation){
   // a short-lived remote object. A failed frame/selector never reads main DOM.
   const located=await evaluate(`(${subtreeRuntime.toString()})(${scriptValue({...remaining(),operation:'locate'})})`,false);
   if(located.exceptionDetails||!located.result?.objectId)throw fail('SUBTREE_UNAVAILABLE','Bounded subtree lookup unavailable');
-  const wrapper=located.result.objectId,lookup=valueOf(await call(wrapper,'function(){return {visited:this.visited,chars:this.chars,shadowPath:this.shadowPath,elapsedMs:this.elapsedMs,reason:this.reason,error:this.error};}'));
+  const wrapper=located.result.objectId,lookup=valueOf(await call(wrapper,'function(){return {scopeSelection:this.scopeSelection,visited:this.visited,chars:this.chars,shadowPath:this.shadowPath,elapsedMs:this.elapsedMs,reason:this.reason,error:this.error};}'));
   visited+=lookup.visited||0;chars+=lookup.chars||0;sourceMs+=lookup.elapsedMs||0;
   const selectedScope=req.selectorPath?{selectorPath:req.selectorPath}:{selector:req.selector};
   const evidenceDetail=req.detail==='evidence'?{detail:req.detail,controlSelector:req.controlSelector}:{};
-  if(lookup.error||lookup.reason){await end(client,tabId,scope);return {kind:operation==='controls'?'control-candidates':'subtree-extraction',source:publicSource(tabId,scope),...(req.detail==='evidence'?{...selectedScope,...evidenceDetail}:{}),state:lookup.error==='selector_not_found'?'unavailable':'partial',error:lookup.error||lookup.reason,subtrees:[],coverage:{maxRows:req.maxRows,returnedRows:0,visited,chars,truncated:true,endReason:lookup.reason||lookup.error,closedShadow:closed},limitations};}
+  if(lookup.error||lookup.reason){await end(client,tabId,scope);return {kind:operation==='controls'?'control-candidates':'subtree-extraction',source:publicSource(tabId,scope),...(req.detail==='evidence'?{...selectedScope,...evidenceDetail}:{}),state:lookup.error==='selector_not_found'?'unavailable':'partial',error:lookup.error||lookup.reason,
+   ...(lookup.error?{code:lookup.error.toUpperCase(),next:lookup.error==='scope_ambiguous'?'Narrow the selector or explicitly choose scopeMode first or all.':'Check native CSS grammar, selector scope and read budgets.'}:{}),subtrees:[],coverage:{scopeSelection:lookup.scopeSelection,completeWithinCollectedRepresentation:false,maxRows:req.maxRows,returnedRows:0,visited,chars,truncated:true,endReason:lookup.reason||lookup.error,closedShadow:closed},limitations};}
   const selected=await call(wrapper,'function(){return this.root;}',[],false),objectId=selected.result?.objectId;
   if(selected.exceptionDetails||!objectId)throw fail('SUBTREE_UNAVAILABLE','Selected subtree object unavailable');
   const read=async(id,shadow)=>{
@@ -144,11 +150,11 @@ async function collect(client,tabId,options,operation){
   await end(client,tabId,scope);
   const truncated=results.some(r=>r.coverage.truncated)||visited>=req.maxNodes||chars>=req.maxChars||sourceMs>=req.maxMs||req.includeClosedShadow&&['partial','unavailable'].includes(closed.state);
   const out={kind:operation==='controls'?'control-candidates':'subtree-extraction',source:publicSource(tabId,scope),...selectedScope,...evidenceDetail,state:truncated?'partial':'available',subtrees:results,
-   coverage:{maxRows:req.maxRows,returnedRows,visited,chars,sourceMs,sourceBytes,truncated,closedShadow:closed,completeWithinCollectedRepresentation:!truncated,completeWithinSelectedSource:false,wholeDocumentComplete:false,atomic:false,omissions:['child-frame contents: collect each explicit frame separately','nested closed roots','unobserved virtual rows','rendered slot/composed-tree reconstruction']},limitations};
+   coverage:{scopeSelection:req.scopeMode==='all'?results[0]?.coverage?.scopeSelection:lookup.scopeSelection,maxRows:req.maxRows,returnedRows,visited,chars,sourceMs,sourceBytes,truncated,closedShadow:closed,completeWithinCollectedRepresentation:!truncated,completeWithinSelectedSource:false,wholeDocumentComplete:false,atomic:false,omissions:['child-frame contents: collect each explicit frame separately','nested closed roots','unobserved virtual rows','rendered slot/composed-tree reconstruction']},limitations};
   // A final envelope cap is separate from each source-bounded subread. Never
   // transport an oversized aggregate and call it complete.
   while(Buffer.byteLength(JSON.stringify(out))>req.maxBytes&&out.subtrees.length){const omitted=out.subtrees.pop();out.coverage.returnedRows-=(omitted.rows||omitted.controls||[]).length;out.state='partial';out.coverage.truncated=true;out.coverage.completeWithinCollectedRepresentation=false;out.coverage.endReason='maxBytes';}
-  return out;
+  return budgetHint(out,req.maxBytes);
  }finally{await client.cdp(tabId,'Runtime.releaseObjectGroup',{objectGroup:group}).catch(()=>{});}
 }
 
@@ -176,8 +182,8 @@ async function collectScopedControls(client,tabId,options,binding){
  const result={kind:'control-candidates',source:{session:guard.session,connectionDocument:binding,tabId,frameId:null,
   parentFrameId:null,loaderId:null,document:read.before.document,...projectResourceURL(read.before.url),provider:'playwright-extension-pages'},
   ...scope,...(req.detail==='evidence'?{detail:req.detail,controlSelector:req.controlSelector}:{}),state,
-  ...(part.error?{error:part.error}:{}),subtrees:Array.isArray(part.controls)?[{shadow:{type:'selected',hostPath:req.selectorPath??req.selector},state,...part}]:[],
-  coverage:{maxRows:req.maxRows,returnedRows:part.controls?.length??0,visited:part.coverage.visited,chars:part.coverage.chars,sourceMs:part.coverage.elapsedMs??null,truncated:part.coverage.truncated,
+  ...(part.error?{error:part.error,code:part.error.toUpperCase(),next:part.error==='scope_ambiguous'?'Narrow the selector or explicitly choose scopeMode first or all.':'Check native CSS grammar, selector scope and read budgets.'}:{}),subtrees:Array.isArray(part.controls)?[{shadow:{type:'selected',hostPath:req.selectorPath??req.selector},state,...part}]:[],
+  coverage:{scopeSelection:part.coverage.scopeSelection,maxRows:req.maxRows,returnedRows:part.controls?.length??0,visited:part.coverage.visited,chars:part.coverage.chars,sourceMs:part.coverage.elapsedMs??null,truncated:part.coverage.truncated,
    ...(part.coverage.viewportRegion?{viewportRegion:part.coverage.viewportRegion}:{}),
    endReason:part.coverage.endReason,completeWithinCollectedRepresentation:state==='available',completeWithinSelectedSource:false,
    wholeDocumentComplete:false,atomic:false,closedShadow:{requested:false,state:'excluded'},omissions:['child-frame contents','closed shadow roots','unobserved virtual rows','composed slot reconstruction']},
@@ -187,8 +193,21 @@ async function collectScopedControls(client,tabId,options,binding){
   if(Buffer.byteLength(JSON.stringify(result))>req.maxBytes){
    return {kind:'control-candidates',state:'partial',source:{tabId,document:read.before.document,provider:'playwright-extension-pages'},
     subtrees:[],coverage:{truncated:true,endReason:'maxBytes',completeWithinCollectedRepresentation:false,
+     returnedRows:0,maxRows:req.maxRows,maxBytes:req.maxBytes,next:'Narrow the selected scope or raise maxBytes. Zero returned does not prove absence.',
      completeWithinSelectedSource:false,wholeDocumentComplete:false,omissions:['candidate and selector metadata exceeded the output budget']}};
   }
+ }
+ return budgetHint(result,req.maxBytes);
+}
+function budgetHint(result,limit){
+ const c=result.coverage;
+ const reason=c.endReason??result.subtrees?.find(s=>s.coverage?.truncated)?.coverage.endReason;
+ if(c.truncated&&/^max(?:Bytes|Rows|Chars|Nodes|Ms|FieldChars)$/.test(reason)){
+  const hint='Partial sample ('+reason+'). Narrow the selected scope or raise that limit. Zero returned does not prove absence.';
+  // A hint must fit in the reserved envelope, even on a tight byte budget.
+  c.next=hint;c.maxBytes=limit;
+  if(Buffer.byteLength(JSON.stringify(result))>limit)delete c.maxBytes;
+  if(Buffer.byteLength(JSON.stringify(result))>limit)delete c.next;
  }
  return result;
 }

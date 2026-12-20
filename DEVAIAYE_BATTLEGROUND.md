@@ -12,6 +12,27 @@ the test needs stable inputs or controlled differences.
 
 ## Regression contrasts
 
+- Compare [Fler](https://www.fler.cz/) after media initialization with
+  [a multi-card listing](https://books.toscrape.com/). Check uniqueness,
+  deliberate union and first-match behavior in both source orders. Repeat
+  the query across the byte limit with multibyte labels.
+- On [ČÚZK](https://ags.cuzk.cz/archiv/) and
+  [Deichmann](https://www.deichmann.com/cs-cz/c/pani/chelsea-obuv-246),
+  compare the viewport, ordinary text and composed content. A timeout,
+  empty sample or visible heading alone leaves coverage open.
+- Compare the [W3C autocomplete example](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-autocomplete-list/)
+  with local input handlers that move focus, delay a reset or listen only
+  to keyup. Count downstream invocations and inspect the other field.
+- On [Walmart](https://www.walmart.com/) or [J-PlatPat](https://www.j-platpat.inpit.go.jp/),
+  compare the observed route, heading, status and requested content. Respect
+  any verification or denial. Use fixtures for deterministic contrasts.
+- For a branch offer, reverse the word order, add stock reservations or a
+  zero pickup count, and move a unit or exclusion into generated CSS.
+  Compare first use with resumption. Keep a genuine zero-price control.
+- On a controlled asset origin, repeat 32 KiB transfers with 16 and 64 KiB
+  chunks in both orders. Withhold EOF independently of byte count. Check
+  cleanup and the absence of a published file on failure.
+
 - In a grocery listing compare a linked split price, a plain integer,
   a note marker, a unit price and a loyalty price. Retain the same seller,
   currency and location, then change just one condition before resuming.

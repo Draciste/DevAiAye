@@ -308,6 +308,24 @@
       "0 keyboard entry verifies the menu and a pointer race cannot prove a record effect",
       "0 routine locator failures report their boundary with and without preflight"
     ],
+    "tests/repair-0556.test.mjs": [
+      "0 key delays and stability cross both validators and preserve the original focus boundary",
+      "0 selection by duplicate label refuses both orders and an exact value still selects once",
+      "0 negative text cannot weaken a retry and paint boundaries agree across readers",
+      "0 offer meaning, stock ordering and generated warnings gate the actual downstream call",
+      "0 fresh confirmation survives a neutral wrapper but rejects a new stock qualification on resume",
+      "0 multiple scopes, clipped controls and byte limits keep their evidence distinct",
+      "0 viewport propagation differs from a nested clip and an explicit root scrollport",
+      "0 localized challenges, paired interstitial signals and passive article counterexamples",
+      "0 a full final chunk carries EOF only when the stream itself ended",
+      "0 published catalogue leads with the intended operation without invoking suggestions",
+      "0 canonical observation time, threshold and inventory completeness are distinct from validity",
+      "0 lost page, successful transport and native closure remain independent",
+      "0 synchronous reader sees EOF in the last full block and preserves a pending next block",
+      "0 open component advice covers mixed content and validates a main body suggestion",
+      "0 short same-origin replies can share a bridge call while explicit ceilings survive",
+      "0 semantic click preserves provider interception separately from subsequent target geometry"
+    ],
     "tests/screenshot-publication.test.mjs": [
       "0 captureVisual leaves the final path absent during successful and refused captures",
       "0 captureVisual rejects invalid destinations before contacting the renderer",

@@ -186,6 +186,13 @@ its work. Always reconcile unresolved tabs in the original browser.
    calls, EOF, validation and publication. A larger `maxChunkBytes` with
    `adaptiveChunks:true` can help when calls dominate. Check bytes returned,
    EOF, the local receipt, checks and reader cleanup before resuming.
+   A small same-origin identity response of known length can cross the
+   bridge together up to 64 KiB within `maxChunkBytes`. Consumers still
+   receive bounded pieces. Set both sizes equal for a tight bridge limit.
+   The final chunk can carry a reader-confirmed EOF. The advertised size
+   alone never proves completion. Compare `openElapsedMs`, `lastDataElapsedMs`,
+   `eofElapsedMs` (relative to open) and `cleanupElapsedMs` (close duration).
+   A deadline may expire before all data arrives.
 4. **Separate dispatch from outcome.** On an unobserved postcondition,
    `effectUnknown:false` can describe a completed command. Read the original
    object, operation ID and baseline before considering more input. Use
@@ -215,3 +222,34 @@ its work. Always reconcile unresolved tabs in the original browser.
    host can shorten a historical record even when JSON still parses.
    Keep the call state, record readability and evidence completeness
    separate. A missing handle cannot reconstruct the original observation.
+
+## Checking the original scope and effect
+
+`readPage` uses a Playwright locator. HTML controls and subtree selectors
+use bounded DOM CSS without `:has()` and `:has-text()`. An explicit scope
+in `controlCandidates` defaults to `unique`. Select `first` only when
+order is intended, or `all` for a bounded union without duplicate nodes.
+The latter excludes closed shadow roots. Omit the selector for the main
+body. Use `detail:"evidence"` for `visibleOnly`. Check `scopeSelection`,
+`returnedRows`, `endReason` and truncation in `coverage`. A budget can
+end a read before the first row. The count can be a lower bound.
+
+After a mixed light/shadow sample, inspect `coverage.nextSteps` and repeat
+the same scope with `composed:true` where appropriate. A second body inside
+a component can make both `body` and `html > body` ambiguous. Check
+`:root > body` in that document. For XML or a frameset, inspect the actual
+document element or the intended child frame.
+
+An intercepted pointer and a slow navigation can both leave a semantic
+action unconfirmed. Compare `targetDiagnostic.providerStage` with the later
+geometry sample. Inspect the original record before considering a retry.
+After `provider-page-lost`, HTTP status cannot prove document readability.
+Even for HTML, `closedScope` can refer only to a provider Page.
+`closeDispatch:"skipped"` means no close was sent. Check
+`nativeClosureVerified` and `groupState` separately. Preserve the receipt
+through detach and reconcile by paired identity before any further cleanup.
+
+For freshness inputs use UTC timestamps including milliseconds, such as
+`2026-03-28T23:59:50.000Z`. A glTF inventory describes declared resource
+URIs. Check warnings for missing or zero buffer lengths before using the
+inventory to verify individual files.

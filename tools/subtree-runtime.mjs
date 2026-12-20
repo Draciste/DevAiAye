@@ -115,17 +115,30 @@ export function subtreeRuntime(request, suppliedRoot, createControlEvidence) {
   }
   return null;
  }
- let root=suppliedRoot,lookupVisited=0,lookupPath=[];
+ let root=suppliedRoot,lookupVisited=0,lookupPath=[],scopeCount=0;
+ const selection=()=>request.scopeMode?{mode:request.scopeMode,matchesObserved:scopeCount,
+  countExact:!state.reason&&request.scopeMode!=='first'&&!(request.scopeMode==='unique'&&scopeCount>1),
+  ...(request.scopeMode==='first'?{otherMatches:'not-checked'}:{})}:undefined;
  if(root&&root.ownerDocument&&(root.ownerDocument!==document||root.isConnected===false))return {error:root.ownerDocument!==document?'foreign_document':'subtree_detached',rows:[],coverage:{truncated:true,endReason:'foreign_or_detached_document',visited:0,chars:0}};
  if(!root){
   try{
    if(request.selectorPath)root=locatePath(request.selectorPath);
-   else for(const {node:n,path} of walk(document.documentElement)){if(n.nodeType===1&&n.matches(request.selector)){root=n;lookupPath=path;break;}}
+   else if(request.scopeMode==='document'){root=document.body;scopeCount=root?1:0;}
+   else if(request.scopeMode==='all')root=document.documentElement;
+   else for(const {node:n,path} of walk(document.documentElement)){
+    if(n.nodeType!==1||!n.matches(request.selector))continue;
+    if(++scopeCount>1){state.reason='scope_ambiguous';root=null;break;}
+    root=n;lookupPath=path;
+    if(request.scopeMode!=='unique')break;
+   }
+   if(request.selectorPath&&root)scopeCount=1;
+   if(request.scopeMode==='unique'&&state.reason)root=null;
   }
   catch{return {error:'invalid_selector',rows:[],coverage:{truncated:true,endReason:'invalid_selector',visited:state.visited,chars:state.chars}};}
   lookupVisited=state.visited;
  }
- if(request.operation==='locate')return {root:root||null,shadowPath:lookupPath,visited:state.visited,chars:state.chars,elapsedMs:Date.now()-start,reason:state.reason,error:root?null:state.reason?'selector_unresolved':'selector_not_found'};
+ const absent=state.reason==='scope_ambiguous'?'scope_ambiguous':state.reason?'selector_unresolved':'selector_not_found';
+ if(request.operation==='locate')return {scopeSelection:selection(),root:root||null,shadowPath:lookupPath,visited:state.visited,chars:state.chars,elapsedMs:Date.now()-start,reason:state.reason,error:root?null:absent};
  const before=identity(),rows=[],controls=[],ids=new Map(),duplicates=[],optionKeys=new Map(),duplicateOptions=[],controlIds=new WeakMap();let nextControl=0;
  const push=(array,item)=>{if(array.length>=request.maxRows){state.reason='maxRows';return false;}if(bytes({rows,controls,duplicates,duplicateOptions,roots,item})>request.maxBytes-768){state.reason='maxBytes';return false;}array.push(item);return true;};
  const field=(row,spec,path,labels,name)=>{
@@ -147,12 +160,19 @@ export function subtreeRuntime(request, suppliedRoot, createControlEvidence) {
    box.left<Math.min(viewport.width,region.x+region.width)&&box.top<Math.min(viewport.height,region.y+region.height)&&
    region.x<viewport.width&&region.y<viewport.height;
  };
- if(!root)error=state.reason?'selector_unresolved':'selector_not_found';
+ if(!root)error=absent;
  else try{
   if(request.operation==='controls'){
    if(evidence&&request.controlSelector)root.matches(request.controlSelector);
+   const included=request.scopeMode==='all'?new WeakSet():null;
    for(const {node:n,path} of walk(root)){
     if(n.nodeType!==1)continue;
+    if(included){
+     const match=n.matches(request.selector);
+     if(match)scopeCount++;
+     if(!match&&!included.has(n.parentElement??n.getRootNode()?.host))continue;
+     included.add(n);
+    }
     if(evidence){
      const basis=evidence.classify(n,request.includeFormFields,request.includeVisualCandidates);
      if(!basis||request.controlSelector&&!n.matches(request.controlSelector)||region&&!intersectsRegion(n))continue;
@@ -186,6 +206,7 @@ export function subtreeRuntime(request, suppliedRoot, createControlEvidence) {
     }
     if(!push(controls,candidate)||state.reason)break;
    }
+   if(included&&!scopeCount&&!state.reason)error='selector_not_found';
   }else if(!request.rowSelector){
    const row={},labels=request.includeAssociatedLabels?{}:null;if(Object.keys(request.fields||{}).length){for(const [name,spec] of Object.entries(request.fields)){if(state.reason)break;row[name]=field(root,spec,[],labels,name);}if(request.stableKey)row._key=row[request.stableKey]??null;}
    else row.text=text(root,[]);
@@ -207,7 +228,7 @@ export function subtreeRuntime(request, suppliedRoot, createControlEvidence) {
  const expected=request.expectedIdentity;
  const data=evidence?{controls,viewport}:request.operation==='controls'?{controls,duplicateIds:duplicates,duplicateOptions,currentPageSize:controls.filter(c=>c.pageSizeCandidate).map(c=>({id:c.id,value:c.value,label:c.label,shadowPath:c.shadowPath,basis:'Observed named control; page-size meaning is a candidate, not verified application state'}))}:{rows};
  const out={identity:before.document,identityAfter:after.document,urlStable:before.url===after.url,expectedIdentityMatched:!expected||before.document===expected.document&&after.document===expected.document&&before.url===expected.url&&after.url===expected.url,...(error?{error}:{}),...data,shadowRoots:roots,
-  coverage:{visited:state.visited,lookupVisited,chars:state.chars,elapsedMs:Date.now()-start,truncated:!!state.reason||!!error,endReason:state.reason||error||'end',total:null,atomic:false,encodedBytes:0,
+  coverage:{...(!suppliedRoot||request.scopeMode==='all'?{scopeSelection:selection()}:{}),visited:state.visited,lookupVisited,chars:state.chars,elapsedMs:Date.now()-start,truncated:!!state.reason||!!error,endReason:state.reason||error||'end',total:null,atomic:false,encodedBytes:0,
    textPolicy:'Source DOM text, including hidden content; slots are not expanded into a composed/rendered tree.',...(request.operation==='controls'?{labelPolicy:request.includeAssociatedLabels?'Source candidates: aria-label, at most 4 same-tree aria-labelledby IDREFs, optional bounded native HTML element.labels, DOM text, then title. Associated-label metadata is independently inspected even with explicit ARIA labels; not computed accessible names.':'Source candidates: aria-label, then at most 4 same-tree aria-labelledby IDREFs (256 chars, no recursion), then DOM text, then title. Not computed accessible names; explicit aria-label skips ID lookups and descendant text.',expandedPolicy:'true/false parsed booleans; null means absent or unknown. Raw aria-expanded is not returned.',...(request.includeContext?{contextPolicy:'Optional source placeholder/type, approximate CSS visibility and structural shadow locator path; not computed accessible name, occlusion or retained element identity'}:{}),controlScope:request.includeFormFields?'Navigation/select candidates plus form fields; source DOM, including hidden fields; input/textarea values omitted; aria-valuenow may be returned':'Navigation/select candidates only; form fields excluded unless includeFormFields is true'}:{}),...(request.includeAssociatedLabels?{associatedLabels:{requested:true,maxLabelsPerControl:4,scope:'Native HTML element.labels/control in the same source tree, possibly outside the selected subtree; all reads share node/char/time/byte budgets',extraction:'Row _associatedLabels maps projected field names and $row for directly labelable row/root elements; field and text values are unchanged'}}:{}),omissions:['child-frame documents','unobserved virtual rows','nested closed shadow roots'],openShadow:request.includeOpenShadow?'bounded':'excluded'}};
  if(evidence){
   delete out.coverage.labelPolicy;delete out.coverage.contextPolicy;

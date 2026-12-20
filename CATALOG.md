@@ -3,6 +3,18 @@
 Natural-language catalogue queries can use Czech or English aliases. If a
 query falls back to a matched intent, `queryBasis` marks the heuristic result.
 Open the exact method to check its input contract and provider requirements.
+Try `cena`, `skladem`, `našeptávač`, `snímek obrazovky` or `stránkování`.
+`matchedBy` identifies direct, text or intent matches. Suggestions never
+dispatch an operation. `help` alone is an alias for `--help`.
+
+Inspect `item.preparation` in exact method details. A template can omit
+required fields. `missingRequiredKeys` covers unconditional top-level input
+keys only. Check nested and conditional constraints in the method schema.
+Bind the live session, target, handle and relevant permissions separately.
+Recipe steps expose their own preparation and `mcpRoute.outsideMcp` lists
+steps requiring another interface. Registration alone leaves availability
+unverified. A `RESULT_OFFSET_OUT_OF_RANGE` error allows a corrected read of
+the original retained handle without issuing the original command again.
 
 For release and dependency observations, the latest installation receipt and the current client, use `update status` or `devaiaye_update_status`. Use `update verify` for a fresh offline test of both entry points. The [update guide](docs/updates.md) covers planning, activation, recovery and per-version CLI decisions (`update skip`, `update snooze`, `update remind`). MCP reports the same decisions read-only.
 

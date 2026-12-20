@@ -462,7 +462,7 @@ export function createReadiness084Coordinator({now=()=>performance.now(),sleep=m
    if(s.currentSample&&s.assessment?.interstitial){
     full.interstitial={...s.assessment.interstitial,taskEffect:decision.task?.state==='matched-at-sample'?'candidate-coexists-with-goal':'unverified'};
     if(decision.task?.state!=='matched-at-sample')full.suggestions.push({method:'pageReadiness',
-     reason:'A warning or market selection may explain the current document. Check the intended content on this same tab. No interaction was performed.'});
+     reason:'A warning, access check, maintenance page or market selection may explain this document. Inspect the same tab passively. Respect denials and leave any human verification to the user. No interaction was performed.'});
    }
    if(full.continuation&&['insufficient-cycle-budget','insufficient-probe-budget','insufficient-command-budget','insufficient-capture-budget'].includes(decision.reason)){
     const minimum=Math.ceil(s.admission?.observedCostMs??s.cost.cycleMs);

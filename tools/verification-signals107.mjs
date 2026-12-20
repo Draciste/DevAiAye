@@ -6,9 +6,9 @@ export function verificationSignals107(){
   .replace(/\s+/gu,' ').trim().replace(/[.!?…。！？؟:： ]+$/u,'');
  const control=new Map(),status=new Map(),title=new Map();
  const languageRows=[
-  ['en',["are you human","are you a human","verify you are human","verify that you are human","i am human","i'm human","i'm not a robot","i am not a robot"],
+  ['en',["are you human","are you a human","verify you are human","verify that you are human","i am human","i'm human","i'm not a robot","i am not a robot","robot or human"],
    ["checking your browser","verifying your browser","checking your browser before accessing","checking if the site connection is secure","verifying you are human","verify you are human","performing security verification","please wait while we verify that you are human","please wait while we verify you are human","please wait while we check your browser","please wait while we verify your browser"],["just a moment","please wait","one moment"]],
-  ['cs',['jsem člověk','nejsem robot','jste člověk','ověřte, že jste člověk','prosím, potvrďte, že jste z masa a kostí','potvrďte, že jste z masa a kostí'],['ověřujeme, zda jste člověk','ověřujeme, že jste člověk','ověřování prohlížeče','provádění bezpečnostního ověření','probíhá ověření přístupu'],['chvilku strpení','okamžik','jen okamžik']],
+  ['cs',['jsem člověk','nejsem robot','nejsem bot','jste člověk','ověřte, že jste člověk','prosím, potvrďte, že jste z masa a kostí','potvrďte, že jste z masa a kostí'],['ověřujeme, zda jste člověk','ověřujeme, že jste člověk','ověřování prohlížeče','provádění bezpečnostního ověření','probíhá ověření přístupu'],['chvilku strpení','okamžik','jen okamžik']],
   ['sk',['som človek','nie som robot','ste človek','overte, že ste človek','potvrďte, že ste človek','nie som robotom'],['overujeme, či ste človek','overujeme, že ste človek','overovanie prehliadača','kontrola, či je pripojenie bezpečné','overujeme, či je pripojenie bezpečné'],['chvíľku strpenia','okamih']],
   ['de',['ich bin ein mensch','ich bin kein roboter','sind sie ein mensch','bestätigen sie, dass sie ein mensch sind'],['ihr browser wird überprüft','wir überprüfen, ob sie ein mensch sind','überprüfung, ob sie ein mensch sind','sicherheitsüberprüfung wird durchgeführt'],['einen moment','einen augenblick','bitte warten']],
   ['fr',['je suis humain','je ne suis pas un robot','êtes-vous humain','vérifiez que vous êtes humain','veuillez confirmer que vous êtes un humain'],['vérification de votre navigateur','vérification que vous êtes humain','nous vérifions que vous êtes humain'],['un instant','un moment','veuillez patienter']],
@@ -21,7 +21,7 @@ export function verificationSignals107(){
   ['ru',['я человек','я не робот','вы человек'],['проверяем, что вы человек','проверка браузера'],['подождите','один момент']],
   ['tr',['ben insanım','ben robot değilim','insan mısınız'],['tarayıcınız kontrol ediliyor','insan olduğunuz doğrulanıyor'],['lütfen bekleyin','bir dakika']],
   ['ar',['أنا إنسان','أنا لست روبوتًا','هل أنت إنسان'],['جارٍ التحقق من أنك إنسان','التحقق من متصفحك'],['لحظة من فضلك','يرجى الانتظار']],
-  ['ja',['私はロボットではありません','人間であることを確認してください'],['人間であることを確認しています','ブラウザを確認しています'],['しばらくお待ちください','お待ちください']],
+  ['ja',['私はロボットではありません','ロボットではありません','人間であることを確認してください'],['人間であることを確認しています','ブラウザを確認しています'],['しばらくお待ちください','お待ちください']],
   ['ko',['로봇이 아닙니다','사람인지 확인하세요'],['사람인지 확인하는 중입니다','브라우저를 확인하는 중입니다'],['잠시만 기다려 주세요']],
   ['zh',['我不是机器人','我不是機器人','请确认您是人类','請確認您是人類'],['正在验证您是否是真人','正在驗證您是否為真人','正在检查您的浏览器','正在檢查您的瀏覽器'],['请稍候','請稍候']],
  ];

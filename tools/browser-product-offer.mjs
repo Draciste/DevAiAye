@@ -92,6 +92,17 @@ function sampleOffer(request,inspectSource){
     {state:matches.length?'scope-ambiguous':'scope-not-found',matches:matches.length};
   }catch(error){if(error.name==='SyntaxError')return {state:'invalid-selector',next:'Use a unique DOM CSS selector without Playwright engines or >> nth=. Check the card and field scopes separately.'};throw error;}
  }
+ // Kept identical across standalone serialized page entry points.
+ const viewportOverflow=n=>{
+  if(n!==document.body||n?.localName!=='body')return false;
+  const html=getComputedStyle(document.documentElement);
+  return html.overflowX==='visible'&&html.overflowY==='visible'&&
+   ![html,getComputedStyle(n)].some(css=>/\b(?:paint|layout|strict|content|size|inline-size)\b/.test(css.contain));
+ };
+ const paintClip=s=>/\b(?:paint|strict|content)\b/.test(s.contain);
+ const obscured=s=>s.display!=='contents'&&(/opacity\(0(?:\.0+)?%?\)/u.test(s.filter)||
+  s.maskImage&&s.maskImage!=='none'&&!(s.maskMode!=='luminance'&&s.maskSize==='auto'&&
+   s.maskRepeat==='repeat'&&/^linear-gradient\(rgb\(\d+, \d+, \d+\), rgb\(\d+, \d+, \d+\)\)$/u.test(s.maskImage)));
  const visibilityOptions={opacityProperty:true,visibilityProperty:true};
  function visible(node){
   if(node.checkVisibility)return node.checkVisibility(visibilityOptions);
@@ -123,7 +134,18 @@ function sampleOffer(request,inspectSource){
    el.textContent??'');
   return bounded([explicit,...values].filter(Boolean).join(' '));
  }
- function visibleText(node,omit,recordMarker){
+ function visibleText(node,omit,recordMarker,generated){
+  // Include local rendered qualifiers only when requested. Preserve numeric
+  // extraction and never concatenate generated digits with the amount.
+  function pseudo(element,side){
+   if(!generated&&!recordMarker)return;
+   const css=getComputedStyle(element,side),text=css.content;
+   if(!text||text==='none'||text==='normal'||text==='""'||css.display==='none'||css.visibility!=='visible'||Number(css.opacity)===0)return;
+   const value=/^"([^"\\]{1,128})"$/u.exec(text)?.[1];
+   if(!value){overBudget=true;return;}
+   if(generated)generated.push(value);
+   if(recordMarker){filtered=true;chunks.push(' ',value,' ');}
+  }
   if(!accessibleScope(node)&&getComputedStyle(node).visibility==='visible')return {state:'not-css-visible'};
   const admission=inspectSource(node,sourceBudget);
   if(admission.error)return {state:'field-source-limit',reason:admission.error};
@@ -137,7 +159,7 @@ function sampleOffer(request,inspectSource){
    if(/^(?:SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(element.tagName))return;
    const style=getComputedStyle(element),boxless=style.display==='contents';
    if(style.display==='none')return;
-   if(style.contentVisibility==='hidden'||Number(style.opacity)===0){
+   if(!boxless&&(style.contentVisibility==='hidden'||Number(style.opacity)===0||obscured(style))){
     filtered=true;
     if(!boxless&&element.getClientRects().length)chunks.push(' ');
     return;
@@ -148,6 +170,7 @@ function sampleOffer(request,inspectSource){
     if(!boxless&&style.visibility==='visible')return;
    }else seenVisible=true;
    if(block||element.tagName==='BR')chunks.push('\n');
+   pseudo(element,'::before');
    for(const child of element.childNodes){
     if(overBudget)break;
     if(child.nodeType===1)collect(child);
@@ -158,6 +181,7 @@ function sampleOffer(request,inspectSource){
      seenVisible=true;
     }else if(child.nodeValue.trim())filtered=true;
    }
+   pseudo(element,'::after');
    if(block)chunks.push('\n');
   }
   // A display:contents node has no box of its own. Its text still inherits
@@ -165,7 +189,7 @@ function sampleOffer(request,inspectSource){
   for(let parent=node.parentElement;parent;parent=parent.parentElement){
    if(performance.now()>=deadline)return {state:'field-source-limit',reason:'time'};
    const style=getComputedStyle(parent);
-   if(style.display==='none'||style.contentVisibility==='hidden'||Number(style.opacity)===0)return {state:'not-css-visible'};
+   if(style.display==='none'||style.display!=='contents'&&(style.contentVisibility==='hidden'||Number(style.opacity)===0||obscured(style)))return {state:'not-css-visible'};
   }
   collect(node);
   if(overBudget)return {state:'field-source-limit',reason:'time'};
@@ -262,14 +286,16 @@ function sampleOffer(request,inspectSource){
     // zero in a multi-digit count is not evidence of zero reservations.
     const normalized=raw.slice(0,4096).normalize('NFKC').replace(/[\u00ad\p{Default_Ignorable_Code_Point}]/gu,'').replace(/\s+/gu,' ');
     const source=normalized.replace(/(?<![\p{L}\p{N}.,])(?<!\p{N} )(?:not (?:a )?supplier|(?:nikoli|není) u dodavatele|no reservations|not reserved|bez rezervac[íe]|lze rezervovat|0 (?:ks )?rezervováno|rezervováno 0(?: ks)?)(?![\p{L}\p{N}.,])/giu,'');
-    const negative=/(?<!\p{L})(?:nen[ií] (?:skladem|na skladě|dostupn\p{L}*)|nelze vyzvednout|prodej pozastaven|vše prodáno|na cestě|na (?:externím|centrálním) skladu|očekáváme|naskladníme|pouze k doručení|kusy jsou blokované|not (?:in stock|available|for sale)|on backorder|pre[- ]order only|out-of-stock|sold-out|coming soon|all units allocated|nicht (?:lieferbar|auf lager|vorrätig)|na zamówienie|brak towaru|nie je (?:skladom|k dispozícii)|en rupture|indisponible)(?![\p{L}\p{N}])/iu;
+    descriptor.stockContext=source.replace(/\s+/gu,' ').trim();
+    const negative=/(?<!\p{L})(?:keine? bestände|kein bestand|není k dispozici|nen[ií] (?:skladem|na skladě|dostupn\p{L}*)|nelze vyzvednout|prodej pozastaven|vše prodáno|na cestě|na (?:externím|centrálním) skladu|očekáváme|naskladníme|pouze k doručení|kusy jsou blokované|not (?:in stock|available|for sale)|on backorder|pre[- ]order only|out-of-stock|sold-out|coming soon|all units allocated|nicht (?:lieferbar|auf lager|vorrätig)|na zamówienie|brak towaru|nie je (?:skladom|k dispozícii)|en rupture|indisponible)(?![\p{L}\p{N}])/iu;
     // Compare explicit availability evidence only within this offer's record.
     // Avoid joining the last word of a label with the first number of another.
     const counts=new Set();
     for(const part of parts.filter(Boolean)){
      const text=part.slice(0,4096).normalize('NFKC').replace(/\p{Default_Ignorable_Code_Point}/gu,'').replace(/\s+/gu,' ');
      // A shared marker can end one count and start another ("4 ks available 0").
-     for(const match of text.matchAll(/(?=(?<!\p{L})(?:k dispozici|k dispozícii|voln[áéýí]|volných|dostupn[áéýí]|dostupných|zbývá|zostáva|available(?: for pickup)?|in stock|na prodejně|ihned k odběru|frei verfügbar|verfügbar|dostępne|skladem|skladom|disponibles?)\s*[:：]?\s*(\p{Nd}+)(?![\p{Nd}.,])(?:\s*(?:ks|kusy?|kusů|szt|stück|pcs?|units?|pièces?))?(?=$|[\s.,;:)])|(?<![\p{L}\p{N}.,])(\p{Nd}+)\s*(?:ks|kusy?|kusů|szt\.?|stück|pcs?|units?|pièces?)\s+(?:voln\p{L}*|dostupn\p{L}*|k dispozici|available|(?:frei )?verfügbar|dostępne|disponibles?)(?!\p{L}))/giu))counts.add(match[1]??match[2]);
+     for(const match of text.matchAll(/(?=(?<!\p{L})(?:dostupných kusů|dostupné množství|k (?:osobnímu )?(?:odběru|vyzvednutí)|na vyzdvihnutie|en stock|abholbereit|do odbioru|ready for pickup)\s*[:：]?\s*(\p{Nd}+)(?![\p{Nd}.,])|(?<![\p{L}\p{N}.,])(\p{Nd}+)\s*(?:ks|kusy?|kusů|szt\.?|stück|pcs?|units?|pièces?)\s+(?:připraven[oyéá]?\s+)?(?:k (?:osobnímu )?(?:odběru|vyzvednutí)|na vyzdvihnutie|do odbioru|ready for pickup|abholbereit)(?!\p{L}))/giu))counts.add(match[1]??match[2]);
+      for(const match of text.matchAll(/(?=(?<!\p{L})(?:k dispozici|k dispozícii|voln[áéýí]|volných|dostupn[áéýí]|dostupných|zbývá|zostáva|available(?: for pickup)?|in stock|na prodejně|ihned k odběru|frei verfügbar|verfügbar|dostępne|skladem|skladom|disponibles?)\s*[:：]?\s*(\p{Nd}+)(?![\p{Nd}.,])(?:\s*(?:ks|kusy?|kusů|szt|stück|pcs?|units?|pièces?))?(?=$|[\s.,;:)])|(?<![\p{L}\p{N}.,])(\p{Nd}+)\s*(?:ks|kusy?|kusů|szt\.?|stück|pcs?|units?|pièces?)\s+(?:voln\p{L}*|dostupn\p{L}*|k dispozici|available|(?:frei )?verfügbar|dostępne|disponibles?)(?!\p{L}))/giu))counts.add(match[1]??match[2]);
     }
     if(counts.size)descriptor.availabilityCounts=[...counts];
     if(raw.length>4096)descriptor.stockSourceHint='incomplete';
@@ -283,13 +309,8 @@ function sampleOffer(request,inspectSource){
    const lang=field.node.closest('[lang]')?.getAttribute('lang');
    if(lang&&lang.length<=64)descriptor.language=lang;
    descriptor.fieldHint=[field.node.getAttribute('class'),field.node.getAttribute('data-testid')].filter(Boolean).join(' ').slice(0,200).toWellFormed();
-   const generated=['::before','::after'].flatMap(pseudo=>{
-    const style=getComputedStyle(field.node,pseudo);
-    if(style.display==='none'||style.visibility!=='visible'||Number(style.opacity)===0)return [];
-    const match=/^["']([^"'\\]{1,128})["']$/u.exec(style.content);
-    return match?[match[1]]:[];
-   });
-   const rendered=visibleText(field.node);
+   const generated=[];
+   const rendered=visibleText(field.node,undefined,undefined,generated);
    // Inspect only the path of a relevant numeric fragment. A clipped
    // decorative sibling must not invalidate a visible price.
    if(rendered.state==='observed'){
@@ -308,10 +329,11 @@ function sampleOffer(request,inspectSource){
       if(checked.size>=256){descriptor.visualClip='path-limit';break;}
       checked.add(el);
       const css=getComputedStyle(el);
-      if(css.clipPath&&css.clipPath!=='none'||css.clip&&css.clip!=='auto'||
+      if(css.display!=='contents'&&(obscured(css)||paintClip(css)&&(!el.getBoundingClientRect().width||!el.getBoundingClientRect().height)||
+          css.clipPath&&css.clipPath!=='none'||css.clip&&css.clip!=='auto'||!viewportOverflow(el)&&(
          ['hidden','clip'].includes(css.overflowX)&&!el.getBoundingClientRect().width||
-         ['hidden','clip'].includes(css.overflowY)&&!el.getBoundingClientRect().height||
-         /^rgba\(.+,\s*0\)$/u.test(css.color))descriptor.visualClip='numeric-path';
+         ['hidden','clip'].includes(css.overflowY)&&!el.getBoundingClientRect().height)||
+         /^rgba\(.+,\s*0\)$/u.test(css.color)))descriptor.visualClip='numeric-path';
       if(el!==field.node&&field.node.contains(el)){
        const alt=el.getAttribute('aria-label');
        if(alt&&/\p{Nd}/u.test(alt)&&(alt.length>256||alt.trim()!==el.textContent.trim()))descriptor.numericConflict=true;
@@ -344,7 +366,7 @@ function sampleOffer(request,inspectSource){
      // Only exclude the declared row that actually owns the selected stock field.
      if(other.nodeType===1&&request.stockRecordSelector&&request.fields.some(f=>f.kind==='branch-stock'&&
       select(card.node,f.selector).node?.closest(request.stockRecordSelector)===other))continue;
-     const seen=other.nodeType===3?bounded(other.nodeValue):other.nodeType===1?visibleText(other):null;
+     const seen=other.nodeType===3?bounded(other.nodeValue):other.nodeType===1?visibleText(other,undefined,request.stockRecordSelector):null;
      if(seen?.state==='observed'&&seen.text.length<=160){
        neighbors.push(seen.text);
        if(direction==='previousSibling'&&/^(?:od|from|ab)\s+(?:do|to|bis)\s+\p{Nd}/iu.test(seen.text.trim()))descriptor.adjacentRange=true;
@@ -527,6 +549,14 @@ function observedPriceConditions(value){
 // Bare adverbs need a nearby amount, not just a word in a product name.
 const recurringAmount=/(?:\p{Nd}[\p{Zs}\t]*(?:\p{Sc}|kč|zł|eur|czk|pln|usd|gbp|chf)?[\s,]*(?:denně|denne|týdně|týždenne|ročně|ročne|täglich|wöchentlich|jährlich|dziennie|tygodniowo|rocznie|quotidien(?:ne)?|hebdomadaire|mensuel(?:le)?|annuel(?:le)?|daily|weekly|monthly|annually|yearly)(?!\p{L})|(?:\/\s*|(?:za|per|par|na|pro|jede[nmsr]?)\s+)(?:týden|týždeň|rok|měsíc|miesiąc|tydzień|semaine|an|année|yr|wk|woche|jahr)(?!\p{L}))/iu;
 const additionalRoles=[
+ ['basket',/(?<!\p{L})(?:košík|nákupní košík|v košíku celkem|(?:shopping )?cart(?: total| subtotal)?|warenkorb|panier|koszyk)(?!\p{L})/iu],
+ ['shipping',/k dopravě zdarma (?:ještě )?(?:zbývá|chybí)|(?:zbývá|chybí).{0,48}do dopravy zdarma|za přepravu|za dostawę|versandkosten|until free shipping/iu],
+ ['fee',/(?<!\p{L})(?:dobírka|platba na dobírku|bankovní převod|hotově|cash on delivery|payment fee)(?!\p{L})/iu],
+ ['former',/(?<!\p{L})(?:star[áa] cena|nejnižší za (?:posledních )?\d+ dní|běžně|namísto|místo(?=\s*[:\d])|old price|alter preis|was previously)(?!\p{L})/iu],
+ ['discount',/(?<!\p{L})(?:výše slevy|refund|discount amount)(?!\p{L})/iu],
+ ['unit',/(?<!\p{L})(?:měrná cena|grundpreis|unit price)(?!\p{L})/iu],
+ ['lower-bound',/(?<!\p{L})(?:more than|over|více než)\s*(?=[\p{Nd}\p{Sc}])/iu],
+ ['preorder',/(?<!\p{L})(?:předobjednávka|predobjednávka|vorbestellung|przedsprzedaż|précommande|pre[- ]?order)(?!\p{L})/iu],
  ['shipping',/přepravné|porto|versandpauschale|odeslání přes|osobní odběr za|cena za odvoz/iu],
  ['financing',/měsíční nájem|při pronájmu|půjčovné|mietpreis|down payment|due today|\d+\s*krát\s*\d+/iu],
  ['fee',/cena (?:za (?:instalaci|montáž)|služby)/iu],
@@ -633,6 +663,11 @@ function priceRoles(field,contextText){
  ].flatMap(([role,re])=>{
   const shipping=role==='shipping';
   const primary=shipping?withoutDeliveryClause(text):text;
+  if(role==='basket'){
+   const meaningful=v=>v.replace(/(?:přidat do košíku|do košíku|add to cart|in den warenkorb|ajouter au panier|do koszyka)/giu,'');
+   return re.test(meaningful(text))||additional.some(v=>re.test(meaningful(v)))||
+    /(?:^|[-_ ])(?:cart|basket|kosik)[-_ ](?:total|price|amount|sum)(?:$|[-_ ])/iu.test(hint)?[role]:[];
+  }
   return re.test(primary===text?`${hint} ${text}`:primary)||
    additional.some(value=>re.test(shipping?withoutDeliveryClause(value):value))?[role]:[];
  })])];
@@ -655,7 +690,7 @@ function verifyMinimumStock(stock,fields,owners,expected){
  const evidence=fields.filter(field=>['stock-source',...(stock.kind==='branch-stock'?['branch']:[])].includes(field.kind));
  const [quantity]=quantities;
  const sameRecord=field=>field.state==='observed'&&owners.has(field.owner)&&field.stockRecord===quantity.stockRecord;
- const amount=quantity?.state==='observed'?/^(?:skladem\s+)?(≥\s*)?(\d{1,10})(\+)?\s*(?:ks|kus(?:y|ů|ov)?|szt\.?|stück(?: verfügbar)?|pcs\.?|units?|pièces?|in stock)$/iu.exec(stockDigits(label(quantity.text))):null;
+ const amount=quantity?.state==='observed'?/^(?:skladem\s+)?(≥\s*)?(\d{1,10})(\+)?\s*(?:ks(?:\s+skladem)?|kus(?:y|ů|ov)?|szt\.?|stück(?: verfügbar)?|pcs\.?|units?|pièces?|in stock)$/iu.exec(stockDigits(label(quantity.text))):null;
  const declaredVariants=fields.filter(field=>field.kind==='stock-variant');
  const variants=declaredVariants.length?declaredVariants:fields.filter(field=>field.kind==='variant'&&field.stockRecord===quantity?.stockRecord);
  const variantBinding=!quantity||quantity.stockRecord==null||!variants.length||variants.some(field=>!sameRecord(field))?'unverified':
@@ -770,7 +805,7 @@ export function comparableOfferSnapshot(offer){
   const text=label(field.selectedValue??field.text);
   const parsed=field.kind==='delivery-charge'&&field.state==='observed'?priceCandidates({...field,text}):null;
   const value=parsed?.candidates.length===1&&!parsed.unresolved?valueKey(parsed.candidates[0]):text;
-  return [field.kind,field.state,value,field.stockSourceHint??null,field.availabilityCounts??null,field.controlDisabled??null];
+  return [field.kind,field.state,value,field.stockSourceHint??null,field.availabilityCounts??null,field.controlDisabled??null,field.stockContextDigest??null];
  });
  const terms=fields.filter(field=>field.kind==='current-price').map(field=>[
   field.contextDigest??null,field.shipping??null,ordered(field.priceConditions??[]),ordered(field.priceConditionEvidence??[]),
@@ -814,6 +849,10 @@ export const productOfferMethods={
   `,{admissionGuard:claim.check,maxOutputBytes:128*1024});
   claim.check();
   const fields=(sample.fields??[]).map((field,index)=>{
+   if(field.stockContext!==undefined){
+    const {stockContext,...details}=field;
+    return {...details,stockContextDigest:createHash('sha256').update(stockContext).digest('hex')};
+   }
    if(!priceKinds.includes(field.kind))return field;
    const parsedPrice=priceCandidates({...field,currencyHint:request.fields[index].currencyHint,accountingNegative:request.accountingNegative},request.priceLocale);
    const observedCurrencyFields=(sample.fields??[]).filter(other=>other.kind==='currency-code'&&other.state==='observed'&&

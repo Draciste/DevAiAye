@@ -239,7 +239,9 @@ export function priceCandidates(field,locale) {
     !/[.,٫]\s*$/u.test(field.majorFragment.trim())&&!/\p{Nd}[.,٫]\p{Nd}/u.test(original))
     return {candidates,unresolved:true,reason:'unresolved-minor-fragment'};
   if(fragment)return fragment.unconfirmed?{candidates,unresolved:true}:{candidates:[fragment],unresolved:false};
-  const text=foldedPriceLine(width(original));
+  // Keep offsets into the original string unchanged. Match whole crowns
+  // only, without turning a range or a negative sign into a decimal suffix.
+  const text=foldedPriceLine(width(original)).replace(/(?<=\d),[-–—](?=\s*(?:Kč|CZK)(?!\p{L}))/giu,'  ');
   const rangeSpans=priceRanges(text,original,locale);
   let unresolved=rangeSpans.length>0;
   for (const match of text.matchAll(combination)) {

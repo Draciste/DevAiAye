@@ -2,6 +2,12 @@
 
 For live browser coverage, choose scenarios from [DevAiAye Battleground](../DEVAIAYE_BATTLEGROUND.md) that exercise the changed behavior and its neighboring paths.
 
+The pinned `tests/repair-0556.test.mjs` covers scope ambiguity, real
+field effects, accessibility of generated qualifiers, workflow resumption,
+asset boundaries, catalogue discovery, timestamps and page ownership.
+A local fixture or disposable Chrome result cannot certify a signed-in
+session or every live site. Repeat the relevant live contrasts separately.
+
 ## Running the tests
 
 After `npm run setup`, use `npm test` in the source checkout or extracted

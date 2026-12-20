@@ -24,6 +24,9 @@ export const parityQuerySchema={
 };
 const queryError=(code,message)=>Object.assign(Error(message),{code,dispatch:'not-attempted',effectUnknown:false});
 const schemaIntentHints=new Map([
+ ['findcontrols',['controlCandidates','semanticControls']],['getcontrols',['controlCandidates','semanticControls']],
+ ['performaction',['actOn','semanticAction']],['click',['actOn','semanticAction']],['fill',['actOn','fillForm']],
+ ['getprice',['readProductOffer']],['screenshot',['captureParityVisual']],['getpagetext',['readPage']],
  ['openpage',['open']],['openowned',['open']],
  ['snapshot',['observeRetained082','captureParityVisual']]
 ]);
@@ -44,14 +47,14 @@ function unknownSchema(method,browser,local){
   const [,prefix,query]=split,lower=query.toLowerCase();
   for(const [namespace,names] of [['browser.',Object.keys(browser)],['local.',Object.keys(local)],['mcp.browser.',['attach']]]){
    for(const name of names){
-    if(prefix&&prefix!==namespace&&query!==name)continue;
+    if(prefix&&prefix!==namespace&&query!==name&&!(prefix==='mcp.browser.'&&namespace==='browser.'))continue;
     const intent=namespace==='browser.'&&schemaIntentHints.get(lower)?.includes(name);
     const distance=intent?-1:nameDistance(lower,name.toLowerCase());
-    if(distance<=Math.min(3,Math.max(1,Math.floor(query.length/4))))candidates.push({id:namespace+name,distance});
+    if(distance<=Math.min(3,Math.max(1,Math.floor(query.length/4))))candidates.push({id:namespace+name,distance,samePrefix:prefix===namespace});
    }
   }
  }
- const suggestedSchemaIds=candidates.sort((a,b)=>a.distance-b.distance).slice(0,3).map(candidate=>candidate.id);
+ const suggestedSchemaIds=candidates.sort((a,b)=>a.distance-b.distance||Number(b.samePrefix)-Number(a.samePrefix)).slice(0,3).map(candidate=>candidate.id);
  const next=suggestedSchemaIds.length?'Try '+suggestedSchemaIds.join(', ')+'.':'Use the catalogue to search for the operation or request the list of typed contracts.';
  return Object.assign(queryError('PARITY_SCHEMA_UNKNOWN','No typed schema for the requested method. '+next),{suggestedSchemaIds});
 }

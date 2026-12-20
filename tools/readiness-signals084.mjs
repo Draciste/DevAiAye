@@ -53,6 +53,10 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
  const walker=document.documentElement?document.createTreeWalker(document.documentElement,NodeFilter.SHOW_ELEMENT):null;
  let node=document.documentElement,marketSelection=false,clientWarning=false,clientWarningBrand=false,loginHeading=false;
  let anubisCredit=false,anubisDenied=false;
+ const blockTitle=s=>/^(?:robot or human|are you (?:a )?human|verify (?:that )?you are human|access denied|přístup zamítnut)[.?! ]*$/iu.test(s.trim());
+ const maintenanceTitle=s=>/^(?:maintenance(?: in progress)?|(?:site |system )?(?:under |scheduled )?maintenance|probíhá údržba|メンテナンス.*|.*メンテナンス中.*)$/iu.test(s.trim());
+ const shortTitle=document.title.length<=256?document.title:'';
+ let deniedHeading=false,maintenanceHeading=false;
  const passwordForms=new Set(),identityForms=new Set();
  function interstitialLabel(element){
   const text=[];
@@ -82,6 +86,8 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
   }
   if((!marketSelection||!clientWarning||!clientWarningBrand||!loginHeading)&&node.matches('h1,h2,[role="heading"],[role="alert"]')&&verification.visible(node)){
    const label=interstitialLabel(node);
+   deniedHeading||=blockTitle(label);
+   maintenanceHeading||=maintenanceTitle(label);
    if(/^(?:choose|select)(?: your| a)? (?:country|region)(?: or region)?[.!:]?$/iu.test(label)||
       /^vyberte (?:svou |svoji )?(?:zemi|oblast)(?: nebo oblast)?[.!:]?$/iu.test(label))marketSelection=true;
    if(/^(?:(?:suspicious|unsafe|dangerous) (?:page|website) (?:has been )?blocked(?: for your protection)?|podezřelá stránka zablokována pro vaši ochranu)[.!:]?$/iu.test(label))clientWarning=true;
@@ -125,7 +131,13 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
  if(checkingLanguage&&(titleLanguage||providerPath||providerFrame||errorResponse))hints.push({kind:'checking-interstitial-candidate',strength:'heuristic',source:titleLanguage?'visible-status-and-title':providerPath?'visible-status-and-provider-path':providerFrame?'visible-status-and-provider-frame':'visible-status-and-http-error',basis:{checkingTitle:!!titleLanguage,providerPath,providerFrame,errorResponse,visibleStatus:true,language:checkingLanguage},interaction:'unresolved'});
  else if((checkingLanguage||headingInstruction)&&hints.length<12)hints.push({kind:'verification-status-text',strength:'heuristic',source:'visible-status-only',basis:{language:checkingLanguage??headingInstruction.language},interaction:'unresolved'});
  if(document.title.length<=256&&/\bbitdefender(?:u)?\b/iu.test(document.title))clientWarningBrand=true;
- const interstitial=clientWarning&&clientWarningBrand?{kind:'client-warning-candidate',source:'visible-warning-heading-and-brand',provider:'bitdefender'}:
+ const path=new URL(before.url).pathname;
+ const blocked=/\/(?:blocked|access-denied|challenge)\/?$/iu.test(path)&&(deniedHeading||blockTitle(shortTitle));
+ const maintenance=(!deniedHeading&&maintenanceHeading&&maintenanceTitle(shortTitle))||
+  /\/(?:reject_sorry\.html?|maintenance(?:\.html?)?)\/?$/iu.test(path)&&(maintenanceHeading||maintenanceTitle(shortTitle)||errorResponse);
+ const interstitial=blocked?{kind:'access-check-candidate',source:'restricted-route-and-label'}:
+  maintenance?{kind:'maintenance-candidate',source:'maintenance-surface-signals'}:
+  clientWarning&&clientWarningBrand?{kind:'client-warning-candidate',source:'visible-warning-heading-and-brand',provider:'bitdefender'}:
   marketSelection?{kind:'market-selection-candidate',source:'visible-country-or-region-heading'}:null;
  const visibleSignIn=loginHeading&&[...passwordForms].some(form=>identityForms.has(form));
  const truncated=!!node;if(truncated){if(goal)goal.incomplete=true;for(const m of Object.values(markers))if(m)m.incomplete=true;}
@@ -174,6 +186,8 @@ export function assessReadiness084(sample,{response=null,now=Date.now()}={}){
   {state:'candidate',kind:'sign-in',basis:'visible-sign-in-heading-and-form',meaning:'A sign-in surface was observed. It may coexist with the requested content.'}:null);
  const observed=sample.interstitial;
  const interstitial=!changed&&(observed?.kind==='client-warning-candidate'&&observed.source==='visible-warning-heading-and-brand'&&observed.provider==='bitdefender'||
+  observed?.kind==='access-check-candidate'&&observed.source==='restricted-route-and-label'||
+  observed?.kind==='maintenance-candidate'&&observed.source==='maintenance-surface-signals'||
   observed?.kind==='market-selection-candidate'&&observed.source==='visible-country-or-region-heading')?
   {kind:observed.kind,source:observed.source,...(observed.kind==='client-warning-candidate'?{provider:'bitdefender'}:{}),strength:'heuristic'}:null;
  const frames=sample.providerFrameInventory;

@@ -157,7 +157,7 @@ export function createResultDelivery({maxItemBytes=16*1024*1024,maxTotalBytes=32
    prune();if(typeof handle!=='string'||!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(maxChars)||maxChars<2||maxChars>16384||typeof release!=='boolean')throw Error('Invalid result request');
    const v=entries.get(handle);if(!v)throw Object.assign(Error('Result unavailable: unknown, released, expired, or MCP process restarted. Check the original receipt before any new action.'),{code:'RETAINED_RESULT_UNAVAILABLE'});
    if(release){remove(handle);scheduleExpiry();return {state:'released',handle};}
-   if(offset>v.text.length)throw Error('Offset outside result');
+   if(offset>v.text.length)throw Object.assign(Error('Offset outside result. Retry this handle with a valid offset.'),{code:'RESULT_OFFSET_OUT_OF_RANGE'});
    if(splitsSurrogatePair(v.text,offset))throw Error('Offset splits Unicode surrogate pair');
    let end=Math.min(v.text.length,offset+maxChars);if(splitsSurrogatePair(v.text,end))end--;
    return {state:'result-part',handle,offset,nextOffset:end<v.text.length?end:null,totalChars:v.text.length,bytes:v.bytes,sha256:v.sha256,encoding:'JSON text; offsets are UTF-16 code units',text:v.text.slice(offset,end),expiresAt:new Date(v.expires).toISOString()};
