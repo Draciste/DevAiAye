@@ -679,10 +679,21 @@ test('MCP probe timeout bounds the call and terminates its owned server', async 
   const home = await fixtureHome(t),
     stage = fixtureStage('hang');
   await seed(home, stage);
-  const bounded = (dir, version, opts) => probeEntries(dir, version, { ...opts, timeout: 2400 });
+  // Only the deliberately hung release gets the short test deadline.
+  // Recovery launches fresh, healthy clients under their normal deadlines.
+  const bounded = (dir, version, opts) =>
+    probeEntries(dir, version, version === '0.3.2' ? { ...opts, timeout: 2400 } : opts);
   await assert.rejects(
     activate(home, '0.3.2', { stage, smoke: goodSmoke, probe: bounded }),
-    (e) => e.health.mcp.code === 'UPDATE_TIMEOUT' && e.recovery.state === 'previous-verified'
+    e => {
+      assert.equal(e.code, 'ACTIVE_ENTRY_FAILED');
+      assert.equal(e.health.expected, '0.3.2');
+      assert.equal(e.health.mcp.code, 'UPDATE_TIMEOUT');
+      assert.equal(e.recovery.state, 'previous-verified', JSON.stringify(e.recovery));
+      assert.equal(e.recovery.health.expected, '0.3.1');
+      assert.equal(e.recovery.health.ok, true);
+      return true;
+    }
   );
   const pid = Number(await readFile(path.join(home, 'releases', '0.3.2', product.mcp + '.pid'), 'utf8'));
   assert(pid > 0);

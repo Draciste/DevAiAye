@@ -84,6 +84,16 @@ test('painted digits, stock qualifiers and secondary totals gate the actual down
  const orig=c.readPage.bind(c);let actual=0;c.readPage=async(...args)=>{if(args[1]?.selector==='#w')actual++;return orig(...args)};
 const render=(price="1 290 Kč",qty="4 ks",more="",css="")=>'<style>.price{font:22px Arial} .other{margin-top:70px}'+css+'</style><article lang="cs-CZ"><div class=price>'+price+'</div><div class=other><span class=sku>A42</span><input type=radio class=variant checked value=L><div class=stock><span class=branch>Praha</span> <span class=source>Prodejna</span> <span class=size>L</span> <span class=count>'+qty+'</span> '+more+'</div></div></article><p id=w>Next</p>';
  for(const [price,qty,more,css,expected] of [
+  ...['Zbývá jen 1 kus','Jen 1 ks','Zostáva už len 2 ks','1 ks ihned skladem','Only two left','Prodejna 2 ks',
+   'Disponible : 1','0 szt. dostępnych','Nur noch 2 Stück','Dodání do týdne','Reserved: 10','Reserved: 0.5',
+   'Zbývá pouze 3 ks','Il ne reste que 1 exemplaire'].map(m=>[,,m,,0]),
+  ...['Zbývá jen 4 ks','4 ks skladem','Reserved: 0','0 reserved','Rezervace 0 ks'].map(m=>[,,m,,1]),
+  ...['Po použití kódu','Promo code required','Nejlevněji za 30 dní','Prix précédent','Výše úvěru','Ušetřili jste','Cena od'].map(m=>[m+' 1 290 Kč',,,,0]),
+  ['<span aria-label="Ušetřeno">1 290 Kč</span>',,,,0],['<span aria-label="Cena">1 290 Kč</span>',,,,1],
+  ...['+ 1 290 Kč','1 290 Kč·kg⁻¹','1 290 Kč/kg','1 290 Kč kg^-1'].map(m=>[m,,,,0]),
+  ...['opacity:.001','color:white;background:white','filter:opacity(0.5%)'].map(m=>[,,,'.price{'+m+'}',0]),
+  [,,,'.price{position:relative}.price::after{content:"";position:absolute;inset:0;background:white}',0],
+  [,,,'.price{background:black;color:white}',1],
   ['1 290 Kč',,,'.price{width:804px;clip-path:inset(100%)}',0],
   ['1 290 Kč',,,'.price{height:2px;overflow:hidden}',0],
   ['1 290 Kč',,,'.price{-webkit-text-fill-color:transparent}',0],
@@ -179,7 +189,9 @@ test('semantic input rejects wrong scope and limit with an actionable diagnostic
 });
 
 test('catalogue routes user intents without treating a guess as a direct match',()=>{
- for(const [term,id]of [['vyfoť stránku','browser.captureParityVisual'],['klikni','browser.actOn'],['tabulky','browser.readPage'],['přečti mi cenu','browser.readProductOffer'],['dostępność','browser.readProductOffer'],['skladová dostupnost','browser.readProductOffer'],['nächste Seite','browser.traverse']]){
+ for(const [term,id]of [['odkaz','browser.readPage'],['tooltip','browser.controlCandidates'],
+  ['ověření účinku','browser.waitForState'],['přepni kartu','browser.tabs'],['PDF','local.inspectBrowserArtifact'],
+  ['výběr varianty','browser.actOn'],['doprava','browser.readProductOffer'],['fotka','browser.imageSources'],['vyfoť stránku','browser.captureParityVisual'],['klikni','browser.actOn'],['tabulky','browser.readPage'],['přečti mi cenu','browser.readProductOffer'],['dostępność','browser.readProductOffer'],['skladová dostupnost','browser.readProductOffer'],['nächste Seite','browser.traverse']]){
   const r=describeCatalogue({query:term,limit:3});
   assert.equal(r.matched,r.catalogueTextMatches+r.intentAdditions);
   assert.ok(r.items.some(x=>x.id===id),term);
@@ -211,6 +223,7 @@ test('freshness requires a real UTC calendar date and includes the exact age thr
 
 test('a provider Page gone before dispatch establishes no native closure or causality',()=>{
  const r=closureEvidence070({closed:true,closeRequest:'already-closed',verification:{state:'page-closure-observed'}},{scoped:true});
+ assert.equal(r.cleanupSummary.group,'unverified');assert.equal(r.cleanupSummary.nativeTab,'unverified');
  assert.equal(r.closeDispatch,'skipped');assert.equal(r.closureAttribution,'already-closed-before-dispatch');
  assert.equal(r.nativeClosureVerified,false);assert.equal(r.groupState,'unverified');
 });
@@ -223,6 +236,7 @@ const render=(price="1 290 Kč",qty="4 ks",more="",css="")=>'<style>.price{font:
 
  for(const wrap of [true,false])for(const [qty,more,css,expected] of [
   ['<span>4 ks</span>','','',1],['<s>4 ks</s>','','',0],['4 ks','Only 1 available','',0],
+  ['4 ks','Zbývá jen 1 kus','',0],['4 ks','','.price{opacity:.001}',0],
   ['4 ks','','.price{height:2px;overflow:hidden}',0],['4 ks','','.price{-webkit-text-fill-color:transparent}',0]
  ]){
   const show=detail=>wrap?detail:detail.replace('<div class=other>','').replace('</div></div></article>','</div></article>');
@@ -272,4 +286,79 @@ test('readiness and a targeted read can disagree without proving absence',dispos
  assert.equal(read.text,'Result');
  const empty=await c.readPage(1,{selector:'#empty',collectControls:false});
  assert.match(empty.coverage.emptyTextMeaning,/unverified/);
+});
+
+import {errorFeedback076} from '../tools/feedback076.mjs';
+test('observed field text can coexist with a missing application update',disposable,async t=>{
+ const {client:c,set,page}=await setup(t);
+ for(const event of ['keyup','input']){
+  await set('<input id=x><output id=resp>none</output>');
+  await page.evaluate(event=>x.addEventListener(event,()=>{resp.textContent=x.value}),event);
+  const a=c.actOn(1,{kind:'fill',selector:'#x',value:'東京',keyDelayMs:20,timeoutMs:4000,postconditionTimeoutMs:550,
+   postcondition:{selector:'#resp',text:'東京',textMode:'equals'},postconditionMode:'transition'});
+  if(event==='input')await a;
+  else await assert.rejects(a,e=>{
+   assert.equal(e.code,'ACTION_POSTCONDITION_NOT_OBSERVED');
+   const projected=errorFeedback076(e);
+   assert.equal(projected.postconditionCheck.inputCaveat,'key-events-unverified');
+   assert.match(projected.sameTabRead.next,/keyup/);
+   assert.doesNotMatch(JSON.stringify(projected.postconditionCheck),/東京/);
+   return true;
+  });
+  assert.deepEqual(await page.evaluate(()=>[x.value,resp.textContent]),['東京',event==='keyup'?'none':'東京']);
+ }
+});
+
+test('CSS mask plateau, unreadable paint and a changed DOM have separate evidence',disposable,async t=>{
+ const {client:c,set,page}=await setup(t);
+ for(const [css,ok] of [
+  ['mask-image:linear-gradient(to right,transparent 0px,black 40px,black calc(100% - 40px),transparent 100%)',true],
+  ['mask-image:linear-gradient(to right,transparent 0px,transparent 240px,black 350px)',false],
+  ['mask-image:linear-gradient(to right,black 0%,black 100%)',true],
+  ['mask-image:linear-gradient(transparent,transparent)',false],
+  ['opacity:.001',false],['color:white;background:white',false],['color:black}#out::before{content:"⚠ "',false],['color:white;background:black',true],
+  ['position:relative}#wrap::after{position:absolute;inset:0;background:white;content:""',false]
+ ]){
+  await set('<style>body{background:white;margin:0}#wrap{width:350px;height:60px;'+css+'}#out{display:block;font:19px Arial;margin-left:91px;width:180px}</style><div id=wrap><div id=out>Waiting</div></div><button id=doit>Go</button>');
+  await page.evaluate(()=>{window.calls=0;doit.onclick=()=>{calls++;out.textContent='Saved'}});
+  const result=c.actOn(1,{kind:'click',selector:'#doit',timeoutMs:3500,postconditionTimeoutMs:450,postcondition:{selector:'#out',text:'Saved',textMode:'rendered-equals'},postconditionMode:'transition'});
+  if(ok)await result;else await assert.rejects(result,{code:'ACTION_POSTCONDITION_NOT_OBSERVED',dispatch:'completed'});
+  assert.deepEqual(await page.evaluate(()=>[out.innerText,calls]),['Saved',1],css);
+  const q=await c.readPage(1,{selector:'#wrap',visibility:'css-visible',collectControls:false});
+  if(ok)assert.equal(q.text.trim(),'Saved',css);
+  if(!ok&&css.startsWith('mask-image')){
+   assert.equal(q.text.trim(),'');assert.equal(q.coverage.textComplete,false);
+   assert.equal(q.coverage.absenceUnverified,true);
+  }
+ }
+});
+
+test('bounded controls offer specific recovery and only shorten unique context paths',disposable,async t=>{
+ const {client:c,set,page}=await setup(t);
+ const selector='section '.repeat(70)+'span';
+ await assert.rejects(c.readProductOffer(1,{selector:'article',fields:[{kind:'current-price',selector}],priceLocale:'cs-CZ'}),
+  e=>e.code==='INVALID_ARGUMENT'&&e.dispatch==='not-attempted'&&/same node/.test(e.diagnostic.next));
+ await set('<main><input aria-label="Amount"></main>');
+ const empty=await c.controlCandidates(1,{selector:'main',includeOpenShadow:false});
+ assert.match(empty.coverage.next,/includeFormFields:true/);
+ assert.match(empty.coverage.next,/includeOpenShadow:true/);
+ const filled=await c.controlCandidates(1,{selector:'main',includeFormFields:true});
+ assert.equal(filled.coverage.returnedRows,1);
+ for(const duplicate of [false,true]){
+  await set('<main>'+'<div>'.repeat(36)+'<button id=one>One</button>'+'</div>'.repeat(36)+(duplicate?'<section><button>Other</button></section>':'')+'</main>');
+  const r=await c.controlCandidates(1,{selector:'main',includeContext:true});
+  const [path]=r.subtrees[0].controls[0].context.locatorPath;
+  assert.ok(path.length<512);
+  assert.deepEqual(await page.evaluate(s=>[document.querySelectorAll(s).length,document.querySelector(s)?.id],path),[1,'one']);
+ }
+});
+
+test('doctor distinguishes media file presence from a live connection',async()=>{
+ const c=new BrowserAccess('readiness-summary');
+ const no=await c.doctor(undefined,{});
+ assert.equal(no.readiness.mediaFiles,'not_checked');
+ const v=await c.doctor(undefined,{versions:true});
+ assert.equal(v.readiness.mediaFiles,v.checks.mediaTools.state);
+ assert.equal(v.readiness.connection,'not_checked');
+ if(v.checks.mediaTools.state==='incomplete')assert.match(v.readiness.next,/ffprobe/);
 });

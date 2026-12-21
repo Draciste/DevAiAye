@@ -1,3 +1,4 @@
+import {paintRisk} from './text-paint.mjs';
 import {createHash} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {scriptValue} from './script-data.mjs';
@@ -79,7 +80,7 @@ export function validateProductOffer(request){
 
 // Keep DOM fields within the single caller-selected light-DOM card. The
 // renderer checks full URL continuity without returning the full URL.
-function sampleOffer(request,inspectSource){
+function sampleOffer(request,inspectSource,paintRisk){
  const result={state:'observed',source:{document:String(performance.timeOrigin),origin:/^https?:$/.test(location.protocol)?location.origin:null,language:(document.documentElement?.lang??'').slice(0,64)||null},
   observedAt:new Date().toISOString()};
  const url=new URL(location.href);
@@ -107,7 +108,8 @@ function sampleOffer(request,inspectSource){
   if(!s.maskImage||s.maskImage==='none')return false;
   // Accept only full-size, opaque alpha layers with additive compositing.
   const every=(val,pattern)=>!val||val.split(',').every(t=>pattern.test(t.trim()));
-  const layers=s.maskImage.replace(/rgb\(\d+, \d+, \d+\)/gu,'opaque');
+  const layers=s.maskImage.replace(/rgb\(\d+, \d+, \d+\)(?: -?\d+(?:\.\d+)?(?:%|px)){0,2}/gu,'opaque')
+   .replace(/linear-gradient\((?:to (?:right|left|top|bottom)|\d+(?:\.\d+)?deg), /gu,'linear-gradient(');
   return !every(s.maskMode,/^(alpha|match-source)$/u)||!every(s.maskSize,/^auto$/u)||
    !every(s.maskRepeat,/^repeat$/u)||!every(s.maskComposite,/^add$/u)||
    !/^linear-gradient\(opaque(?:, opaque)+\)(?:, linear-gradient\(opaque(?:, opaque)+\))*$/u.test(layers);
@@ -294,9 +296,14 @@ function sampleOffer(request,inspectSource){
     // Strip explicit negatives only at whole-token boundaries. A trailing
     // zero in a multi-digit count is not evidence of zero reservations.
     const normalized=raw.slice(0,4096).normalize('NFKC').replace(/[\u00ad\p{Default_Ignorable_Code_Point}]/gu,'').replace(/\s+/gu,' ');
-    const source=normalized.replace(/(?<![\p{L}\p{N}.,])(?<!\p{N} )(?:not (?:a )?supplier|(?:nikoli|není) u dodavatele|no reservations|not reserved|bez rezervac[íe]|lze rezervovat|0 (?:ks )?rezervováno|rezervováno 0(?: ks)?)(?![\p{L}\p{N}.,])/giu,'');
+    // A zero reservation total is not an availability observation. Never
+    // erase the final digit of a larger, grouped or fractional number.
+    const source=normalized
+     .replace(/(?<!\p{L})(?:reserved|reservations?|rezervace|rezervováno)\s*[:：]?\s*0(?![\p{L}\p{N}]|[., ]\p{Nd})/giu,' ')
+     .replace(/(?<![\p{L}\p{N}.,])(?<!\p{N} )0 (?:ks |kusů |units? |items? )?(?:reserved|rezervováno)(?!\p{L})/giu,' ')
+     .replace(/(?<![\p{L}\p{N}.,])(?<!\p{N} )(?:not (?:a )?supplier|(?:nikoli|není) u dodavatele|no reservations|not reserved|bez rezervac[íe]|lze rezervovat|0 (?:ks )?rezervováno)(?![\p{L}\p{N}.,])/giu,'');
     descriptor.stockContext=source.replace(/\s+/gu,' ').trim();
-    const negative=/(?<!\p{L})(?:available (?:from|tomorrow|soon|next|on)|(?:skladem|skladom|dostupn\p{L}*|k odběru) (?:od|zítra|zajtra|po objednání)|verfügbar ab|disponible demain|keine? bestände|kein bestand|není k dispozici|nen[ií] (?:skladem|na skladě|dostupn\p{L}*)|nelze vyzvednout|prodej pozastaven|vše prodáno|na cestě|na (?:externím|centrálním) skladu|očekáváme|naskladníme|pouze k doručení|kusy jsou blokované|not (?:in stock|available|for sale)|on backorder|pre[- ]order only|out-of-stock|sold-out|coming soon|all units allocated|nicht (?:lieferbar|auf lager|vorrätig)|na zamówienie|brak towaru|nie je (?:skladom|k dispozícii)|en rupture|indisponible)(?![\p{L}\p{N}])/iu;
+    const negative=/(?<!\p{L})(?:available (?:from|tomorrow|soon|next|on)|(?:skladem|skladom|dostupn\p{L}*|k odběru) (?:od|zítra|zajtra|po objednání)|verfügbar ab|disponible demain|keine? bestände|kein bestand|není k dispozici|nen[ií] (?:skladem|na skladě|dostupn\p{L}*)|nelze vyzvednout|prodej pozastaven|vše prodáno|na cestě|dodání do (?:týdne|\d+ dn[ůí])|(?:only |just )?(?:zero|one|two|three|four|five|six|seven|eight|nine|ten) (?:left|remaining|available)|na (?:externím|centrálním) skladu|očekáváme|naskladníme|pouze k doručení|kusy jsou blokované|not (?:in stock|available|for sale)|on backorder|pre[- ]order only|out-of-stock|sold-out|coming soon|all units allocated|nicht (?:lieferbar|auf lager|vorrätig)|na zamówienie|brak towaru|nie je (?:skladom|k dispozícii)|en rupture|indisponible)(?![\p{L}\p{N}])/iu;
     // Compare explicit availability evidence only within this offer's record.
     // Avoid joining the last word of a label with the first number of another.
     const struck=struckDescendants(field.node);
@@ -311,6 +318,12 @@ function sampleOffer(request,inspectSource){
     for(const part of parts.filter(Boolean)){
      const text=part.slice(0,4096).normalize('NFKC').replace(/\p{Default_Ignorable_Code_Point}/gu,'').replace(/\s+/gu,' ');
      for(const m of text.matchAll(/(?=(?<![\p{L}\p{N}.,])(\p{Nd}+)\s+(?:(?:ks|kusy?|kusů|items?|units?|pcs?)\s+)?(?:(?:ihned|hned|immediately|currently|now)\s+)?(?:available|k odběru|k vyzvednutí|pro vás|k dispozici|voln[áéýí]|verfügbar|dostępne)(?!\p{L})|(?<!\p{L})(?:voln[áéýí]|volných|dostupn[áéýí]) (?:kusy|kusů|ks)\s*:?\s*(\p{Nd}+)(?![\p{Nd}.,]))/giu))counts.add(m[1]??m[2]);
+     // Read both "only 2 left" and "2 left". Keep the unit mandatory
+     // after branch labels so that branch numbers don't become stock.
+     const prefix=/(?<!\p{L})(?:(?:zbývá|zbývají|zbývající|zostáva|zostávajú|skladem|skladom|voln[áéýí]|na skladě|na sklade|dostupn[áéýí]|k dispozici|k dispozícii)(?: (?:už )?(?:jen|len|pouze|iba))?|poslední|posledné|nur noch|pozostał[oy]|został[oy]|il ne reste que|plus que)\s*[:：]?\s*(\p{Nd}+)(?![\p{L}\p{Nd}]|[.,]\p{Nd})/giu;
+     const suffix=/(?<![\p{L}\p{Nd}.,])(\p{Nd}+)\s*(?:(?:ks|kus(?:y|ů|ov)?|szt\.?|stück|units?|items?|pcs?\.?|pièces?|exemplaires?)\s+)?(?:(?:ihned|hned|ihneď|still|currently)\s+)?(?:skladem|skladom|na skladě|na sklade|in stock|left|remaining|on hand|auf lager|en stock|dostępnych|dostępn[eya]|dostupných|verfügbar)(?!\p{L})/giu;
+     const branch=/(?<!\p{L})(?:prodejna|pobočka|predajňa|filiale|branch|store|jen|len|pouze|iba|only|just|nur)\s*[:：]?\s*(\p{Nd}+)\s*(?:ks|kus(?:y|ů|ov)?|szt|stück|units?|items?|pcs?|left|remaining|available|pièces?)(?!\p{L})/giu;
+     for(const phrase of [prefix,suffix,branch])for(const found of text.matchAll(phrase))counts.add(found[1]);
      // A shared marker can end one count and start another ("4 ks available 0").
      for(const match of text.matchAll(/(?=(?<!\p{L})(?:dostupných kusů|dostupné množství|k (?:osobnímu )?(?:odběru|vyzvednutí)|na vyzdvihnutie|en stock|abholbereit|do odbioru|ready for pickup)\s*[:：]?\s*(\p{Nd}+)(?![\p{Nd}.,])|(?<![\p{L}\p{N}.,])(\p{Nd}+)\s*(?:ks|kusy?|kusů|szt\.?|stück|pcs?|units?|pièces?)\s+(?:připraven[oyéá]?\s+)?(?:k (?:osobnímu )?(?:odběru|vyzvednutí)|na vyzdvihnutie|do odbioru|ready for pickup|abholbereit)(?!\p{L}))/giu))counts.add(match[1]??match[2]);
       for(const match of text.matchAll(/(?=(?<!\p{L})(?:k dispozici|k dispozícii|voln[áéýí]|volných|dostupn[áéýí]|dostupných|zbývá|zostáva|available(?: for pickup)?|in stock|na prodejně|ihned k odběru|frei verfügbar|verfügbar|dostępne|skladem|skladom|disponibles?)\s*[:：]?\s*(\p{Nd}+)(?![\p{Nd}.,])(?:\s*(?:ks|kusy?|kusů|szt|stück|pcs?|units?|pièces?))?(?=$|[\s.,;:)])|(?<![\p{L}\p{N}.,])(\p{Nd}+)\s*(?:ks|kusy?|kusů|szt\.?|stück|pcs?|units?|pièces?)\s+(?:voln\p{L}*|dostupn\p{L}*|k dispozici|available|(?:frei )?verfügbar|dostępne|disponibles?)(?!\p{L}))/giu))counts.add(match[1]??match[2]);
@@ -319,7 +332,7 @@ function sampleOffer(request,inspectSource){
     if(raw.length>4096)descriptor.stockSourceHint='incomplete';
     else if(/(?<!\p{L})(?:supplier|central warehouse|online only|dodavatel(?:e)?|dodávateľ(?:a)?|zentrallager|lieferant|entrepôt central|dostawca|centr[aá]ln[íy] sklad|extern[íý] sklad|(?:pouze|iba|jen) online|skladem v e-?shopu)(?!\p{L})/iu.test(source))
      descriptor.stockSourceHint='outside-branch';
-    else if(negative.test(source)||/(?<!\p{L})(?:prodej ukončen|nicht verfügbar|rupture de stock|brak w magazynie|vyprodáno|vypredané|rezervov\p{L}*|nedostupn\p{L}*|sold out|unavailable|out of stock|reserved|ausverkauft|reserviert|wyprzedan\p{L}*|zarezerwow\p{L}*|épuisé|réservé\p{L}*|na objedn[aá]vku)(?!\p{L})/iu.test(source))
+    else if(negative.test(source)||/(?<!\p{L})(?:prodej ukončen|nicht verfügbar|rupture de stock|brak w magazynie|vyprodáno|vypredané|rezervov\p{L}*|nedostupn\p{L}*|sold out|unavailable|out of stock|reserved|reservations?|rezervace|ausverkauft|reserviert|wyprzedan\p{L}*|zarezerwow\p{L}*|épuisé|réservé\p{L}*|na objedn[aá]vku)(?!\p{L})/iu.test(source))
      descriptor.stockSourceHint='availability-conflict';
    }
   }
@@ -328,6 +341,12 @@ function sampleOffer(request,inspectSource){
    if(lang&&lang.length<=64)descriptor.language=lang;
    descriptor.fieldHint=[field.node.getAttribute('class'),field.node.getAttribute('data-testid')].filter(Boolean).join(' ').slice(0,200).toWellFormed();
    const generated=[];
+   const neighbors=[],qualifiers=[];
+   const addQualifier=value=>{
+    if(!value)return;
+    if(value.length>256||qualifiers.length>=16)descriptor.numericConflict=true;
+    else qualifiers.push(value);
+   };
    const rendered=visibleText(field.node,undefined,undefined,generated);
    // Inspect only the path of a relevant numeric fragment. A clipped
    // decorative sibling must not invalidate a visible price.
@@ -346,6 +365,10 @@ function sampleOffer(request,inspectSource){
      const ink=getComputedStyle(text.parentElement);
      const range=document.createRange();range.selectNodeContents(text);
      const boxes=Array.from(range.getClientRects());
+     for(const box of boxes){
+      const risk=paintRisk(text.parentElement,box,obscured,n=>n.parentElement,true);
+      if(risk){descriptor.visualClip='numeric-path';descriptor.paintRisk=risk;break;}
+     }
      if(!boxes.length||/^(?:rgba\(.*,\s*0\)|transparent)$/iu.test(ink.webkitTextFillColor||ink.color))descriptor.visualClip='numeric-path';
      for(let el=text.parentElement;el;el=el.parentElement){
       if(el===document.documentElement)break;
@@ -367,6 +390,12 @@ function sampleOffer(request,inspectSource){
          ['hidden','clip'].includes(css.overflowY)&&!el.getBoundingClientRect().height)))descriptor.visualClip='numeric-path';
       if(el!==field.node&&field.node.contains(el)){
        const alt=el.getAttribute('aria-label');
+       addQualifier(alt);addQualifier(el.title);
+       if(el.hasAttribute('aria-labelledby')){
+        const label=declaredRoleLabel(el);
+        if(label.state==='observed')addQualifier(label.text);
+        else if(label.state!=='empty')descriptor.numericConflict=true;
+       }
        if(alt&&/\p{Nd}/u.test(alt)&&(alt.length>256||alt.trim()!==el.textContent.trim()))descriptor.numericConflict=true;
        if(source!=='price-parts'&&!el.matches('sup.fraction,[class*="fraction" i],.a-price-fraction,[data-price-fraction],[class*="price__after" i]')&&
           /^(super|sub)$/u.test(css.verticalAlign)&&/^\d{1,2}$/u.test(el.textContent.trim()))descriptor.numericConflict=true;
@@ -378,12 +407,6 @@ function sampleOffer(request,inspectSource){
      }
     }
    }
-   const neighbors=[],qualifiers=[];
-   const addQualifier=value=>{
-    if(!value)return;
-    if(value.length>256)descriptor.numericConflict=true;
-    else qualifiers.push(value);
-   };
    addQualifier(field.node.title);
    for(let price=field.node,depth=0;depth<=2&&price!==card.node;depth++){
     for(const direction of ['previousSibling','nextSibling']){
@@ -492,7 +515,7 @@ const valueKey=({currency,amount,qualifier})=>JSON.stringify([currencyCode(curre
 const sharedCurrencies={'$':['USD','CAD','AUD','NZD','SGD','HKD','MXN','ARS','CLP','COP','UYU','TWD','BND','FJD','JMD','NAD','BSD','BBD','BMD','BZD','SBD','TTD','XCD'],
  '¥':['JPY','CNY'],kr:['SEK','NOK','DKK','ISK'],'Fr.':['CHF']};
 const compatibleCurrency=(symbol,code)=>Object.hasOwn(sharedCurrencies,symbol)&&sharedCurrencies[symbol].includes(code);
-const couponTerm=/(?<!\p{L})(?:coupon|voucher(?:\s+code)?|kup[oó]n(?:em|om|u)?|kupon|s\s+kódem|s\s+kódom|mit\s+code)(?!\p{L})/iu;
+const couponTerm=/(?<!\p{L})(?:promo(?:tional)? code|(?:po (?:použití|zadání)|se zadáním) (?:slevového )?kódu|coupon|voucher(?:\s+code)?|kup[oó]n(?:em|om|u)?|kupon|s\s+kódem|s\s+kódom|mit\s+code)(?!\p{L})/iu;
 const membershipTerm=/\bmember(?:s\s+only|\s+price|ship)\b|\bclubcard\s+price\b|\b(?:with\s+prime|prime\s+exclusive(?:\s+price)?)\b|\bnur\s+(?:für\s+mitglieder|mit\s+(?:der\s+)?app)\b|\bmit\s+kundenkarte\b|věrnostní\s+kart|vernostn[áeou]+\s+kart|\bs\s+(?:penny|klubovou)\s+kartou\b|klub\s+bez\s+starost[ií]|(?:tylko\s+)?(?:cena\s+)?dla\s+klubowiczów|réserv[ée]e?\s+aux\s+(?:membres|adhérents)|(?:prix\s+avec\s+la\s+carte|avec\s+(?:(?:la|une)\s+)?carte\s+de\s+fidélité)|tikai\s+biedriem|kun\s+for\s+medlemmer|slechts\s+voor\s+leden/iu;
 const label=(s='')=>s.normalize('NFKC').replace(/\s+/gu,' ').trim();
 const couponCode=new RegExp(String.raw`(?:${couponTerm.source})\s*[:=]?\s*(?<code>[\p{L}\d_-]{2,64})(?![\p{L}\d_.,-]|\s*\p{Sc})`,'giu');
@@ -528,6 +551,8 @@ const adjacentCzechFormer=new RegExp(`^${czechFormerLabel}\\s*[:：]?$`,'iu');
 const inlineCzechFormer=new RegExp(String.raw`(?<!\p{L})${czechFormerLabel}(?!\p{L})`,'iu');
 const unitPattern=String.raw`(\d+(?:[.,]\d+)?)?\s*(kg|g|l|ml|cl|dl|ks|liter|litr|(?:cm|m)[23]|kwh|metr(?:y|ů)?|metres?|meters?|m)`;
 const unitRate=new RegExp(String.raw`(?:/\s*|\b(?:pro|za|per|je)\s+)`+unitPattern+String.raw`(?![\p{L}\p{N}])`,'giu');
+// NFKC maps superscript minus one to U+2212 and ASCII 1.
+const reciprocalRate=new RegExp(String.raw`(?:[·⋅/×*]|\s)\s*`+unitPattern+String.raw`\s*(?:\^\s*)?[−-]1(?![\p{L}\p{N}])`,'giu');
 const exactUnit=new RegExp('^'+unitPattern+'$','iu');
 function normalizedUnit(match){
  if(!match)return null;
@@ -580,6 +605,14 @@ function observedPriceConditions(value){
 // Bare adverbs need a nearby amount, not just a word in a product name.
 const recurringAmount=/(?:\p{Nd}[\p{Zs}\t]*(?:\p{Sc}|kč|zł|eur|czk|pln|usd|gbp|chf)?[\s,]*(?:denně|denne|týdně|týždenne|ročně|ročne|täglich|wöchentlich|jährlich|dziennie|tygodniowo|rocznie|quotidien(?:ne)?|hebdomadaire|mensuel(?:le)?|annuel(?:le)?|daily|weekly|monthly|annually|yearly)(?!\p{L})|(?:\/\s*|(?:za|per|par|na|pro|jede[nmsr]?)\s+)(?:týden|týždeň|rok|měsíc|miesiąc|tydzień|semaine|an|année|yr|wk|woche|jahr)(?!\p{L}))/iu;
 const additionalRoles=[
+ ['estimate',/^(?:cena (?:již |už )?od|prix à partir de|price from|preis ab|až do|od|ab|from)\s*[:：]?$|(?:cena (?:již |už )?od|price from|prix à partir de|preis ab)\s*[:：]?\s*(?=[\p{Sc}\p{Nd}])|\p{Nd}\s*(?:kč|czk|eur|usd|pln|zł|\p{Sc})\s+od$/iu],
+ ['former',/(?:nejlevněji|nejnižší(?: cena)?|najnižšia(?: cena)?) (?:za|v|během|počas) (?:(?:posledn[íý]ch|předchozích) )?\d+ (?:dní|dnů|dnech)|prix (?:précédent|antérieur)|ancien prix|regular price|(?:obvyklá|ceníková|doporučená) cena|empfohlener verkaufspreis|poprzednia cena/iu],
+ ['discount',/ušetř(?:ili(?: jste)?|ete|eno)|ušetr(?:ili|íte|ené)|odpočet|vrátíme vám|zaoszczędzono|montant de la remise|savings|you saved|ersparnis/iu],
+ ['basket',/suma częściowa|sub[- ]?total|celkem k úhradě|gesamtbetrag|sous-total/iu],
+ ['fee',/^\s*\+\s*(?=[\p{Sc}\p{Nd}])|pojištění|predĺžená záruka|prodloužená záruka|(?:extended )?warranty|insurance|assurance|příplatek|záruka(?=\s*[:\d])/iu],
+ ['financing',/výše úvěru|výška úveru|loan amount|ratenzahlung|montant du crédit|subscription|předplatné|predplatné/iu],
+ ['credit',/kredit|poukaz v hodnotě|bonus(?=\s*[:\d])/iu],
+ ['conditional',/klubová(?: cena)?|code required|après (?:le )?code|z kodem|po zadaní kódu/iu],
  ['basket',/(?<!\p{L})(?:košík|nákupní košík|v košíku celkem|(?:shopping )?cart(?: total| subtotal)?|warenkorb|panier|koszyk)(?!\p{L})/iu],
  ['shipping',/k dopravě zdarma (?:ještě )?(?:zbývá|chybí)|(?:zbývá|chybí).{0,48}do dopravy zdarma|za přepravu|za dostawę|versandkosten|until free shipping/iu],
  ['fee',/(?<!\p{L})(?:dobírka|platba na dobírku|bankovní převod|hotově|cash on delivery|payment fee)(?!\p{L})/iu],
@@ -632,7 +665,7 @@ const additionalRoles=[
 function priceRoles(field,contextText){
  const hint=label(field.fieldHint);
  const clean=value=>label(value).normalize('NFKC').replace(/\p{Default_Ignorable_Code_Point}/gu,'')
-  .replace(/(?<!\p{L})(?:poštovné zdarma|sleva (?:už je|již) započtena|bez nutnosti výkupu|žádná akontace|no (?:trade[- ]in|deposit) required|není nutný slevový kód|bez kup[oó]nu|without coupon)(?!\p{L})/giu,' ').replace(/\s+/gu,' ').replace(/\bno (?:coupon|membership|code) (?:required|needed)\b/giu,'')
+  .replace(/(?<!\p{L})(?:poštovné zdarma|sleva (?:už je|již) započtena|bez nutnosti výkupu|žádná akontace|no (?:trade[- ]in|deposit) required|není nutný slevový kód|bez (?:(?:slevového )?kódu|kup[oó]nu)|without (?:a )?(?:coupon|promo code)|no promo code (?:required|needed))(?!\p{L})/giu,' ').replace(/\s+/gu,' ').replace(/\bno (?:coupon|membership|code) (?:required|needed)\b/giu,'')
   .replace(/(?:^|\s)(?:bez kup[oó]nu|bez akontace|no deposit|zdarma doprava|sleva již započtena)["']?\s*$/iu,'').trim();
  const text=clean(field.text??field.roleEvidence?.rendered.text);
  const neighbors=(field.roleEvidence?.neighbors??[]).map(clean).filter(v=>v&&!priceCandidates({state:'observed',text:v}).candidates.length||
@@ -649,7 +682,8 @@ function priceRoles(field,contextText){
  const conditions=[...new Set(conditionEvidence.map(entry=>entry.kind))];
  const taxBasis=[...new Set(terms.flatMap(taxBases))];
  const units=[...new Set(terms.flatMap(value=>[
-  ...[...value.matchAll(unitRate)].map(normalizedUnit),
+  ...[...value.matchAll(unitRate),...value.matchAll(reciprocalRate)].map(normalizedUnit),
+   ...(/(?<!\p{L})(?:za (?:jeden )?kus|per (?:item|piece)|pro stück|za sztukę)(?!\p{L})/iu.test(value)?['1 ks']:[]),
   ...(/\b(?:le|au)\s+kilo\b/iu.test(value)?['1 kg']:[]),
  ]))];
  const adjacentShipping=/^(?:(?:cena|poplatek\s+za)\s+doprav[yu]|versandkosten|lieferkosten|(?:shipping|delivery)\s+(?:cost|fee)|koszty\s+dostawy)\s*[:：]?$/iu.test(label(field.roleEvidence?.nearbyLabel));
@@ -862,7 +896,7 @@ export const productOfferMethods={
   const claim=originalClaimGuard083(this,tabId);
   const {offer:sample,href}=await runTargetRead(this,tabId,`
    const req=${scriptValue(request)};
-   const passive=()=>target.evaluate(o=>({offer:(${sampleOffer.toString()})(o,(${inspectObservationSource.toString()})),href:location.href}),req);
+   const passive=()=>target.evaluate(o=>({offer:(${sampleOffer.toString()})(o,(${inspectObservationSource.toString()}),${paintRisk.toString()}),href:location.href}),req);
    const before=await passive(),offer=before.offer;
    if(offer.state!=='observed'||!offer.fields.some(field=>field.state==='native-pending'))return before;
    const card=target.locator('css='+req.selector),snapshots=new Map(),deadline=Date.now()+1500;

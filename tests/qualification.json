@@ -344,7 +344,11 @@
       "0 a provider Page gone before dispatch establishes no native closure or causality",
       "0 resumed offers recheck paint and stock before the dependent read",
       "0 scroll position advances over repeated IDs and the tail gets one bounded recheck",
-      "0 readiness and a targeted read can disagree without proving absence"
+      "0 readiness and a targeted read can disagree without proving absence",
+      "0 observed field text can coexist with a missing application update",
+      "0 CSS mask plateau, unreadable paint and a changed DOM have separate evidence",
+      "0 bounded controls offer specific recovery and only shorten unique context paths",
+      "0 doctor distinguishes media file presence from a live connection"
     ],
     "tests/screenshot-publication.test.mjs": [
       "0 captureVisual leaves the final path absent during successful and refused captures",

@@ -8,6 +8,12 @@ asset boundaries, catalogue discovery, timestamps and page ownership.
 A local fixture or disposable Chrome result cannot certify a signed-in
 session or every live site. Repeat the relevant live contrasts separately.
 
+The pinned `tests/repair-0557.test.mjs` also checks masked text, contradictory
+stock, localized price roles, deferred fills and shortened control hints.
+Doctor reports `readiness.mediaFiles` separately when `versions:true` is
+requested. File presence cannot establish execution. Check the browser
+connection and selected target separately.
+
 ## Running the tests
 
 After `npm run setup`, use `npm test` in the source checkout or extracted
@@ -25,13 +31,16 @@ extraction. Local packaging uses working files, including uncommitted changes
 and local line endings. Check the packed files against the release inventory
 and run the smoke tests from the unpacked package.
 
-The [qualification inventory](https://github.com/Draciste/DevAiAye/blob/v0.5.57/tests/qualification.json) lists required
+The [qualification inventory](https://github.com/Draciste/DevAiAye/blob/v0.5.58/tests/qualification.json) lists required
 suites, source modules, names and nesting depths in preorder. List a parent
 before its children. The reporter checks each completed child against the
 following parent event in that file. Siblings may finish in either order.
 Duplicate JSON keys, including escaped equivalents, invalidate the plan.
 The source check covers direct registrations, simple aliases and local
-function bodies. A passing registration alone says nothing about whether
+function bodies. It flags direct self-comparisons even after setup and
+simple unreachable assertions. This is a bounded syntax check. Exercise
+both the rejected input and a valid control, then confirm the dependent
+operation actually ran or was withheld. A passing registration alone says nothing about whether
 an assertion tests the intended behavior. It includes the imported
 maintenance cases and package smoke checks. Offer IDs also pin the expected
 decision for each combination of rendered text, native ARIA and price parts

@@ -94,13 +94,15 @@ superscript digits and make a price look a hundred times larger.
 
 **Reliable form feedback** — [Guarded input](docs/READINESS084.md) checks
 focus and the typed prefix. A filled field can still lack a selected
-suggestion. For a whole status, request `textMode:"rendered-equals"` and
-check the record before repeating an action. A closed browser Page leaves
-the native tab and its group unverified unless independently observed.
+suggestion. Check the selected record before repeating an action. The
+[diagnostic guide](docs/READINESS084.md#choosing-evidence) explains missing
+key events and how to check what the application accepted.
 
 **Verifying results** — For a short status such as “Saved”, use
 `textMode: "equals"` on the specific status element. This is also the default
-for `actOn` text checks. Other operations may match substrings. A substring would also
+for `actOn` text checks. Choose `rendered-equals` for CSS whitespace and case
+transformations. Neither mode certifies pixels or a saved record.
+Other operations may match substrings. A substring would also
 match “Not Saved”. For a transient UI, choose `actOn.stabilityMs` to
 sample the result again without repeating the action. Check the affected
 record and any server confirmation
@@ -108,7 +110,8 @@ separately. See [content and action checks](docs/READINESS084.md).
 
 **Native tab diagnostics** — A PDF viewer can outlive the Playwright Page.
 The close receipt distinguishes a dispatched command, loss of a Page and a
-confirmed native tab removal. [Optional Chrome observation](docs/CONNECTION077.md#optional-native-tab-observation)
+confirmed native tab removal. Check `cleanupSummary` for the page, native
+tab and group separately. [Optional Chrome observation](docs/CONNECTION077.md#optional-native-tab-observation)
 can check a previously paired tab. It never closes another tab by matching a URL.
 
 **Dynamic forms** — DevAiAye checks whether a browser can represent a value

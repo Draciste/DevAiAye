@@ -205,7 +205,11 @@ export const doctorMethods={
    }
   }
   if(options.timings)checks.timings=result('observed',{...phases,totalMs:Math.min(3600000,Math.round((performance.now()-started)*100)/100),basis:'monotonic elapsed diagnostic phases; total includes any requested browser checks, not a benchmark'});
-  return {kind:'doctor',checks,limits:['On demand only; no attach, navigation or new request.', 'Local manifest agreement and entry presence do not establish integrity or successful execution.', 'Connection and target checks are point-in-time observations; failures do not establish a site block or its cause.']};
+  const media=checks.mediaTools?.state??'not_checked';
+  const readiness={mediaFiles:media,connection:checks.connection?.state??'not_checked',target:checks.target?.state??'not_checked',
+   ...(media==='incomplete'?{next:'Inspect checks.mediaTools for missing ffmpeg or ffprobe. Run npm run setup in the installation and recheck doctor with versions before media operations.'}:{}),
+   scope:'A completed diagnostic does not establish a working browser or executable media tools.'};
+  return {kind:'doctor',checks,readiness,limits:['On demand only; no attach, navigation or new request.', 'Local manifest agreement and entry presence do not establish integrity or successful execution.', 'Connection and target checks are point-in-time observations; failures do not establish a site block or its cause.']};
  }
 };
 export function installDoctorMethods(BrowserAccess){Object.assign(BrowserAccess.prototype,doctorMethods);return BrowserAccess;}

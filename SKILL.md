@@ -7,7 +7,9 @@ description: Use DevAiAye for authorized browser control, web research, data ext
 
 For a complete status use `textMode:"equals"` with a unique selector.
 `rendered-equals` compares the full rendered text after supported whitespace
-and case transformations. `actOn` uses full equality by default and for
+and case transformations. A CSS match cannot prove visible pixels or
+application acceptance. Check `coverage.paintOmissions` and compare a
+visual sample when the distinction matters. `actOn` uses full equality by default and for
 `exact`. In `waitForState`, `exact` still finds substrings. For a transient
 status use `actOn.stabilityMs` within the postcondition budget. On an
 uncertain result inspect the affected record before any repeat. Bind clicks in recycled rows with
@@ -15,10 +17,14 @@ uncertain result inspect the affected record before any repeat. Bind clicks in r
 For offers use unique DOM CSS selectors and check the owner, price role,
 variant, tax, availability and stock source before comparing. Check fractional
 digits and packaging against the same offer. Stock at a supplier or future
-pickup does not establish current local availability. Set
+pickup does not establish current local availability. Resolve conflicting
+counts, per-unit rates and conditional prices before comparing. Set
 `verifyOffer.expectedOrigin` for a known destination. Check the actual
 document after navigation. An empty or truncated scope cannot prove absence.
 Try a narrower selector, `composed:true` or a scoped frame read.
+Recheck a shorter path against the same unique node. For missing controls
+inspect `coverage.next` and consider `includeFormFields` and `includeOpenShadow`.
+After closing, check `cleanupSummary` before claiming native cleanup.
 Use `ownerSelector` and `maxFrames` for frameSummary, `maxRows` for
 `controlCandidates`. It requires a unique explicit scope unless you choose
 `scopeMode:"all"` or deliberately select `"first"`. Set `detail:"evidence"`

@@ -73,6 +73,7 @@ export function subtreeRuntime(request, suppliedRoot, createControlEvidence) {
   const title=attr(n,'title');return title?{label:bounded(title),labelSource:'title'}:{label:'',labelSource:'none'};
  };
  // Point-in-time CSS paths through open source trees; not retained references.
+ let shorteningBudget=12;
  const locatorPath=(n,exact=false)=>{
   const parts=[];let node=n,levels=0,pathChars=0;
   while(node&&levels++<=request.maxShadowDepth){
@@ -84,9 +85,23 @@ export function subtreeRuntime(request, suppliedRoot, createControlEvidence) {
     let i=1;for(let prev=e.previousElementSibling;prev;prev=prev.previousElementSibling){if(!tick())return null;if(exact||prev.localName===e.localName)i++;}
     selectors.unshift(CSS.escape(e.localName)+(exact?':nth-child(':':nth-of-type(')+i+')');if(selectors.length>64)return null;
    }
-   const selector=selectors.join(' > ');if(selector.length>(exact?512:2048))return null;
+   let selector=selectors.join(' > ');
+   // Context hints only. Structural selectorPath evidence must stay rooted.
+   if(!exact&&selector.length>512&&typeof tree.querySelectorAll==='function'){
+    for(const depth of [1,3,7,15]){
+     if(!shorteningBudget||!tick())break;
+     const suffix=selectors.slice(-depth).join(' > ');
+     if(suffix.length>512)break;
+     shorteningBudget--;
+     try{
+      const matches=tree.querySelectorAll(suffix);
+      if(matches.length===1&&matches[0]===node){selector=suffix;break;}
+     }catch{break;}
+    }
+   }
+   if(selector.length>(exact?512:2048))return null;
    pathChars+=selector.length;if(exact&&pathChars>2048)return null;
-   const part=bounded(selector,exact?512:2048);if(exact&&part!==selector)return null;
+   const part=bounded(selector,exact?512:2048);if(part!==selector)return null;
    parts.unshift(part);if(!tree.host)return parts;node=tree.host;
   }return null;
  };

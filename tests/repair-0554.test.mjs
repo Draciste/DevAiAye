@@ -16,7 +16,8 @@ const require=createRequire(new URL('../runtime/package.json',import.meta.url));
 
 
 import {describeParityContract} from '../tools/parity-contract.mjs';
-import {visibleTextPredicate} from '../tools/field-runtime.mjs';
+import {visibleTextSource} from '../tools/field-runtime.mjs';
+const visibleTextPredicate=runInNewContext(visibleTextSource);
 import {openBrowserAsset} from '../tools/browser-asset-transfer.mjs';
 import {makeNavigationReceipt072} from '../tools/navigation-receipt072.mjs';
 import {createResultDelivery} from '../tools/result-delivery049.mjs';

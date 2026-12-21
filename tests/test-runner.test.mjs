@@ -204,7 +204,12 @@ test('full reporter requires exact, unique completed cases and excludes file sum
   checkRegistrations(file,"test('one',()=>assert.ok(run()))",parse);
   checkRegistrations(file,"function real(){verify()} const alias=real; test('one',alias)",parse);
   checkRegistrations(file,"const probe={test(){}};probe.test();test('live',()=>other())",parse);
-  for(const sample of ["test('one',()=>false)","test('one',()=>assert.fail)","test('one',()=>assert.equal(1,1))",
+  checkRegistrations(file,"test('one',()=>{prepare();assert.equal(row.value,row.value)})",parse);
+  for(const sample of ["test('one',async()=>{const result=await run();assert.equal(result,result,'expensive')})",
+    "test('one',()=>{prepare();assert.ok(x===x)})","test('one',()=>{prepare();assert.deepStrictEqual(x,x)})",
+    "test('one',()=>false?assert.fail():null)","test('one',()=>false&&assert.fail())",
+    "test('one',()=>{for(;false;)assert.fail()})","test('one',()=>{for(const r of [])assert.fail()})",
+    "test('one',()=>{try{assert.fail()}catch{}})","test('one',()=>false)","test('one',()=>assert.fail)","test('one',()=>assert.equal(1,1))",
     "test('one',()=>{if(false)assert.fail()})","test('one',()=>{const x=42;return;assert.fail()})",
     "test('one',()=>{if(true)return;assert.fail()})","test('one',async()=>{return Promise.resolve()})",
     "import * as T from 'node:test'; T['test']('one',undefined)","function cb(){run()} {const cb=undefined;test('one',cb)}",

@@ -74,6 +74,9 @@ test('passive readiness reports an access-route candidate while keeping goal evi
 test('verification phrases use bounded multilingual matches rather than substring search',()=>{
  const {phrase}=verificationSignals107();
  for(const [text,language] of [
+  ['Ověřte že jste člověk','cs'],['Potvrďte, že nejste robot','cs'],['Overte že nie ste robot','sk'],
+  ['Bitte bestätigen Sie, dass Sie ein Mensch sind','de'],['Sprawdź, czy jesteś człowiekiem','pl'],
+  ['Nem vagyok robot','hu'],['Please verify you are a human','en'],
   ['Are you a human?','en'],['Nejsem robot.','cs'],['Nie som robot','sk'],
   ['Sind Sie ein Mensch?','de'],['Je ne suis pas un robot','fr'],['¿Eres humano?','es'],
   ['Non sono un robot','it'],['Não sou um robô','pt'],['Ik ben geen robot','nl'],

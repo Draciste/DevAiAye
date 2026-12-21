@@ -11,7 +11,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {originalClaimGuard083} from './claim-guard083.mjs';
 import {dataProperty066} from './data-boundary066.mjs';
 import {audit078Schemas,postconditionSchema078,unsatisfiedBaselineSchema078,validateAudit078} from './audit078.mjs';
-import {fieldRuntimeSource,visibleTextPredicate} from './field-runtime.mjs';
+import {fieldRuntimeSource,visibleTextSource} from './field-runtime.mjs';
 import {pageContentTrust108} from './page-safety108.mjs';
 import {runTargetRead as read} from './browser-read-failure.mjs';
 import {assessReadiness084,sampleReadiness084} from './readiness-signals084.mjs';
@@ -348,7 +348,7 @@ export const workflowMethods={
    const startedAt=timing?Date.now():null;
    const page=${fieldRuntimeSource}(req,root);
    const readiness=${readinessHint}?(${sampleReadiness084.toString()})({markers:{},goal:null,maxNodes:3000,budgetMs:50},
-    ${visibleTextPredicate.toString()},${verificationControl081.toString()},${prefixUTF16.toString()},(${verificationSignals107.toString()})()):null;
+    ${visibleTextSource},${verificationControl081.toString()},${prefixUTF16.toString()},(${verificationSignals107.toString()})()):null;
    return {page,sources:[before,source()],...(readiness?{readiness}:{}),...(timing?{rendererCapture:{startedAt,endedAt:Date.now()}}:{})};
   }` : `(root,{req})=>${fieldRuntimeSource}(req,root)`;
   const acquired=await read(this,tabId,`
@@ -508,7 +508,7 @@ while(now()<end){
   for(let i=0;i<Math.min(count,1000);i++){
    if(now()>=end)return {kind:'state',state:'incomplete',reason:'marker-time-budget',observed:last,coverage};
    try{
-    const sample=await loc.nth(i).evaluate(${visibleTextPredicate.toString()});
+    const sample=await loc.nth(i).evaluate(${visibleTextSource});
     if(now()>=end)return late('marker-sample');
     if(sample.visible){marker[k]=true;break;}
     if(sample.incomplete){markerIncomplete=true;markerReason='marker-visibility-incomplete';}
@@ -527,7 +527,7 @@ while(now()<end){
   else if(p.count!==undefined)selected=selectedCount===p.count;
   else if(selectedCount===1){
    try{
-    const result=await loc.evaluate(${visibleTextPredicate.toString()},{...p,source:before});
+    const result=await loc.evaluate(${visibleTextSource},{...p,source:before});
     if(now()>=end)return late('selector-sample');
     selected=result.matched===true;textIncomplete=result.incomplete;
     if(result.reason==='source-changed')return {kind:'state',state:'source-changed',before,observed:result,coverage};
@@ -634,7 +634,7 @@ return {kind:'state',state:last?.textIncomplete?'incomplete':'timeout',...(last?
  }finally{await guard.evaluate(clear=>clear()).catch(()=>{});await guard.dispose().catch(()=>{});}
 `:`await field.fill(${scriptValue(value)},{timeout:budget()})`:kind==='select'?`await loc.selectOption(${scriptValue(selection.argument)},{timeout:Math.max(1,deadline-now())})`:kind==='check'?`await loc.check({timeout:${timeoutMs}})`:`await loc.scrollIntoViewIfNeeded({timeout:${timeoutMs}})`;
   const code=`async target=>{${actionClockCode}let deadline=now()+${timeoutMs};const loc=${locator};const count=await loc.count();if(count!==1)return {verified:false,preActionReceipt:${scriptValue(receipt)},targetCount:count};const p=${scriptValue(post)};
-const matches=()=>(${observePostcondition075.toString()})(target,p,${visibleTextPredicate.toString()});
+const matches=()=>(${observePostcondition075.toString()})(target,p,${visibleTextSource});
 const baseline=await matches();if(${requireUnsatisfiedBaseline}&&baseline.matched!==false)return {verified:false,preActionReceipt:${scriptValue(receipt)},baselineSatisfied:baseline.matched};
 const original=${scriptValue(original)},sameSource=async()=>{try{const current=await readTrustedTarget();return current.document===original.document&&current.url===original.url;}catch{return false;}};
 const sourceRefusal=()=>({verified:false,preActionReceipt:${scriptValue(receipt)},sourceChanged:true});
@@ -706,6 +706,10 @@ return {${selection?'selection,':kind==='fill'?'fieldState,':''}verified:true,di
   catch(e){
    if(e?.stage==='application-verification'&&e.dispatch==='completed'&&e.effectUnknown===false&&e.postconditionCheck){
     if(post.text!==undefined)e.postconditionCheck.effectiveTextMode=post.textMode;
+    if(kind==='fill'&&keyDelayMs&&/[^\x20-\x7e]/u.test(value)){
+     e.postconditionCheck.inputCaveat='key-events-unverified';
+     e.message+=' The field value and application response are separate. Check both before retrying. Non-ASCII text may arrive without matching key events.';
+    }
     const {reason,baselineSatisfied}=e.postconditionCheck;
     e.tabId=tabId;
     const popup=candidate.interactionHints?.popupHints;
@@ -750,7 +754,7 @@ return {${selection?'selection,':kind==='fill'?'fieldState,':''}verified:true,di
     const {geometry,rows}=moved;geometry.moved=geometry.before.x!==geometry.after.x||geometry.before.y!==geometry.after.y;
     const base={verified:true,dispatch:'completed',applicationPostcondition:'not-checked',method:'DOM scrollBy',geometry,
      scrollEffect:{offset:geometry.moved?'changed':'unchanged',rows:witness?'unverified':'not-requested',meaning:'A completed scroll command does not establish that the application changed its rendered rows.'}};
-    const check=p?await (${pollPostcondition.toString()})(()=> (${observePostcondition075.toString()})(target,p,${visibleTextPredicate.toString()}),now,deadline,pause):null;
+    const check=p?await (${pollPostcondition.toString()})(()=> (${observePostcondition075.toString()})(target,p,${visibleTextSource}),now,deadline,pause):null;
     if(witness){
      let latest=null,observedChange=false,afterStopReason=null,afterIntersectionRetries=0,emptySamples=0;
      if(rows.state==='observed'&&now()<deadline)try{do{
@@ -832,7 +836,7 @@ workflowMethods.pointerGesture=async function(tabId,o={}){
 if(q.hitSelector){const loc=target.locator(q.hitSelector),count=await loc.count();if(count!==1)throw Error('Selected initial pointer hit must be unique; no pointer input dispatched');const hit=await loc.evaluate((el,p)=>(${pointerHitRuntime082.toString()})(el,p.x,p.y),points[0]);if(hit.centerHit!==true)throw Error('Selected initial pointer hit was not observed; no pointer input dispatched');}
 const checkGeometry=async()=>{guard();const current=await target.evaluate(visual=>({document:String(performance.timeOrigin),url:location.href,visual:visual?(${visualGeometry084.toString()})():null,width:innerWidth,height:innerHeight,scrollX,scrollY,visibility:typeof document==='object'?document.visibilityState:null}),Boolean(q.visualInput));guard();if(Object.keys(before).some(k=>k==='visual'?JSON.stringify(current.visual)!==JSON.stringify(before.visual):current[k]!==before[k])){progress.stopReason='geometry-changed';throw Error('Document or viewport geometry changed during pointer input; reconcile effects');}};const move=async p=>{await checkGeometry();progress.attempted.move++;await target.mouse.move(p.x,p.y,{steps:1});progress.completed.move++;};
 try{await move(points[0]);if(q.kind==='drag'||q.kind==='click'){if(q.visualInput)await checkGeometry();guard();pressed=true;progress.attempted.down++;await target.mouse.down({button:q.button});progress.completed.down++;}for(let i=1;i<points.length;i++)for(let step=1;step<=q.steps;step++){guard();if(q.durationMs){await new Promise(r=>setTimeout(r,Math.min(q.durationMs/((points.length-1)*q.steps),Math.max(0,deadline-Date.now()))));guard();}const t=step/q.steps;await move({x:points[i-1].x+(points[i].x-points[i-1].x)*t,y:points[i-1].y+(points[i].y-points[i-1].y)*t});}}finally{if(pressed){progress.attempted.up++;try{await target.mouse.up({button:q.button});progress.completed.up++;progress.release='acknowledged';}catch{progress.release='unknown';progress.stopReason='release-unknown';throw Error('Pointer release outcome unknown; reconcile input state before another gesture');}}}
-guard();const observed=q.post?await (${observePostcondition075.toString()})(target,q.post,${visibleTextPredicate.toString()}):null;if(observed&&observed.matched!==true)throw Error(${scriptValue(receipt)});progress.elapsedMs=Date.now()-started;return {verified:true,kind:'pointer-gesture',requestedKind:q.kind,inputEnvironment:{visibilityState:before.visibility,meaning:'Observed page visibility, not physical window focus; input delivery is not application completion'},dispatch:'command-completed',visualInputChecked:Boolean(q.visualInput),applicationPostcondition:observed?'observed':'not-checked',postconditionObservation:observed,coordinateSystem:'main-frame viewport CSS pixels',requestedCoordinateSystem:q.coordinateSystem,pointCount:points.length,interpolationSteps:q.steps,requestedDurationMs:q.durationMs,release:progress.release,pointerProgress:progress,warnings:q.warnings,causality:'not-established',coverage:'Explicit main-frame path and optional initial hit only; deadline checked between actual native moves, not inside an in-flight command; release can finish after deadline. No automatic coordinate search, frame projection or application success inference.'};}catch(e){progress.elapsedMs=Date.now()-started;throw Error(String(e.message)+' '+${scriptValue(progressReceipt)}+encodeURIComponent(JSON.stringify(progress))+'_END');}}`;
+guard();const observed=q.post?await (${observePostcondition075.toString()})(target,q.post,${visibleTextSource}):null;if(observed&&observed.matched!==true)throw Error(${scriptValue(receipt)});progress.elapsedMs=Date.now()-started;return {verified:true,kind:'pointer-gesture',requestedKind:q.kind,inputEnvironment:{visibilityState:before.visibility,meaning:'Observed page visibility, not physical window focus; input delivery is not application completion'},dispatch:'command-completed',visualInputChecked:Boolean(q.visualInput),applicationPostcondition:observed?'observed':'not-checked',postconditionObservation:observed,coordinateSystem:'main-frame viewport CSS pixels',requestedCoordinateSystem:q.coordinateSystem,pointCount:points.length,interpolationSteps:q.steps,requestedDurationMs:q.durationMs,release:progress.release,pointerProgress:progress,warnings:q.warnings,causality:'not-established',coverage:'Explicit main-frame path and optional initial hit only; deadline checked between actual native moves, not inside an in-flight command; release can finish after deadline. No automatic coordinate search, frame projection or application success inference.'};}catch(e){progress.elapsedMs=Date.now()-started;throw Error(String(e.message)+' '+${scriptValue(progressReceipt)}+encodeURIComponent(JSON.stringify(progress))+'_END');}}`;
  try{return await this.effect(tabId,{...(id===undefined?{}:{id}),summary:'Explicit '+kind+' pointer path',code,timeoutMs:executionTimeoutMs+5000});}
  catch(e){if(typeof e?.message==='string'){const start=e.message.indexOf(progressReceipt),end=start<0?-1:e.message.indexOf('_END',start);if(start>=0&&end>=0){try{const progress=JSON.parse(decodeURIComponent(e.message.slice(start+progressReceipt.length,end)));e.pointerProgress=progress;e.release=progress.release;if(progress.stopReason==='visual-input-changed')e.code='VISUAL_INPUT_CHANGED';const attempted=Object.values(progress.attempted).reduce((a,b)=>a+b,0),completed=Object.values(progress.completed).reduce((a,b)=>a+b,0);e.dispatch=attempted===0?'not-attempted':completed>0?'partial':'attempted';e.effectUnknown=attempted>0;e.message=e.message.slice(0,start)+e.message.slice(end+4);}catch{}}if(e.message.includes(receipt)){e.dispatch='completed';e.applicationVerification='not-observed';if(e.code)e.causeCode=e.code;e.code='ACTION_POSTCONDITION_NOT_OBSERVED';e.stage='application-verification';e.message=e.message.replaceAll(receipt,'Pointer input completed; selected application condition was false or unknown');}}throw e;}
 };

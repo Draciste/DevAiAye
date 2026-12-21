@@ -1,6 +1,6 @@
 import {targetClock} from './target-clock.mjs';
 import {scriptValue} from './script-data.mjs';
-import {fieldRuntimeSource,visibleTextPredicate} from './field-runtime.mjs';
+import {fieldRuntimeSource,visibleTextSource} from './field-runtime.mjs';
 import {inspectData066} from './data-boundary066.mjs';
 import {originalClaimGuard083} from './claim-guard083.mjs';
 const str=(v,n)=>typeof v==='string'&&v.trim().length>0&&v.length<=n;
@@ -57,7 +57,7 @@ export const browserSource068Methods={async waitAndRead068(tabId,input={}){
    if(now()>=deadline)return finish('timeout',{last,reason:'deadline-before-handle-acquisition'});
    h=await loc.elementHandle({timeout:Math.max(1,Math.min(1000,deadline-now()))});
    if(!h)return finish('source-changed');
-   const x=await h.evaluate((root,o)=>(${sample.toString()})(root,{o,read:${fieldRuntimeSource},visible:(${visibleTextPredicate.toString()})}),o);
+   const x=await h.evaluate((root,o)=>(${sample.toString()})(root,{o,read:${fieldRuntimeSource},visible:(${visibleTextSource})}),o);
    const sampleReceivedElapsedMs=elapsed();
    if(changed(await identity()))return finish('source-changed');
    if(x.state==='source-changed'||x.state==='incomplete')return finish(x.state,{reason:x.reason});

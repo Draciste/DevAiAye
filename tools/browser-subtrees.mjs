@@ -154,7 +154,7 @@ async function collect(client,tabId,options,operation){
   // A final envelope cap is separate from each source-bounded subread. Never
   // transport an oversized aggregate and call it complete.
   while(Buffer.byteLength(JSON.stringify(out))>req.maxBytes&&out.subtrees.length){const omitted=out.subtrees.pop();out.coverage.returnedRows-=(omitted.rows||omitted.controls||[]).length;out.state='partial';out.coverage.truncated=true;out.coverage.completeWithinCollectedRepresentation=false;out.coverage.endReason='maxBytes';}
-  return budgetHint(out,req.maxBytes);
+  return budgetHint(out,req.maxBytes,req);
  }finally{await client.cdp(tabId,'Runtime.releaseObjectGroup',{objectGroup:group}).catch(()=>{});}
 }
 
@@ -197,9 +197,9 @@ async function collectScopedControls(client,tabId,options,binding){
      completeWithinSelectedSource:false,wholeDocumentComplete:false,omissions:['candidate and selector metadata exceeded the output budget']}};
   }
  }
- return budgetHint(result,req.maxBytes);
+ return budgetHint(result,req.maxBytes,req);
 }
-function budgetHint(result,limit){
+function budgetHint(result,limit,req){
  const c=result.coverage;
  const reason=c.endReason??result.subtrees?.find(s=>s.coverage?.truncated)?.coverage.endReason;
  if(c.truncated&&/^max(?:Bytes|Rows|Chars|Nodes|Ms|FieldChars)$/.test(reason)){
@@ -208,6 +208,17 @@ function budgetHint(result,limit){
   c.next=hint;c.maxBytes=limit;
   if(Buffer.byteLength(JSON.stringify(result))>limit)delete c.maxBytes;
   if(Buffer.byteLength(JSON.stringify(result))>limit)delete c.next;
+ }
+ if(result.kind==='control-candidates'&&c.returnedRows===0&&result.state!=='unavailable'){
+  const prior=c.next,options=[];
+  if(!req.includeFormFields)options.push('includeFormFields:true');
+  if(!req.includeOpenShadow)options.push('includeOpenShadow:true');
+  if(options.length){
+   c.next=(prior??'Zero returned does not prove absence.')+' For matching fields or open roots consider '+options.join(', ')+' in the same scope.';
+   if(Buffer.byteLength(JSON.stringify(result))>limit){
+    if(prior)c.next=prior;else delete c.next;
+   }
+  }
  }
  return result;
 }

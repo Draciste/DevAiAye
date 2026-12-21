@@ -361,6 +361,22 @@ does not confirm selection. An invalid date or a value that the native
 control would silently change is refused. Page code can change a value
 after dispatch. Inspect the affected record before any further action.
 
+### Choosing evidence
+
+| Question | Check | What remains uncertain |
+| --- | --- | --- |
+| What did the source contain? | Compare `readPage` with `visibility:"dom"` and `"css-visible"` in the same scope. | A text sample can omit parts of the page. Check `coverage.paintOmissions` even at the end of the scope. |
+| Did the full status match? | Use `equals` for literal text or `rendered-equals` for supported CSS transformations and visibility checks. | A match cannot certify pixels. A transparent edge mask can leave a readable center. Unsupported masks, negligible opacity or a detected opaque cover can withhold confirmation. |
+| What was visible? | Compare the same record in an authorized visual capture. | The screen can have changed since the text read. |
+| Did the application accept the action? | Recheck the selected item or saved record and any independent acknowledgement. | A typed value can arrive through `input` without a matching `keyup`. |
+
+After a delayed fill with non-ASCII text, `inputCaveat: "key-events-unverified"`
+can accompany a missing postcondition. It identifies a possible event mismatch.
+Inspect both the field and the application result in the same tab before
+deciding whether another action is warranted. A verification prompt in a
+control can be recognized across punctuation variants. Quoting the same
+sentence in an article alone should not trigger a wait.
+
 When a complete status is required, carry `sameTabRead.textMode` into a
 passive check of the original selector and text. A previous `Not Saved`
 must never be treated as a match for `Saved`. A transition also requires

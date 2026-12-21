@@ -3,7 +3,7 @@ import {compactReadiness087} from './compact-readiness087.mjs';
 import {randomUUID,createHash} from 'node:crypto';
 import {inspectData066} from './data-boundary066.mjs';
 import {originalClaimGuard083} from './claim-guard083.mjs';
-import {visibleTextPredicate} from './field-runtime.mjs';
+import {visibleTextSource} from './field-runtime.mjs';
 import {sampleReadiness084,assessReadiness084,validateReadinessOptions084} from './readiness-signals084.mjs';
 import {verificationControl081} from './verification-control081.mjs';
 import {prefixUTF16} from './utf16-slice.mjs';
@@ -104,7 +104,7 @@ const defaultSensors={
   return {id:tab.id,url:typeof tab.url==='string'?tab.url.slice(0,8192):null,pendingUrl:typeof tab.pendingUrl==='string'?tab.pendingUrl.slice(0,8192):null,status:tab.status??'unknown',active:typeof tab.active==='boolean'?tab.active:null,frozen:typeof tab.frozen==='boolean'?tab.frozen:null,discarded:typeof tab.discarded==='boolean'?tab.discarded:null};
  },
  async probe(c,s,ctx){
-  const expression=`(${sampleReadiness084.toString()})(${scriptValue({goal:s.options.goal,markers:s.options.markers,maxNodes:s.options.maxNodes,budgetMs:s.options.budgetMs})},(${visibleTextPredicate.toString()}),(${verificationControl081.toString()}),(${prefixUTF16.toString()}),(${verificationSignals107.toString()})())`;
+  const expression=`(${sampleReadiness084.toString()})(${scriptValue({goal:s.options.goal,markers:s.options.markers,maxNodes:s.options.maxNodes,budgetMs:s.options.budgetMs})},(${visibleTextSource}),(${verificationControl081.toString()}),(${prefixUTF16.toString()}),(${verificationSignals107.toString()})())`;
   if(s.scoped){
    const code=await c.targetCode(s.tabId,`
     const sample=await target.evaluate(()=>${expression});

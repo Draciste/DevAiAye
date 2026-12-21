@@ -236,7 +236,8 @@ export function controlEvidenceRuntime({tick,clip,bounded,locatorPath}) {
   if(!s.maskImage||s.maskImage==='none')return false;
   // Accept only full-size, opaque alpha layers with additive compositing.
   const every=(val,pattern)=>!val||val.split(',').every(t=>pattern.test(t.trim()));
-  const layers=s.maskImage.replace(/rgb\(\d+, \d+, \d+\)/gu,'opaque');
+  const layers=s.maskImage.replace(/rgb\(\d+, \d+, \d+\)(?: -?\d+(?:\.\d+)?(?:%|px)){0,2}/gu,'opaque')
+   .replace(/linear-gradient\((?:to (?:right|left|top|bottom)|\d+(?:\.\d+)?deg), /gu,'linear-gradient(');
   return !every(s.maskMode,/^(alpha|match-source)$/u)||!every(s.maskSize,/^auto$/u)||
    !every(s.maskRepeat,/^repeat$/u)||!every(s.maskComposite,/^add$/u)||
    !/^linear-gradient\(opaque(?:, opaque)+\)(?:, linear-gradient\(opaque(?:, opaque)+\))*$/u.test(layers);

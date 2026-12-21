@@ -368,6 +368,14 @@ function matchesQuery(query,value){
  return terms.length>0&&terms.every(term=>term.length<=3?words.has(term):normalized.includes(term));
 }
 const intentHints=[
+ {prefer:true,all:[/^\s*(?:odkaz[y]?|odkazu|linky|najdi odkaz|links?)\s*$/],ids:['browser.readPage']},
+ {prefer:true,all:[/^\s*(?:tooltip|napoveda prvku|popisek prvku)\s*$/],ids:['browser.controlCandidates','browser.inspectNode']},
+ {prefer:true,all:[/^\s*(?:(?:prepni|prepnout)(?: na)? kartu|switch tabs?)\s*$/],ids:['browser.tabs','browser.claim']},
+ {prefer:true,all:[/^\s*(?:vyber varianty|vybrat variantu|zvol variantu)\s*$/],ids:['browser.actOn','browser.readProductOffer']},
+ {prefer:true,all:[/^\s*(?:overeni ucinku|over vysledek|verify effect)\s*$/],ids:['browser.waitForState']},
+ {prefer:true,all:[/^\s*(?:doprava|postovne|old price|puvodni cena)\s*$/],ids:['browser.readProductOffer']},
+ {prefer:true,all:[/^\s*(?:fotka|fotografie|obrazek)\s*$/],ids:['browser.imageSources']},
+ {prefer:true,all:[/^\s*pdf\s*$/],ids:['local.inspectBrowserArtifact','browser.navigationStatus072','browser.capturePDF']},
  {prefer:true,all:[/^\s*(?:(?:precti|precist|zjisti|najdi)(?: mi)? cenu|zbozi skladem|skladova dostupnost|dostupnost|pobocky|vyzvednuti|cen[au] (?:za (?:litr|kus)|(?:bez|s) dph|dopravy)|nejnizsi cena(?: za 30 dni)?|price per lit(?:er|re)|preis|lagerbestand|prix|disponibilite|dostepnosc)\s*[?.]?\s*$/],ids:['browser.readProductOffer'],recipe:'compare-product-offers'},
  {prefer:true,all:[/^\s*(?:precti )?tabulk[auy]\s*$/],ids:['browser.readPage']},
  {prefer:true,all:[/^\s*(?:lokalita|(?:prepnout )?jazyk|mena)\s*$/],ids:['browser.environmentScenario','browser.readProductOffer']},

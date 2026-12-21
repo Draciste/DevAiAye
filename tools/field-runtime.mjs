@@ -1,3 +1,4 @@
+import {paintRisk} from './text-paint.mjs';
 export function projectFieldPathURL(value,base=value){
  if(value.length>8192||base.length>8192)return null;
  try{
@@ -6,10 +7,10 @@ export function projectFieldPathURL(value,base=value){
  }catch{return '';}
 }
 
-export const fieldRuntimeSource=`((request,root)=>(${fieldRuntime.toString()})(request,root,${projectFieldPathURL.toString()}))`;
+export const fieldRuntimeSource=`((request,root)=>(${fieldRuntime.toString()})(request,root,${projectFieldPathURL.toString()},{},${paintRisk.toString()}))`;
 
 // Runs in the page: never builds whole-region text before applying bounds.
-export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
+export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectInk=paintRisk) {
  const {selector,exclude,maxNodes,maxChars,maxItems,includeFormValues,collectControls=true,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,visualInventory=0,visualTypes,gridPage=null,gridBinding,widgetState=false,listboxOptions=false,activeOptionId=null,activeOptionElement=null,controlledGridSource=null,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw',composed=false,textBlocks=false,textSegments=0,compactWhitespace=false,requireResolved=[],tableInventory=false,linkContext=false}=request;
  let root=suppliedRoot;
  if(!root)try{root=document.querySelector(selector);}catch{return {error:'invalid_selector',selectorField:'selector'};}
@@ -87,11 +88,13 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
   if(!s.maskImage||s.maskImage==='none')return false;
   // Accept only full-size, opaque alpha layers with additive compositing.
   const every=(val,pattern)=>!val||val.split(',').every(t=>pattern.test(t.trim()));
-  const layers=s.maskImage.replace(/rgb\(\d+, \d+, \d+\)/gu,'opaque');
+  const layers=s.maskImage.replace(/rgb\(\d+, \d+, \d+\)(?: -?\d+(?:\.\d+)?(?:%|px)){0,2}/gu,'opaque')
+   .replace(/linear-gradient\((?:to (?:right|left|top|bottom)|\d+(?:\.\d+)?deg), /gu,'linear-gradient(');
   return !every(s.maskMode,/^(alpha|match-source)$/u)||!every(s.maskSize,/^auto$/u)||
    !every(s.maskRepeat,/^repeat$/u)||!every(s.maskComposite,/^add$/u)||
    !/^linear-gradient\(opaque(?:, opaque)+\)(?:, linear-gradient\(opaque(?:, opaque)+\))*$/u.test(layers);
  };
+ const paintOmissions=new Set();
  const readableInk=(range,owner)=>Array.from(range.getClientRects()).some(r=>{
   if(!(r.width>0&&r.height>0))return false;
   const ink=getComputedStyle(owner);
@@ -101,7 +104,10 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
    if(n.nodeType!==1)continue;
    const s=getComputedStyle(n);
    pending=clipContext(pending,s);
-   if(obscured(s))return false;
+   if(obscured(s)||Number(s.opacity)<.01){
+    const reason=inspectInk(owner,r,obscured,parent,false);
+    if(reason){paintOmissions.add(reason);return false;}
+   }
    if(!pending&&s.display!=='contents'&&s.display!=='inline'&&n!==document.documentElement){
     const cuts=v=>['hidden','clip','scroll','auto'].includes(v);
     const paint=paintClip(s);
@@ -749,7 +755,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
    if(requireResolved.includes('widget')&&!rendered(element))widgetSourcesAdmitted=false;
    const value=fieldRuntime({exclude,maxNodes:Math.min(maxNodes,300),maxChars:Math.min(maxChars,512),maxItems:Math.min(maxItems,16),
     includeFormValues:false,collectControls:false,gridStructure:true,listboxOptions:true,activeOptionId:rootActiveId||null,activeOptionElement:rootActiveElement,
-    controlledGridSource:element.contains(root)?null:root,independentBudgets:true,visibility:'css-visible',urlMode:'path'},element,projectPath,shared);
+    controlledGridSource:element.contains(root)?null:root,independentBudgets:true,visibility:'css-visible',urlMode:'path'},element,projectPath,shared,inspectInk);
    controls.push({id:displayId,state:value.error?'unavailable':'observed',layoutVisible:layoutVisible(element),box:box(element),
     ...(value.error?{reason:value.error}:{text:value.text,grid:value.grid,options:value.listboxOptions,activeReference:value.listboxActiveReference,
      ...(value.activeOption?{activeOption:value.activeOption}:{}),coverage:value.coverage})});
@@ -900,11 +906,13 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
   ...(root.tagName==='OPTION'||root.tagName==='SELECT'?{optionText:'Option labels omitted from page text. Use semanticOptions on the select for labels, values and selected state.'}:{}),chars,scopeEnded:endReason==='end-of-scope',
   ...(endReason!=='end-of-scope'?{next:!independentBudgets?'Narrow the selector or use independentBudgets:true on the same document. Check textComplete separately.':'Narrow the selector and check the exhausted budget before continuing.'}:{}),
   ...(typeof document.contentType==='string'&&/pdf|xml/i.test(document.contentType)?{documentType:document.contentType.slice(0,96),documentHint:'Viewer DOM text does not establish original file contents. Use a unique XML scope or inspect authorized original document bytes.'}:{}),
-  tree:composed?"open-shadow-slots":"light-dom",textComplete:!textOmitted&&endReason==="end-of-scope"&&!gridPage,truncated:truncated||gridStructure&&gridTruncated,representations,...(requireResolved.length?{required}:{}),omissions:['excluded nodes','script/style/template','password values','child frames',composed?'closed shadow roots and undistributed light DOM':'shadow roots'],formValues:includeFormValues?'included except passwords and file inputs':'omitted',endReason,...urlCoverage, ...(independentBudgets?{textChars,controlChars,controlsOmitted,textOmitted,budgetPolicy:'independent text and control character budgets; maxItems bounds controls and each requested grid collection'}:{}),...(textBlocks?{textBoundaries:'Newlines between observed DOM blocks and controls, preserving explicit HTML line breaks within budget.'}:{}),...(compactWhitespace?{whitespace:'HTML whitespace runs compacted outside computed preformatted text.'}:{}),textPolicy:visibility==='dom'?'DOM text, including hidden text':'CSS layout-visible approximation including selected-root ancestors and closed details; aria-hidden and inert do not establish visual hiding; zero opacity and common full clips excluded; viewport intersection, occlusion, partial opacity, content-visibility:auto and accessibility are not established',...visualHint,...(frameOwnerHint?{frameOwnerHint:{count:frameOwners,layoutVisibleCount:visibleFrameOwners,scope:'visited selected DOM under current exclusion and visibility policy only',complete:endReason==='end-of-scope',nextMethods:[{method:'frameSummary',surface:'library and developer feature'},{method:'targetGraph',surface:'library and developer feature'},{method:'inspectFrames',surface:'library and developer feature'}],limits:'Counts do not bind owners to frames or establish frame content, accessibility, viewport intersection or OOPIF coverage.'}}:{})}};
+  tree:composed?"open-shadow-slots":"light-dom",...(paintOmissions.size?{paintOmissions:[...paintOmissions],absenceUnverified:true,paintHint:'CSS filtering withheld text. Compare the same DOM scope and an authorized visual sample.'}:{}),
+  textComplete:!paintOmissions.size&&!textOmitted&&endReason==="end-of-scope"&&!gridPage,truncated:truncated||gridStructure&&gridTruncated,representations,...(requireResolved.length?{required}:{}),omissions:['excluded nodes','script/style/template','password values','child frames',composed?'closed shadow roots and undistributed light DOM':'shadow roots'],formValues:includeFormValues?'included except passwords and file inputs':'omitted',endReason,...urlCoverage, ...(independentBudgets?{textChars,controlChars,controlsOmitted,textOmitted,budgetPolicy:'independent text and control character budgets; maxItems bounds controls and each requested grid collection'}:{}),...(textBlocks?{textBoundaries:'Newlines between observed DOM blocks and controls, preserving explicit HTML line breaks within budget.'}:{}),...(compactWhitespace?{whitespace:'HTML whitespace runs compacted outside computed preformatted text.'}:{}),textPolicy:visibility==='dom'?'DOM text, including hidden text':'CSS layout-visible approximation including selected-root ancestors and closed details; aria-hidden and inert do not establish visual hiding; zero opacity and common full clips excluded; viewport intersection, occlusion, partial opacity, content-visibility:auto and accessibility are not established',...visualHint,...(frameOwnerHint?{frameOwnerHint:{count:frameOwners,layoutVisibleCount:visibleFrameOwners,scope:'visited selected DOM under current exclusion and visibility policy only',complete:endReason==='end-of-scope',nextMethods:[{method:'frameSummary',surface:'library and developer feature'},{method:'targetGraph',surface:'library and developer feature'},{method:'inspectFrames',surface:'library and developer feature'}],limits:'Counts do not bind owners to frames or establish frame content, accessibility, viewport intersection or OOPIF coverage.'}}:{})}};
 }
 
 // Serialized into the page. Conservative rendered-text policy, not an accessibility tree.
-export function visibleTextPredicate(root,needle,mode){
+export const visibleTextSource=`((root,needle,mode)=>(${visibleTextPredicate.toString()})(root,needle,mode,${paintRisk.toString()}))`;
+export function visibleTextPredicate(root,needle,mode,inspectInk=paintRisk){
  // A structured request samples every selected-element assertion synchronously.
  // Playwright's strict Locator.evaluate resolves one current element for this
  // callback; no element handle is retained across polls or assertion reads.
@@ -913,7 +921,7 @@ export function visibleTextPredicate(root,needle,mode){
   const connected=()=>root.isConnected!==false&&(!root.ownerDocument||root.ownerDocument===document);
   const changed=()=>{const after=identity();return !connected()||before.url!==after.url||before.document!==after.document||(request.source&&(request.source.url!==after.url||request.source.document!==after.document));};
   if(changed())return {matched:null,incomplete:true,visible:false,reason:'source-changed',identity:before};
-  const text=visibleTextPredicate(root,request.text,request.textMode);
+  const text=visibleTextPredicate(root,request.text,request.textMode,inspectInk);
   if(request.text!==undefined)text.textMode=request.textMode??'exact';
   const attribute=request.attribute===undefined?true:root.getAttribute(request.attribute.name)===request.attribute.value;
   const value=request.value===undefined?true:('value' in root?String(root.value):null)===request.value;
@@ -967,13 +975,17 @@ export function visibleTextPredicate(root,needle,mode){
   if(!s.maskImage||s.maskImage==='none')return false;
   // Accept only full-size, opaque alpha layers with additive compositing.
   const every=(val,pattern)=>!val||val.split(',').every(t=>pattern.test(t.trim()));
-  const layers=s.maskImage.replace(/rgb\(\d+, \d+, \d+\)/gu,'opaque');
+  const layers=s.maskImage.replace(/rgb\(\d+, \d+, \d+\)(?: -?\d+(?:\.\d+)?(?:%|px)){0,2}/gu,'opaque')
+   .replace(/linear-gradient\((?:to (?:right|left|top|bottom)|\d+(?:\.\d+)?deg), /gu,'linear-gradient(');
   return !every(s.maskMode,/^(alpha|match-source)$/u)||!every(s.maskSize,/^auto$/u)||
    !every(s.maskRepeat,/^repeat$/u)||!every(s.maskComposite,/^add$/u)||
    !/^linear-gradient\(opaque(?:, opaque)+\)(?:, linear-gradient\(opaque(?:, opaque)+\))*$/u.test(layers);
  };
+ let paintIssue;
  const readableInk=(range,owner)=>Array.from(range.getClientRects()).some(r=>{
   if(!(r.width>0&&r.height>0))return false;
+  const risk=inspectInk(owner,r,obscured,parent,true);
+  if(risk){paintIssue=risk;return false;}
   const ink=getComputedStyle(owner);
   if(/^(?:rgba\(.*,\s*0\)|transparent)$/iu.test(ink.webkitTextFillColor||ink.color))return false;
   let left=r.left,right=r.right,top=r.top,bottom=r.bottom,pending=null;
@@ -981,7 +993,7 @@ export function visibleTextPredicate(root,needle,mode){
    if(n.nodeType!==1)continue;
    const s=getComputedStyle(n);
    pending=clipContext(pending,s);
-   if(obscured(s))return false;
+
    if(!pending&&s.display!=='contents'&&s.display!=='inline'&&n!==document.documentElement){
     const cuts=v=>['hidden','clip','scroll','auto'].includes(v);
     const paint=paintClip(s);
@@ -1039,7 +1051,7 @@ export function visibleTextPredicate(root,needle,mode){
   if(!skip&&equals&&node.nodeType===1&&unhidden(node)){
    for(const pseudo of ['::before','::after']){
     const css=getComputedStyle(node,pseudo),value=css.content;
-    if(value&&value!=='none'&&value!=='normal'&&css.display!=='none'&&css.visibility==='visible'&&Number(css.opacity)!==0&&/[\p{L}\p{N}+\-−!?]/u.test(value))
+    if(value&&value!=='none'&&value!=='normal'&&css.display!=='none'&&css.visibility==='visible'&&Number(css.opacity)!==0&&/[\p{L}\p{N}+\-−!?⚠⛔❌✘]/u.test(value))
      return {matched:null,incomplete:true,visible:true,reason:'generated-text-unverified'};
    }
   }
@@ -1049,6 +1061,8 @@ export function visibleTextPredicate(root,needle,mode){
    const style=getComputedStyle(owner);let rendered=unhidden(owner)&&style.visibility!=='hidden'&&style.visibility!=='collapse';
    if(rendered&&style.contentVisibility==='auto'){rendered=false;uncertain=true;}
    if(typeof document.createRange==='function'){const range=document.createRange();range.selectNodeContents(node);rendered=rendered&&readableInk(range,owner);range.detach?.();}
+    if(paintIssue&&node.nodeValue?.trim())return {matched:null,incomplete:true,visible:true,reason:paintIssue};
+    paintIssue=null;
    if(!rendered&&!equals)tail='';
    if(rendered){
     if(node.nodeValue?.trim()&&(/^(?:rgba\(.*,\s*0\)|transparent)$/iu.test(style.webkitTextFillColor||style.color)||style.textDecorationLine?.includes('line-through')))

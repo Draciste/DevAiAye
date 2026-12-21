@@ -3,7 +3,10 @@
 Natural-language catalogue queries can use Czech or English aliases. If a
 query falls back to a matched intent, `queryBasis` marks the heuristic result.
 Open the exact method to check its input contract and provider requirements.
-Try `cena`, `skladem`, `našeptávač`, `snímek obrazovky` or `stránkování`.
+For `PDF` choose local artifact inspection, navigation status or PDF
+capture according to the task. `Přepni kartu` suggests listing or claiming
+targets. It never switches focus automatically. Try `odkaz`, `tooltip`,
+`výběr varianty`, `ověření účinku`, `cena`, `skladem`, `našeptávač`, `snímek obrazovky` or `stránkování`.
 `matchedBy` identifies direct, text or intent matches. Suggestions never
 dispatch an operation. `help` alone is an alias for `--help`.
 

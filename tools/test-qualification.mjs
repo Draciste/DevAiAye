@@ -77,6 +77,22 @@ export function checkRegistrations(file,source,parse){
       default:return null;
     }
   }
+  // Check direct vacuous assertions even after an unrelated call or await.
+  // Never equate two property reads or calls. Accessors can have effects.
+  function vacuous(node){
+    if(node.type==='CallExpression'){
+      const [a,b]=node.arguments,method=prop(node.callee);
+      if(node.callee.object?.name==='assert'&&['equal','strictEqual','deepEqual','deepStrictEqual'].includes(method)){
+        if(a?.type==='Identifier'&&b?.type==='Identifier'&&a.name===b.name)return true;
+        if(a?.type==='Literal'&&b?.type==='Literal'&&Object.is(a.value,b.value))return true;
+      }
+      if(node.callee.name==='assert'||node.callee.object?.name==='assert'&&method==='ok'){
+        if(a?.type==='Literal'&&a.value===true)return true;
+        if(a?.type==='BinaryExpression'&&a.operator==='==='&&a.left.type==='Identifier'&&a.right.type==='Identifier'&&a.left.name===a.right.name)return true;
+      }
+    }
+    return children(node).some(vacuous);
+  }
   function effect(node){
     if(!node||fn(node))return false;
     if(node.type==='BlockStatement'){
@@ -87,20 +103,19 @@ export function checkRegistrations(file,source,parse){
       }
       return false;
     }
-    if(node.type==='IfStatement'&&constant(node.test)!==null)return effect(constant(node.test)?node.consequent:node.alternate);
+    if(node.type==='TryStatement'&&node.handler&&!node.handler.body.body.length)return effect(node.finalizer);
+    if(['WhileStatement','ForStatement'].includes(node.type)&&constant(node.test)===false)return effect(node.init);
+    if(node.type==='ForOfStatement'&&node.right.type==='ArrayExpression'&&!node.right.elements.length)return false;
+    if(node.type==='LogicalExpression'&&constant(node.left)!==null&&['&&','||'].includes(node.operator))
+      return constant(node.left)===(node.operator==='&&')&&effect(node.right);
+    if(['IfStatement','ConditionalExpression'].includes(node.type)&&constant(node.test)!==null)return effect(constant(node.test)?node.consequent:node.alternate);
     if(node.type==='NewExpression'&&['Map','Set','Array','Object'].includes(node.callee.name)&&!node.arguments.length)return false;
     if(node.type==='ThrowStatement'||node.type==='NewExpression')return true;
     if(node.type==='CallExpression'){
       const method=prop(node.callee),args=node.arguments;
       if(fn(node.callee))return args.some(effect)||effect(node.callee.body);
       if(node.callee.object?.name==='console'&&['log','debug','info','warn','error'].includes(method))return args.some(effect);
-      if(node.callee.name==='assert'&&args[0]?.type==='Literal'&&args[0].value===true)return false;
-      if(node.callee.object?.name==='assert'&&['equal','strictEqual','deepEqual','deepStrictEqual'].includes(method)&&
-        args[0]?.type==='Identifier'&&args[1]?.type==='Identifier'&&args[0].name===args[1].name)return false;
       if(node.callee.object?.name==='Promise'&&method==='resolve')return args.some(effect);
-      if(node.callee.object?.name==='assert'&&args[0]?.type==='Literal'&&
-         (method==='ok'&&args[0].value===true||['equal','strictEqual','deepEqual','deepStrictEqual'].includes(method)&&
-           args[1]?.type==='Literal'&&Object.is(args[0].value,args[1].value)))return false;
       return true;
     }
     return children(node).some(effect);
@@ -132,6 +147,7 @@ export function checkRegistrations(file,source,parse){
         const dynamic=['CallExpression','MemberExpression','ConditionalExpression'].includes(node.arguments.at(-1)?.type);
         throw Error((dynamic?'Unresolved test callback':'Missing test body')+': '+file+':'+node.loc.start.line);
       }
+      if(vacuous(callback.body))throw Error('Missing test body or vacuous assertion: '+file+':'+node.loc.start.line);
       if(!effect(callback.body))throw Error('Missing test body: '+file+':'+node.loc.start.line);
       contexts.add(callback);
     }

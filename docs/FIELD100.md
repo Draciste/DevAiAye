@@ -468,7 +468,25 @@ Treat the current offer, former price, delivery cost and buying conditions as se
 
 A former amount selected as `current-price` returns `role-mismatch` when the selected node, its price label or its formatting identifies its role. The amount is still visible under `fields[].candidates`. Use `former-price` to request it as a separate observation.
 
-For `readProductOffer`, `verifyOffer.minimumStock` accepts `kind` (`branch-stock`, `seller-stock` or `supplier-stock`) and `units`. Point `stockRecordSelector` at the record that owns the count and the observed `stock-source`. Supply the expected variant and source and, for branch stock, the expected `branch` in the same record. A matching displayed count qualifies only that record at the observation time. For a native input radio, `source: "checked-radio"` reads one explicitly selected input's checked value and reports whether it is disabled. Read quantity, branch, checkout total, and availability as separate evidence.
+For `readProductOffer`, `verifyOffer.minimumStock` accepts `kind` (`branch-stock`, `seller-stock` or `supplier-stock`) and `units`. Point `stockRecordSelector` at the record that owns the count and the observed `stock-source`. Supply the expected variant and source and, for branch stock, the expected `branch` in the same record. A matching displayed count qualifies only that record at the observation time.
+
+For example, `4 ks` and `Zbývá jen 1 kus` disagree even if the requested
+minimum is one. Resolve the discrepancy with the same branch and variant.
+`Reserved: 0` alone gives no availability count. `Promo code required`,
+`Nejlevněji za 30 dní` and `Kč·kg⁻¹` qualify a condition, a historic amount
+and a unit rate respectively. Keep these out of unconditional item prices.
+The checks recognize selected wordings. Verify unfamiliar labels and
+unreadable digits independently before acting. Revalidate after resuming
+even when the product identifier and amount stayed the same.
+
+Use a short, unique field selector within the original offer. If a
+generated path exceeds the 512 character limit, test a shorter selector
+against the original node in the same scope before using it. Never cut the
+path at the limit. Control context paths may include a shorter suffix
+checked for uniqueness in its own tree. A structural `selectorPath` remains
+a separate, rooted form of evidence.
+
+For a native input radio, `source: "checked-radio"` reads one explicitly selected input's checked value and reports whether it is disabled. Read quantity, branch, checkout total, and availability as separate evidence.
 
 Use a `stock-variant` field within the count's stock record when the selected variant control lives elsewhere. Compare `variantBinding` and `quantityBasis` in the minimum-stock check. A scoped `4+ ks` can satisfy a threshold of four. A higher threshold remains unverified. A radio without an explicit value can still report its observed checked state and label. Use separate product evidence for its identity.
 
