@@ -975,17 +975,26 @@ export const productOfferMethods={
    const passive=()=>target.evaluate(o=>({offer:(${sampleOffer.toString()})(o,(${inspectObservationSource.toString()}),${paintRisk.toString()}),href:location.href}),req);
    const before=await passive(),offer=before.offer;
    if(offer.state!=='observed'||!offer.fields.some(field=>field.state==='native-pending'))return before;
-   const card=target.locator('css='+req.selector),snapshots=new Map(),deadline=Date.now()+1500;
+   const card=target.locator('css='+req.selector),snapshots=new Map();
+   const now=()=>globalThis.performance?.now()??Date.now(),deadline=now()+1500;
+   let pending=offer.fields.filter(f=>f.state==='native-pending').length;
    for(const [index,field] of offer.fields.entries()){
     if(field.state!=='native-pending')continue;
-    const timeout=Math.min(450,deadline-Date.now());
+    // Share one deadline across the scope check and the native snapshot.
+    // A single field can use the full budget. Leave time for later fields.
+    const start=now(),until=Math.min(deadline,start+Math.max(450,(deadline-start)/pending--));
+    const remaining=()=>Math.floor(until-now());
+    const timeout=remaining();
     if(timeout<=0){snapshots.set(index,{state:'aria-read-budget'});continue;}
     try{
      const node=card.locator('css='+field.selector);
      const scoped=await node.evaluate((el,{root,field})=>document.querySelector(root)?.querySelector(field)===el,
       {root:req.selector,field:field.selector},{timeout});
      if(!scoped){snapshots.set(index,{state:'aria-scope-changed'});continue;}
-     const text=await node.ariaSnapshot({timeout});
+     const snapshotMs=remaining();
+     if(snapshotMs<=0){snapshots.set(index,{state:'aria-read-budget'});continue;}
+     const text=await node.ariaSnapshot({timeout:snapshotMs});
+     if(now()>=until){snapshots.set(index,{state:'aria-read-budget'});continue;}
      snapshots.set(index,text.length>1024?{state:'aria-text-limit'}:text.trim()?{state:'observed',text:text.toWellFormed()}:{state:'empty'});
     }catch(error){
      if(error.name!=='TimeoutError'&&!/strict mode violation|parser|selector/i.test(error.message))throw error;

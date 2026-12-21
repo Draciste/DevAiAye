@@ -934,11 +934,16 @@ test('scoped page operations preserve selection, XML identity, widget state, pag
    });
    await assert.rejects(access(denied),{code:'ENOENT'});
   }finally{client.run=originalRun;}
-  const animations=await page.addStyleTag({content:'@keyframes testMovement { to { transform: translateX(100px); } } #lines {animation: testMovement 5s linear infinite}'});
+  // Frame sampling can observe the same transform twice under load.
+  // Reserve a real box while preventing actionability for the whole capture.
+  const hidden=await page.addStyleTag({content:'#lines {visibility:hidden!important}'});
   try{
-   await assert.rejects(client.captureParityVisual(1,{output:denied,mode:'element',selector:'#lines',captureTimeoutMs:160}),{code:'CAPTURE_DEADLINE'});
+   const box=await page.locator('#lines').boundingBox();
+   assert.ok(box?.width>0&&box.height>0);
+   assert.equal(await page.locator('#lines').isVisible(),false);
+   await assert.rejects(client.captureParityVisual(1,{output:denied,mode:'element',selector:'#lines',captureTimeoutMs:500}),{code:'CAPTURE_DEADLINE'});
    await assert.rejects(access(denied),{code:'ENOENT'});
-  }finally{await animations.evaluate(element=>element.remove());}
+  }finally{await hidden.evaluate(element=>element.remove());}
  });
  await t.test('pixel samples and framed evidence identify their sources',async()=>{
   const uniform=join(directory,'uniform.png');

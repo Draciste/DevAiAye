@@ -380,7 +380,8 @@
       "0 one click with transient acknowledgement leaves the application and commit unconfirmed",
       "0 provider inventory warns before exhaustion and makes no native absence claim",
       "0 network diagnostics distinguish provider reports without accepting a forged cause",
-      "0 accessible names do not prove keyboard reachability or activation"
+      "0 accessible names do not prove keyboard reachability or activation",
+      "0 late PNG bytes and late native price snapshots cannot authorize publication or comparison"
     ],
     "tests/screenshot-publication.test.mjs": [
       "0 captureVisual leaves the final path absent during successful and refused captures",

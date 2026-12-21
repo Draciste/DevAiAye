@@ -248,3 +248,55 @@ test('accessible names do not prove keyboard reachability or activation',disposa
  await page.keyboard.press('Tab');await page.keyboard.press('Enter');
  assert.equal(await page.evaluate(()=>document.activeElement.textContent),'3');
 });
+
+test('late PNG bytes and late native price snapshots cannot authorize publication or comparison',disposable,async t=>{
+ const {client,page,set}=await setup(t);
+ const {runInNewContext}=await import('node:vm');
+ const {join}=await import('node:path'),{tmpdir}=await import('node:os');
+ const {mkdtemp,rm,access}=await import('node:fs/promises');
+ const dir=await mkdtemp(join(tmpdir(),'late-check-'));
+ t.after(()=>rm(dir,{force:true,recursive:true}));
+ await set(render().replace('class=price','role="img" aria-label="1 290 Kč" class=price'));
+ let clock=0,lag=0,returned=0,scopeElapsed=0,snapshotMs;
+ const target={
+  evaluate:page.evaluate.bind(page),
+  screenshot:async options=>{
+   const png=await page.screenshot(options);
+   returned++;clock+=lag;return png;
+  },
+  locator:card=>({locator:selector=>{
+   const original=page.locator(card).locator(selector);
+   return {
+    evaluate:async(...a)=>{const result=await original.evaluate(...a);clock+=scopeElapsed;return result;},
+    ariaSnapshot:async options=>{
+     snapshotMs=options.timeout;
+     const text=await original.ariaSnapshot(options);
+     returned++;clock+=lag;return text;
+    }
+   };
+  }})
+ };
+ client.run=async code=>JSON.parse(JSON.stringify(await runInNewContext('(async target=>{'+code+'})',
+  {URL,Buffer,setTimeout,clearTimeout,performance:{now:()=>clock}})(target)));
+ const output=join(dir,'late.png');
+ lag=3000;
+ await assert.rejects(client.captureParityVisual(1,{output,captureTimeoutMs:3000}),{code:'CAPTURE_DEADLINE'});
+ assert.equal(returned,1);
+ await assert.rejects(access(output),{code:'ENOENT'});
+ lag=0;
+ await client.captureParityVisual(1,{output,captureTimeoutMs:3000});
+ assert.equal(returned,2);
+ const request=spec();
+ request.fields.find(f=>f.kind==='current-price').source='native-aria';
+ const offer=()=>client.readProductOffer(1,request);
+ scopeElapsed=500;
+ assert.equal((await offer()).verification.comparable,true);
+ assert.equal(snapshotMs,1000);
+ lag=1000;
+ const late=await offer();
+ assert.equal(late.fields.find(f=>f.kind==='current-price').state,'aria-read-budget');
+ assert.equal(late.verification.comparable,false);
+ scopeElapsed=1501;lag=0;snapshotMs=undefined;
+ assert.equal((await offer()).verification.comparable,false);
+ assert.equal(snapshotMs,undefined);
+});

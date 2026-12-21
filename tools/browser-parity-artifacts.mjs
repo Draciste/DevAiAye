@@ -72,6 +72,7 @@ async function capturePNG(target,o,document,measure,invalidSelector){
  let bytes;
  try{bytes=await subject.screenshot(options);}
  catch(error){if(timedOut(error))return deadline('during-capture');throw error;}
+ if(expired())return deadline('during-capture');
  if(bytes.length>o.maxBytes)return {refused:'transfer-budget',measuredBytes:bytes.length};
  const later=await target.evaluate(measure,null);
  const viewport=o.mode==='viewport'||o.mode==='clip';

@@ -436,3 +436,9 @@ can still change other values. On an uncertain result inspect both fields,
 the suggestions and the chosen record before any further input. Unicode
 insertion can bypass keyup. A locked option can briefly become enabled.
 A persistent preflight refusal records no selection dispatch.
+
+For actions with a checked postcondition, inspect `outcomeEvidence` alongside
+the dispatch and transition fields. Even a sampled stable status leaves
+`serverCommit` and `exactlyOnce` unverified. If a response is lost, check
+the record or operation ID before further action. A server may receive
+more than one request even after a single click.

@@ -160,3 +160,7 @@ separate state check and inspect the region that matters.
 Test keyboard access with Tab, Shift+Tab, activation and focus return after
 closing a dialog. Accessible names or an empty axe finding list cannot prove
 that a keyboard user can complete the task.
+
+A capture that returns PNG bytes after its capture deadline is refused
+before output publication. Check source, budget and viewport state before
+another capture.

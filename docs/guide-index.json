@@ -119,8 +119,8 @@
       "sha256": "17e6559fec2655e6158becec9839ecd69c2ef35817c4aca9b0c1f448d6a37f0b"
     },
     "docs/FIELD100.md": {
-      "bytes": 47218,
-      "sha256": "1545bf73b38ab2e3a182289cf0512c604e247b12c127d93ab31ec1f52218de4c"
+      "bytes": 47449,
+      "sha256": "208a325192b7d1bc4d63968bcf50d8115eeebe635604e5efc6c1c9fa43b16dc3"
     },
     "docs/FIELDWORK090.md": {
       "bytes": 4149,
@@ -175,8 +175,8 @@
       "sha256": "91830c707d146685368591bcf937102b8e97e27cc8810757c8ba82ce8dc5b6c4"
     },
     "docs/PARITY045_WORKFLOWS.md": {
-      "bytes": 13255,
-      "sha256": "e73cf4257e33a17d0357d44402098619ffffcd41afec415d817929eb6abb34c1",
+      "bytes": 13418,
+      "sha256": "2262065936dae23359562aa14ee2f934dfdc99c13dd107945d624189bce61eb6",
       "sections": [
         {
           "id": "ACCESSIBILITY_AUDIT",
@@ -189,8 +189,8 @@
           "id": "PARITY_BASIC_USE",
           "anchor": "parity-basic-use",
           "start": 3483,
-          "bytes": 9772,
-          "sha256": "9817f9f95a7a7bacb222b393153cf84785863473a749c5be89a96960228b59ca"
+          "bytes": 9935,
+          "sha256": "7fdb7099b59b2781f58e70caf7b7f015e38fc8403e9a196c66ebfe35eecf2748"
         }
       ]
     },
@@ -223,8 +223,8 @@
       "sha256": "6c89d23c19e46f638e5f0a24e2fedf6e3cfed439242901d7849646e7a75b89e2"
     },
     "docs/READINESS084.md": {
-      "bytes": 29654,
-      "sha256": "69abc81799408971a8a82747cad218f75c8cd57764b25a68310ea3079afe78c0"
+      "bytes": 29999,
+      "sha256": "426711523021de0ae5fd96cf88fe248e93da87bc52c30c2db1c50b12d5ea2988"
     },
     "docs/READING053.md": {
       "bytes": 5245,

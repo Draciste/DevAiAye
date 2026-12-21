@@ -676,3 +676,7 @@ the host's current calendar date in the requested named time zone in
 `YYYY-MM-DD` form. This does not interpret intervals or prove a quote is
 unexpired. Omit the day check for other date formats or terms. Both strict
 options request fresh verification before dependent workflow steps.
+
+The native accessibility read shares a 1.5 second observation budget across
+price fields, including the locator scope check. A late snapshot is unavailable
+for comparison. Inspect field and blocker states before repeating a read.

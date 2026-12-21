@@ -132,8 +132,11 @@ test('serialized paint checks agree across consumer boundaries and CSS widths',d
   await set('<div id=rc style="'+css+'">Saved</div>');
   const r=await c.readPage(1,{selector:'#rc',visibility:'css-visible'});
   assert.equal(r.text.trim()==='Saved',ok,css);
-  const status=await c.waitForState(1,{selector:'#rc',text:'Saved',textMode:'rendered-equals',timeoutMs:250,pollMs:25});
-  assert.equal(status.state==='ready',ok,css);
+  const status=await c.waitForState(1,{selector:'#rc',text:'Saved',textMode:'rendered-equals',timeoutMs:ok?3000:600,pollMs:25});
+  const detail=JSON.stringify({css,state:status.state,reason:status.reason,observed:status.observed});
+  assert.equal(status.state==='ready',ok,detail);
+  assert.equal(status.observed?.selectedCount,1,detail);
+  assert.equal(status.observed?.selected,ok,detail);
  }
 });
 

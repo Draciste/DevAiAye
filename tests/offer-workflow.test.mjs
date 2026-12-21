@@ -242,7 +242,8 @@ test('only the product price can authorize the dependent read', {skip:process.en
           assert.equal(observations.length,1,id);
           if (expected) {
             const [observed]=observations;
-            assert.equal(observed.verification.comparable,true,id);
+            assert.equal(observed.verification.comparable,true,JSON.stringify({id,source,
+              blockers:observed.verification.blockers,fields:observed.fields.map(f=>[f.kind,f.state,f.reason])}));
             const prices=observed.fields.find(f=>f.kind==='current-price').candidates;
             assert.deepEqual(prices.map(p=>p.amount),['8.90'],id);
           }
