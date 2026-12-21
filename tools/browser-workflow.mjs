@@ -1,7 +1,7 @@
 import {checkFieldValue} from './field-value.mjs';
 import {targetClock as actionClockCode} from './target-clock.mjs';
 import {scriptValue} from './script-data.mjs';
-import {projectFailedPreflight} from './error-redaction.mjs';
+import {projectFailedPreflight,projectPostconditionReason} from './error-redaction.mjs';
 import {mapVisualInput084,visualGeometry084,visualInput084Schema} from './visual-input084.mjs';
 import {requireCodePointText,withinCodePoints} from './utf16-slice.mjs';
 import {interactionHints063} from './interaction-hints063.mjs';
@@ -107,7 +107,6 @@ import {schemaFailure082} from './schema-feedback082.mjs';
 import {actionRecovery076,playwrightSelectorSyntaxError} from './feedback076.mjs';
 const positive=(v,name,max)=>{if(!Number.isSafeInteger(v)||v<1||v>max)throw new Error('Invalid '+name);};
 const selector=(value,name='selector')=>requireCodePointText(value,name,4096);
-const predicateReasons=['url-not-matched','selector-not-found','selector-ambiguous','count-mismatch','not-visible','text-not-matched','attribute-not-matched','value-not-matched','source-changed','observation-failed','text-read-incomplete','visible-text-incomplete','predicate-not-matched','already-satisfied','baseline-unknown','observation-after-deadline','observation-deadline','selection-changed'];
 // A bounded read of visible row keys. The action never traverses the dataset.
 async function scrollRowSample(root,witness,waitMs){
  const identity={url:location.href,document:String(performance.timeOrigin)};
@@ -192,9 +191,9 @@ function checkPostconditionResult(result,receipt,mode){
  if(result?.postconditionReceipt!==receipt)return;
  const {baselineSatisfied}=result;
  if(!(baselineSatisfied===null||typeof baselineSatisfied==='boolean'))return;
- const reason=predicateReasons.includes(result.reason)?result.reason:'predicate-not-matched';
+ const reason=projectPostconditionReason(result.reason,'predicate-not-matched');
  const unknown=reason==='baseline-unknown';
- const message=reason==='already-satisfied'?'The condition already held before the command; a new transition was not verified':unknown?'The final condition held and its baseline was unavailable':reason==='observation-after-deadline'?'Application postcondition observation returned after the deadline':'Application postcondition not observed before deadline';
+ const message=reason==='already-satisfied'?'The condition already held before the command; a new transition was not verified':unknown?'The final condition held and its baseline was unavailable':reason==='stability-window-incomplete'?'The condition was observed but the stability window did not finish before the deadline':reason==='observation-after-deadline'?'Application postcondition observation returned after the deadline':'Application postcondition not observed before deadline';
  throw Object.assign(Error(message),{code:unknown?'ACTION_TRANSITION_BASELINE_UNKNOWN':'ACTION_POSTCONDITION_NOT_OBSERVED',stage:'application-verification',dispatch:'completed',effectUnknown:false,outcomeEvidence:{command:'completed',ui:'unconfirmed',serverCommit:'unverified',exactlyOnce:'unverified',automaticReplay:false,next:'Reconcile by operation ID before any replay. A completed command does not prove a durable result.'},applicationVerification:unknown?'transition-baseline-unknown':'not-observed',postconditionCheck:{reason,baselineSatisfied,mode}});
 }
 // Serialized with its predicate: failed/truncated observation is never negative evidence.

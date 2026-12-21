@@ -1,4 +1,17 @@
 // Shared error projection leaf; no browser or registry imports.
+// The command failure and its client projection must agree on safe reason
+// codes. Never forward a provider-supplied diagnostic string verbatim.
+const postconditionReasons=new Set([
+ 'url-not-matched','selector-not-found','selector-ambiguous','count-mismatch',
+ 'not-visible','text-not-matched','attribute-not-matched','value-not-matched',
+ 'source-changed','observation-failed','text-read-incomplete','visible-text-incomplete',
+ 'predicate-not-matched','already-satisfied','baseline-unknown','observation-after-deadline',
+ 'observation-deadline','stability-window-incomplete','selection-changed',
+]);
+export function projectPostconditionReason(value,fallback){
+ return postconditionReasons.has(value)?value:fallback;
+}
+
 export function redactError(text,secret=''){
  let raw=typeof text==='string'?text:typeof text==='number'||typeof text==='boolean'?String(text):'Unspecified non-text error';if(raw.length>16384)raw='Error message exceeds safe reporting budget; raw message omitted';
  let s=raw.replace(/\b(?:https?|wss?|chrome-extension):\/\/[^\s"'<>]+/gi,value=>{try{const u=new URL(value);u.username='';u.password='';if(u.search)u.search='?<redacted>';if(u.hash)u.hash='#<redacted>';return u.href;}catch{return '<redacted-url>';}})

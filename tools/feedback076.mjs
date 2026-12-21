@@ -1,3 +1,4 @@
+import {projectPostconditionReason} from './error-redaction.mjs';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {dataProperty066,stringifyData066} from './data-boundary066.mjs';
 import {projectDiagnosticsCleanup,projectFocusWatchCleanup,projectPerformanceCleanup} from './browser-diagnostics.mjs';
@@ -404,9 +405,8 @@ export function errorFeedback076(raw,sanitize=s=>s){
  const postconditionUnverified=['ACTION_POSTCONDITION_NOT_OBSERVED','ACTION_TRANSITION_BASELINE_UNKNOWN'].includes(code);
  if(postconditionUnverified){
   const check=get(raw,'postconditionCheck'),reason=get(check,'reason'),baseline=get(check,'baselineSatisfied'),mode=get(check,'mode');
-  const reasons=['url-not-matched','selector-not-found','selector-ambiguous','count-mismatch','not-visible','text-not-matched','attribute-not-matched','value-not-matched','source-changed','observation-failed','text-read-incomplete','visible-text-incomplete','predicate-not-matched','already-satisfied','baseline-unknown','observation-after-deadline','observation-deadline','selection-changed'];
   const effective=get(check,'effectiveTextMode');
-  out.postconditionCheck={...(get(check,'inputCaveat')==='key-events-unverified'?{inputCaveat:'key-events-unverified'}:{}),...(['equals','rendered-equals','exact','rendered'].includes(effective)?{effectiveTextMode:effective}:{}),reason:reasons.includes(reason)?reason:'undetermined',baselineSatisfied:typeof baseline==='boolean'?baseline:null,...(['state','transition'].includes(mode)?{mode}:{})};
+  out.postconditionCheck={...(get(check,'inputCaveat')==='key-events-unverified'?{inputCaveat:'key-events-unverified'}:{}),...(['equals','rendered-equals','exact','rendered'].includes(effective)?{effectiveTextMode:effective}:{}),reason:projectPostconditionReason(reason,'undetermined'),baselineSatisfied:typeof baseline==='boolean'?baseline:null,...(['state','transition'].includes(mode)?{mode}:{})};
  }
  if(postconditionUnverified||out.outcome||get(raw,'actionFollowup')==='same-tab-read'&&get(raw,'effectUnknown')===true){
   const tabId=get(raw,'tabId');
@@ -421,6 +421,8 @@ export function errorFeedback076(raw,sanitize=s=>s){
   if(out.postconditionCheck?.inputCaveat==='key-events-unverified')
    out.sameTabRead.next+=' Check the field value and the application response separately. Non-ASCII text may arrive without a keyup event. Do not replay the fill automatically.';
   const reason=out.postconditionCheck?.reason;
+  if(reason==='stability-window-incomplete')
+   out.sameTabRead.next+=' The condition appeared but its stability window did not finish. Observe the same state again without repeating the action.';
   if(code==='ACTION_POSTCONDITION_NOT_OBSERVED'&&get(raw,'dispatch')==='completed'
      &&Number.isSafeInteger(tabId)&&tabId>=0
      &&['selector-not-found','selector-ambiguous','not-visible','text-not-matched','attribute-not-matched','value-not-matched','count-mismatch'].includes(reason)){

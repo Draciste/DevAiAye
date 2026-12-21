@@ -1,5 +1,6 @@
 import {BrowserAccess} from '../../tools/browser-access.mjs';
 let clicks=0,focus=0,changed=false;
+let tick,dispatched;
 BrowserAccess.prototype.attach=async function(){
  this.attachAttempt077={state:'ready'};
  this.leases.set(7,{connectionDocument:'fixture'});
@@ -13,14 +14,21 @@ const target={
  bringToFront:async()=>{focus++;},
  locator:selector=>({
   count:async()=>{if(selector==='#unknown')throw Error('Fixture observation unavailable');
+   if(dispatched&&selector==='#late'){tick+=500;return 1;}
+   if(dispatched&&selector==='#transient')return Number(tick>=400);
    return Number(selector==='#control'||selector==='#already'||selector==='#changed'&&changed);},
   evaluate:async()=>({matched:true,complete:true}),
-  click:async()=>{clicks++;changed=true;}
+  click:async()=>{clicks++;changed=true;dispatched=true;}
  })
 };
 BrowserAccess.prototype.effect=async(_tab,{code},_guard,preflight,{checkActionResult})=>{
  if(preflight.effectDocument!==source.document||preflight.url!==source.url)throw Error('Missing typed action source');
- const result=await new Function('readTrustedTarget','return ('+code+')')(async()=>source)(target);
+ // Only the simulated provider gets the virtual clock. Real stdio and SDK
+ // timeouts still bound a stuck test. Exercise both sides of the deadline.
+ tick=0;dispatched=false;
+ const pause=(resolve,ms)=>{if(!Number.isFinite(ms)||ms<=0)throw Error('Invalid virtual delay');tick+=ms;resolve();};
+ const result=await new Function('readTrustedTarget','performance','setTimeout','return ('+code+')')(
+  async()=>source,{now:()=>tick},pause)(target);
  checkActionResult(result);
  return {result};
 };

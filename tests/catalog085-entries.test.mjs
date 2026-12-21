@@ -145,14 +145,17 @@ test('actual stdio MCP returns qualified contracts and rejects missing or mispla
 test('actual stdio MCP exposes and enforces the actOn baseline gate before input',async()=>{
  const {Client}=req('@modelcontextprotocol/sdk/client/index.js');
  const {StdioClientTransport}=req('@modelcontextprotocol/sdk/client/stdio.js');
+ const {projectPostconditionReason}=await import('../tools/error-redaction.mjs');
+ for(const unknown of ['provider supplied text','__proto__',null,{toString(){throw Error('must not coerce');}}])
+  assert.equal(projectPostconditionReason(unknown,'undetermined'),'undetermined');
  const fixture=fileURLToPath(new URL('./fixtures/act-on-mcp-fixture.mjs',import.meta.url));
  const client=new Client({name:'act-on-baseline-test',version:'1'},{capabilities:{}});
  const transport=new StdioClientTransport({command:process.execPath,args:[fixture],stderr:'pipe'});
  const call=(name,args)=>client.callTool({name,arguments:args});
  const browser=(action,args={})=>call('devaiaye_browser',{session:'baseline-test',action,...args});
  const value=result=>JSON.parse(result.content[0].text);
- const act=(selector,requireUnsatisfiedBaseline)=>browser('dev',{tabId:7,request:{method:'actOn',options:{
-  kind:'click',selector:'#control',postcondition:{selector},requireUnsatisfiedBaseline,
+ const act=(selector,requireUnsatisfiedBaseline,stabilityMs)=>browser('dev',{tabId:7,request:{method:'actOn',options:{
+  kind:'click',selector:'#control',postcondition:{selector},requireUnsatisfiedBaseline,stabilityMs,
   focusTarget:true,acknowledgeFocusChange:true,postconditionTimeoutMs:500
  }}});
  try{
@@ -196,5 +199,21 @@ test('actual stdio MCP exposes and enforces the actOn baseline gate before input
   assert.equal(read.inspectGeometry.method,'browser.preflight');
   assert.doesNotMatch(JSON.stringify(read),/#control|#different-ui/);
   assert.deepEqual(value(await browser('tabs')),{clicks:3,focus:3});
+  for(const [selector,stability,reason] of [
+   ['#late',undefined,'observation-after-deadline'],
+   ['#transient',200,'stability-window-incomplete']
+  ]){
+   const response=await act(selector,true,stability);
+   assert.equal(response.isError,true);
+   const item=value(response);
+   assert.equal(item.code,'ACTION_POSTCONDITION_NOT_OBSERVED');
+   assert.equal(item.dispatch,'completed');
+   assert.deepEqual(item.postconditionCheck,{reason,baselineSatisfied:false,mode:'state'});
+   assert.equal(item.sameTabRead.operation,'read-only');
+   assert.equal(item.sameTabRead.inspectNearby,undefined);
+   assert.equal(item.outcome.replay,'reconcile-first');
+   if(stability)assert.match(item.sameTabRead.next,/stability window/);
+  }
+  assert.deepEqual(value(await browser('tabs')),{clicks:5,focus:5});
  }finally{await client.close();}
 });
