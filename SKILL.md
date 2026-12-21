@@ -20,7 +20,10 @@ digits and packaging against the same offer. Stock at a supplier or future
 pickup does not establish current local availability. Resolve conflicting
 counts, per-unit rates and conditional prices before comparing. Set
 `verifyOffer.expectedOrigin` for a known destination. Check the actual
-document after navigation. An empty or truncated scope cannot prove absence.
+document after navigation. Use `verifyOffer.expectedProductUrls` for exact
+product destinations and `priceReference` for a known public quote on the
+price itself. For fresh dependent work set `verifyOffer.resumePolicy` to
+`revalidate`. An empty or truncated scope cannot prove absence.
 Try a narrower selector, `composed:true` or a scoped frame read.
 Recheck a shorter path against the same unique node. For missing controls
 inspect `coverage.next` and consider `includeFormFields` and `includeOpenShadow`.

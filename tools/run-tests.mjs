@@ -10,8 +10,14 @@ const args = process.argv.slice(2);
 const full = args.includes('--full');
 const noBrowser = args.includes('--no-browser');
 if (full && noBrowser) throw Error('Full qualification requires browser tests.');
-const unknown = args.find(arg => !['--serial', '--full', '--no-browser'].includes(arg));
-if (unknown) throw Error('Unknown test option ' + unknown + '. Supported options are --serial, --no-browser and --full.');
+const outputs = args.filter(arg=>arg.startsWith('--evidence=')).map(arg=>arg.slice('--evidence='.length));
+if (outputs.length && (!full || outputs.length!==1 || !outputs[0].trim())) {
+  throw Error('Provide exactly one --evidence=NEW_FILE with --full.');
+}
+const evidence = outputs.length ? resolve(outputs[0]) : null;
+if (evidence && existsSync(evidence)) throw Error('Evidence output must be a new file.');
+const unknown = args.find(arg => !arg.startsWith('--evidence=') && !['--serial', '--full', '--no-browser'].includes(arg));
+if (unknown) throw Error('Unknown test option ' + unknown + '. Supported options are --serial, --no-browser, --full and --evidence=NEW_FILE.');
 const tests = new URL('tests/', root);
 const checkout = existsSync(tests);
 const allTests = checkout ? readdirSync(tests, { recursive: true, withFileTypes: true })
@@ -33,6 +39,8 @@ if (noBrowser) {
   env.DEVAIAYE_TEST_NATIVE_EXTENSION='0';
 }
 delete env.QUALIFICATION_PLAN;
+delete env.QUALIFICATION_EVIDENCE;
+delete env.QUALIFICATION_BUILD;
 const targets = [...suites, 'tools/package-smoke.test.mjs'];
 // The adapter imports these cases. Attribute their test events to the source
 // without executing them twice, and compare the imported bytes with the ZIP.
@@ -111,6 +119,12 @@ if (full) {
   const { readPlan, checkRegistrations } = await import('./test-qualification.mjs');
   env.QUALIFICATION_PLAN = fileURLToPath(new URL('tests/qualification.json',root));
   const plan=readPlan(env.QUALIFICATION_PLAN);
+  if(evidence){
+    env.QUALIFICATION_EVIDENCE=evidence;
+    env.QUALIFICATION_BUILD=JSON.stringify({
+      version:receipt.version??null,commit:receipt.commit??null,planSha256:hashes.get('tests/qualification.json')
+    });
+  }
   const expectedFiles=[...targets,...imported];
   const mismatch=[...expectedFiles.filter(file=>!plan.has(file)),...[...plan.keys()].filter(file=>!expectedFiles.includes(file))];
   if(mismatch.length)throw Error('Required test inventory differs: '+JSON.stringify(mismatch));

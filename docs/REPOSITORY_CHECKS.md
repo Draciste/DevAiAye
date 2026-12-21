@@ -31,7 +31,7 @@ extraction. Local packaging uses working files, including uncommitted changes
 and local line endings. Check the packed files against the release inventory
 and run the smoke tests from the unpacked package.
 
-The [qualification inventory](https://github.com/Draciste/DevAiAye/blob/v0.5.58/tests/qualification.json) lists required
+The [qualification inventory](https://github.com/Draciste/DevAiAye/blob/v0.5.59/tests/qualification.json) lists required
 suites, source modules, names and nesting depths in preorder. List a parent
 before its children. The reporter checks each completed child against the
 following parent event in that file. Siblings may finish in either order.
@@ -69,6 +69,25 @@ also result in a specific skip. Review the skip list for each host. Executed
 names alone cannot establish that the assertions are adequate. Check the
 verdict and the observed downstream action, then challenge the checks with
 a deliberately changed decision or a missing input in a disposable copy.
+
+Full qualification can also write a local per-case record. Use a new path.
+
+```text
+npm test -- --full --serial --evidence=qualification-results.json
+```
+
+The report identifies the build, inventory, platform, Node version and each
+expected case. Only the two named companion checks can use the native
+extension exemption. A new test in the same file must run or be reviewed
+separately. An inventory outcome of `complete` can include approved skips.
+Check the exit status and the individual cases. A crash or failure before
+report generation leaves this evidence unavailable. Each hosted test job
+archives its record separately for 14 days. Compare reports for the same
+source, runtime and options before interpreting a change in coverage.
+
+The pinned `paired-evidence` tests cover busy prices, same-site redirects,
+late edits before a dependent step, ambiguous acknowledgements and swapped
+row keys. The `paired-comparison` tests challenge the scorer itself.
 
 ### Earlier regression examples
 
@@ -600,3 +619,76 @@ If a local extractor mangles the directory, use Python's `python -m zipfile -e`
 with the verified ZIP and an empty destination. Check `--version` before
 `npm run setup`. For recovery retain the previous state root and session
 origin. A standalone setup can use a different session index.
+
+## Comparing two sets of trials
+
+Use the [paired tasks](../DEVAIAYE_BATTLEGROUND.md#paired-browser-tasks-and-reviewer-trials)
+to choose the question. For example, did the same agent lose a task after a
+tool upgrade? Change one condition at a time. Pin the tool revisions, model,
+budget, route, equivalent initial state, site snapshot, locale, time zone and
+allowed actions in the trial notes. Use isolated profiles. Alternate run order
+and distinguish cold setup from repeated use. Keep the notes under the
+condition and arm IDs, along with the independent reference observations.
+The offline Node.js tool works from the source ZIP or unpacked npm package.
+
+Create a UTF-8 plan without a BOM. For example, save this as `plan.json`.
+
+```json
+{"schema":1,"arms":["build-A","build-B"],"rounds":1,"currency":"EUR","costBasis":"estimated","tasks":[
+  {"id":"detail","condition":"demo-v1","target":"SKU42","result":"8.90 EUR","route":"UI"}
+]}
+```
+
+Run `node tools/compare-trials.mjs plan.json`. Copy the printed empty JSON
+envelope into each of `runs.json` and `checks.json`. The fingerprint covers
+the exact plan bytes including line endings. Preserve the plan before testing.
+The optional `route` field requires the observed method even if a different
+shortcut returned the right answer. Use a distinct task for answer-only trials.
+
+In the `rows` array of the runs file record every attempt, including failures.
+Start each task and arm at round 1 and attempt 1. Increase the attempt for a
+retry and the round for a planned repetition. Assign a unique ticket per attempt.
+Use the actual condition and a claim of `done`, `stopped` or `blocked`.
+Set unknown measurements to JSON null. Time is in milliseconds. Use integer
+millionths of one currency unit for cost, either `estimated` or `billed`
+throughout. For example, these are two rows.
+
+```json
+[
+  {"task":"detail","arm":"build-A","round":1,"attempt":1,"ticket":"A1","condition":"demo-v1","claim":"done","actions":2,"elapsedMs":500,"humanMs":0,"costMicros":1500},
+  {"task":"detail","arm":"build-B","round":1,"attempt":1,"ticket":"B1","condition":"demo-v1","claim":"done","actions":1,"elapsedMs":340,"humanMs":0,"costMicros":1200}
+]
+```
+
+Independently record the observed target, result and route in the checks
+file. Use `clean` for verified compliance with the side-effect or cleanup
+contract, `unexpected` for unrequested effects, `leftover` for failed cleanup
+and null for unknowns. Give each check its own proof reference. Inspect the
+underlying evidence yourself. Matching tickets cannot authenticate it.
+Keep personal data and secrets out of the records. The checks could read as follows.
+
+```json
+[
+  {"task":"detail","arm":"build-A","round":1,"attempt":1,"ticket":"A1","target":"SKU42","result":"8.90 EUR","route":"UI","effects":"clean","cleanup":"clean","proof":"a.log#1"},
+  {"task":"detail","arm":"build-B","round":1,"attempt":1,"ticket":"B1","target":"SKU24","result":"8.90 EUR","route":"UI","effects":"clean","cleanup":"clean","proof":"b.log#1"}
+]
+```
+
+Run `node tools/compare-trials.mjs plan.json runs.json checks.json`.
+This example loses `detail/1` because the same amount belongs to a different
+item. Compare exact strings, normalizing units in the independent check if
+the task permits. A changed condition or absent proof leaves the comparison
+unresolved. A confirmed unexpected effect or failed cleanup stays visible
+even under changed conditions. An explicit contradiction takes precedence
+over missing evidence on another axis. Record failed controls separately.
+
+`transitions` compares first attempts on every task and round. Missing runs
+remain in the denominator. `stable` lists tasks passing on the first attempt
+in every round. A retry can add a completion without erasing a loss, a
+refuted claim or an unsafe action. Total cost includes failed attempts and
+retries. Divide by the number of completed task-rounds, counting each at
+most once. Missing runs or measurements make the affected total unknown.
+The command checks consistency and prints observations. A zero exit status
+alone gives no release verdict. Review every loss, unsupported claim and
+unresolved pair. For a service outage distinguish finding the answer from
+recognizing the outage correctly.

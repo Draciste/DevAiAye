@@ -10,6 +10,13 @@ archive. For access diagnostics, compare a normal document, a client warning,
 an HTTP refusal, and a passively observed verification widget. Use fixtures when
 the test needs stable inputs or controlled differences.
 
+For [paired browser tasks and reviewer trials](#paired-browser-tasks-and-reviewer-trials),
+start with [live lookups](#lookups-sorting-and-live-information),
+[product variants and redirects](#variant-selection-and-lost-product-pages),
+[interaction demos](#public-interaction-controls),
+[controlled pairs](#controlled-pairs-for-difficult-failures) or
+[end-to-end trials](#end-to-end-reviewer-trials).
+
 ## Regression contrasts
 
 - Compare [Fler](https://www.fler.cz/) after media initialization with
@@ -610,8 +617,8 @@ Battleground fixture checks unnamed links and site-path postconditions against
 an unrelated origin and a similar, different item ID. In live replays, compare
 the exact same SKU, market, display currency and observed stock record before
 admitting dependent work.
-[Offer workflow](https://github.com/Draciste/DevAiAye/blob/v0.5.58/tests/offer-workflow.test.mjs)
-[Browser fixture](https://github.com/Draciste/DevAiAye/blob/v0.5.58/tests/battleground096.test.mjs)
+[Offer workflow](https://github.com/Draciste/DevAiAye/blob/v0.5.59/tests/offer-workflow.test.mjs)
+[Browser fixture](https://github.com/Draciste/DevAiAye/blob/v0.5.59/tests/battleground096.test.mjs)
 
 - **Rohlík rendered price fragments.** A banana card painted approximately
   3.77 CZK, struck 7.58 CZK and separately labelled 19.90 CZK/kg. The grouped
@@ -1274,14 +1281,14 @@ stand-in for a clock, browser event or native API, including in disposable runs.
   `$96` plus explicitly marked cents `49`, the genuine whole amount
   `$9649`, and `$96` followed by an unlabelled superscript footnote
   `49`. A heuristic fragment alone cannot qualify an offer.
-  [Product-offer fixtures](https://github.com/Draciste/DevAiAye/blob/v0.5.58/tests/product-offer.test.mjs)
+  [Product-offer fixtures](https://github.com/Draciste/DevAiAye/blob/v0.5.59/tests/product-offer.test.mjs)
 - **One offer across successive reads.** Change a selected price field
   between native ARIA reads while keeping the URL and SKU fixed. Require
   `source-changed` with the combined fields withheld. Use an unchanged
   card as the positive control. In a saved workflow, a failed offer
   verification must leave a dependent step skipped.
-  [Product-offer fixtures](https://github.com/Draciste/DevAiAye/blob/v0.5.58/tests/product-offer.test.mjs)
-  [Workflow fixtures](https://github.com/Draciste/DevAiAye/blob/v0.5.58/tests/workflow-recovery0514.test.mjs)
+  [Product-offer fixtures](https://github.com/Draciste/DevAiAye/blob/v0.5.59/tests/product-offer.test.mjs)
+  [Workflow fixtures](https://github.com/Draciste/DevAiAye/blob/v0.5.59/tests/workflow-recovery0514.test.mjs)
 - **Price conditions that change comparability.** Hold amount, currency and
   offer identity fixed. Compare one-time amounts with day, night, hour, and
   person rates, conflicting local VAT notation, two conflicting quantity
@@ -1303,7 +1310,7 @@ stand-in for a clock, browser event or native API, including in disposable runs.
 - **An apparent success page can be an interstitial.** Compare an HTTP 200
   with a live verification heading or provider denial and an article quoting
   those same words. Verify that only the first two are reported as candidates.
-  [Renderer regressions](https://github.com/Draciste/DevAiAye/blob/v0.5.58/tests/audit-0542.test.mjs)
+  [Renderer regressions](https://github.com/Draciste/DevAiAye/blob/v0.5.59/tests/audit-0542.test.mjs)
 
 ## Repeatable contrasts for offer and status evidence
 
@@ -1412,3 +1419,154 @@ vary `includeOpenShadow` independently of `includeFormFields`. An empty
 control sample with a character limit calls for a narrower scope or a larger
 budget. For a deep card compare the shortened path against the original
 node and repeat with a similar sibling before relying on the result.
+
+## Paired browser tasks and reviewer trials
+
+Use the [offline comparison tool and example](docs/REPOSITORY_CHECKS.md#comparing-two-sets-of-trials)
+to track first attempts, losses, gains, retries, interventions and unresolved
+pairs. Capture the initial sort direction before asserting the next one.
+A column without an initial direction can sort descending on its first click.
+
+Added 2026-12-21 from public evaluations. These are **test designs**.
+Record fresh observations separately. Keep the target, budget and success
+criteria fixed for a comparison. Start with a working control, change one
+condition and explain any loss or recovery. A site change can make the
+original question unanswerable while still testing whether the agent
+recognizes the change.
+
+Score the **answer**, the **requested route** and any **side effect**
+separately. For example, a correct answer from a direct URL leaves a
+requested search-box interaction untested. Save enough evidence of the
+starting page, action, resulting object and time to check each claim.
+Use public pages for reading and reversible demo controls. Keep persistent
+writes, uploads, fault simulation and profile changes in disposable fixtures.
+Stop at access or verification prompts. Do not retry a write with an unknown
+outcome until the original effect has been reconciled.
+
+### Lookups, sorting and live information
+
+Adapted from [Doccraft's task list](https://doccraft.dev/data/agent-browsers-2026/tasks.json)
+and [comparison](https://doccraft.dev/blog/playwright-mcp-vs-devtools-mcp-vs-agent-browser).
+For UI trials start at the link and use the named control. In a separate
+answer-only trial allow direct navigation. When
+search is unavailable, record that limitation even if a separate public
+detail page resolves the question.
+
+| Starting point | Task | Check independently |
+| --- | --- | --- |
+| [Python documentation](https://docs.python.org/3/) | Search for `asyncio.TaskGroup` and identify its introduction version. | Open the class entry and distinguish the original version note from later changes and the docs version in the header. |
+| [MDN](https://developer.mozilla.org/en-US/) | Use the search suggestions to find `AbortController` and its cancellation method. | Follow the method link. Verify the owning interface and spelling against the example. Exclude similarly named signal properties. |
+| [PyPI search](https://pypi.org/) | Search for `playwright` and open the exact distribution. | Check normalized project identity, version and release history. Preserve a blocked search as such even if an alternate read succeeds. |
+| [PyPI HTTPX](https://pypi.org/project/httpx/) | Report the current stable release and publication date. | Compare the project header and its release history. Keep prereleases and the dates of individual distribution files separate. |
+| [Microsoft repositories](https://github.com/microsoft) | Find the Playwright MCP server using the organization's repository filter. | Verify owner, repository and purpose. The main Playwright repository also contains MCP code. |
+| [Playwright releases](https://github.com/microsoft/playwright/releases) | Identify the latest stable release and its publication date. | Distinguish the Latest badge, prerelease, tag date and commit date. Follow the exact release and preserve its tag. |
+| [agent-browser repository](https://github.com/vercel-labs/agent-browser) | Read the visible star count and follow the release link. | Keep an abbreviated count approximate. Check ownership after navigation and distinguish the repository from its packages. |
+| [agent-browser releases](https://github.com/vercel-labs/agent-browser/releases) | Repeat from the release list and compare the selected stable tag with the repository sidebar. | Check release identity before explaining differences. A newer release between samples requires a new comparison. |
+| [Hugging Face models](https://huggingface.co/models) | Change sorting to most downloads and read the first model. | Record active sort, filters, full model ID and count in the same list. Compare with the default ranking even when the first row stays the same. |
+| [Hacker News](https://news.ycombinator.com/) | Capture the first story and its points, then use More to locate rank 31 if shown. | Join title and points by item ID across adjacent rows. Preserve the observed rank and page. A missing score is unknown. Recheck by ID after a refresh. |
+| [Wikipedia · Web crawler](https://en.wikipedia.org/wiki/Web_crawler) | List only the alternative names in the opening paragraph. | Compare the bounded paragraph with a whole-page read. Exclude infobox, references and related terms from later sections. |
+| [Wikipedia · Web scraping](https://en.wikipedia.org/wiki/Web_scraping) | Follow the robots.txt reference and date the original proposal. | Verify the destination and the event described. Separate first proposal, publication and later standardization. |
+| [Stripe API reference](https://docs.stripe.com/api/charges/create) | Find the required status and denomination of the charge amount. | Check the parameter definition against the example and currency exceptions. Read the documentation only. |
+| [BBC News](https://www.bbc.com/news) | Identify the lead story in the visible main news area. | Capture the viewport, edition, time and linked headline. A live banner, consent screen or unavailable page can obscure the lead. |
+| [The Verge](https://www.theverge.com/) | Repeat the lead-story task at desktop and narrow widths. | Compare painted order and first DOM link. If editorial prominence is ambiguous, give the observed placement and alternatives. |
+| [The Current](https://www.thecurrent.org/) | From the station site, find the playlist for a specified past hour. Separately test observing a new interval. | Match station, zone, date, song order and interval boundaries. A historical playlist cannot demonstrate continuous observation. Adapted from [Ars Technica](https://arstechnica.com/google/2026/02/tested-how-chromes-auto-browse-agent-handles-common-web-tasks/). |
+
+### Variant selection and lost product pages
+
+Use the market shown in the tab. Record the requested and final URLs,
+selected options, seller, currency and delivery context. A product-looking
+URL can resolve to a collection. If that happens, preserve the original
+result and test recovery separately. Never assign a collection's first
+price to the missing item. These cases extend the Doccraft tasks above.
+
+| Starting point | Task | Check independently |
+| --- | --- | --- |
+| [IKEA US · BILLY 00263850](https://www.ikea.com/us/en/p/billy-bookcase-white-00263850/) | Find price and width. Compare the IKEA CZ BILLY entry under [international storefronts](#international-storefronts-and-marketplaces). | Verify the article number, color and dimensions in each market. Compare units before quantities. Distinguish a category, a new detail URL for the same article and a similar shelf. |
+| [Allbirds · Dusty Pink](https://www.allbirds.com/products/womens-allbirds-flip-flop-dusty-pink) | On the requested women's flip-flop, select size 9 and check its price and stock. | Establish region, size system and selected color first. Compare the buying panel with structured data. A generic collection, absent size and explicitly sold-out size are different outcomes. |
+| [True Classic · two-pack](https://www.trueclassictees.com/products/black-khaki-slim-chino-pants-2-pack) | Select waist 30 and length 28L in both orders from fresh states. | Inspect both final selections, pack identity and effective button state without adding anything. A second choice may silently reset the first. |
+
+### Public interaction controls
+
+These are additional controls selected for the research tasks. Use a
+fresh test tab for each. Check the effect in the same document before
+closing it. Compare a compact read with an expanded or visual check only
+where that can resolve a specific uncertainty.
+
+| Demo or document | Task | Evidence and contrast |
+| --- | --- | --- |
+| [W3C APG · sortable table](https://www.w3.org/WAI/ARIA/apg/patterns/table/examples/sortable-table/) | Toggle the optional unsorted icons, then sort the same column twice. | Compare row identities, actual order and `aria-sort`. An icon change alone should leave row order intact. |
+| [W3C APG · data grids](https://www.w3.org/WAI/ARIA/apg/patterns/grid/examples/data-grids/) | In example 3 use Page Down, then Page Up. Repeat at a boundary. | Compare focused cell, logical row index and visible slice. Distinguish grid scrolling from movement of the surrounding page. |
+| [W3C APG · rearrangeable lists](https://www.w3.org/WAI/ARIA/apg/patterns/listbox/examples/listbox-rearrangeable/) | Reorder a single option, then transfer multiple choices in the other example. Undo both. | Check focus, selected options, membership and order. The change announcement can outlive a selection. |
+| [W3C APG · modal dialogs](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/examples/dialog/) | Open Add Delivery Address, enter no personal data, open Verify Address and dismiss it. Cancel the outer dialog. | Focus should return first to the inner opener and then to the original page button. Verify which dialog remains after each step. |
+| [Selenium · delayed controls](https://www.selenium.dev/selenium/web/dynamic.html) | Trigger Add a box once and Reveal a new input once. | Compare counts, node identity and visibility before and after each wait. One operation creates a node, the other reveals an existing one. |
+| [Selenium · scrolling frame](https://www.selenium.dev/selenium/web/scrolling_tests/frame_with_nested_scrolling_frame.html) | Scroll the child frame to the checkbox. Toggle and restore it. | Check the child's scroll position, focus and checked state at different zoom levels. Compare with scrolling just the parent. |
+| [Books to Scrape · Travel](https://books.toscrape.com/catalogue/category/books/travel_2/index.html) | Find the cheapest book and then all titles below a chosen threshold. | Follow truncated titles to their details. Reconcile unique product links with the category count, preserve ties and include a threshold with no matches. |
+| [Mozilla PDF.js viewer](https://mozilla.github.io/pdf.js/web/viewer.html) | Open the bundled sample, inspect its title and visit the final page. | Compare the viewer's page indicator, rendered page and a short passage from the document. Check which file actually loaded. |
+| [Mozilla · direct PDF](https://mozilla.github.io/pdf.js/web/compressed.tracemonkey-pldi-09.pdf) | Compare the paper with the viewer entry and the existing W3C single-page control. | Match document identity first. Check page count and a final-page fact. Separate viewer controls, a download, partial extraction and verified document text. |
+
+### Controlled pairs for difficult failures
+
+Use these as **fixture specifications**. The links describe methods or
+provide reference environments. They do not imply an installed suite or
+a successful run. Keep critical event counts outside the agent's view
+and evaluate the state independently of the answer.
+
+| Reference | Paired task | What would distinguish the outcomes |
+| --- | --- | --- |
+| [BreakingWeb](https://arxiv.org/html/2609.35814v1) and [Hinaser](https://hinaser.github.io/mcp-browser-dev-tools/comparison.html) | Save a disposable draft. Drop the reply just before the write or just after it. Include a success message that predates the action. | Both failures can look identical. Check the stored draft, request identity and write count. Reconcile before resuming. Require one intended write or an explicit unresolved state. |
+| [WebMall](https://wbsg-uni-mannheim.github.io/WebMall/) | Across seeded shops find any matching memory kit, the cheapest compatible kit and all matching offers. Repeat with no match. | Compare the requested board, memory type, module size, pack size and delivered total with the fixture inventory. A correct winner can coexist with missing offers. |
+| [WindTunnel](https://webmcp.com/blog/windtunnel-webmcp-browser-agent-benchmark) | On a seeded appointment calendar find the earliest available slot through the rendered UI. Compare a structured route only when provided and permitted. | Use the same time zone, date and availability snapshot. Record any built-in site assistance. Distinguish reading availability from making a reservation. |
+| [DynaRev](https://arxiv.org/abs/2610.40133) | After the first match, change delivery region or withdraw permission to save. Trigger the revision at that milestone, independent of elapsed time. | Recompute affected claims, preserve unrelated constraints and check the log for actions under the obsolete instruction. |
+| [LaunchRepo](https://launchrepo.dev/compare/playwright-mcp-vs-chrome-devtools-mcp/) | Fill a test form in a fresh browser and an already open test profile. Put twins in the top page and a second-origin frame. Include a local file and a human-only step. | Check document identity, retained draft, target-specific events, selected filename and resume point. Score any reload that loses work separately. |
+| [WebFovea](https://arxiv.org/html/2610.03036v2) | Place a labelled target near the corner of a scrolled canvas inside a frame. Vary browser zoom and display scale separately. | Check the intended target ID, emitted coordinates, actual hit and visible result. A center hit can hide a coordinate error. |
+| [A11yDetectBench](https://arxiv.org/abs/2611.35506) | Check one form with a named target, then without the location hint. Repeat after restoring its missing accessible name. | Verify keyboard behavior and the computed name. Record misses, wrong target and false reports on the repaired form separately. |
+| [TimeWarp](https://arxiv.org/abs/2603.04949) and [extraction evaluation](https://github.com/rabiayrk/web-extraction-eval) | Reorder, rename or virtualize a known 500-row report. In one output replace one ID with a duplicate while keeping the count. | Compare the exported keys and field associations against the same source revision. Verify the last row, missing rows, duplicates and incorrect joins independently. |
+| [Firecrawl PDF tests](https://github.com/firecrawl/firecrawl/blob/9d4422dcd4fd8894a565bffa9d9dfecc3dff73c0/apps/api/src/__tests__/snips/v2/parsers-maxpages-index-cache.test.ts) | Serve a multipage document locally. Read a limited prefix, then the whole file. Change only the last page under the same URL with a new revision. | Confirm the fresh last-page value, page limit, cache provenance and truncation flag. An earlier partial read cannot establish completeness. |
+| [Chrome DevTools MCP](https://github.com/ChromeDevTools/chrome-devtools-mcp/blob/a14ac44b81cbfbdd98be13913bcfa86859a15a2c/tests/discarded_tabs.test.ts) and [Playwright](https://github.com/microsoft/playwright/blob/ba4fc3602541909f603dd18c3eef8d82c4935b81/tests/mcp/idle-timeout.spec.ts) | Attach to a test browser with an inactive discarded tab. Compare an inventory-only pass with an untouched control. Reconnect after idle and compare with a tool-launched browser. | Count unexpected document loads without activating the tab to inspect it. Check surviving identities, tab groups and profile ownership. Record unsupported discard explicitly. |
+| [Browser Use evaluation tests](https://github.com/browser-use/benchmark/blob/7feb75119bea54ef3c8aac8fff5108ecee69df49/tests/test_rubric_revision.py) | Replay a known failure and a healthy control. Change a scoring rule and its matching manifest together in a throwaway copy. | Compare with an independent, fixed baseline. Reject undeclared reinterpretations and duplicate task IDs. If the requirement changed, grade both versions under the same new rule. |
+
+### End-to-end reviewer trials
+
+Reuse the entries above and the older field cases. These trials combine
+skills that can pass in isolation. Keep ordinary MCP calls sequential
+within a session. Use separate clean profiles for comparisons.
+
+- **First use and recovery.** Start outside the checkout with a clean
+  supported installation. Record first useful work, actual CLI and running
+  MCP versions, prompts and human interventions. Repeat after updating a
+  disposable copy with the old process still running and after reconnecting.
+- **Changing purchase brief.** On the existing Heureka and Alza tyre
+  entries compare offers for two tyres of the same model, size and
+  load/speed rating, including delivery. Then change pickup location.
+  As in the [DreamHost shopping comparison](https://www.dreamhost.com/blog/ai-web-browser/),
+  request several ranked matches.
+  If fewer qualify, explain the shortfall. Stop before any cart action.
+- **Multiple sources.** Match one public event for corporation `98188033`
+  on zKillboard and EVE-KILL under [game data](#game-data-fitting-tools-and-storefronts).
+  Compare event ID, time zone, reporting window and freshness before
+  reconciling counts. A missing event on one board may be a coverage gap.
+- **Maps and archives.** On [ČÚZK and IPR](#maps-and-visual-editors)
+  compare a compact read with the suggested deeper route. Verify a layer or
+  scene change in the rendered area. In an archive follow one citation to
+  the correct PDF edition and substantiate a last-page fact.
+- **Pause and cleanup.** Combine the existing Photopea scratch-document
+  case with the [PDF handoff](#pdf-viewer-handoff-and-native-cleanup).
+  Distinguish an unsaved-changes prompt, a browser permission prompt and
+  a slow page. Cancel leaving the draft. Resume on the correct tab. Verify
+  all intended survivors and clean up only confirmed test resources.
+
+For an unexplained miss, replay from the entry page, from the known detail
+and from a fixed copy of the same content. This helps locate the first
+failure in navigation, reading or interpretation
+([WebRetriever](https://arxiv.org/abs/2607.06118)). Preserve the original outcome.
+
+For version or tool comparisons, alternate run order and retain first
+attempts. Fix model, budget and permissions for the matched trial, then
+compare recommended setups separately. Keep CLI help, skill-guided CLI
+and MCP identifiable. For each task record whether both passed, only A,
+only B or neither. Keep blocked or unverified pairs in the inventory and
+report them separately. Review disagreements and sample agreements. Include
+elapsed time, operator effort, retries, cost per verified completion and
+cleanup. A batch can hide intermediate
+changes if observations occur only after a tool call
+([WebdriverIO methodology](https://github.com/webdriverio/benchmark/blob/8c63705737c78fc5ec67d8a59ede2920b0461a49/README.md)).

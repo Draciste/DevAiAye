@@ -140,6 +140,21 @@
       "0 diagnostic event feedback reaches compact and full callers with original data preserved",
       "0 disposable Chrome distinguishes capture ancestors and page declarations without triggering effects"
     ],
+    "tests/paired-comparison.test.mjs": [
+      "0 equal totals still reveal lost and gained tasks, retries and divergent stability",
+      "0 missing observations, blocks, changed conditions and collateral effects do not disappear",
+      "0 the comparison rejects swapped, reused, ambiguous and nonconsecutive trial evidence",
+      "0 the packaged comparison CLI binds a plan to UTF-8 bytes and reports empty runs"
+    ],
+    "tests/paired-evidence.test.mjs": [
+      "0 a busy price cannot authorize a dependent read even with partial acceptance",
+      "0 revalidation protects the consumer after waiting on fresh and resumed workflows",
+      "0 a product destination and its public quote marker qualify independently",
+      "0 offer constraints reject ambiguous destinations and unbound identifiers before dispatch",
+      "0 identical missing acknowledgements can mask opposite save outcomes",
+      "0 a change on a transitive offer blocks the action before dispatch",
+      "0 export keys distinguish 500 correct rows from 500 rows with a substitution"
+    ],
     "tests/peer-evidence0527.test.mjs": [
       "0 tile evidence distinguishes nothing, partial coverage and a verified continuation"
     ],

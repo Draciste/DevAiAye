@@ -124,7 +124,16 @@ jobs:
           }
       - run: npm run setup
       - name: Test release with disposable Chrome
-        run: npm test -- --full --serial
+        id: qualification
+        run: npm test -- --full --serial --evidence=qualification-results.json
+      - name: Retain per-case results including platform exemptions
+        if: always() && (steps.qualification.outcome == 'success' || hashFiles('qualification-results.json') != '')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cases-${{ matrix.os }}-node-${{ matrix.node }}-${{ github.run_attempt }}
+          path: qualification-results.json
+          retention-days: 14
+          if-no-files-found: error
       - name: Verify the packaged CLI at the minimum Node.js version
         if: matrix.node == '22.19.0'
         shell: bash

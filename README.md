@@ -88,6 +88,9 @@ unresolved amounts as a reason to check the original offer. A quantity on
 a branch row may include reserved units. Check availability separately.
 Use `verifyOffer.expectedOrigin` when the destination matters. After a
 redirect, even a correctly parsed price may belong to a consent service.
+For same-site redirects, pin the approved product paths with
+`verifyOffer.expectedProductUrls`. Where available, bind the amount to a
+public quote ID and [recheck it before dependent work](docs/FIELD100.md).
 Check the quantity per pack separately from the order minimum and available
 stock. Keep named fractional units with the amount. Plain text can join
 superscript digits and make a price look a hundred times larger.

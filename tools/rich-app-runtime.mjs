@@ -182,7 +182,7 @@ export async function traverseVirtualRuntime(q){
    if(stop==='row-limit'||stop==='timeout')break;
    if(prior&&ids.size&&![...ids].some(id=>prior.has(id))){stop='window-gap';break;}
    if(!ids.size&&(prior||!end)){stop='empty-window-unverified';break;}
-   if(q.expectedCount!==undefined&&rows.length>=q.expectedCount){stop=rows.length===q.expectedCount?'expected-count':'count-exceeded';break;}
+   if(q.expectedCount!==undefined&&rows.length>=q.expectedCount&&(!q.requireScrollEnd||end||rows.length>q.expectedCount)){stop=rows.length===q.expectedCount?'expected-count':'count-exceeded';break;}
    if(end&&q.endSelector){endMarker=readMarker();if(endMarker.active===1&&q.expectedCount===undefined){stop='end-marker';break;}}
    // A tall row can occupy several viewports. When the expected tail is
    // missing, sample it once more within the original time and window limits.

@@ -104,6 +104,9 @@ test('real companion distinguishes Page loss from actual tab removal without clo
   assert.equal(tabWitness.state,'paired');
   const owned=ctx.pages().at(-1),id=tabWitness.nativeTabId;
   assert.equal(owned.url(),'about:blank');
+  // A distinct, unowned native tab has the same URL. Keep its exact ID.
+  const twin=await worker.evaluate(async()=> (await chrome.tabs.create({url:'about:blank',active:false})).id);
+  assert.notEqual(twin,id);
   const present=()=>worker.evaluate(async id=>!!await chrome.tabs.get(id).catch(()=>null),id);
   assert.ok(await present());
   // Simulate only the provider handoff. The tab, extension and readback are real.
@@ -115,6 +118,10 @@ test('real companion distinguishes Page loss from actual tab removal without clo
   assert.equal(outcome.groupState,'unverified');
   assert.equal(await present(),lost);
   if(lost){assert.equal(outcome.closeDispatch,'skipped');await owned.close();}
+  assert.equal(await worker.evaluate(async id=>(await chrome.tabs.get(id)).id,twin),twin);
+  await worker.evaluate(async id=>chrome.tabs.remove(id),twin);
+  const deadline=Date.now()+3000;
+  while(ctx.pages().length>1&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,25));
   assert.deepEqual(ctx.pages(),[control]);
  }
 });

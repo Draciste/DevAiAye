@@ -294,8 +294,13 @@ separately charged shipping can yield a product price with `shipping:
 
 For a pending workflow step that needs a fresh price after resuming, set
 `verifyOffer.resumePolicy` to `"revalidate"`. Resume checks the saved
-qualified price against a fresh observation. A change or loss of evidence
-returns `BATCH_OFFER_INVALIDATION_REQUIRED`. Use the original run and step
+qualified price against a fresh observation. With that policy the workflow
+also reads the offer again before each dependent read or action in fresh and
+resumed runs, including indirect dependencies after waits. Budget time for
+these extra reads. A changed or unresolved offer stops the dependent step
+with `BATCH_OFFER_INVALIDATION_REQUIRED`, either at resume or in the step
+error code. This check is a sample, not an atomic purchase guarantee.
+Reconcile the current offer and any prior action. Use the original run and step
 with explicit invalidation before continuing. The default `"historical"`
 retains the original snapshot for workflows that need it.
 For a selected amount without a printed currency, such as `99,-`, a field
@@ -569,6 +574,33 @@ final document, SKU, owner and variant independently. A consent page can
 have an offer of its own. A wrong origin blocks comparison. A legitimate
 redirect requires a new check of the destination. Never fill in missing
 price evidence from another card.
+
+For a detail page on a site that can redirect to a category, set
+`verifyOffer.expectedProductUrls` to an array of one to eight approved
+normalized HTTP(S) URLs with exact origin and path. Include a verified alias
+only when it identifies the same product. All entries must agree with
+`expectedOrigin` if supplied. Omit credentials, query and fragment. If a
+public query value selects the variant, pin it separately with
+`publicVariantQueryKey` and `verifyOffer.expectedPublicVariant`. Path matching
+alone cannot verify query or fragment navigation.
+
+When the public price node carries a documented quote ID, add a reference.
+For example, the following is a `verifyOffer` value for a selected offer.
+
+```json
+{"expected":{"sku":"A42"},"currencyCode":"EUR",
+ "expectedProductUrls":["https://shop.example/item/A42"],
+ "priceReference":{"attribute":"data-quote","expected":"Q42"},
+ "resumePolicy":"revalidate"}
+```
+
+All selected current-price nodes must have this exact public attribute
+value. A nearby label or an equal price is insufficient. Supply the reference
+from an independent record. Never supply secrets. A missing or conflicting
+marker blocks comparison. The field only records the match state. A selected
+price, required term or its enclosing element marked `aria-busy="true"`
+blocks verification during an update. Absence of the marker cannot prove
+freshness. Check stock, seller, variant and quote validity separately.
 
 A title, ARIA label or nearby condition can contradict the selected price.
 Read `verification.blockers` and the price roles before relying on a number.

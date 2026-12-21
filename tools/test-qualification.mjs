@@ -1,10 +1,18 @@
 import path from 'node:path';
-import { readFileSync, realpathSync } from 'node:fs';
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 
 const matrix = 'tests/offer-workflow.test.mjs';
 const maintenance = 'tools/update/maintenance-tests.mjs';
-export function readPlan(filename) {
+export function readPlan(filename,expectedHash) {
   const raw=readFileSync(filename,'utf8');
+  if(expectedHash && createHash('sha256').update(raw).digest('hex')!==expectedHash)
+    throw Error('Qualification inventory changed after ZIP comparison.');
+  const plan=parseUniqueJson(raw);
+  return inventoryFor(plan);
+}
+
+export function parseUniqueJson(raw) {
   const plan=JSON.parse(raw);
   // Syntax is already validated. Check object-local keys before using the
   // last-wins projection, including alternate JSON escapes of the same key.
@@ -18,6 +26,10 @@ export function readPlan(filename) {
       keys.add(key);
     }
   }
+  return plan;
+}
+
+function inventoryFor(plan) {
   const inventory=new Map();
   if(plan?.schema!==1 || Object.keys(plan).some(key=>!['schema','offers','files'].includes(key))||
       plan.offers!==undefined&&(!plan.offers||typeof plan.offers!=='object'||Array.isArray(plan.offers))||
@@ -159,7 +171,7 @@ export function checkRegistrations(file,source,parse){
 }
 
 function expectedSkip(file,name,reason){
-  if(file===maintenance){
+  if(file===maintenance&&reason===true){
     if(process.platform!=='win32'&&[
       'Windows exclusive handles on individual installed components produce separate native evidence',
       'Windows native share lock blocks pointer publication and a subsequent retry succeeds'
@@ -167,7 +179,11 @@ function expectedSkip(file,name,reason){
     return process.platform!=='win32'&&process.getuid?.()===0&&
       name==='a real directory write denial leaves the selected release usable';
   }
-  if(file==='tests/native-extension-lifecycle.test.mjs')return process.env.DEVAIAYE_TEST_NATIVE_EXTENSION!=='1';
+  if(file==='tests/native-extension-lifecycle.test.mjs')return reason===true&&
+    process.env.DEVAIAYE_TEST_NATIVE_EXTENSION!=='1'&&[
+      'native extension cleanup waits for disconnect and removes only its owned document',
+      'real companion distinguishes Page loss from actual tab removal without closing survivors'
+    ].includes(name);
   if(file==='tests/release086-artifacts-and-field.test.mjs')return process.platform==='win32'&&
     name==='leaf links are rejected without publishing a derived artifact'&&reason==='Windows file-symlink privilege unavailable';
   return file==='tests/release085-local-security.test.mjs'&&
@@ -185,8 +201,12 @@ export default async function* qualify(events) {
     return resolved.get(absolute);
   }
   if(process.env.QUALIFICATION_PLAN){
-    const pending=new Map(),issues=[];
-    for(const [file,remaining] of readPlan(process.env.QUALIFICATION_PLAN)){
+    const pending=new Map(),issues=[],tests=[];
+    // Only the top-level reporter owns this file, including when a test
+    // exercises the reporter recursively with a different fixture plan.
+    const output=!process.env.NODE_TEST_CONTEXT&&process.env.QUALIFICATION_EVIDENCE;
+    const source=output?JSON.parse(process.env.QUALIFICATION_BUILD):{};
+    for(const [file,remaining] of readPlan(process.env.QUALIFICATION_PLAN,source.planSha256)){
       const id=fileIdentity(file);
       if(pending.has(id))throw Error('Aliased qualification path '+file);
       // The inventory uses preorder. Node reports completed subtests first.
@@ -217,13 +237,21 @@ export default async function* qualify(events) {
         if(!row.children.has(data.nesting))row.children.set(data.nesting,[]);
         row.children.get(data.nesting).push(key);
       }
-      if(type!=='test:pass'||data.todo!==undefined||
-        (data.skip!==undefined&&!expectedSkip(row.file,data.name,data.skip)))
-        issues.push('Not passed: '+row.file+' '+key);
+      const state=type!=='test:pass'?'failed':data.todo!==undefined?'todo':data.skip===undefined?'passed':
+        expectedSkip(row.file,data.name,data.skip)?'expected-skip':'unexpected-skip';
+      if(output)tests.push({file:row.file,key,state});
+      if(!['passed','expected-skip'].includes(state))issues.push('Not passed: '+row.file+' '+key);
     }
     for(const row of pending.values())if(row.children.size)issues.push('Missing parent event in '+row.file);
     for(const {file,remaining} of pending.values())if(remaining.size)
       issues.push(file+' missing '+remaining.size+' '+JSON.stringify([...remaining].slice(0,5)));
+    if(output){
+      for(const {file,remaining} of pending.values())for(const key of remaining)tests.push({file,key,state:'missing'});
+      const report={schema:1,...source,node:process.version,platform:process.platform,arch:process.arch,
+        nativeRequested:process.env.DEVAIAYE_TEST_NATIVE_EXTENSION==='1',
+        outcome:issues.length?'incomplete':'complete',issueCount:issues.length,tests};
+      writeFileSync(output,JSON.stringify(report,null,2)+'\n',{flag:'wx',mode:0o600});
+    }
     if(issues.length){
       process.exitCode=1;
       yield 'Qualification lacks an executed passing test in: '+issues.slice(0,30).join('\n')+'\n';

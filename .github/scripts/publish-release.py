@@ -19,6 +19,7 @@ FULL_SUITE = (
     "Check the guide index against the extracted release",
     "Check release tag",
     "Test release with disposable Chrome",
+    "Retain per-case results including platform exemptions",
 )
 REQUIRED_PLATFORM_STEPS = {
     "test (ubuntu-24.04, 26)": FULL_SUITE,

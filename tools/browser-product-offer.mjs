@@ -30,8 +30,15 @@ export const productOfferSchema=typedObject({
   minimumStock:typedObject({kind:{enum:['branch-stock','seller-stock','supplier-stock']},units:{type:'integer',minimum:1,maximum:1000000000}},['kind','units']),
   currencyCode:{type:'string',pattern:'^[A-Z]{3}$'},
   expectedOrigin:{type:'string',minLength:8,maxLength:512,description:'Exact HTTP(S) origin expected after navigation, for example https://shop.example. A consent or login redirect cannot satisfy this check.'},
+  expectedProductUrls:{type:'array',minItems:1,maxItems:8,uniqueItems:true,
+   description:'Approved exact product destinations including origin and path. Use normalized HTTP(S) URLs without credentials, query or fragment. Pin variant query evidence separately.',
+   items:{type:'string',minLength:8,maxLength:2048}},
+  priceReference:{...typedObject({
+   attribute:{type:'string',pattern:'^data-[a-z0-9][a-z0-9_.-]{0,62}$'},
+   expected:{type:'string',minLength:1,maxLength:256,pattern:'\\S'}
+  },['attribute','expected']),description:'Verify a known public quote or variant identifier directly on every selected current price node. Exact string comparison. Never use private identifiers.'},
   expectedPublicVariant:{type:'string',minLength:1,maxLength:256,description:'Expected value of the explicitly selected public variant query key. It may differ from the displayed variant value.'},
-  resumePolicy:{enum:['historical','revalidate'],description:'Revalidate a completed price read before pending workflow dependents resume. Changed or unresolved evidence requires invalidating the earlier read.'},
+  resumePolicy:{enum:['historical','revalidate'],description:'Revalidate the price at resume and before each dependent workflow read or action, including after waits. Changed or unresolved evidence requires invalidating the earlier read.'},
   acceptQualifiedPrice:{type:'boolean',description:'Allow explicitly labelled price conditions when the expected price-condition or unit is corroborated.'}
  }),
  fields:{type:'array',minItems:1,maxItems:12,items:{...typedObject({
@@ -71,8 +78,18 @@ export function validateProductOffer(request){
   if(!parsed||!['https:','http:'].includes(parsed.protocol)||parsed.origin!==origin)
    throw Object.assign(Error('expectedOrigin must be an exact normalized HTTP(S) origin'),{code:'INVALID_ARGUMENT',dispatch:'not-attempted',effectUnknown:false});
  }
+ for(const value of request.verifyOffer?.expectedProductUrls??[]){
+  let url;
+  try{url=new URL(value);}catch{}
+  if(!url||!['https:','http:'].includes(url.protocol)||value!==url.origin+url.pathname||
+     origin!==undefined&&origin!==url.origin)
+   throw Object.assign(Error('expectedProductUrls requires exact normalized HTTP(S) origin and path consistent with expectedOrigin'),{code:'INVALID_ARGUMENT',dispatch:'not-attempted',effectUnknown:false});
+ }
  const stock=request.verifyOffer?.minimumStock;
  const expected=request.verifyOffer?.expected;
+ if([...Object.values(expected??{}),request.verifyOffer?.priceReference?.expected,request.verifyOffer?.expectedPublicVariant]
+    .some(value=>value!==undefined&&(!value.isWellFormed()||!value.replace(/[\s\p{Default_Ignorable_Code_Point}]/gu,''))))
+  throw Object.assign(Error('Expected offer evidence must contain a usable identifier or value'),{code:'INVALID_ARGUMENT',dispatch:'not-attempted',effectUnknown:false});
  if(stock&&(!request.stockRecordSelector||!expected?.['stock-source']||!expected.variant||stock.kind==='branch-stock'&&!expected.branch))
   throw Object.assign(Error('minimumStock requires stockRecordSelector, expected variant and stock-source, and the expected branch for branch stock'),{code:'INVALID_ARGUMENT',dispatch:'not-attempted',effectUnknown:false});
  return request;
@@ -279,6 +296,13 @@ function sampleOffer(request,inspectSource,paintRisk){
   const field=select(card.node,selector);
   if(!field.node)return {...descriptor,...field};
   descriptor.owner=ownerFor(field.node);
+  // A sibling spinner outside the selected evidence is not a readiness signal.
+  if(field.node.closest('[aria-busy="true" i]'))descriptor.updatePending=true;
+  const reference=request.verifyOffer?.priceReference;
+  if(kind==='current-price'&&reference){
+   const value=field.node.getAttribute(reference.attribute);
+   descriptor.referenceState=value===null?'missing':value===reference.expected?'matched':'conflict';
+  }
   if(['branch','branch-stock','stock-source','stock-variant','variant','fulfilment','pickup','seller-stock','supplier-stock'].includes(kind)){
    descriptor.stockRecord=stockRecordFor(field.node);
    if(kind==='branch-stock'){
@@ -781,7 +805,8 @@ function verifyMinimumStock(stock,fields,owners,expected){
  return {kind:'minimum-stock',stockKind:stock.kind,minimumUnits:stock.units,observedUnits,quantityBasis,variantBinding,...(conflict?{reason:'availability-count-conflict'}:{}),
   state:!amount||!recordVerified||variantBinding!=='matched'?'unverified':observedUnits>=stock.units?'matched':quantityBasis==='exact'?'insufficient':'unverified'};
 }
-function verifyOffer(request,fields,price,publicVariant,origin){
+function verifyOffer(request,fields,price,publicVariant,source){
+ const origin=source?.origin;
  const expected=request.expected??{};
  const checks=Object.entries(expected).map(([kind,value])=>{
   const observed=fields.filter(f=>f.kind===kind&&f.state==='observed').map(f=>label(f.selectedValue??f.text));
@@ -796,6 +821,21 @@ function verifyOffer(request,fields,price,publicVariant,origin){
   checks.push({kind:'document-origin',state});
   if(state!=='matched')blockers.push('document-origin-'+state);
  }
+ const needs=(kind,state)=>{
+  checks.push({kind,state});
+  if(state!=='matched')blockers.push(kind+'-'+state);
+ };
+ if(request.expectedProductUrls){
+  needs('product-url',!origin||!source?.url?'missing':request.expectedProductUrls.includes(source.url)?'matched':'conflict');
+ }
+ if(request.priceReference){
+  const current=fields.filter(f=>f.kind==='current-price');
+  needs('price-reference',current.some(f=>f.referenceState==='conflict')?'conflict':
+   current.length&&current.every(f=>f.referenceState==='matched')?'matched':'missing');
+ }
+ if(fields.some(f=>f.updatePending&&(f.kind==='current-price'||f.kind==='currency-code'||Object.hasOwn(expected,f.kind)||
+    request.minimumStock&&[...stockEvidenceKinds,'seller-stock','supplier-stock','variant','stock-variant'].includes(f.kind))))
+  blockers.push('offer-update-in-progress');
  if(request.expectedPublicVariant!==undefined){
   const state=publicVariant?.state!=='observed'?'missing':publicVariant.value===request.expectedPublicVariant?'matched':'conflict';
   checks.push({kind:'public-variant',state});
@@ -1008,7 +1048,7 @@ export const productOfferMethods={
    return [kind,{state:distinct.size===1&&!uncertain&&!ranges.length?'candidate-observed':distinct.size>1?'competing-candidates':ranges.length&&!distinct.size?'range-observed':'unresolved',
     values:[...distinct.values()].map(({amount,currency})=>({amount,currency})),...(ranges.length?{ranges}:{})}];
   }));
-  const verification=request.verifyOffer?verifyOffer(request.verifyOffer,fields,prices['current-price'],sample.publicVariant,sample.source?.origin):null;
+  const verification=request.verifyOffer?verifyOffer(request.verifyOffer,fields,prices['current-price'],sample.publicVariant,sample.source):null;
   const purchaseContext=fields.filter(field=>contextFields.includes(field.kind)||['currency-code','branch','branch-stock','delivery-charge'].includes(field.kind))
    .map(({kind,selector,state,text,stockRecord})=>({kind,selector,state,...(text!==undefined?{text}:{}),
     ...(stockRecord!==undefined?{stockRecord}:{}),basis:'selected-field'}));
@@ -1019,7 +1059,10 @@ export const productOfferMethods={
    options:{selector:'body',visibility:'css-visible',collectControls:false,urlMode:'path',maxNodes:500,maxChars:1500},
    reason:'If the card scope is unclear, inspect this bounded view of the current document before selecting another scope. Check separately for loading or a visible access marker.'}:
    {method:'browser.readProductOffer',tabId,reuseClaim:true,options:request,
-     reason:verification?.blockers.some(x=>x.startsWith('document-origin-'))?'Check the actual page origin and offer identity before comparing a price.':
+     reason:verification?.blockers.includes('offer-update-in-progress')?'The selected evidence is marked busy. Wait for the update to finish and recheck the same offer.':
+      verification?.blockers.some(x=>x.startsWith('product-url-'))?'Verify the final product page. A listing or redirect on the same origin is insufficient.':
+      verification?.blockers.some(x=>x.startsWith('price-reference-'))?'Verify that each current price carries the expected public quote reference. An unchanged amount cannot bind a new offer.':
+      verification?.blockers.some(x=>x.startsWith('document-origin-'))?'Check the actual page origin and offer identity before comparing a price.':
       fields.some(f=>f.numericConflict||f.generatedNumeric)?'Check visible digits and separators. Compare explicit price-parts and the accessible label before proceeding.':
       fields.some(field=>['ambiguous-unit','game-unit-observed','conflicting-unit-evidence'].includes(field.candidateState))?
      'Check the unit of this exact amount. Game balances are not fiat prices. Select a separate charge or confirm the actual currency and numeric locale.':

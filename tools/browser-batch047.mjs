@@ -221,9 +221,29 @@ export const batch047Methods={
    const sameOrigin=o.sourcePolicy==='same-origin',readinessSources=new Map();
    const readinessSteps=new Set(pre.plan.steps.filter(step=>readinessMethods.has(step.method)).map(step=>step.id));
    const readinessByStep=new Map();
+   const freshOffers=new Map(pre.plan.steps.filter(step=>step.method==='readProductOffer'&&
+    step.args?.verifyOffer?.resumePolicy==='revalidate').map(step=>[step.id,step.args]));
+   const offerDependencies=new Map(),qualifiedOffers=new Map();
+   const snapshot=offer=>offer?.verification?.comparable===true?JSON.stringify(comparableOfferSnapshot(offer)):null;
+   const checkPrice=async(id,signal)=>{
+    const saved=qualifiedOffers.get(id);
+    const current=saved&&await client.readProductOffer(tabId,freshOffers.get(id));
+    checkClaim();
+    if(signal?.aborted)throw fail('BATCH_CANCELLED','Cancelled while rechecking an offer');
+    if(!saved||saved!==snapshot(current))
+     throw fail('BATCH_OFFER_INVALIDATION_REQUIRED',`Offer step ${id} needs explicit batchInvalidate before use. Current and saved evidence do not agree.`);
+   };
    for(const step of pre.plan.steps){
     const inherited=(step.dependsOn??[]).flatMap(id=>readinessSteps.has(id)?[id]:readinessByStep.get(id)??[]);
     readinessByStep.set(step.id,[...new Set(inherited)]);
+    if(freshOffers.size){
+     const required=new Set();
+     for(const id of step.dependsOn??[]){
+      if(freshOffers.has(id))required.add(id);
+      for(const ancestor of offerDependencies.get(id)??[])required.add(ancestor);
+     }
+     offerDependencies.set(step.id,required);
+    }
    }
    const pinnedReadiness=(step,identity)=>{
     if(!sameOrigin||readinessMethods.has(step.method)&&step.args?.allowNavigation===true)return null;
@@ -247,12 +267,10 @@ export const batch047Methods={
     for(const [i,record] of state.steps.entries()){
      if(record.status!=='completed')continue;
      const args=pre.plan.steps[i].args??{};
-     if(record.method==='readProductOffer'&&args.verifyOffer?.resumePolicy==='revalidate'&&pendingDependencies.has(record.id)){
-      const saved=await readResult(record),current=await client.readProductOffer(tabId,args);
-      checkClaim();
-      if(saved?.verification?.comparable!==true||current.verification?.comparable!==true||
-          JSON.stringify(comparableOfferSnapshot(saved))!==JSON.stringify(comparableOfferSnapshot(current)))
-       throw fail('BATCH_OFFER_INVALIDATION_REQUIRED',`Offer step ${record.id} needs explicit batchInvalidate before use. Current and saved evidence do not agree.`);
+     if(freshOffers.has(record.id)&&pendingDependencies.has(record.id)){
+      const saved=await readResult(record);
+      qualifiedOffers.set(record.id,snapshot(saved?.partialAcceptance?saved.result:saved));
+      await checkPrice(record.id);
      }
      if(record.method==='waitForState'){
       const observation=await readResult(record);
@@ -310,6 +328,13 @@ export const batch047Methods={
      const interval=o.minIntervalMs??0;if(interval&&lastDispatch){const remaining=interval-(performance.now()-lastDispatch);if(remaining>0)await delay(remaining,undefined,{signal:ctx.signal});}
      checkClaim();if(ctx.signal.aborted)throw fail('BATCH_CANCELLED','Cancelled before method dispatch');
      const args={...(step.args??{})};if(o.adaptiveTiming&&args.timeoutMs===undefined&&['actOn','routineAction','fillForm','waitForState'].includes(step.method)){const suggestion=cache.suggestTimeout(k,{floorMs:Math.min(1000,step.timeoutMs??1000),ceilingMs:30000,maxMs:Math.min(30000,step.timeoutMs??30000)});if(suggestion.status==='estimated')args.timeoutMs=suggestion.ms;}if(step.kind==='action')args.id=ctx.operationId??('batch_'+hash([ctx.runId,step.id,ctx.attempt]).slice(0,40));
+     // Recheck after the precondition and throttle. A successful wait may itself
+     // have changed the offer. Keep the final source, focus and auth guards.
+     if(step.kind!=='wait')for(const id of offerDependencies.get(step.id)??[]){
+      checkClaim();
+      if(ctx.signal.aborted)throw fail('BATCH_CANCELLED','Cancelled before offer check');
+      await checkPrice(id,ctx.signal);
+     }
      if(step.kind==='action'){actionIdentity=await client.identity(tabId);if(boundSource(actionIdentity,tabId,o)!==pre.source)throw fail('BATCH_SOURCE_CHANGED','Source changed before action');if(o.auth&&(await client.sessionAuth(tabId,{selectors:o.auth.selectors})).state!==o.auth.expected)throw fail('BATCH_AUTH_CHANGED','Authentication changed before action');}
      if(step.kind==='read'){readIdentity=await client.identity(tabId);if(boundSource(readIdentity,tabId,o)!==pre.source)throw fail('BATCH_SOURCE_CHANGED','Source changed before read');}
      if(focusRequired)focusHandle=await client.acquireFocusLease(tabId,{ttlMs:Math.min(3600000,Math.max(1000,step.timeoutMs??60000))});
@@ -410,6 +435,7 @@ export const batch047Methods={
         ...(checkpointDetail?{sourceCheck:checkpointDetail}:{}),...(timedFailure?{timedFailure}:{}),...(state?{result:{kind:'site-adapter061',state}}:{})};
       }
       if(readiness&&sameOrigin&&(!gaps.length||accepted))readinessSources.set(step.id,readinessSampleIdentity(outcome));
+      if(freshOffers.has(step.id)&&(!gaps.length||accepted))qualifiedOffers.set(step.id,snapshot(outcome));
       if(!gaps.length)qualifiedRead();else breaker.abandon(route,admission.probe);
       if(gaps.length){
        const readRecovery=controlBudgetReceipt(step,outcome,tabId,readIdentity.document);
@@ -429,7 +455,7 @@ export const batch047Methods={
       else if(!cancelled&&sent&&['PROVIDER_CAPABILITY_UNAVAILABLE','CDP_UNAVAILABLE'].includes(e.code)){
        cache.putCapability(k,step.method,'unavailable');breaker.abandon(route,admission.probe);
       }else breaker.abandon(route,admission.probe);
-      const message=e.code==='BATCH_READINESS_INVALIDATION_REQUIRED'?e.message:'Batch method failed; inspect step journal and diagnostics';
+      const message=['BATCH_READINESS_INVALIDATION_REQUIRED','BATCH_OFFER_INVALIDATION_REQUIRED'].includes(e.code)?e.message:'Batch method failed; inspect step journal and diagnostics';
       const notAttempted=!actionReceipt&&(!sent||['not-attempted','not-dispatched'].includes(e.dispatch));
       const pauseActions=focusRequired&&!cancelled&&notAttempted&&e.effectUnknown!==true&&
        (['FOCUS_CHANGED','FOCUS_LEASE_STALE'].includes(e.code)||e.code==='BATCH_FORM_UNRESOLVED'&&e.formReason==='FOCUS_CHANGED');

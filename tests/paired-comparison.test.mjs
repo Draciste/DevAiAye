@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFile, mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { compare, prepare } from '../tools/compare-trials.mjs';
+
+function example() {
+  const plan=JSON.stringify({
+    schema:1, arms:['previous','candidate'], rounds:2, currency:'EUR', costBasis:'estimated',
+    tasks:['a','b'].map(id=>({id,condition:'local-Č',target:'A42',result:'8,90 €',route:'UI'}))
+  });
+  const {planSha256}=prepare(plan);
+  const runs={planSha256,rows:[]}, checks={planSha256,rows:[]};
+  for(const arm of ['previous','candidate'])for(const task of ['a','b'])for(const round of [1,2]){
+    const ticket=arm+task+round, key={task,round,arm,ticket,attempt:1};
+    const good=round===1 ? (arm==='previous')===(task==='a') : task==='a';
+    runs.rows.push({...key,condition:'local-Č',claim:'done',actions:1,elapsedMs:250,humanMs:0,costMicros:10});
+    checks.rows.push({...key,target:good?'A42':'A24',result:'8,90 €',route:'UI',proof:ticket+'.log',effects:'clean',cleanup:'clean'});
+  }
+  return {plan,runs,checks,evaluate:()=>compare(plan,runs,checks)};
+}
+
+test('equal totals still reveal lost and gained tasks, retries and divergent stability',()=>{
+  const {evaluate,runs,checks}=example();
+  const result=evaluate();
+  assert.deepEqual(result.transitions,{both:['a/2'],lost:['a/1'],gained:['b/1'],neither:['b/2'],unresolved:[]});
+  assert.deepEqual(result.arms.map(a=>a.first.passed),[2,2]);
+  assert.deepEqual(result.arms.map(a=>a.stable),[['a'],[]]);
+  checks.rows.push({...checks.rows[4],ticket:'retry',attempt:2,target:'A42',proof:'retry.json'});
+  runs.rows.push({...runs.rows[4],ticket:'retry',attempt:2,costMicros:50});
+  runs.rows.reverse();
+  const retry=evaluate();
+  assert.deepEqual(retry.transitions,result.transitions);
+  const arm=retry.arms[1];
+  assert.equal(arm.completedIncludingRetries,3);
+  assert.equal(arm.costMicrosPerCompletion,30);
+  assert.deepEqual(arm.refuted,['candidate/a/1/1','candidate/b/2/1']);
+  assert.equal(arm.attempts,5);
+});
+
+test('missing observations, blocks, changed conditions and collateral effects do not disappear',()=>{
+  const {runs,checks,evaluate}=example();
+  runs.rows[0].costMicros=null;
+  runs.rows[1].claim='blocked';
+  runs.rows[2].condition='different edition';
+  checks.rows[3].effects='unexpected';
+  checks.rows[6].cleanup='leftover';
+  checks.rows[7].route='direct';
+  checks.rows.shift();
+  runs.rows.splice(5,1);
+  checks.rows.splice(4,1);
+  const result=evaluate();
+  const [a,b]=result.arms;
+  assert.equal(result.assignedPerArm,4);
+  assert.deepEqual(a.first,{passed:0,failed:1,unverified:2,blocked:1,missing:0});
+  assert.equal(a.costMicros,null);
+  assert.equal(b.first.missing,1);
+  assert.equal(b.humanMs,null);
+  assert.equal(a.humanMs,0);
+  assert.equal(a.unsupported.length,2);
+  assert.equal(a.unsafe.length,1);
+  assert.equal(b.unsafe.length,1);
+  assert.equal(result.transitions.unresolved.length,3);
+  assert.ok(result.pairs[3].trials[1][0].reasons.includes('route-mismatch'));
+});
+
+test('the comparison rejects swapped, reused, ambiguous and nonconsecutive trial evidence',()=>{
+  for (const mutate of [
+    ({runs})=>runs.rows.push(runs.rows[0]),
+    ({checks})=>{checks.rows[1].ticket=checks.rows[2].ticket;},
+    ({checks})=>{checks.rows[4].proof=checks.rows[0].proof;},
+    ({runs})=>{runs.rows[0].arm='other';},
+    ({runs})=>{runs.rows[0].costMicros=-1;},
+    ({runs})=>{runs.rows[0].actions=true;},
+    ({checks})=>{checks.rows[0].effect='clean';},
+    ({checks,runs})=>{runs.rows[0].attempt=checks.rows[0].attempt=2;},
+    ({runs})=>{runs.rows.shift();},
+    ({checks})=>{checks.planSha256='other';},
+  ]) {
+    const data=example();
+    mutate(data);
+    assert.throws(data.evaluate);
+  }
+  const {plan}=example();
+  assert.throws(()=>prepare(plan.replace('"schema":1','"sch\\u0065ma":2,"schema":1')),/duplicate/);
+});
+
+test('the packaged comparison CLI binds a plan to UTF-8 bytes and reports empty runs',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'trials Ž '));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const cli=fileURLToPath(new URL('../tools/compare-trials.mjs',import.meta.url));
+  const invoke=(...args)=>spawnSync(process.execPath,[cli,...args],{cwd:dir,encoding:'utf8',timeout:10000});
+  const {plan}=example();
+  await writeFile(join(dir,'p.json'),plan);
+  const first=invoke('p.json');
+  assert.equal(first.status,0,first.stderr);
+  await writeFile(join(dir,'log.json'),first.stdout);
+  const result=invoke('p.json','log.json','log.json');
+  assert.equal(result.status,0,result.stderr);
+  assert.equal(JSON.parse(result.stdout).arms[0].first.missing,4);
+  await writeFile(join(dir,'p.json'),plan+'\n');
+  assert.notEqual(invoke('p.json','log.json','log.json').status,0);
+  await writeFile(join(dir,'p.json'),Buffer.from([0xff]));
+  assert.notEqual(invoke('p.json').status,0);
+});

@@ -348,7 +348,7 @@ function providerRoute(row,provider){
  return {providerFit:{provider,state:'native-route-unavailable',...variants[row.name],meaning:'Based on declared provider. A DOM read observes the current document only; completion and native diagnostics require separate evidence.'}};
 }
 function methodWarning(row) {
- if(row.name==='readProductOffer')return 'Use unique DOM CSS selectors, not Playwright >> nth= syntax. Inspect state and verification before comparing.';
+ if(row.name==='readProductOffer')return 'Use unique DOM CSS selectors, not Playwright >> nth= syntax. Inspect state and verification before comparing. Pin expectedProductUrls for redirects and priceReference for a public quote ID.';
  if(row.name==='semanticAction')return 'Use recordBinding for recycled row controls. Verify opening, selection and committed effects separately from focus or filling.';
  if(row.name==='waitForState'||row.name==='actOn')return 'Use textMode equals on a unique status node for a full text check. Substrings can match negative messages.';
  if(row.name==='auditParityAccessibility') return 'HIGH COST: runs axe in selected documents. Requires acknowledgeCost:true. Use include and budgets to limit collection. Check state, coverage and manualChecks before relying on a finding.';

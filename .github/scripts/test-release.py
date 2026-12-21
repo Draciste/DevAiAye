@@ -60,7 +60,8 @@ class PublisherTests(unittest.TestCase):
                                              "Verify the packaged CLI at the minimum Node.js version")),
         ]
         self.platform_jobs = [job(index, name, ("Verify the installed archive inventory", "Test release identity and changed files",
-                                                     "Check the guide index against the extracted release", "Check release tag", *steps))
+                                                     "Check the guide index against the extracted release", "Check release tag", *steps,
+                                                     "Retain per-case results including platform exemptions"))
                               for index, (name, steps) in enumerate(required, 1)]
         self.jobs = {1: self.platform_jobs, 2: [self.job]}
         routes = {"commits/" + self.tag: {"sha": self.sha}, "actions/workflows/portability.yml": {"id": 42},

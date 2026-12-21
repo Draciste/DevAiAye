@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { copyFile, readFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -100,9 +100,18 @@ test('test runner distinguishes package smoke, incomplete source and required fu
     assert.equal(drift.output.includes('Equivalent after CRLF'), text === 'Příliš 🐉\r\n');
   }
   await writeFile(doc, readme);
-  const complete = invoke('--full', '--serial');
+  const target = 'coverage žluťoučký.json';
+  assert.notEqual(invoke('--evidence='+target).status, 0);
+  const complete = invoke('--full', '--serial', '--evidence='+target);
   assert.equal(complete.status, 0, complete.output);
   assert.match(complete.output, /nested checkout case/);
+  const recorded=JSON.parse(await readFile(path.join(dir,target),'utf8'));
+  assert.equal(recorded.outcome,'complete');
+  assert.equal(recorded.planSha256,files['tests/qualification.json']);
+  assert.deepEqual(recorded.tests.map(row=>row.file).sort(),Object.keys(JSON.parse(plan).files).sort());
+  assert.ok(recorded.tests.every(row=>row.state==='passed'));
+  assert.notEqual(invoke('--full','--evidence='+target).status,0);
+  assert.deepEqual(JSON.parse(await readFile(path.join(dir,target),'utf8')),recorded);
   env.NODE_OPTIONS = '--test-name-pattern=never_in_fixture';
   env.FIXTURE_FAIL = '1';
   const filtered = invoke('--full', '--serial');
@@ -112,8 +121,11 @@ test('test runner distinguishes package smoke, incomplete source and required fu
   assert.equal(invoke('--full', '--serial').status, 0);
   delete env.NODE_OPTIONS;
   env.FIXTURE_SKIP = '1';
-  const skipped = invoke('--full', '--serial');
+  const skipped = invoke('--full', '--serial', '--evidence=skipped.json');
   assert.notEqual(skipped.status, 0);
+  const partial=JSON.parse(await readFile(path.join(dir,'skipped.json'),'utf8'));
+  assert.equal(partial.outcome,'incomplete');
+  assert.equal(partial.tests.find(row=>row.file==='tests/fixture.test.mjs').state,'unexpected-skip');
   assert.match(skipped.output, /Qualification lacks an executed passing test.*fixture\.test\.mjs/);
   const reporter = pathToFileURL(path.join(tools,'test-qualification.mjs')).href;
   const mixed = path.join(dir,'tests','mixed.test.mjs');
@@ -226,4 +238,22 @@ test('full reporter requires exact, unique completed cases and excludes file sum
   const second={...parent,name:'second'},sibling={...child,name:'sibling'};
   assert.equal(await check([sibling,second,child,parent]),'');
   assert.match(await check([child,second,sibling,parent]),/Wrong parent/);
+  const native='tests/native-extension-lifecycle.test.mjs';
+  const skip=async (name,reason)=>{
+    await writeFile(filename,JSON.stringify({schema:1,files:{[native]:['0 '+name]}}));
+    return check([{...parent,name,file:native,skip:reason}]);
+  };
+  const enabled=process.env.DEVAIAYE_TEST_NATIVE_EXTENSION;
+  try {
+    process.env.DEVAIAYE_TEST_NATIVE_EXTENSION='0';
+    assert.match(await skip('new critical case',true),/Not passed/);
+    const known='real companion distinguishes Page loss from actual tab removal without closing survivors';
+    assert.match(await skip(known,'unrelated skip'),/Not passed/);
+    assert.equal(await skip(known,true),'');
+    process.env.DEVAIAYE_TEST_NATIVE_EXTENSION='1';
+    assert.match(await skip(known,true),/Not passed/);
+  } finally {
+    if(enabled===undefined)delete process.env.DEVAIAYE_TEST_NATIVE_EXTENSION;
+    else process.env.DEVAIAYE_TEST_NATIVE_EXTENSION=enabled;
+  }
 });

@@ -360,7 +360,18 @@ complete server list.
 
 ## Bounding a virtual list
 
-Use `expectedCount` and a stable version when available. Position can
+Use `expectedCount` and a stable version when available. If you also have
+an independent export, supply `expectedIds` with up to 2,000 distinct
+nonblank row IDs of at most 256 characters each and 64 KiB in total.
+Use an empty array for an independently known empty set. These exact strings
+stay on the host. Their count must agree with any explicit `expectedCount`
+and fit `maxRows`. This mode checks through the scroll end even if the
+count has already been reached. Inspect `keyCheck` for matched, missing and
+unexpected counts. A partial traversal cannot establish that unseen rows
+are absent. A matching set establishes neither order nor the values bound
+to each key. Check these separately against the export.
+
+Position can
 advance through repeated IDs. The reader can sample a short tail again once
 if the known count is missing. Both the time and window limits still apply.
 Check `complete`, the ID list, `windowLog`, `stop` and `restoration`. A marker
