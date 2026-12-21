@@ -49,7 +49,7 @@ function limits(options={},operation) {
  const evidence=detail==='evidence';
  if(options.scopeMode!==undefined&&(operation!=='controls'||!['unique','first','all'].includes(options.scopeMode)||
     options.selector===undefined||selectorPath||options.scopeMode==='all'&&options.includeClosedShadow))
-  throw fail('INVALID_SCOPE_MODE','Use an explicit selector. all cannot include closed shadow roots.');
+  throw fail('INVALID_SCOPE_MODE','Use an explicit selector. all cannot include closed shadow roots. scopeMode is unique, first or all for controlCandidates only. For extractSubtree choose one scope.');
  return {...(operation==='controls'?{scopeMode:options.scopeMode??(selectorPath?'path':options.selector===undefined?'document':'unique')}:{}),selector:selectorPath?null:selector(options.selector??'body','selector'),rowSelector,fields,stableKey:options.stableKey??null,
   ...(evidence?{detail,controlSelector:selector(options.controlSelector,'controlSelector',true),visibleOnly:options.visibleOnly===true,
    includeVisualCandidates:options.includeVisualCandidates===true,...(region?{viewportRegion:{...region}}:{}),...(selectorPath?{selectorPath:[...selectorPath]}:{})}:{}),
@@ -120,7 +120,7 @@ async function collect(client,tabId,options,operation){
   const selectedScope=req.selectorPath?{selectorPath:req.selectorPath}:{selector:req.selector};
   const evidenceDetail=req.detail==='evidence'?{detail:req.detail,controlSelector:req.controlSelector}:{};
   if(lookup.error||lookup.reason){await end(client,tabId,scope);return {kind:operation==='controls'?'control-candidates':'subtree-extraction',source:publicSource(tabId,scope),...(req.detail==='evidence'?{...selectedScope,...evidenceDetail}:{}),state:lookup.error==='selector_not_found'?'unavailable':'partial',error:lookup.error||lookup.reason,
-   ...(lookup.error?{code:lookup.error.toUpperCase(),next:lookup.error==='scope_ambiguous'?'Narrow the selector or explicitly choose scopeMode first or all.':'Check native CSS grammar, selector scope and read budgets.'}:{}),subtrees:[],coverage:{scopeSelection:lookup.scopeSelection,completeWithinCollectedRepresentation:false,maxRows:req.maxRows,returnedRows:0,visited,chars,truncated:true,endReason:lookup.reason||lookup.error,closedShadow:closed},limitations};}
+   ...(lookup.error?{code:lookup.error.toUpperCase(),next:lookup.error==='scope_ambiguous'?'Narrow the selector or explicitly choose scopeMode first or all.':'Check native CSS grammar, selector scope and read budgets.'}:{}),subtrees:[],coverage:{tree:{openShadow:req.includeOpenShadow,closedShadowRequested:req.includeClosedShadow,selectorDialect:'bounded-css'},scopeSelection:lookup.scopeSelection,completeWithinCollectedRepresentation:false,maxRows:req.maxRows,returnedRows:0,visited,chars,truncated:true,endReason:lookup.reason||lookup.error,closedShadow:closed},limitations};}
   const selected=await call(wrapper,'function(){return this.root;}',[],false),objectId=selected.result?.objectId;
   if(selected.exceptionDetails||!objectId)throw fail('SUBTREE_UNAVAILABLE','Selected subtree object unavailable');
   const read=async(id,shadow)=>{
@@ -150,7 +150,7 @@ async function collect(client,tabId,options,operation){
   await end(client,tabId,scope);
   const truncated=results.some(r=>r.coverage.truncated)||visited>=req.maxNodes||chars>=req.maxChars||sourceMs>=req.maxMs||req.includeClosedShadow&&['partial','unavailable'].includes(closed.state);
   const out={kind:operation==='controls'?'control-candidates':'subtree-extraction',source:publicSource(tabId,scope),...selectedScope,...evidenceDetail,state:truncated?'partial':'available',subtrees:results,
-   coverage:{scopeSelection:req.scopeMode==='all'?results[0]?.coverage?.scopeSelection:lookup.scopeSelection,maxRows:req.maxRows,returnedRows,visited,chars,sourceMs,sourceBytes,truncated,closedShadow:closed,completeWithinCollectedRepresentation:!truncated,completeWithinSelectedSource:false,wholeDocumentComplete:false,atomic:false,omissions:['child-frame contents: collect each explicit frame separately','nested closed roots','unobserved virtual rows','rendered slot/composed-tree reconstruction']},limitations};
+   coverage:{tree:{openShadow:req.includeOpenShadow,closedShadowRequested:req.includeClosedShadow,selectorDialect:'bounded-css'},scopeSelection:req.scopeMode==='all'?results[0]?.coverage?.scopeSelection:lookup.scopeSelection,maxRows:req.maxRows,returnedRows,visited,chars,sourceMs,sourceBytes,truncated,closedShadow:closed,completeWithinCollectedRepresentation:!truncated,completeWithinSelectedSource:false,wholeDocumentComplete:false,atomic:false,omissions:['child-frame contents: collect each explicit frame separately','nested closed roots','unobserved virtual rows','rendered slot/composed-tree reconstruction']},limitations};
   // A final envelope cap is separate from each source-bounded subread. Never
   // transport an oversized aggregate and call it complete.
   while(Buffer.byteLength(JSON.stringify(out))>req.maxBytes&&out.subtrees.length){const omitted=out.subtrees.pop();out.coverage.returnedRows-=(omitted.rows||omitted.controls||[]).length;out.state='partial';out.coverage.truncated=true;out.coverage.completeWithinCollectedRepresentation=false;out.coverage.endReason='maxBytes';}
@@ -183,7 +183,7 @@ async function collectScopedControls(client,tabId,options,binding){
   parentFrameId:null,loaderId:null,document:read.before.document,...projectResourceURL(read.before.url),provider:'playwright-extension-pages'},
   ...scope,...(req.detail==='evidence'?{detail:req.detail,controlSelector:req.controlSelector}:{}),state,
   ...(part.error?{error:part.error,code:part.error.toUpperCase(),next:part.error==='scope_ambiguous'?'Narrow the selector or explicitly choose scopeMode first or all.':'Check native CSS grammar, selector scope and read budgets.'}:{}),subtrees:Array.isArray(part.controls)?[{shadow:{type:'selected',hostPath:req.selectorPath??req.selector},state,...part}]:[],
-  coverage:{scopeSelection:part.coverage.scopeSelection,maxRows:req.maxRows,returnedRows:part.controls?.length??0,visited:part.coverage.visited,chars:part.coverage.chars,sourceMs:part.coverage.elapsedMs??null,truncated:part.coverage.truncated,
+  coverage:{tree:{openShadow:req.includeOpenShadow,closedShadowRequested:req.includeClosedShadow,selectorDialect:'bounded-css'},scopeSelection:part.coverage.scopeSelection,maxRows:req.maxRows,returnedRows:part.controls?.length??0,visited:part.coverage.visited,chars:part.coverage.chars,sourceMs:part.coverage.elapsedMs??null,truncated:part.coverage.truncated,
    ...(part.coverage.viewportRegion?{viewportRegion:part.coverage.viewportRegion}:{}),
    endReason:part.coverage.endReason,completeWithinCollectedRepresentation:state==='available',completeWithinSelectedSource:false,
    wholeDocumentComplete:false,atomic:false,closedShadow:{requested:false,state:'excluded'},omissions:['child-frame contents','closed shadow roots','unobserved virtual rows','composed slot reconstruction']},

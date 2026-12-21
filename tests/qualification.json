@@ -204,6 +204,7 @@
     "tests/release085-media.test.mjs": [
       "0 HLS program date times distinguish timeline evidence from resource completeness",
       "0 DASH projects shared declarations once per adaptation and honors explicit fields",
+      "0 HLS capture deadline preserves the observed terminal playlist independently of segment timing",
       "0 live refresh distinguishes an initial observation from later polls",
       "0 HLS effective version and singleton checks preserve declared dependencies through every consumer",
       "0 streaming roles distinguish image, document, unknown bytes and initialization or index evidence",
@@ -325,6 +326,25 @@
       "0 open component advice covers mixed content and validates a main body suggestion",
       "0 short same-origin replies can share a bridge call while explicit ceilings survive",
       "0 semantic click preserves provider interception separately from subsequent target geometry"
+    ],
+    "tests/repair-0557.test.mjs": [
+      "0 guard the current stroke and the caret across focus changes including insertText",
+      "0 disabled select has no dispatch while a first legend and a brief lock can succeed",
+      "0 virtual end and rows share a paint check and retain a separate DOM mode",
+      "0 painted digits, stock qualifiers and secondary totals gate the actual downstream call",
+      "0 named minor units keep their currency and whole phrase or block comparison",
+      "0 split prices accept fractional padding without releasing contradictory labels",
+      "0 literal waiting and rendered equality differ without replaying a click",
+      "0 serialized paint checks agree across consumer boundaries and CSS widths",
+      "0 control visibility excludes empty shapes and respects boxless parents",
+      "0 semantic input rejects wrong scope and limit with an actionable diagnostic",
+      "0 catalogue routes user intents without treating a guess as a direct match",
+      "0 UTF-16 recovery retains the same handle through paging and release",
+      "0 freshness requires a real UTC calendar date and includes the exact age threshold",
+      "0 a provider Page gone before dispatch establishes no native closure or causality",
+      "0 resumed offers recheck paint and stock before the dependent read",
+      "0 scroll position advances over repeated IDs and the tail gets one bounded recheck",
+      "0 readiness and a targeted read can disagree without proving absence"
     ],
     "tests/screenshot-publication.test.mjs": [
       "0 captureVisual leaves the final path absent during successful and refused captures",

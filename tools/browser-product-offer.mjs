@@ -100,9 +100,18 @@ function sampleOffer(request,inspectSource){
    ![html,getComputedStyle(n)].some(css=>/\b(?:paint|layout|strict|content|size|inline-size)\b/.test(css.contain));
  };
  const paintClip=s=>/\b(?:paint|strict|content)\b/.test(s.contain);
- const obscured=s=>s.display!=='contents'&&(/opacity\(0(?:\.0+)?%?\)/u.test(s.filter)||
-  s.maskImage&&s.maskImage!=='none'&&!(s.maskMode!=='luminance'&&s.maskSize==='auto'&&
-   s.maskRepeat==='repeat'&&/^linear-gradient\(rgb\(\d+, \d+, \d+\), rgb\(\d+, \d+, \d+\)\)$/u.test(s.maskImage)));
+ // Standalone page functions cannot capture imports. Parity is checked by repair-0557.
+ const obscured=s=>{
+  if(s.display==='contents')return false;
+  if(/opacity\(0(?:\.0+)?%?\)/u.test(s.filter))return true;
+  if(!s.maskImage||s.maskImage==='none')return false;
+  // Accept only full-size, opaque alpha layers with additive compositing.
+  const every=(val,pattern)=>!val||val.split(',').every(t=>pattern.test(t.trim()));
+  const layers=s.maskImage.replace(/rgb\(\d+, \d+, \d+\)/gu,'opaque');
+  return !every(s.maskMode,/^(alpha|match-source)$/u)||!every(s.maskSize,/^auto$/u)||
+   !every(s.maskRepeat,/^repeat$/u)||!every(s.maskComposite,/^add$/u)||
+   !/^linear-gradient\(opaque(?:, opaque)+\)(?:, linear-gradient\(opaque(?:, opaque)+\))*$/u.test(layers);
+ };
  const visibilityOptions={opacityProperty:true,visibilityProperty:true};
  function visible(node){
   if(node.checkVisibility)return node.checkVisibility(visibilityOptions);
@@ -287,12 +296,21 @@ function sampleOffer(request,inspectSource){
     const normalized=raw.slice(0,4096).normalize('NFKC').replace(/[\u00ad\p{Default_Ignorable_Code_Point}]/gu,'').replace(/\s+/gu,' ');
     const source=normalized.replace(/(?<![\p{L}\p{N}.,])(?<!\p{N} )(?:not (?:a )?supplier|(?:nikoli|není) u dodavatele|no reservations|not reserved|bez rezervac[íe]|lze rezervovat|0 (?:ks )?rezervováno|rezervováno 0(?: ks)?)(?![\p{L}\p{N}.,])/giu,'');
     descriptor.stockContext=source.replace(/\s+/gu,' ').trim();
-    const negative=/(?<!\p{L})(?:keine? bestände|kein bestand|není k dispozici|nen[ií] (?:skladem|na skladě|dostupn\p{L}*)|nelze vyzvednout|prodej pozastaven|vše prodáno|na cestě|na (?:externím|centrálním) skladu|očekáváme|naskladníme|pouze k doručení|kusy jsou blokované|not (?:in stock|available|for sale)|on backorder|pre[- ]order only|out-of-stock|sold-out|coming soon|all units allocated|nicht (?:lieferbar|auf lager|vorrätig)|na zamówienie|brak towaru|nie je (?:skladom|k dispozícii)|en rupture|indisponible)(?![\p{L}\p{N}])/iu;
+    const negative=/(?<!\p{L})(?:available (?:from|tomorrow|soon|next|on)|(?:skladem|skladom|dostupn\p{L}*|k odběru) (?:od|zítra|zajtra|po objednání)|verfügbar ab|disponible demain|keine? bestände|kein bestand|není k dispozici|nen[ií] (?:skladem|na skladě|dostupn\p{L}*)|nelze vyzvednout|prodej pozastaven|vše prodáno|na cestě|na (?:externím|centrálním) skladu|očekáváme|naskladníme|pouze k doručení|kusy jsou blokované|not (?:in stock|available|for sale)|on backorder|pre[- ]order only|out-of-stock|sold-out|coming soon|all units allocated|nicht (?:lieferbar|auf lager|vorrätig)|na zamówienie|brak towaru|nie je (?:skladom|k dispozícii)|en rupture|indisponible)(?![\p{L}\p{N}])/iu;
     // Compare explicit availability evidence only within this offer's record.
     // Avoid joining the last word of a label with the first number of another.
+    const struck=struckDescendants(field.node);
+    if(struck.state==='unavailable')descriptor.stockSourceHint='incomplete';
+    else if(struck.text.length)descriptor.stockSourceHint='availability-conflict';
+    for(let n=field.node;n;n=n.parentElement){
+     if(n.matches('s,del,strike')||getComputedStyle(n).textDecorationLine.includes('line-through')){
+      descriptor.stockSourceHint='availability-conflict';break;
+     }
+    }
     const counts=new Set();
     for(const part of parts.filter(Boolean)){
      const text=part.slice(0,4096).normalize('NFKC').replace(/\p{Default_Ignorable_Code_Point}/gu,'').replace(/\s+/gu,' ');
+     for(const m of text.matchAll(/(?=(?<![\p{L}\p{N}.,])(\p{Nd}+)\s+(?:(?:ks|kusy?|kusů|items?|units?|pcs?)\s+)?(?:(?:ihned|hned|immediately|currently|now)\s+)?(?:available|k odběru|k vyzvednutí|pro vás|k dispozici|voln[áéýí]|verfügbar|dostępne)(?!\p{L})|(?<!\p{L})(?:voln[áéýí]|volných|dostupn[áéýí]) (?:kusy|kusů|ks)\s*:?\s*(\p{Nd}+)(?![\p{Nd}.,]))/giu))counts.add(m[1]??m[2]);
      // A shared marker can end one count and start another ("4 ks available 0").
      for(const match of text.matchAll(/(?=(?<!\p{L})(?:dostupných kusů|dostupné množství|k (?:osobnímu )?(?:odběru|vyzvednutí)|na vyzdvihnutie|en stock|abholbereit|do odbioru|ready for pickup)\s*[:：]?\s*(\p{Nd}+)(?![\p{Nd}.,])|(?<![\p{L}\p{N}.,])(\p{Nd}+)\s*(?:ks|kusy?|kusů|szt\.?|stück|pcs?|units?|pièces?)\s+(?:připraven[oyéá]?\s+)?(?:k (?:osobnímu )?(?:odběru|vyzvednutí)|na vyzdvihnutie|do odbioru|ready for pickup|abholbereit)(?!\p{L}))/giu))counts.add(match[1]??match[2]);
       for(const match of text.matchAll(/(?=(?<!\p{L})(?:k dispozici|k dispozícii|voln[áéýí]|volných|dostupn[áéýí]|dostupných|zbývá|zostáva|available(?: for pickup)?|in stock|na prodejně|ihned k odběru|frei verfügbar|verfügbar|dostępne|skladem|skladom|disponibles?)\s*[:：]?\s*(\p{Nd}+)(?![\p{Nd}.,])(?:\s*(?:ks|kusy?|kusů|szt|stück|pcs?|units?|pièces?))?(?=$|[\s.,;:)])|(?<![\p{L}\p{N}.,])(\p{Nd}+)\s*(?:ks|kusy?|kusů|szt\.?|stück|pcs?|units?|pièces?)\s+(?:voln\p{L}*|dostupn\p{L}*|k dispozici|available|(?:frei )?verfügbar|dostępne|disponibles?)(?!\p{L}))/giu))counts.add(match[1]??match[2]);
@@ -325,6 +343,20 @@ function sampleOffer(request,inspectSource){
      if(source!=='price-parts'&&previousDigits&&/^\p{Nd}{1,2}(?!\p{Nd})/u.test(text.data)&&!annotated)descriptor.numericConflict=true;
      previousDigits=/\p{Nd}$/u.test(text.data);
      if(!/[\p{Nd}.,]/u.test(text.data))continue;
+     const ink=getComputedStyle(text.parentElement);
+     const range=document.createRange();range.selectNodeContents(text);
+     const boxes=Array.from(range.getClientRects());
+     if(!boxes.length||/^(?:rgba\(.*,\s*0\)|transparent)$/iu.test(ink.webkitTextFillColor||ink.color))descriptor.visualClip='numeric-path';
+     for(let el=text.parentElement;el;el=el.parentElement){
+      if(el===document.documentElement)break;
+      const css=getComputedStyle(el);
+      if(css.display==='contents'||css.display==='inline'||viewportOverflow(el))continue;
+      const cut=v=>paintClip(css)||['hidden','clip','auto','scroll'].includes(v);
+      if(!cut(css.overflowX)&&!cut(css.overflowY))continue;
+      const b=el.getBoundingClientRect();
+      if(boxes.some(r=>cut(css.overflowX)&&Math.min(b.right,r.right)-Math.max(b.left,r.left)<r.width*.95||
+         cut(css.overflowY)&&Math.min(b.bottom,r.bottom)-Math.max(b.top,r.top)<r.height*.6))descriptor.visualClip='numeric-path';
+     }
      for(let el=text.parentElement;el&&!checked.has(el);el=el.parentElement){
       if(checked.size>=256){descriptor.visualClip='path-limit';break;}
       checked.add(el);
@@ -332,8 +364,7 @@ function sampleOffer(request,inspectSource){
       if(css.display!=='contents'&&(obscured(css)||paintClip(css)&&(!el.getBoundingClientRect().width||!el.getBoundingClientRect().height)||
           css.clipPath&&css.clipPath!=='none'||css.clip&&css.clip!=='auto'||!viewportOverflow(el)&&(
          ['hidden','clip'].includes(css.overflowX)&&!el.getBoundingClientRect().width||
-         ['hidden','clip'].includes(css.overflowY)&&!el.getBoundingClientRect().height)||
-         /^rgba\(.+,\s*0\)$/u.test(css.color)))descriptor.visualClip='numeric-path';
+         ['hidden','clip'].includes(css.overflowY)&&!el.getBoundingClientRect().height)))descriptor.visualClip='numeric-path';
       if(el!==field.node&&field.node.contains(el)){
        const alt=el.getAttribute('aria-label');
        if(alt&&/\p{Nd}/u.test(alt)&&(alt.length>256||alt.trim()!==el.textContent.trim()))descriptor.numericConflict=true;
@@ -613,6 +644,7 @@ function priceRoles(field,contextText){
   .filter(v=>v&&/\p{Default_Ignorable_Code_Point}/u.test(v)).map(v=>clean(v.replace(/\p{Default_Ignorable_Code_Point}/gu,' ')));
  additional.push(...spaced);
  const terms=[text,...additional];
+ const packageSizes=[...new Set(terms.flatMap(t=>[...t.matchAll(/(?<!\p{L})(?:balení po|balenie po|pack of|lot de)\s+([1-9]\d{0,6})(?:\s*(?:ks|kusů|kusy|pieces|pièces|units?))?(?![\p{L}\d.,])/giu)].map(m=>Number(m[1]))))];
  const conditionEvidence=[...new Map(terms.flatMap(observedPriceConditions).map(entry=>[JSON.stringify(entry),entry])).values()];
  const conditions=[...new Set(conditionEvidence.map(entry=>entry.kind))];
  const taxBasis=[...new Set(terms.flatMap(taxBases))];
@@ -655,6 +687,15 @@ function priceRoles(field,contextText){
   ['loyalty-conversion',/(?:za\s+každých|za\s+každ[ée])\s+\d.+(?:bod|penn[ií]k)|[=]\s*\d+\s+.*(?:active\s+beauty|body|bod|punkte?)|\d+\s*(?:kč|€|zł|eur)\s+(?:za|per)\s+(?:bod|point|punkt)/iu],
   ['order-threshold',/minim[aá]ln[íay]\s+(?:hodnota|cena|výška)\s+objedn[aá]vky|mindestbestellwert|minimum\s+order(?:\s+value)?|minimalna\s+wartość\s+zamówienia|minimum\s+d['’]achat/iu],
   ['net',netTax],
+  ['basket',/(?<!\p{L})(?:(?:stav|obsah|hodnota|v|cena) košík[ua]|celkem (?:za )?objednávk[au]|mezisoučet|medzisúčet|zwischensumme|(?:bag|basket|order) (?:sub)?total|subtotal|sous[- ]total|wartość koszyka|razem w koszyku)(?!\p{L})/iu],
+  ['conditional',/(?<!\p{L})(?:s (?:poukazem|poukazom|poukázkou|voucherem|kup[oó]nem)|po uplatnění (?:slevového )?kódu|(?:app[- ]only|only (?:in (?:the )?app|with (?:a )?code))|hodnota poukazu)(?!\p{L})/iu],
+  ['unit',/(?<!\p{L})(?:les \d+ (?:g|kg|ml|l)|(?:za )?(?:balení po|balenie po|pack of|lot de) \d+)(?!\p{L})/iu],
+  ['former',/(?<!\p{L})(?:former price|ursprünglicher preis|unverbindliche preisempfehlung|niedrigster preis|prix le plus bas|lowest price|(?:najnižšia|nejnižší|najniższa)(?: cena)? (?:za|z|v|w|počas))(?!\p{L})/iu],
+  ['savings',/(?<!\p{L})(?:ušetřeno|ušetrené|you saved|économies|rabatt)(?!\p{L})/iu],
+  ['shipping',/(?<!\p{L})(?:wysyłka)(?!\p{L})/iu],
+  ['insurance',/(?<!\p{L})pojištění(?!\p{L})/iu],
+  ['recurring',/(?<!\p{L})za každý měsíc(?!\p{L})/iu],
+  ['tax',/(?<!\p{L})tax(?:\s*[:：]|\s+(?=[\p{Nd}\p{Sc}]))/iu],
   ['former',inlineCzechFormer],
   ['former',/presavingsprice|vergleichspreis|\buvp\b|prix\s+de\s+référence|najniższa\s+cena\s+z\s+ostatnich|\b(?:was|původně|pôvodne)\s+(?:[$€£]|\d)/iu],
   ['discount',/(?:^|\s)(?:save|ušetříte|ušetríte|oszczędzasz|économisez)\s+(?:[$€£]|\d)|\d\s*(?:€|£|\$)\s+off\b|mail[-\s]in\s+rebate/iu],
@@ -671,7 +712,7 @@ function priceRoles(field,contextText){
   return re.test(primary===text?`${hint} ${text}`:primary)||
    additional.some(value=>re.test(shipping?withoutDeliveryClause(value):value))?[role]:[];
  })])];
- return {roles,conditions,conditionEvidence,units,taxBasis};
+ return {roles,conditions,conditionEvidence,units,taxBasis,packageSizes};
 }
 function agreesWithPriceConditions(selected, expected){
  if(!selected.length||!expected.length)return false;
@@ -809,7 +850,7 @@ export function comparableOfferSnapshot(offer){
  });
  const terms=fields.filter(field=>field.kind==='current-price').map(field=>[
   field.contextDigest??null,field.shipping??null,ordered(field.priceConditions??[]),ordered(field.priceConditionEvidence??[]),
-  ordered(field.priceTaxBasis??[]),ordered(field.priceUnits??[]),ordered(field.priceRoles??[]),
+  ...(field.packageSizes?.length?[ordered(field.packageSizes)]:[]),ordered(field.priceTaxBasis??[]),ordered(field.priceUnits??[]),ordered(field.priceRoles??[]),
  ]);
  return [ordered(current.map(valueKey)),offer?.verification?.currencyCode??null,offer?.publicVariant??null,
   ordered(observed),ordered(terms),offer?.source?.origin??null];
@@ -884,7 +925,7 @@ export const productOfferMethods={
     priceContext=observed&&candidates.length===1&&observed.candidates.length===1&&!observed.unresolved&&!observed.ranges?.length&&
      distinctKeys(observed.candidates)===distinctKeys(candidates)?'bound':'unverified';
    }
-   const {roles,conditions,conditionEvidence,units,taxBasis}=priceRoles(field,priceContext==='bound'?context.text:undefined);
+   const {roles,conditions,conditionEvidence,units,taxBasis,packageSizes}=priceRoles(field,priceContext==='bound'?context.text:undefined);
    const former=field.roleEvidence?.formerDescendants;
    const mixedPriceStructure=former?.state==='unavailable'||former?.text?.some(text=>
     priceCandidates({...field,source:'rendered-text',state:'observed',text,minorFragment:undefined,declaredLabel:undefined},request.priceLocale).candidates.length||
@@ -901,6 +942,8 @@ export const productOfferMethods={
     .replace(/[\p{Nd}\p{Sc}.,\s]+/gu,' ').trim().toLowerCase()).filter(Boolean);
    const contextDigest=createHash('sha256').update(JSON.stringify(residual)).digest('hex');
    return {...field,...(field.roleEvidence?{roleEvidence}:{}),contextDigest,candidates,...(unit?{amountUnit:unit}:{}),...(priceContext?{priceContext}:{}),...(representationConflict?{representationConflict:true}:{}),...(generatedNumeric?{generatedNumeric:true}:{}),
+    ...(packageSizes.length?{packageSizes,packageBasis:'items-per-pack-only',unitComparison:'Check identical contents, order minimum and stock unit separately.'}:{}),
+    ...(field.numericConflict||unresolved&&field.minorFragment?{priceNext:'Inspect the same offer using price-parts and the currency label. Plain text may join superscript digits.'}:{}),
     ...(mixedPriceStructure?{mixedPriceStructure:true}:{}),
     ...(roles.length?{priceRoles:roles}:{}),...(conditions.length?{priceConditions:conditions,priceConditionEvidence:conditionEvidence}:{}),
     ...(units.length?{priceUnits:units}:{}),...(taxBasis.length?{priceTaxBasis:taxBasis}:{}),...(shipping?{shipping}:{}),...(ranges?.length?{ranges}:{}),

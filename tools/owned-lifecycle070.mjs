@@ -32,7 +32,9 @@ export function closureEvidence070(raw,{tabId,creationId,scoped=false,pairedNati
   paired&&['replaced','conflict'].includes(w.state)?'Reconcile the original and any successor independently. No authority transfers to a replacement.':result.next??(closeDispatch==='skipped'?'The original provider page disappeared. No close was sent. Check the exact native tab independently, especially after a PDF handoff. Do not retry by title or URL.':
   'Verify the original native tab independently. A PDF viewer can replace the provider Page. Keep a possible successor open unless its ownership and continuity are established.');
  return {...result,resolution,...(paired?{nativeTabClosure:nativeTab,providerNativeTabClosure:'unverified'}:{}),providerPageClosed:providerPage==='unverified'?null:providerPage==='closure-observed',
-  closeDispatch,closedScope:scoped?'provider-page':'native-tab',nativeClosureVerified:nativeTab==='absent-observed',nativeTabState:nativeTab,groupState:'unverified',basis:paired?'paired-tab-witness':scoped?'provider-page':nativeTab==='unverified'?'unknown':'native-tab',
+  closeDispatch,closureAttribution:closeDispatch==='skipped'?'already-closed-before-dispatch':'causation-unverified',
+  groupVerification:'Check the original group separately using a complete native inventory in the same profile. A closed Page does not establish group removal.',
+  closedScope:scoped?'provider-page':'native-tab',nativeClosureVerified:nativeTab==='absent-observed',nativeTabState:nativeTab,groupState:'unverified',basis:paired?'paired-tab-witness':scoped?'provider-page':nativeTab==='unverified'?'unknown':'native-tab',
   reportedAtUTC:new Date().toISOString(),automaticReplay:false,
   ...(nativeTab!=='absent-observed'?{next}:w?.helper==='unverified'?{next:'Independently verify cleanup of the observer control Page.'}:{}),nativeCleanupState:nativeTab,nativeReconciliationRequired:nativeTab!=='absent-observed'||w?.helper==='unverified',
   ...(providerPage!=='unverified'?{providerClosed:providerPage==='closure-observed'}:{}),

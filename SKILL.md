@@ -13,7 +13,9 @@ status use `actOn.stabilityMs` within the postcondition budget. On an
 uncertain result inspect the affected record before any repeat. Bind clicks in recycled rows with
 `recordBinding` in `semanticAction`. Verify the resulting state separately.
 For offers use unique DOM CSS selectors and check the owner, price role,
-variant, tax, availability and stock source before comparing. Set
+variant, tax, availability and stock source before comparing. Check fractional
+digits and packaging against the same offer. Stock at a supplier or future
+pickup does not establish current local availability. Set
 `verifyOffer.expectedOrigin` for a known destination. Check the actual
 document after navigation. An empty or truncated scope cannot prove absence.
 Try a narrower selector, `composed:true` or a scoped frame read.
@@ -28,7 +30,8 @@ completed command can lack an observed result. Check selection separately
 after fill. On an empty field that needs key events, choose `actOn.keyDelayMs`
 before typing and verify the suggestion list. Inspect `fieldState` and the
 selected record. Some characters have no keyup event. If focus moves, check
-both controls without replaying the input. For a passive follow-up, preserve
+both controls without replaying the input. For a status such as Saved, use
+`textMode:"rendered-equals"`. A standalone wait using `exact` can match Not Saved. For a passive follow-up, preserve
 the same selector, text and effective comparison mode from `sameTabRead`.
 A lost provider Page can leave a native tab open even on an HTML site.
 See [reading and recovery](docs/CONNECTION077.md#reading-and-recovery). If a viewer

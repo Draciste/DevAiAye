@@ -78,6 +78,33 @@ probes. A separate bounded main-document iframe-owner inventory identifies owner
 without exposed direct-child URL correspondence and ambiguous cases. This can
 mean OOPIF, redirect, loading or src change; it is not a cause or frame-ID binding.
 
+### Choosing the correct tree and number of roots
+
+`extractSubtree` selects one scope. Only `controlCandidates` accepts
+`scopeMode` with an explicit selector. Its default `unique` rejects ambiguity.
+`first` intentionally samples one root. `all` enumerates matches within the
+shared budgets and cannot combine with closed shadow traversal.
+
+```js
+const result = await client.controlCandidates(tabId, {
+  selector: '.product_pod', scopeMode: 'all', detail: 'evidence',
+  maxRows: 100, maxChars: 50000, maxBytes: 262144
+})
+console.log(result.coverage)
+```
+
+On the Books to Scrape list the sample contained 20 cards with 3 controls
+each. A one-card read returned 3. The all-card read returned 60. Inspect
+`returnedRows`, `truncated`, `endReason` and the number of roots against the
+page. If the character budget runs out, narrow or increase that budget even
+when bytes remain. A different page can have a different count.
+
+`semanticControls` takes DOM CSS and uses `subtree` or `form-associated`
+with a limit of 100 items. Its light DOM and native form ownership can
+differ from open shadow traversal. A Playwright pseudo-class such as
+`:visible` in `readPage` cannot be copied to DOM CSS. With bounded control
+selectors choose a specific root and inspect children instead of `:has()`.
+
 `extractSubtree` and `controlCandidates` accept explicit frameId, selector,
 optional rowSelector/fields/stableKey and shared node/char/row/byte/source-time
 bounds. Changed frame/loader/document/session/lease discards results; a failed

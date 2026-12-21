@@ -25,7 +25,7 @@ extraction. Local packaging uses working files, including uncommitted changes
 and local line endings. Check the packed files against the release inventory
 and run the smoke tests from the unpacked package.
 
-The [qualification inventory](../tests/qualification.json) lists required
+The [qualification inventory](https://github.com/Draciste/DevAiAye/blob/v0.5.57/tests/qualification.json) lists required
 suites, source modules, names and nesting depths in preorder. List a parent
 before its children. The reporter checks each completed child against the
 following parent event in that file. Siblings may finish in either order.
@@ -575,3 +575,19 @@ function. Runtime events must also match the plan. Neither check proves that
 a test detects a wrong implementation. Change a critical output in a
 disposable fixture and check that its test fails for the expected reason.
 For prices, assert exact amounts, step outcomes and dependent call counts.
+
+## Extra checks before release
+
+The input, visibility, offer, list and recovery tests in
+`tests/repair-0557.test.mjs` use disposable Chrome. They check the neighboring
+field and count dependent calls across resumption. The HLS tests distinguish
+a terminal playlist observation from the time at which its final resource
+was acquired. Compare `coverage.terminalObservation` with `coverage.refresh`,
+resource counts and gaps before declaring capture complete.
+
+Test the unpacked npm package separately for working documentation links.
+Verify the release archive and try a fresh path with spaces and Unicode.
+If a local extractor mangles the directory, use Python's `python -m zipfile -e`
+with the verified ZIP and an empty destination. Check `--version` before
+`npm run setup`. For recovery retain the previous state root and session
+origin. A standalone setup can use a different session index.

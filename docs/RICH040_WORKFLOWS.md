@@ -357,3 +357,13 @@ and the returned row count is reported. Set `options.boundsMode` to `sparse`
 for filtered windows where missing indices are intentional. Revisited windows
 can indicate cycling or an intentional return. No window summary proves a
 complete server list.
+
+## Bounding a virtual list
+
+Use `expectedCount` and a stable version when available. Position can
+advance through repeated IDs. The reader can sample a short tail again once
+if the known count is missing. Both the time and window limits still apply.
+Check `complete`, the ID list, `windowLog`, `stop` and `restoration`. A marker
+alone cannot overrule a count mismatch. In visible mode many fully clipped
+or transparent rows and markers are excluded. Explicit DOM mode can include
+invisible templates.

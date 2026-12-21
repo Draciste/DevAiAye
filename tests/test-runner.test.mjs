@@ -197,7 +197,9 @@ test('full reporter requires exact, unique completed cases and excludes file sum
     ...[{skip:true},{todo:true},{nesting:0},{details:{type:'suite'}},{file:'another.mjs'},{name:'other'}]
       .map(change=>[parent,{...child,...change}])])
     assert.match(await check(rows),/Qualification lacks/);
-  for(const fake of ["test('name')","test('name',{})","t.test('child',async()=>{})"])
+  for(const fake of ["test('name')","test('name',{})","t.test('child',async()=>{})","test('name',()=>assert(true))",
+    "test('name',()=>new Set())","test('name',()=>{if(2>1)return;assert.fail()})","test('name',()=>(()=>{})())",
+    "test('name',()=>assert.equal(x,x))","test('name',()=>console.log('done'))"])
     assert.throws(()=>checkRegistrations(file,fake,parse),/Missing test body/);
   checkRegistrations(file,"test('one',()=>assert.ok(run()))",parse);
   checkRegistrations(file,"function real(){verify()} const alias=real; test('one',alias)",parse);

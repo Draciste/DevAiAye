@@ -398,9 +398,9 @@ personal address entry, or changes to a shared profile's store selection.
 | --- | --- | --- | --- |
 | [BestDrive product](https://www.bestdrive.cz/products/tire/hankook/kinergy-4s-2-h750.html/itemNumber=10393200.html) | Verify item, selected branch, availability and offer price separately. Check the branch control's accessible name and pointer interception. Verify each candidate amount against the intended product region. | Auto, Inquisitor and AnArcheolog | Default DOM read exhausted its character budget in shared page chrome. A compact visible read found the item and branch. Auto saw an overlay intercept a click. In the 2026-12-05–06 audit, the available 99 CZK candidate belonged to a vehicle-inspection ad. |
 | [BestDrive branch map](https://www.bestdrive.cz/pobocky-mapa.html) | Verify the branch chooser and selected branch independently of the product view. After any allowed action, recheck the document and URL before choosing a product selector. | Auto and Inquisitor | Visible reading found the branch chooser. An absent product selector produced a frame suggestion even though the view was a branch map. Broad ARIA observation hit the acquisition limit. |
-| [PNEUDNES offer](https://www.pneu-dnes.cz/celorocni-2/165-65-r-15-h750-81t/) | Read the exact product, price and quantity in the product section. Keep stock scope explicit. | Auto and Inquisitor | The default body read stopped in the site navigation at the item limit. A compact visible read without the control inventory found the offer and stock count. |
+| [PNEUDNES offer · historical 404](https://www.pneu-dnes.cz/celorocni-2/165-65-r-15-h750-81t/) | Read the exact product, price and quantity in the product section. Keep stock scope explicit. | Auto and Inquisitor | The default body read stopped in the site navigation at the item limit. A compact visible read without the control inventory found the offer and stock count. |
 | [PNEUDNES pickup](https://www.pneu-dnes.cz/kontakty/) | Locate public pickup points and look for a source that binds stock to a specific point. Report that binding as unresolved unless the source supplies it. | Auto and Inquisitor | The first body read matched the clipped offer-page header. The compact visible read returned a separate contacts document. |
-| [K-Pneu product](https://eshop.k-pneuservis.cz/katalog/osobni-pneu/hankook-h750-kinergy-4s2-165-65-r15-81t/38618/) | Separate product price, VAT, discounts and cart totals. Bind each quantity to the correct offer and stock scope. | Auto and Inquisitor | Correct product and stock text appeared alongside multiple amounts and a zero cart total. |
+| [K-Pneu product · historical 404](https://eshop.k-pneuservis.cz/katalog/osobni-pneu/hankook-h750-kinergy-4s2-165-65-r15-81t/38618/) | Separate product price, VAT, discounts and cart totals. Bind each quantity to the correct offer and stock scope. | Auto and Inquisitor | Correct product and stock text appeared alongside multiple amounts and a zero cart total. |
 | [Pneu Procházka product](https://eshop.pneuprochazka.cz/pneumatiky/hankook-h750-kinergy-4s2-165-65-r15-celorocni) | Preserve product identity and VAT basis when comparing price display, related offers, and header amounts. | Auto and Inquisitor | One broad read returned amounts from different parts of the page, including a tax-exclusive price. |
 | [Bezva Pneu product](https://www.bezva-pneu.cz/hankook-kinergy-4s-2-h750-165-65-r15-81t-tl-m-s-3pmsf-celorocni-pneu-osobni-a-suv/) | Associate price and stock with the exact SKU and variant, including DOT where displayed. Treat competing amounts as ambiguous until scoped. | Auto and Inquisitor | The exact model appeared with several amounts in the same read. |
 | [Pneu Šafránek branch catalogue](https://pocernice-katalog.pneusafranek.cz/) | Identify the branch and active catalogue or results view. Preserve each offer's product, stock bucket and delivery time across dynamic updates. | Auto and Inquisitor | The JavaScript catalogue rendered offers, quantities and delivery cues. The broad read joined neighboring labels and included other default products. |
@@ -442,7 +442,7 @@ quantity, fees, and the checkout currency as separate observations.
 | --- | --- | --- |
 | [Pneu Šafránek Libeň filtered catalogue](https://liben-katalog.pneusafranek.cz/#/tyres?usage=Winter&vehicletype=Passenger_Offroad&width=165&diameter=15&profile=65&manufacturerid=e47236c1-350b-4193-b0e9-594574df8b06&page=1) | After changing a filter, verify its selected value and the resulting product separately. Permit an explicit product marker, a corroborated final empty state, or an unresolved wait. Check visible controls when the full DOM supplies a duplicate Search control. | Auto observed `FORM_SOURCE_CHANGED_AFTER_DISPATCH` after hash changes. Inquisitor saw “Žádné produkty nebyly nalezeny” at the requested URL on one arrival and the matching W462 cards on a separate arrival. A local Chrome fixture reproduced the form stop with a confirmed first value and undispatched second field. |
 | [K-pneuservis W462](https://eshop.k-pneuservis.cz/katalog/osobni-pneu/hankook-w462-winter-i-cept-rs3-165-65-r15-81t/32515/) | Bind VAT-inclusive price and quantity to the intended product. Independently establish the scope of the stock and the available pickup location. | Both chats found eight units in the product detail. The same document also contains VAT-exclusive, regular and cart amounts. The [public shipping terms](https://eshop.k-pneuservis.cz/doprava/) give pickup information separately. |
-| [Pneu Procházka W462](https://eshop.pneuprochazka.cz/pneumatiky/hankook-w462-winter-icept-rs3-w462-81t-zimni) | Confirm stock in the selected product card. Compare exact-product stock with neighboring recommendations as a negative control. | The original field case and replay had zero units on the intended product. The adjacent products and unrelated prices remain in a broad read. |
+| [Pneu Procházka W462 · historical 404](https://eshop.pneuprochazka.cz/pneumatiky/hankook-w462-winter-icept-rs3-w462-81t-zimni) | Confirm stock in the selected product card. Compare exact-product stock with neighboring recommendations as a negative control. | The original field case and replay had zero units on the intended product. The adjacent products and unrelated prices remain in a broad read. |
 | [LevnéPneu W462](https://levnepneu.cz/hankook-winter-icept-rs3-w462-165-65-r15-81t/cd-1028405/) | Separate Czech warehouse stock and delivery timing from a specific branch pickup commitment. | Product and warehouse stock were present. The visible read also included unrelated cart and navigation amounts. |
 | [RychloPneu catalogue](https://www.rychlopneu.shop/eshop.html) | On an uncertain open, take the owned tab ID from `reconciliation.tabId`. Inspect the current document in that session and verify cleanup. | Both chats got an uncertain open with a 16-second navigation limit. Inquisitor recovered HTTP 522 and the matching Cloudflare error body on the same tab. This establishes the observed response for that visit. |
 | [AutoMedik W462](https://automedik.cz/165-65r15-81t-hankook-w462-winter-icept-rs3) | Distinguish a verification interstitial from the intended product. When a product appears, retain printed currency and stock source. | Auto saw a human verification page on a category route and different currencies across retrieval routes. Inquisitor reached this detail, where the supplier stock was explicitly external. |
@@ -610,8 +610,8 @@ Battleground fixture checks unnamed links and site-path postconditions against
 an unrelated origin and a similar, different item ID. In live replays, compare
 the exact same SKU, market, display currency and observed stock record before
 admitting dependent work.
-[Offer workflow](tests/offer-workflow.test.mjs)
-[Browser fixture](tests/battleground096.test.mjs)
+[Offer workflow](https://github.com/Draciste/DevAiAye/blob/v0.5.57/tests/offer-workflow.test.mjs)
+[Browser fixture](https://github.com/Draciste/DevAiAye/blob/v0.5.57/tests/battleground096.test.mjs)
 
 - **Rohlík rendered price fragments.** A banana card painted approximately
   3.77 CZK, struck 7.58 CZK and separately labelled 19.90 CZK/kg. The grouped
@@ -1274,14 +1274,14 @@ stand-in for a clock, browser event or native API, including in disposable runs.
   `$96` plus explicitly marked cents `49`, the genuine whole amount
   `$9649`, and `$96` followed by an unlabelled superscript footnote
   `49`. A heuristic fragment alone cannot qualify an offer.
-  [Product-offer fixtures](tests/product-offer.test.mjs)
+  [Product-offer fixtures](https://github.com/Draciste/DevAiAye/blob/v0.5.57/tests/product-offer.test.mjs)
 - **One offer across successive reads.** Change a selected price field
   between native ARIA reads while keeping the URL and SKU fixed. Require
   `source-changed` with the combined fields withheld. Use an unchanged
   card as the positive control. In a saved workflow, a failed offer
   verification must leave a dependent step skipped.
-  [Product-offer fixtures](tests/product-offer.test.mjs)
-  [Workflow fixtures](tests/workflow-recovery0514.test.mjs)
+  [Product-offer fixtures](https://github.com/Draciste/DevAiAye/blob/v0.5.57/tests/product-offer.test.mjs)
+  [Workflow fixtures](https://github.com/Draciste/DevAiAye/blob/v0.5.57/tests/workflow-recovery0514.test.mjs)
 - **Price conditions that change comparability.** Hold amount, currency and
   offer identity fixed. Compare one-time amounts with day, night, hour, and
   person rates, conflicting local VAT notation, two conflicting quantity
@@ -1303,7 +1303,7 @@ stand-in for a clock, browser event or native API, including in disposable runs.
 - **An apparent success page can be an interstitial.** Compare an HTTP 200
   with a live verification heading or provider denial and an article quoting
   those same words. Verify that only the first two are reported as candidates.
-  [Renderer regressions](tests/audit-0542.test.mjs)
+  [Renderer regressions](https://github.com/Draciste/DevAiAye/blob/v0.5.57/tests/audit-0542.test.mjs)
 
 ## Repeatable contrasts for offer and status evidence
 
@@ -1383,3 +1383,20 @@ labels, branch identities and counts as observations that may change.
   removed it. A provider page can be gone while the viewer survives.
   If ownership of a successor is uncertain, report incomplete cleanup.
   Never close by title or URL match alone.
+
+## Rechecking transient listings and misleading success
+
+Keep the historical PNEUDNES, K-Pneu and Pneu Procházka URLs above as
+negative product controls after their 404 responses. Recheck status and
+product identity each time. Use a replacement only after matching the
+model, size, load and speed indices. Tyreto can also change status.
+Preserve the ÖNB, Máj and Srovname error-page comparisons.
+
+For a stable local control, use `tests/repair-0557.test.mjs` with the same
+product, branch and variant before and after a stock strikeout or a paint
+change. The dependent call count must change from one to zero. Retain the
+neutral wrapper and the zero-reservations control. On
+[Books to Scrape](https://books.toscrape.com/) compare individual and
+all-card reads using the [scope example](docs/FIELD_ENGINE.md). For a list
+with an invisible end marker check the observed IDs and expected count
+before accepting completeness.

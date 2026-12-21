@@ -5,7 +5,9 @@
 
 # Media diagnostics v0.4.0 implementation notes
 
-For URL acquisition, content expectations, interrupted prefixes and transfer metrics, see URL asset export and verification (local project material).
+Use `browser.downloadMediaAsset` for authorized media acquisition. Verify
+the resource type and transfer outcome separately. For URL acquisition,
+interrupted prefixes and transfer metrics see [access workflows](../ACCESS_WORKFLOWS.md).
 
 For a transfer that needs independent destination enforcement, select
 `transport: "node"`. It connects using validated direct addresses and does not
@@ -48,6 +50,10 @@ Initial verification used Node synthetic tests. Use `npm test` from this checkou
 <!-- guide: MEDIA083 -->
 
 # Media fixes 083
+
+For `local.writeArtifact` choose a new destination, specify the format and
+byte limit, and verify the resulting file. See [mining workflows](../MINING_WORKFLOWS.md)
+for the record and metadata contract.
 
 Candidate 0.4.42; baseline 0.4.41 remains unchanged. DASH SegmentList `SegmentURL@index` is emitted as an `index` resource with `indexRange` and the same `segmentIndex`/representation as its media entry. An index range without an external index URI is not treated as another download. Initialization and inherited SegmentList remain supported. The collector applies its ordinary origin, file, byte, and transfer limits to the added resource.
 

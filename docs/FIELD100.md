@@ -584,3 +584,18 @@ list includes `data-record-id`. An old cursor can require a fresh first page.
 For `analyzeVirtualWindows`, pass contiguous inclusive bounds and a stable
 revision. Inspect gaps within each revision. Sparse windows cannot establish
 a contiguous range. A position change within a revision deserves review.
+
+## Prices that need extra evidence
+
+Inspect the complete phrase, its owner, and its role. `0 Kč 99 hal` means
+0.99 CZK. A contradictory unit, clipped digit, conflicting label or crossed
+out stock count can block comparison. For superscript digits inspect
+`price-parts` and the visible currency on the same offer. Decimal padding may
+differ between equivalent labels. A basket, voucher, historic low or price
+per 100 g needs its own context. Recognized labels are examples, not an
+exhaustive multilingual classifier.
+
+`packageSizes` reports observed items per pack. Four pieces in one pack do
+not imply four packs available or a minimum order of four. Keep order
+requirements, currency, selected branch, variant and pickup timing separate.
+When resuming a workflow, revalidate the offer before a dependent action.

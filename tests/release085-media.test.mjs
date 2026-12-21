@@ -102,6 +102,21 @@ async function fixture(t,routes){
  return {dir,origin,requests,request,collect:(...args)=>collectMediaAssets(request(...args))};
 }
 
+test('HLS capture deadline preserves the observed terminal playlist independently of segment timing',async t=>{
+ const initial=['#EXTM3U','#EXT-X-TARGETDURATION:1','#EXTINF:1,','/segment',''].join('\n');
+ let shift=0;
+ const real=performance.now.bind(performance);
+ t.mock.method(performance,'now',()=>real()+shift);
+ const server=await fixture(t,{'/media.m3u8':[initial,initial+'#EXTINF:1,\n/tail\n#EXT-X-ENDLIST\n'],
+  '/segment':data(transportStream,'video/mp2t'),
+  '/tail':()=>{shift=6000;return data(transportStream,'video/mp2t')}});
+ const late=await server.collect('late','/media.m3u8',{liveCaptureMs:5000,pollMs:100,timeoutMs:30000});
+ assert.deepEqual(late.coverage.terminalObservation,{kind:'hls-media',observation:2,withinCaptureWindow:true});
+ assert.equal(late.coverage.refresh.stopReason,'live-window-ended');
+ assert.equal(server.requests.filter(r=>r.url==='/tail').length,1);
+ assert.equal(late.coverage.media.mediaResources,2);
+});
+
 test('live refresh distinguishes an initial observation from later polls',async t=>{
  const initial=['#EXTM3U','#EXT-X-TARGETDURATION:1','#EXTINF:1,','/segment',''].join('\n');
  const routes={'/short.m3u8':initial,'/long.m3u8':[initial,initial+'#EXT-X-ENDLIST\n'],
@@ -112,7 +127,8 @@ test('live refresh distinguishes an initial observation from later polls',async 
  assert.equal(short.coverage.refresh.attempted,0);
  assert.equal(short.coverage.refresh.stopReason,'next-refresh-outside-budget');
  assert.equal(short.coverage.refresh.nextOpportunity.afterMs,2500);
- const long=await testServer.collect('long','/long.m3u8',{liveCaptureMs:3000,pollMs:100});
+ const long=await testServer.collect('long','/long.m3u8',{liveCaptureMs:15000,pollMs:100});
+ assert.deepEqual(long.coverage.terminalObservation,{kind:'hls-media',observation:2,withinCaptureWindow:true});
  assert.deepEqual(long.coverage.refresh,{attempted:1,rootObservations:2,stopReason:'terminal-manifest',nextOpportunity:null});
  assert.equal(testServer.requests.filter(request=>request.url==='/short.m3u8').length,1);
  assert.equal(testServer.requests.filter(request=>request.url==='/long.m3u8').length,2);

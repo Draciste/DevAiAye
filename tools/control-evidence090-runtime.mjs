@@ -216,13 +216,38 @@ export function controlEvidenceRuntime({tick,clip,bounded,locatorPath}) {
  }
  // Test ancestor clips in the same viewport space as the candidate.
  // An absolute/fixed element may escape an intervening overflow container.
+ const fullyClipped=(clip,node)=>{
+  if(!clip||clip==='none')return false;
+  if(/^(?:circle|ellipse)\(0(?:%|px)?(?:\s|\))/u.test(clip))return true;
+  if(clip.startsWith('polygon(')){
+   const points=clip.slice(8,-1).split(',').map(p=>p.trim().split(/\s+/u));
+   if(points.every(p=>p.length===2)&&[0,1].some(axis=>points.every(p=>p[axis]===points[0][axis])))return true;
+  }
+  const args=/^inset\(([^)]+)\)/u.exec(clip)?.[1]?.split(' round ')[0].trim().split(/\s+/u);
+  if(!args||args.length>4||!args.every(v=>/^-?(?:\d*\.)?\d+(?:px|%)?$/u.test(v)))return false;
+  const [t,r=t,b=t,l=r]=args,box=node.getBoundingClientRect();
+  const px=(v,n)=>v.endsWith('%')?parseFloat(v)*n/100:parseFloat(v);
+  return px(l,box.width)+px(r,box.width)>=box.width-1e-6||px(t,box.height)+px(b,box.height)>=box.height-1e-6;
+ };
+ // Standalone page functions cannot capture imports. Parity is checked by repair-0557.
+ const obscured=s=>{
+  if(s.display==='contents')return false;
+  if(/opacity\(0(?:\.0+)?%?\)/u.test(s.filter))return true;
+  if(!s.maskImage||s.maskImage==='none')return false;
+  // Accept only full-size, opaque alpha layers with additive compositing.
+  const every=(val,pattern)=>!val||val.split(',').every(t=>pattern.test(t.trim()));
+  const layers=s.maskImage.replace(/rgb\(\d+, \d+, \d+\)/gu,'opaque');
+  return !every(s.maskMode,/^(alpha|match-source)$/u)||!every(s.maskSize,/^auto$/u)||
+   !every(s.maskRepeat,/^repeat$/u)||!every(s.maskComposite,/^add$/u)||
+   !/^linear-gradient\(opaque(?:, opaque)+\)(?:, linear-gradient\(opaque(?:, opaque)+\))*$/u.test(layers);
+ };
  function intersectsClip(node,rect){
   let {left,right,top,bottom}=rect,pending=null;
   for(let n=node;n;n=n.assignedSlot??n.parentElement??n.getRootNode()?.host){
    if(typeof n.getBoundingClientRect!=='function')break;
    const css=getComputedStyle(n);
    if(css.display==='contents')continue;
-   if(/opacity\(0(?:\.0+)?%?\)/u.test(css.filter))return false;
+   if(css.opacity==='0'||obscured(css)||fullyClipped(css.clipPath,n))return false;
    const paint=/\b(paint|content|strict)\b/.test(css.contain);
    if(pending==='absolute'&&css.position!=='static'||paint||/\blayout\b/.test(css.contain)||
      [css.transform,css.filter,css.perspective].some(v=>v&&v!=='none'))pending=null;
@@ -248,7 +273,7 @@ export function controlEvidenceRuntime({tick,clip,bounded,locatorPath}) {
   const id=clip(attr(node,'id'),128);
   const style=getComputedStyle(node),rect=node.getBoundingClientRect();
   const visible=intersectsClip(node,rect)&&style.display!=='none'&&!/^(hidden|collapse)$/.test(style.visibility)&&rect.width>0&&rect.height>0&&
-   (typeof node.checkVisibility!=='function'||node.checkVisibility({visibilityProperty:true,opacityProperty:true,contentVisibilityAuto:true}));
+   (typeof node.checkVisibility!=='function'||node.checkVisibility({visibilityProperty:true,contentVisibilityAuto:true}));
   const vw=globalThis.innerWidth,vh=globalThis.innerHeight;
   const inViewport=visible&&rect.left<vw&&rect.top<vh&&rect.right>0&&rect.bottom>0;
   const x=rect.left+rect.width/2,y=rect.top+rect.height/2;

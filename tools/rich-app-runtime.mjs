@@ -70,17 +70,46 @@ export async function traverseVirtualRuntime(q){
  const rows=[],seen=new Map(),windowLog=[],deadline=performance.now()+q.timeoutMs;
  const markerMode=q.endMarkerMode??'visible',rowMode=q.rowMode??'dom';
  let endMarker=null;
- const shown=element=>{
-  if(typeof element.checkVisibility==='function'){
-   return element.checkVisibility({opacityProperty:true,visibilityProperty:true,checkOpacity:true,checkVisibilityCSS:true});
+ const fullyClipped=(clip,node)=>{
+  if(!clip||clip==='none')return false;
+  if(/^(?:circle|ellipse)\(0(?:%|px)?(?:\s|\))/u.test(clip))return true;
+  if(clip.startsWith('polygon(')){
+   const points=clip.slice(8,-1).split(',').map(p=>p.trim().split(/\s+/u));
+   if(points.every(p=>p.length===2)&&[0,1].some(axis=>points.every(p=>p[axis]===points[0][axis])))return true;
   }
-  if(!element.getClientRects().length)return false;
-  for(let node=element;node;node=node.parentElement){
-   const style=getComputedStyle(node);
-   if(style.display==='none'||style.visibility==='hidden'||style.visibility==='collapse'||Number(style.opacity)===0||style.contentVisibility==='hidden')return false;
+  const args=/^inset\(([^)]+)\)/u.exec(clip)?.[1]?.split(' round ')[0].trim().split(/\s+/u);
+  if(!args||args.length>4||!args.every(v=>/^-?(?:\d*\.)?\d+(?:px|%)?$/u.test(v)))return false;
+  const [t,r=t,b=t,l=r]=args,box=node.getBoundingClientRect();
+  const px=(v,n)=>v.endsWith('%')?parseFloat(v)*n/100:parseFloat(v);
+  return px(l,box.width)+px(r,box.width)>=box.width-1e-6||px(t,box.height)+px(b,box.height)>=box.height-1e-6;
+ };
+ // Standalone page functions cannot capture imports. Parity is checked by repair-0557.
+ const obscured=s=>{
+  if(s.display==='contents')return false;
+  if(/opacity\(0(?:\.0+)?%?\)/u.test(s.filter))return true;
+  if(!s.maskImage||s.maskImage==='none')return false;
+  // Accept only full-size, opaque alpha layers with additive compositing.
+  const every=(val,pattern)=>!val||val.split(',').every(t=>pattern.test(t.trim()));
+  const layers=s.maskImage.replace(/rgb\(\d+, \d+, \d+\)/gu,'opaque');
+  return !every(s.maskMode,/^(alpha|match-source)$/u)||!every(s.maskSize,/^auto$/u)||
+   !every(s.maskRepeat,/^repeat$/u)||!every(s.maskComposite,/^add$/u)||
+   !/^linear-gradient\(opaque(?:, opaque)+\)(?:, linear-gradient\(opaque(?:, opaque)+\))*$/u.test(layers);
+ };
+ const shown=element=>{
+  const box=element.getBoundingClientRect();
+  if(!(box.width>0&&box.height>0)||getComputedStyle(element).visibility!=='visible')return false;
+  for(let n=element;n;n=n.assignedSlot??n.parentElement??n.getRootNode()?.host){
+   const style=getComputedStyle(n);
+   if(style.display==='contents')continue;
+   if(style.display==='none'||style.opacity==='0'||style.contentVisibility==='hidden'||obscured(style)||fullyClipped(style.clipPath,n))return false;
+   if(n===element&&/^(?:rgba\(.*,\s*0\)|transparent)$/iu.test(style.webkitTextFillColor||style.color))return false;
+   // Normal off-screen rows count in visible mode. A collapsed clipping box does not.
+   if(n!==c&&style.display!=='inline'&&(['hidden','clip','scroll','auto'].includes(style.overflowX)&&!n.clientWidth||
+      ['hidden','clip','scroll','auto'].includes(style.overflowY)&&!n.clientHeight))return false;
   }
   return true;
  };
+ let resampled=false;
  const observePosition=()=>{
   if(performance.now()>=deadline)return 'timeout';
   if(!c.isConnected||doc()!==q.expectedDocument)return 'source-changed';
@@ -153,8 +182,14 @@ export async function traverseVirtualRuntime(q){
    if(prior&&ids.size&&![...ids].some(id=>prior.has(id))){stop='window-gap';break;}
    if(!ids.size&&(prior||!end)){stop='empty-window-unverified';break;}
    if(q.expectedCount!==undefined&&rows.length>=q.expectedCount){stop=rows.length===q.expectedCount?'expected-count':'count-exceeded';break;}
-   if(end&&q.endSelector){endMarker=readMarker();if(endMarker.active===1){stop='end-marker';break;}}
-   if(prior&&JSON.stringify([...prior])===JSON.stringify([...ids])){stop='no-progress';break;}
+   if(end&&q.endSelector){endMarker=readMarker();if(endMarker.active===1&&q.expectedCount===undefined){stop='end-marker';break;}}
+   // A tall row can occupy several viewports. When the expected tail is
+   // missing, sample it once more within the original time and window limits.
+   if(end&&!resampled&&q.expectedCount!==undefined&&windows<q.maxWindows){
+    resampled=true;
+    await new Promise(resolve=>setTimeout(resolve,Math.min(Math.max(200,q.settleMs),Math.max(0,deadline-performance.now()))));
+    continue;
+   }
    if(ids.size)prior=ids;
    if(end){stop='ambiguous-scroll-end';break;}
    if(windows>=q.maxWindows)break;

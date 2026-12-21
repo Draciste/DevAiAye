@@ -99,3 +99,19 @@ its schema, required capability and fallback before acting. For scope,
 price, continuity and stability examples see [field checks](docs/FIELD100.md)
 and [readiness](docs/READINESS084.md). A family guide covers related
 operations. The exact entry describes the individual invocation.
+
+## Search and detail
+
+A search page distinguishes `catalogueTextMatches` from `intentAdditions`
+and marks each result with `matchedBy`. Suggestions and related recipes are
+separate. Check the exact method, scope, provider and input schema before
+use. For example, try `skladová dostupnost` and then request
+`{"id":"browser.readProductOffer"}`. Use `{"full":true}` separately without an
+ID, offset or limit. Discovery cannot execute a suggested command.
+
+When retrieving a retained result, use `nextOffset` on the same handle.
+Offsets count UTF-16 code units. An offset splitting a surrogate pair
+returns `RESULT_OFFSET_SPLITS_SURROGATE` and a safe boundary. Release only
+after checking the assembled result. For freshness, canonical UTC with
+milliseconds must pass a real calendar check. A reference preceding the
+observation is invalid. An age equal to `maxAgeMs` is still within the limit.

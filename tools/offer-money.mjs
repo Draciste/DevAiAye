@@ -155,6 +155,8 @@ function priceRanges(input,original,locale){
   });
 }
 
+// Strip only fractional padding, without rounding through Number.
+const canonicalAmount=s=>s.includes('.')?s.replace(/0+$/u,'').replace(/\.$/u,''):s;
 function fromMinor(field,observed,minors,locale){
   if(!field.majorFragment||!field.minorFragment)return null;
   const minor=ascii(field.minorFragment);
@@ -175,7 +177,7 @@ function fromMinor(field,observed,minors,locale){
   let basis='selected-minor-fragment';
   const label=field.declaredLabel&&priceCandidates({state:'observed',text:field.declaredLabel,language:field.language},locale);
   const normalizedCurrency=value=>currencyCode(value)??value;
-  const agrees=label&&!label.unresolved&&label.candidates.length===1&&label.candidates[0].amount===amount&&
+  const agrees=label&&!label.unresolved&&label.candidates.length===1&&canonicalAmount(label.candidates[0].amount)===canonicalAmount(amount)&&
     normalizedCurrency(label.candidates[0].currency)===normalizedCurrency(wholePrice.currency);
   if(label?.candidates.length&&!agrees)return {unconfirmed:true};
   if(field.minorRole==='unlabelled-superscript'&&!agrees){
@@ -278,7 +280,7 @@ export function priceCandidates(field,locale) {
           number=proposed;basis='rendered-minor-fragment';
         }else if(field.declaredLabel&&!observedSign&&!accounting){
           const label=priceCandidates({state:'observed',text:field.declaredLabel,language:field.language},locale);
-          if(!label.unresolved&&label.candidates.length===1&&label.candidates[0].amount===proposed&&label.candidates[0].currency===currency){
+          if(!label.unresolved&&label.candidates.length===1&&canonicalAmount(label.candidates[0].amount)===canonicalAmount(proposed)&&label.candidates[0].currency===currency){
             number=proposed;basis='same-node-aria-label';
           }
         }
@@ -288,8 +290,21 @@ export function priceCandidates(field,locale) {
       unresolved=true;
       continue;
     }
+    // Do not release a whole-number prefix if the subunit is uncertain.
+    const sub=/^\s*(?:and\s+)?([+\-−]?\p{Nd}+(?:[.,]\p{Nd}+)?)\s*(hal(?:éř(?:e|ů)?)?|grosz(?:e|y)?|gr|cents?|centimes?|pence|penny|pennies|p)(?![\p{L}\p{N}])/iu.exec(after);
+    if(sub){
+      const code=currencyCode(currency),part=ascii(sub[1]);
+      const unit=sub[2].toLowerCase();
+      const agrees=unit.startsWith('hal')?code==='CZK':unit.startsWith('gr')?code==='PLN':
+        unit.startsWith('p')?code==='GBP':['EUR','USD','CAD','AUD','NZD'].includes(code);
+      if(!agrees||!/^\d{1,2}$/u.test(part)||!/^\d+$/u.test(number)||
+        /^\s*(?:\p{Nd}|[+\-−])/u.test(after.slice(sub[0].length))){
+        unresolved=true;continue;
+      }
+      number+='.'+part.padStart(2,'0');basis='named-minor-unit';
+    }
     const lowerBound=boundPrefix.test(before);
-    const raw=parenthesized?original.slice(opening.length-1,original.length-closing.length+1):original.slice(match.index,match.index+match[0].length);
+    const raw=parenthesized?original.slice(opening.length-1,original.length-closing.length+1):original.slice(match.index,match.index+match[0].length+(sub?.[0].length??0));
     candidates.push({amount:negative(accounting?'-':observedSign,number),currency,raw,
       ...(basis?{basis}:{}),...(lowerBound?{qualifier:'from'}:{}),...(parenthesized&&!accounting?{qualifier:lowerBound?'from':'parenthesized'}:{})});
   }

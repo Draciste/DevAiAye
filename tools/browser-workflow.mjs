@@ -408,10 +408,12 @@ export const workflowMethods={
    const e=new Error('Read failed: '+result.error+(frameHint||bodyHint?'. '+(frameHint||bodyHint):''));
    Object.assign(e,{code:'READ_PAGE_'+result.error.toUpperCase(),effectUnknown:false,dispatch:'attempted-result-unusable',
     diagnostic:{kind:'semantic-scope',reason:result.error,scope:acquired.scopeChoice,matches:result.matches,field:result.selectorField,
+     ...(result.error==='invalid_selector'?{phase:'locator-resolution',selectorDialect:'playwright'}:{}),
      ...(result.error==='scope_not_found'?{childFrames:result.childFrames}:{}),
      ...(result.stage?{phase:result.stage,matchesAfter:result.matchesAfter}:{}),
      ...(bodyHint?{nextStep:{method:'browser.readPage',options:{selector:':root > body'}}}:{}),
      ...(frameHint?{nextStep:{method:'browser.frameSummary',options:{includeReadTargets:true}}}:{}),next:frameHint??bodyHint??(
+     result.error==='invalid_selector'?'Correct the Playwright locator in the indicated field. Confirm a unique match before reading.':
      result.error==='scope_evaluation_timeout'?'The selector initially had one match. Recheck the target and current document before retrying; matchesAfter is a separate observation.':
      result.error==='scope_ambiguous'?'Narrow the selector within the current document or choose an explicit nth match after verifying the intended element.':
       Object.hasOwn(gridReadRecovery,result.error)?gridReadRecovery[result.error]:
@@ -433,6 +435,9 @@ export const workflowMethods={
   if(controlsRetry)nextSteps.push(controlsRetry);
   if(coverage?.controlsOmitted)nextSteps.push({method:'browser.semanticControls',surface:'developer and library',reason:'Control metadata omitted; inspect the selected control scope without repeating all prose.',optionsHint:'Choose selectorDetail hints/none and includeContext/includeCandidates only when needed.',detail:'catalog --method browser.semanticControls'});
   if(coverage?.textOmitted||coverage?.endReason==='maxNodes'||coverage?.endReason==='maxChars')nextSteps.push({method:'browser.readPage',surface:'developer and library',reason:'Selected text or traversal incomplete; choose a narrower meaningful scope or explicit larger budget.',detail:'catalog --method browser.readPage'});
+  if(coverage&&typeof result.text==='string'&&!result.text.trim()){
+   coverage.emptyTextMeaning='No text returned in this scope and representation. Absence of the requested content is unverified.';
+  }
   const paging=gridPageNextStep(result,req);
   if(partialScopeRecovery(result)==='scope-without-text'&&!(coverage?.openShadowHosts&&coverage?.emptyTextHint)&&!publicResearch){
    nextSteps.push({method:'browser.readPage',reason:'The selected scope yielded no text. Check the actual document and the intended panel or frame before assuming the requested content is absent.',reuseScope:false,
@@ -441,6 +446,8 @@ export const workflowMethods={
   if(coverage?.endReason==='scope-excluded')nextSteps.push({method:'browser.readPage',reason:'Requested scope was excluded. Check the original selector and exclusions before repeating.',reuseScope:false});
   else if(paging)nextSteps.push(paging);
   else if(coverage?.representations?.grid?.complete===false||coverage?.representations?.listbox?.complete===false)nextSteps.push({method:'browser.readPage',reason:'Selected rows or options are incomplete. Review the coverage reasons and inspect a narrower scope or increase the relevant budget.'});
+  if(coverage?.emptyTextMeaning&&!nextSteps.length&&coverage.endReason!=='scope-excluded'&&(publicResearch||partialScopeRecovery(result)!=='scope-without-text'))
+    nextSteps.push({method:'browser.readPage',reason:'Confirm the selected document, frame and intended region. Check shadow or visual content without widening the authorized scope.',reuseScope:false});
   if(req.relatedContext)nextSteps.push({method:'browser.observeAria',reason:'For the browser-derived accessible name, set the selector for this same control and inspect the ARIA snapshot separately.'});
   if(coverage?.endReason==='maxItems'&&!req.independentBudgets)nextSteps.push({method:'browser.readPage',reason:'The control limit may also have ended the text scan. Use independentBudgets or collectControls:false with the same scope.'});
   if(coverage?.representations?.links?.complete===false)nextSteps.push({method:'browser.readPage',reason:'The selected link inventory is incomplete. Refine the scope to the intended file or result list and compare returned targets and observed identifiers before drawing conclusions.'});
@@ -480,7 +487,7 @@ export const workflowMethods={
 ${actionClockCode}
 const started=now(),end=started+p.timeoutMs;
 let last,original=${scriptValue(expectedSource?{url:expectedSource.url,document:expectedSource.document}:null)};
-const coverage={effectiveTextMode:p.text!==undefined?p.textMode??'exact':null,selectorEngine:'playwright-locator',frame:'main',openShadowRoots:'included by Playwright CSS selectors',closedShadowRoots:'not covered',childFrames:'not covered',markerLimitPerSelector:1000,markerSample:'successive reads; not one atomic DOM snapshot'};
+const coverage={...(p.text!==undefined&&(p.textMode??'exact')==='exact'?{textMatchSemantics:'Literal substring, case-sensitive. Use equals or rendered-equals for a whole status.'}:{}),effectiveTextMode:p.text!==undefined?p.textMode??'exact':null,selectorEngine:'playwright-locator',frame:'main',openShadowRoots:'included by Playwright CSS selectors',closedShadowRoots:'not covered',childFrames:'not covered',markerLimitPerSelector:1000,markerSample:'successive reads; not one atomic DOM snapshot'};
 const identity=()=>target.evaluate(()=>({url:location.href,document:String(performance.timeOrigin)}));
 const late=(stage,sample)=>({kind:'state',state:'timeout',reason:'observation-after-deadline',
  observationTiming:{state:'received-after-deadline',stage,elapsedMs:now()-started,timeoutMs:p.timeoutMs},
@@ -587,9 +594,36 @@ return {kind:'state',state:last?.textIncomplete?'incomplete':'timeout',...(last?
   if(!n.isConnected||n.getRootNode().activeElement!==n||n.matches(':disabled,[readonly]')||n.closest('[inert]'))return false;
   for(let root=n.getRootNode();root.host;root=root.host.getRootNode())
    if(root.host.getRootNode().activeElement!==root.host)return false;
+  if(n.selectionStart!=null&&(n.selectionStart!==expected.length||n.selectionEnd!==expected.length))return false;
   return (n.isContentEditable?n.innerText:n.value)===expected;
  },prefix).catch(()=>false);
  await field.focus();
+ // Focus can leave during one keydown, or during beforeinput when the
+ // browser inserts Unicode without any keydown. Cancel the in-flight default
+ // action while the old event still belongs to this field. Never undo edits.
+ const guard=await field.evaluateHandle((n,ttl)=>{
+  const controller=new AbortController(),signal=controller.signal;
+  let active=null,blocked=false;
+  const cancel=e=>{blocked=true;if(e?.cancelable)e.preventDefault()};
+  const lost=()=>{if(active&&active.eventPhase)cancel(active);blocked=true};
+  n.addEventListener('blur',lost,{capture:true,signal});
+  for(const name of ['keydown','keypress','beforeinput']){
+   window.addEventListener(name,e=>{
+    if(!e.composedPath().includes(n))return;
+    active=e;
+    if(blocked)cancel(e);
+   },{capture:true,signal});
+   window.addEventListener(name,e=>{
+    if(e!==active)return;
+    if(blocked||!n.isConnected||n.getRootNode().activeElement!==n||
+       n.selectionStart!=null&&(n.selectionStart!==n.value.length||n.selectionEnd!==n.selectionStart))cancel(e);
+    active=null;
+   },{signal});
+  }
+  const timer=setTimeout(()=>controller.abort(),ttl+500);
+  return ()=>{clearTimeout(timer);controller.abort()};
+ },budget());
+ try{
  for(const char of ${scriptValue(value)}){
   if(!await intact())return stop('field-focus-or-value-changed');
   if(now()+${keyDelayMs}>=deadline)return stop('field-budget-exhausted');
@@ -597,7 +631,8 @@ return {kind:'state',state:last?.textIncomplete?'incomplete':'timeout',...(last?
   prefix+=char;sent++;
  }
  if(!await intact())return stop('field-focus-or-value-changed');
-`:`await field.fill(${scriptValue(value)},{timeout:budget()})`:kind==='select'?`await loc.selectOption(${scriptValue(selection.argument)},{timeout:${timeoutMs}})`:kind==='check'?`await loc.check({timeout:${timeoutMs}})`:`await loc.scrollIntoViewIfNeeded({timeout:${timeoutMs}})`;
+ }finally{await guard.evaluate(clear=>clear()).catch(()=>{});await guard.dispose().catch(()=>{});}
+`:`await field.fill(${scriptValue(value)},{timeout:budget()})`:kind==='select'?`await loc.selectOption(${scriptValue(selection.argument)},{timeout:Math.max(1,deadline-now())})`:kind==='check'?`await loc.check({timeout:${timeoutMs}})`:`await loc.scrollIntoViewIfNeeded({timeout:${timeoutMs}})`;
   const code=`async target=>{${actionClockCode}let deadline=now()+${timeoutMs};const loc=${locator};const count=await loc.count();if(count!==1)return {verified:false,preActionReceipt:${scriptValue(receipt)},targetCount:count};const p=${scriptValue(post)};
 const matches=()=>(${observePostcondition075.toString()})(target,p,${visibleTextPredicate.toString()});
 const baseline=await matches();if(${requireUnsatisfiedBaseline}&&baseline.matched!==false)return {verified:false,preActionReceipt:${scriptValue(receipt)},baselineSatisfied:baseline.matched};
@@ -611,8 +646,14 @@ try{
  const issue=await field.evaluate(${checkFieldValue.toString()},${scriptValue({value,sequential:!!keyDelayMs})});
  if(issue||now()>=deadline||!await sameSource())return {verified:false,fieldReceipt:${scriptValue(receipt)},issue:issue??'field-admission-expired'};
 `:''}
-${selection?`if(!await loc.evaluate(${unambiguousOption.toString()},${scriptValue({mode:selection.mode,value})}))
- return {verified:false,fieldReceipt:${scriptValue(receipt)},issue:'field-option-not-unique'};`:''}
+${selection?`const until=Math.min(deadline-50,now()+1000);
+for(;;){
+ const status=await loc.evaluate(${unambiguousOption.toString()},${scriptValue({mode:selection.mode,value,inspect:true})},{timeout:Math.max(1,deadline-now())});
+ if(!await sameSource())return sourceRefusal();
+ if(status===true&&now()<deadline)break;
+ if(status!=='disabled'||now()>=until)return {verified:false,fieldReceipt:${scriptValue(receipt)},issue:status==='disabled'?'field-option-disabled':status?'field-admission-expired':'field-option-not-unique'};
+ await pause(Math.min(50,until-now()));
+}`:''}
 try{${operation};}catch(error){
  if(error?.name!=='TimeoutError')throw error;
  const log=typeof error.message==='string'?error.message.slice(0,16384):'';
@@ -629,6 +670,7 @@ const postFailure=reason=>({verified:false,postconditionReceipt:${scriptValue(re
 if(!check.matched)return postFailure(check.reason);
 ${selection?`if(selection.match!=='match'||!await loc.evaluate(${unambiguousOption.toString()},${scriptValue({mode:selection.mode,value,selected:true})},{timeout:Math.max(1,Math.floor(deadline-now()))}).catch(()=>false))return postFailure('selection-changed');`:''}
 ${kind==='fill'?`const fieldState=await loc.evaluate((n,expected)=>({
+ inputEvidence:'Value readback does not establish keyup delivery, suggestion selection or application acceptance.',
  valueRetained:(n.isContentEditable?n.innerText:n.value)===expected,
  valid:n.willValidate?n.validity.valid:null
 }),${scriptValue(value)},{timeout:budget()}).catch(()=>null);

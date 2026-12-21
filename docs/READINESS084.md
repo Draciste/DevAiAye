@@ -398,3 +398,25 @@ A browser prompt may require native interaction. After a PDF handoff,
 `providerPageClosed` does not establish native tab or group cleanup.
 Reconcile identity before closing anything. Matching titles and URLs
 alone do not establish ownership.
+
+## Confirming status and input
+
+For standalone waits `exact` means a literal substring, so `Not Saved` can
+match `Saved`. `equals` checks the whole literal and `rendered-equals` checks
+the whole rendered string, preserving significant preformatted and
+nonbreaking spaces. In `actOn`, `exact` is whole-text equality. Request
+an explicit mode for a status and preserve it on passive follow-up.
+
+`assessmentScope` identifies the sampled goal, capture and DOM budgets in a
+full observation. A probe that ran out of nodes or time can coexist with a
+readable target. Check the same document, inspect a targeted scope, and use
+a frame or composed read if appropriate. An empty scope leaves absence open.
+CSS checks cover common clips, transparent fills and simple opaque masks.
+They cannot attest to every pixel or exclude every overlay.
+
+Paced entry checks the focused field and caret when available. It tries
+to cancel an in-flight browser edit when focus leaves that field. Scripts
+can still change other values. On an uncertain result inspect both fields,
+the suggestions and the chosen record before any further input. Unicode
+insertion can bypass keyup. A locked option can briefly become enabled.
+A persistent preflight refusal records no selection dispatch.

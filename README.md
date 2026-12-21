@@ -88,6 +88,15 @@ unresolved amounts as a reason to check the original offer. A quantity on
 a branch row may include reserved units. Check availability separately.
 Use `verifyOffer.expectedOrigin` when the destination matters. After a
 redirect, even a correctly parsed price may belong to a consent service.
+Check the quantity per pack separately from the order minimum and available
+stock. Keep named fractional units with the amount. Plain text can join
+superscript digits and make a price look a hundred times larger.
+
+**Reliable form feedback** — [Guarded input](docs/READINESS084.md) checks
+focus and the typed prefix. A filled field can still lack a selected
+suggestion. For a whole status, request `textMode:"rendered-equals"` and
+check the record before repeating an action. A closed browser Page leaves
+the native tab and its group unverified unless independently observed.
 
 **Verifying results** — For a short status such as “Saved”, use
 `textMode: "equals"` on the specific status element. This is also the default

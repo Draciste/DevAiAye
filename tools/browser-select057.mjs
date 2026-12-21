@@ -40,13 +40,14 @@ export const selectReceiptCode057=(element,mode,requested,{requireConnected=fals
 
 // Runs against the same select as the action. Duplicate labels and a value
 // colliding with another label must not silently resolve by document order.
-export function unambiguousOption(node,{mode,value,selected=false}){
+export function unambiguousOption(node,{mode,value,selected=false,inspect=false}){
  if(node?.localName!=='select'||!node.isConnected)return false;
- let found=0;
+ let found=0,disabled=false;
  for(const o of node.options){
   if(mode==='index'?o.index===value:mode==='value'?o.value===value:mode==='label'?o.label===value:o.value===value||o.label===value){
+   if(inspect)disabled=node.matches(':disabled')||o.matches(':disabled');
    if(++found>1||selected&&!o.selected)return false;
   }
  }
- return found===1;
+ return found===1&&disabled?'disabled':found===1;
 }

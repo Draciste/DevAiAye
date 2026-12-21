@@ -253,3 +253,16 @@ For freshness inputs use UTC timestamps including milliseconds, such as
 `2026-03-28T23:59:50.000Z`. A glTF inventory describes declared resource
 URIs. Check warnings for missing or zero buffer lengths before using the
 inventory to verify individual files.
+
+## Separate receipts for navigation and cleanup
+
+HTTP 200 and `navigation: "succeeded"` refer to transport and command
+completion. If `targetAccess` is `provider-page-lost`, inspect
+`navigationStatus072` with `includePage:false` and recheck identity, lease
+and profile. Never redispatch or close a matching URL on that basis.
+
+`closeDispatch: "skipped"` can accompany a provider Page already gone.
+Check the original paired native ID before and after the operation using
+the same browser session when available. Even successful tab removal
+leaves group cleanup unverified until separately observed. Inspect the
+original profile if the provider has no native inventory.

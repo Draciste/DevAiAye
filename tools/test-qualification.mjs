@@ -61,20 +61,42 @@ export function checkRegistrations(file,source,parse){
     }
     return fn(node)?node:null;
   }
+  // Resolve only primitive comparisons. Never evaluate arbitrary source.
+  function constant(test){
+    if(test?.type==='Literal')return !!test.value;
+    if(test?.type!=='BinaryExpression'||test.left.type!=='Literal'||test.right.type!=='Literal')return null;
+    const a=test.left.value,b=test.right.value;
+    if(typeof a!=='number'||typeof b!=='number')return null;
+    switch(test.operator){
+      case '>':return a>b;
+      case '<':return a<b;
+      case '>=':return a>=b;
+      case '<=':return a<=b;
+      case '===':return a===b;
+      case '!==':return a!==b;
+      default:return null;
+    }
+  }
   function effect(node){
     if(!node||fn(node))return false;
     if(node.type==='BlockStatement'){
       for(const statement of node.body){
         if(effect(statement))return true;
-        if(statement.type==='ReturnStatement'||statement.type==='IfStatement'&&statement.test.value===true&&
+        if(statement.type==='ReturnStatement'||statement.type==='IfStatement'&&constant(statement.test)===true&&
           statement.consequent.type==='ReturnStatement')break;
       }
       return false;
     }
-    if(node.type==='IfStatement'&&node.test.type==='Literal')return effect(node.test.value?node.consequent:node.alternate);
+    if(node.type==='IfStatement'&&constant(node.test)!==null)return effect(constant(node.test)?node.consequent:node.alternate);
+    if(node.type==='NewExpression'&&['Map','Set','Array','Object'].includes(node.callee.name)&&!node.arguments.length)return false;
     if(node.type==='ThrowStatement'||node.type==='NewExpression')return true;
     if(node.type==='CallExpression'){
       const method=prop(node.callee),args=node.arguments;
+      if(fn(node.callee))return args.some(effect)||effect(node.callee.body);
+      if(node.callee.object?.name==='console'&&['log','debug','info','warn','error'].includes(method))return args.some(effect);
+      if(node.callee.name==='assert'&&args[0]?.type==='Literal'&&args[0].value===true)return false;
+      if(node.callee.object?.name==='assert'&&['equal','strictEqual','deepEqual','deepStrictEqual'].includes(method)&&
+        args[0]?.type==='Identifier'&&args[1]?.type==='Identifier'&&args[0].name===args[1].name)return false;
       if(node.callee.object?.name==='Promise'&&method==='resolve')return args.some(effect);
       if(node.callee.object?.name==='assert'&&args[0]?.type==='Literal'&&
          (method==='ok'&&args[0].value===true||['equal','strictEqual','deepEqual','deepStrictEqual'].includes(method)&&

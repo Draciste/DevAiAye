@@ -399,6 +399,7 @@ export async function collectMediaAssets(options={}){
  const streamingHistory=new Map(),manifestIdentityHistory=new Map(),terminalChildren=new Map();
  const pendingFailures=new Map(),pendingParts=new Map(),recoveryHistory=[];
  let bytes=0,index=0,selectionResolved=false,references=0,referenceLimit=false,networkAttempts=0,refreshPass=false;
+ let terminalObservation=null;
  const refresh={attempted:0,rootObservations:0,stopReason:null,nextOpportunity:null};
  const maxReferences=maxFiles+maxManifestEntries,started=Date.now(),clockStart=performance.now();
  const origins=allowedOrigins||[new URL(url).origin],sourceOrigin=new URL(url).origin;
@@ -523,7 +524,15 @@ export async function collectMediaAssets(options={}){
     playlistType:m.playlistType,container:raw.container||null,coverage:m.coverage,
     ...(m.programTimeline?{programTimeline:m.programTimeline}:{}),representations:m.representations||m.variants||[],
     periods:m.periods,offeredRenditions:m.renditions?.map(x=>({...x,url:x.url?safeURL(x.url):null}))});
-   if(depth===0)refresh.rootObservations++;
+   if(depth===0){
+    refresh.rootObservations++;
+    // Parsing the final playlist and acquiring its last resource are
+    // separate events. Preserve the observation across a transport timeout.
+    if(m.kind==='hls-media'&&m.coverage.terminal===true){
+     terminalObservation={kind:m.kind,observation:refresh.rootObservations,
+      withinCaptureWindow:liveCaptureMs>0?performance.now()<liveDeadline:null};
+    }
+   }
    const earlier=manifestIdentityHistory.get(identity);
    if(earlier&&earlier.kind!==m.kind||
     earlier?.kind==='hls-master'&&earlier.finalURL!==finalURL){
@@ -785,7 +794,7 @@ export async function collectMediaAssets(options={}){
  const acquisitionState=noResources?'no-media-acquired':incompleteAcquisition?'partial':'listed-resources-acquired',acquisitionReason=noResources?(ambiguousSelection?'ambiguous-dash-representation-id':emptyIntersection?'empty-intersection':resolvedSelection.some(x=>x.state==='empty-selection')?'manifest-lists-no-selected-resources':'no-selected-media-resource-transfer-succeeded'):null;
  const languageSelection=resolvedSelection.find(entry=>entry.languageSelection)?.languageSelection;
  const selectionReceipt={requested:selection,resolved:resolvedSelection,acquired:{resources:acquired,mediaResources,nonManifestResources:acquired.length},state:noResources&&emptyIntersection?'empty-intersection':languageSelection?.state??acquisitionState,reason:languageSelection?.reason??acquisitionReason,...(languageSelection?{languageSelection}:{}),playableProgram:'unverified'};
- const result=publicMetadata({kind:'media-asset-collection',state:unresolved.length?'partial':noResources?'no-media-acquired':nonTerminal?'window-captured':'complete-listed-selection',directory,selection,selectionReceipt,coverage:{refresh,selection:selectionReceipt.state,media:{state:acquisitionState,reason:acquisitionReason,mediaResources,nonManifestResources:acquired.length},playableProgram:'unverified'},files:ledger.filter(x=>x.state==='acquired').length,attemptedFiles:index,bytes,budgets:{maxFiles,maxManifestEntries,maxBytes,maxReferences,references,referenceLimit,networkAttempts,manifestObservations:manifests.length},startedAt:new Date(started).toISOString(),endedAt:new Date().toISOString(),manifests,ledger,gaps,recoveryHistory,checks:{transfer:noResources?'no-media-acquired':incompleteTransfer?'incomplete':'all-listed-acquired',reuseFreshness:ledger.some(x=>x.state==='reused'&&!x.resource.url.startsWith('data:'))?'unverified for reused network resources':'no reused network resources',selection:selectionReceipt.state,playableProgram:'unverified',decode:'not-checked',publisherIntent:'not-established'},meaning:'The receipt separates requested filters, resolved identities/groups and acquired resource ledger entries. Empty selections can be valid; no-media-acquired never establishes media completeness. Reused network resource freshness is unverified. Listed selection completeness is not proof of a playable program, undisclosed source, publisher intent, encryption keys, all historical live content or decoder validity.'});await writeFile(path.join(directory,'collection.json'),JSON.stringify(result,null,2),{flag:'wx',mode:0o600});return result;
+ const result=publicMetadata({kind:'media-asset-collection',state:unresolved.length?'partial':noResources?'no-media-acquired':nonTerminal?'window-captured':'complete-listed-selection',directory,selection,selectionReceipt,coverage:{refresh,...(terminalObservation?{terminalObservation}:{}),selection:selectionReceipt.state,media:{state:acquisitionState,reason:acquisitionReason,mediaResources,nonManifestResources:acquired.length},playableProgram:'unverified'},files:ledger.filter(x=>x.state==='acquired').length,attemptedFiles:index,bytes,budgets:{maxFiles,maxManifestEntries,maxBytes,maxReferences,references,referenceLimit,networkAttempts,manifestObservations:manifests.length},startedAt:new Date(started).toISOString(),endedAt:new Date().toISOString(),manifests,ledger,gaps,recoveryHistory,checks:{transfer:noResources?'no-media-acquired':incompleteTransfer?'incomplete':'all-listed-acquired',reuseFreshness:ledger.some(x=>x.state==='reused'&&!x.resource.url.startsWith('data:'))?'unverified for reused network resources':'no reused network resources',selection:selectionReceipt.state,playableProgram:'unverified',decode:'not-checked',publisherIntent:'not-established'},meaning:'The receipt separates requested filters, resolved identities/groups and acquired resource ledger entries. Empty selections can be valid; no-media-acquired never establishes media completeness. Reused network resource freshness is unverified. Listed selection completeness is not proof of a playable program, undisclosed source, publisher intent, encryption keys, all historical live content or decoder validity.'});await writeFile(path.join(directory,'collection.json'),JSON.stringify(result,null,2),{flag:'wx',mode:0o600});return result;
 }
 export async function inspectAssetManifestFile({file,url,includeSensitiveURLs=false,acknowledgeSensitive=false,...options}={}){
  if(typeof includeSensitiveURLs!=='boolean'||includeSensitiveURLs&&acknowledgeSensitive!==true)throw Error('Sensitive URL output requires explicit acknowledgement');

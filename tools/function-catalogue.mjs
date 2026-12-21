@@ -368,6 +368,19 @@ function matchesQuery(query,value){
  return terms.length>0&&terms.every(term=>term.length<=3?words.has(term):normalized.includes(term));
 }
 const intentHints=[
+ {prefer:true,all:[/^\s*(?:(?:precti|precist|zjisti|najdi)(?: mi)? cenu|zbozi skladem|skladova dostupnost|dostupnost|pobocky|vyzvednuti|cen[au] (?:za (?:litr|kus)|(?:bez|s) dph|dopravy)|nejnizsi cena(?: za 30 dni)?|price per lit(?:er|re)|preis|lagerbestand|prix|disponibilite|dostepnosc)\s*[?.]?\s*$/],ids:['browser.readProductOffer'],recipe:'compare-product-offers'},
+ {prefer:true,all:[/^\s*(?:precti )?tabulk[auy]\s*$/],ids:['browser.readPage']},
+ {prefer:true,all:[/^\s*(?:lokalita|(?:prepnout )?jazyk|mena)\s*$/],ids:['browser.environmentScenario','browser.readProductOffer']},
+ {prefer:true,all:[/^\s*vyfot(?:it)? stranku\s*$/],ids:['browser.captureParityVisual','browser.annotatedCapture073']},
+ {prefer:true,all:[/^\s*vypln formular\s*$/],ids:['browser.fillForm','browser.actOn']},
+ {prefer:true,all:[/^\s*klikni\s*$/],ids:['browser.actOn']},
+ {prefer:true,all:[/^\s*(?:chybove hlaseni|overeni vysledku|kontrola po kliknuti)\s*$/],ids:['browser.waitForState','browser.pageReadiness','local.assessBrowserEvidence']},
+ {prefer:true,all:[/^\s*modalni okno\s*$/],ids:['browser.armDialog','browser.routineAction']},
+ {prefer:true,all:[/^\s*posunout dolu\s*$/],ids:['browser.scrollPage','browser.findScrollContainers078']},
+ {prefer:true,all:[/^\s*(?:nacist dalsi|(?:weitere|nachste) seite)\s*$/],ids:['browser.traverse','browser.traverseVirtualList']},
+ {prefer:true,all:[/^\s*stah(?:ni soubor|nout pdf)\s*$/],ids:['browser.activateFieldDownload069','browser.downloadStatus','browser.verifyDownloadArtifact']},
+ {prefer:true,all:[/^\s*precist pdf\s*$/],ids:['local.inspectBrowserArtifact','browser.navigationStatus072']},
+
  {prefer:true,all:[/^\s*(?:cena(?: (?:vyrobku|produktu|zbozi))?|skladem|price|in stock|stock status)\s*$/],ids:['browser.readProductOffer'],recipe:'compare-product-offers'},
  {prefer:true,all:[/\b(?:autocomplete|typeahead|naseptavac\w*|keydelayms|stabilityms)\b/],ids:['browser.actOn']},
  {prefer:true,all:[/\b(?:snimek obrazovky|screenshot|zachytit obrazovku)\b/],ids:['browser.captureParityVisual','browser.annotatedCapture073']},
@@ -514,6 +527,10 @@ function registry(){
    row.limits+=' Use frameSummary to locate the frame, then readFrame050 with a fresh target. Detailed CDP access is separate.';
   if(['browser.analyzeVirtualWindows','browser.collectRecords062','browser.actOn','browser.readProductOffer'].includes(row.id))
    row.guide='docs/FIELD100.md';
+  if(row.id==='browser.traverseVirtualList')row.guide='docs/RICH040_WORKFLOWS.md';
+  if(['browser.networkDetails','browser.networkSummary','browser.closeNetworkScope','browser.closeNetworkTrace'].includes(row.id))row.guide='docs/NETWORK_SCOPE.md';
+  if(['browser.armPopups','browser.claimPopup','browser.popupStatus'].includes(row.id))row.guide='docs/OUTCOME056.md';
+  if(row.id==='local.writeRunManifest')row.guide='docs/WORKFLOWS056.md';
   if(dev?.guideAnchor && row.guide===dev.guide) Object.assign(row,{guideId:dev.guideId,guideAnchor:dev.guideAnchor});
   else Object.assign(row,guideFields(row.guide));
  }
@@ -584,6 +601,7 @@ function describeCatalogueCore083(o={}){
  if(o.id){if(o.query||o.family||o.surface||o.offset!==undefined||o.limit!==undefined)throw Error('Select exact ID or filters, not both');let matches=all.filter(x=>x.id===o.id);if(!matches.length)matches=all.filter(x=>x.name===o.id&&x.id!==attachMcpSchemaId085);if(matches.length!==1)throw Object.assign(Error(matches.length?'Ambiguous method; use exact catalogue ID':'Unknown catalogue ID'),{code:matches.length?'CATALOGUE_ID_AMBIGUOUS':'CATALOGUE_ID_UNKNOWN',dispatch:'not-attempted',effectUnknown:false});const item=matches[0];return {kind:'function-detail',item:{...structuredClone(item),preparation:invocationReadiness(item,item.invoke),...providerRoute(item,o.provider)},...(o.minimal?{}:{depth:depthRoutes080(families[item.family],all)}),schema:item.schemaAvailable?'included':'not-available; method implementation/guide authoritative',availability:'not-probed',warning:methodWarning(item),familyBoundary:families[item.family].boundary};}
  const inScope=all.filter(x=>(!o.family||x.family===o.family)&&(!o.surface||matchesSurface(x,o.surface)));
  const filtered=inScope.filter(x=>!o.query||matchesQuery(o.query,`${x.id} ${x.family} ${x.guide?.split('/').at(-1)} ${x.guideId??''} ${x.guideAnchor??''} ${families[x.family].purpose} ${aliases[x.id]??''}`));
+ const directCount=filtered.length;
  const normalizedQuery=o.query?normalize(o.query):'';
  const inferred=normalizedQuery?intentHints.filter(hint=>(!filtered.length||hint.prefer)&&hint.all.every(pattern=>pattern.test(normalizedQuery))):[];
  const inferredIds=new Set(inferred.flatMap(hint=>hint.ids));
@@ -606,7 +624,7 @@ function describeCatalogueCore083(o={}){
   ...(x.invoke.mcp&&(o.surface==='mcp'||x.invoke.mcp.schemaId)?{invoke:{mcp:structuredClone(x.invoke.mcp)}}:{}),
   ...(o.query&&aliases[x.id]?{invoke:structuredClone(x.invoke),boundary:methodWarning(x),familyBoundary:families[x.family].boundary}:{})});
  if(o.full)return {kind:'full-function-manifest',warning:'HIGH CONTEXT OUTPUT: entire selected registry with scope/route metadata; input schemas are still fetched one method at a time.',coverage,matched:filtered.length,items:filtered.map(({inputSchema,...x})=>structuredClone(x)),depth:Object.fromEntries(Object.entries(families).map(([id,depth])=>[id,depthRoutes080(depth,all,o.surface)])),availability:'registration only; no execution or probing'};
- if(o.query||o.family||o.surface||o.offset!==undefined||o.limit!==undefined){const offset=o.offset??0,limit=o.limit??20;return {kind:'function-page',matched:filtered.length,offset,returned:filtered.slice(offset,offset+limit).length,nextOffset:offset+limit<filtered.length?offset+limit:null,items:filtered.slice(offset,offset+limit).map(brief),detail:'catalog --method EXACT_ID',...(inferredIds.size&&filtered.length?{queryBasis:'heuristic-intent-match',queryNext:'Inspect the exact method and provider requirements before invoking.'}:{}),...(suggestions.length?{suggestions}:{}),...(o.query?{relatedRecipes:{matched:relatedRecipes.length,items:relatedRecipes.slice(0,5),limits:'At most five task recipes matching query words; independent of method family/surface filters.'}}:{}),...(o.family?{depth:depthRoutes080(families[o.family],all,o.surface)}:{}),limits:'Filtered page, not complete catalogue; registration is not runtime availability.'};}
+ if(o.query||o.family||o.surface||o.offset!==undefined||o.limit!==undefined){const offset=o.offset??0,limit=o.limit??20;return {kind:'function-page',...(o.query?{catalogueTextMatches:directCount,intentAdditions:filtered.length-directCount}:{}),matched:filtered.length,offset,returned:filtered.slice(offset,offset+limit).length,nextOffset:offset+limit<filtered.length?offset+limit:null,items:filtered.slice(offset,offset+limit).map(brief),detail:'catalog --method EXACT_ID',...(inferredIds.size&&filtered.length?{queryBasis:'heuristic-intent-match',queryNext:'Inspect the exact method and provider requirements before invoking.'}:{}),...(suggestions.length?{suggestions}:{}),...(o.query?{relatedRecipes:{matched:relatedRecipes.length,items:relatedRecipes.slice(0,5),limits:'At most five task recipes matching query words; independent of method family/surface filters.'}}:{}),...(o.family?{depth:depthRoutes080(families[o.family],all,o.surface)}:{}),limits:'Filtered page, not complete catalogue; registration is not runtime availability.'};}
  return {kind:'function-index',coverage,mcpEntrypoints:{ids:mcpEntrypoints.slice(),list:{surface:'mcp',family:'gateway'}},recipes:{ids:Object.keys(fieldRecipes069),detail:'catalog --recipe NAME; optional task routes over existing methods'},families:Object.entries(families).map(([id,f])=>({id,purpose:f.purpose,count:all.filter(x=>x.family===id).length})),next:'catalog --family NAME | --query WORDS | --method EXACT_ID; --full for complete metadata (HIGH OUTPUT)',guidance:'CATALOG.md',readGuide:'guide ID [--full] | devaiaye_artifact readGuide {id, full?}',limits:'Discovery only. Full/complex routes remain available; compact output does not imply cheap acquisition or complete data.'};
 }
 export function describeCatalogue(o={}){inspectData066(o,{maxBytes:262144,phase:'input'});if(o.runtime!==undefined&&typeof o.runtime!=='boolean')throw Error('Invalid runtime flag');const {runtime,...request}=o;const result=describeCatalogueCore083(request);return runtime?{...result,runtimeIdentity:runtimeIdentity083()}:result;}

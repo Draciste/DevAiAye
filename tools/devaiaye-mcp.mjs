@@ -114,6 +114,11 @@ server.setRequestHandler(CallToolRequestSchema,async({params},{signal})=>{
   try{inspectData066(params,{phase:'input',...(revisionRequest?{maxDepth:70}:{})});}catch(e){e.dispatch='not-attempted';e.effectUnknown=false;throw e;}
   const rawArgs=params.arguments??{},validate=validators.get(params.name);if(!validate||!validate(rawArgs)){
    const error=schemaFailure082(validate?.errors,{method:params.name,code:'INVALID_MCP_INPUT'});
+   if(params.name==='devaiaye_catalog'&&rawArgs.id!==undefined&&rawArgs.full===true){
+    error.diagnostic.field='full';
+    error.diagnostic.next='Request detail using id alone. For a full listing omit id, offset and limit.';
+    error.message+=' Field full cannot be true with id. '+error.diagnostic.next;
+   }
    if(params.name==='devaiaye_browser'&&rawArgs.action==='close'){
     error.diagnostic.next='Check the original claim. Use closeOwned for an owned tab or release for a borrowed claim.';
     error.message+=' '+error.diagnostic.next;

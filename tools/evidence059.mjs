@@ -5,7 +5,7 @@ const arr=(x,max)=>{if(!Array.isArray(x)||x.length>max)throw Error('Invalid boun
 const num=(x,min=0,max=Number.MAX_SAFE_INTEGER)=>{if(!Number.isFinite(x)||x<min||x>max)throw Error('Invalid bounded number');return x;};
 const hash=x=>createHash('sha256').update(x,'utf8').digest('hex');
 const utcPattern='^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$';
-const utcSchema={type:'string',pattern:utcPattern,description:'Canonical UTC with three fractional digits, e.g. 2026-01-02T03:04:05.000Z.'};
+const utcSchema={type:'string',pattern:utcPattern,description:'Canonical UTC with three fractional digits, e.g. 2026-01-02T03:04:05.000Z. The pattern checks shape. Runtime checks calendar validity, requires observedAt <= referenceAt, and reports age strictly above maxAgeMs.'};
 const utc=x=>{
  const time=typeof x==='string'&&new RegExp(utcPattern).test(x)?Date.parse(x):NaN;
  if(!Number.isFinite(time)||new Date(time).toISOString()!==x)

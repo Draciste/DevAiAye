@@ -49,11 +49,15 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
  const fullyClipped=(clip,node)=>{
   if(!clip||clip==='none')return false;
   if(/^(?:circle|ellipse)\(0(?:%|px)?(?:\s|\))/u.test(clip))return true;
+  if(clip.startsWith('polygon(')){
+   const points=clip.slice(8,-1).split(',').map(p=>p.trim().split(/\s+/u));
+   if(points.every(p=>p.length===2)&&[0,1].some(axis=>points.every(p=>p[axis]===points[0][axis])))return true;
+  }
   const args=/^inset\(([^)]+)\)/u.exec(clip)?.[1]?.split(' round ')[0].trim().split(/\s+/u);
   if(!args||args.length>4||!args.every(v=>/^-?(?:\d*\.)?\d+(?:px|%)?$/u.test(v)))return false;
   const [t,r=t,b=t,l=r]=args,box=node.getBoundingClientRect();
-  const px=(v,n)=>parseFloat(v)*(v.endsWith('%')?n/100:1);
-  return px(l,box.width)+px(r,box.width)>=box.width||px(t,box.height)+px(b,box.height)>=box.height;
+  const px=(v,n)=>v.endsWith('%')?parseFloat(v)*n/100:parseFloat(v);
+  return px(l,box.width)+px(r,box.width)>=box.width-1e-6||px(t,box.height)+px(b,box.height)>=box.height-1e-6;
  };
  // This predicate travels alone to the page. A positioned descendant may
  // bypass overflow clipping up to (but not including) its containing block.
@@ -76,11 +80,22 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
    ![html,getComputedStyle(n)].some(css=>/\b(?:paint|layout|strict|content|size|inline-size)\b/.test(css.contain));
  };
  const paintClip=s=>/\b(?:paint|strict|content)\b/.test(s.contain);
- const obscured=s=>s.display!=='contents'&&(/opacity\(0(?:\.0+)?%?\)/u.test(s.filter)||
-  s.maskImage&&s.maskImage!=='none'&&!(s.maskMode!=='luminance'&&s.maskSize==='auto'&&
-   s.maskRepeat==='repeat'&&/^linear-gradient\(rgb\(\d+, \d+, \d+\), rgb\(\d+, \d+, \d+\)\)$/u.test(s.maskImage)));
+ // Standalone page functions cannot capture imports. Parity is checked by repair-0557.
+ const obscured=s=>{
+  if(s.display==='contents')return false;
+  if(/opacity\(0(?:\.0+)?%?\)/u.test(s.filter))return true;
+  if(!s.maskImage||s.maskImage==='none')return false;
+  // Accept only full-size, opaque alpha layers with additive compositing.
+  const every=(val,pattern)=>!val||val.split(',').every(t=>pattern.test(t.trim()));
+  const layers=s.maskImage.replace(/rgb\(\d+, \d+, \d+\)/gu,'opaque');
+  return !every(s.maskMode,/^(alpha|match-source)$/u)||!every(s.maskSize,/^auto$/u)||
+   !every(s.maskRepeat,/^repeat$/u)||!every(s.maskComposite,/^add$/u)||
+   !/^linear-gradient\(opaque(?:, opaque)+\)(?:, linear-gradient\(opaque(?:, opaque)+\))*$/u.test(layers);
+ };
  const readableInk=(range,owner)=>Array.from(range.getClientRects()).some(r=>{
   if(!(r.width>0&&r.height>0))return false;
+  const ink=getComputedStyle(owner);
+  if(/^(?:rgba\(.*,\s*0\)|transparent)$/iu.test(ink.webkitTextFillColor||ink.color))return false;
   let left=r.left,right=r.right,top=r.top,bottom=r.bottom,pending=null;
   for(let n=owner;n;n=parent(n)){
    if(n.nodeType!==1)continue;
@@ -95,7 +110,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
      const b=n.getBoundingClientRect();
      if(x){left=Math.max(left,b.left);right=Math.min(right,b.right);}
      if(y){top=Math.max(top,b.top);bottom=Math.min(bottom,b.bottom);}
-     if(left>=right||top>=bottom)return false;
+     if(right-left<r.width/2||bottom-top<r.height/2)return false;
     }
    }
    pending=nextContext(pending,s);
@@ -107,7 +122,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={}) {
    ['hidden','clip'].includes(s.overflowY)&&n.getBoundingClientRect().height===0);
  const rendered=(e,branch=false)=>{if(!e)return false;let pending=null;
   for(let n=e;n;n=parent(n)){const s=getComputedStyle(n);pending=clipContext(pending,s);
-   if(s.display==='none'||s.display!=='contents'&&(s.contentVisibility==='hidden'||s.opacity==='0')||fullyClipped(s.clipPath,n)||/^rect\(0px, 0px, 0px, 0px\)$/u.test(s.clip)||!branch&&!pending&&clippedAxis(n,s))return false;
+   if(s.display==='none'||s.display!=='contents'&&(s.contentVisibility==='hidden'||s.opacity==='0')||s.display!=='contents'&&fullyClipped(s.clipPath,n)||/^rect\(0px, 0px, 0px, 0px\)$/u.test(s.clip)||!branch&&!pending&&clippedAxis(n,s))return false;
    pending=nextContext(pending,s);
    if(s.display!=='contents'&&typeof n.checkVisibility==='function'&&!n.checkVisibility({contentVisibilityAuto:true,visibilityProperty:false,opacityProperty:false}))return false;if(n!==e&&n.tagName==='DETAILS'&&!n.open){let child=e;while(child&&parent(child)!==n)child=parent(child);if(!child||child!==Array.from(n.children||[]).find(c=>c.tagName==='SUMMARY'))return false;}}return true;};
  const layoutVisible=el=>{if(!el||!rendered(el))return false;const style=getComputedStyle(el),r=el.getBoundingClientRect();return style.visibility!=='hidden'&&style.visibility!=='collapse'&&(style.display==='contents'||r.width>0&&r.height>0);};
@@ -914,11 +929,15 @@ export function visibleTextPredicate(root,needle,mode){
  const fullyClipped=(clip,node)=>{
   if(!clip||clip==='none')return false;
   if(/^(?:circle|ellipse)\(0(?:%|px)?(?:\s|\))/u.test(clip))return true;
+  if(clip.startsWith('polygon(')){
+   const points=clip.slice(8,-1).split(',').map(p=>p.trim().split(/\s+/u));
+   if(points.every(p=>p.length===2)&&[0,1].some(axis=>points.every(p=>p[axis]===points[0][axis])))return true;
+  }
   const args=/^inset\(([^)]+)\)/u.exec(clip)?.[1]?.split(' round ')[0].trim().split(/\s+/u);
   if(!args||args.length>4||!args.every(v=>/^-?(?:\d*\.)?\d+(?:px|%)?$/u.test(v)))return false;
   const [t,r=t,b=t,l=r]=args,box=node.getBoundingClientRect();
-  const px=(v,n)=>parseFloat(v)*(v.endsWith('%')?n/100:1);
-  return px(l,box.width)+px(r,box.width)>=box.width||px(t,box.height)+px(b,box.height)>=box.height;
+  const px=(v,n)=>v.endsWith('%')?parseFloat(v)*n/100:parseFloat(v);
+  return px(l,box.width)+px(r,box.width)>=box.width-1e-6||px(t,box.height)+px(b,box.height)>=box.height-1e-6;
  };
  // This predicate travels alone to the page. A positioned descendant may
  // bypass overflow clipping up to (but not including) its containing block.
@@ -941,11 +960,22 @@ export function visibleTextPredicate(root,needle,mode){
    ![html,getComputedStyle(n)].some(css=>/\b(?:paint|layout|strict|content|size|inline-size)\b/.test(css.contain));
  };
  const paintClip=s=>/\b(?:paint|strict|content)\b/.test(s.contain);
- const obscured=s=>s.display!=='contents'&&(/opacity\(0(?:\.0+)?%?\)/u.test(s.filter)||
-  s.maskImage&&s.maskImage!=='none'&&!(s.maskMode!=='luminance'&&s.maskSize==='auto'&&
-   s.maskRepeat==='repeat'&&/^linear-gradient\(rgb\(\d+, \d+, \d+\), rgb\(\d+, \d+, \d+\)\)$/u.test(s.maskImage)));
+ // Standalone page functions cannot capture imports. Parity is checked by repair-0557.
+ const obscured=s=>{
+  if(s.display==='contents')return false;
+  if(/opacity\(0(?:\.0+)?%?\)/u.test(s.filter))return true;
+  if(!s.maskImage||s.maskImage==='none')return false;
+  // Accept only full-size, opaque alpha layers with additive compositing.
+  const every=(val,pattern)=>!val||val.split(',').every(t=>pattern.test(t.trim()));
+  const layers=s.maskImage.replace(/rgb\(\d+, \d+, \d+\)/gu,'opaque');
+  return !every(s.maskMode,/^(alpha|match-source)$/u)||!every(s.maskSize,/^auto$/u)||
+   !every(s.maskRepeat,/^repeat$/u)||!every(s.maskComposite,/^add$/u)||
+   !/^linear-gradient\(opaque(?:, opaque)+\)(?:, linear-gradient\(opaque(?:, opaque)+\))*$/u.test(layers);
+ };
  const readableInk=(range,owner)=>Array.from(range.getClientRects()).some(r=>{
   if(!(r.width>0&&r.height>0))return false;
+  const ink=getComputedStyle(owner);
+  if(/^(?:rgba\(.*,\s*0\)|transparent)$/iu.test(ink.webkitTextFillColor||ink.color))return false;
   let left=r.left,right=r.right,top=r.top,bottom=r.bottom,pending=null;
   for(let n=owner;n;n=parent(n)){
    if(n.nodeType!==1)continue;
@@ -960,7 +990,7 @@ export function visibleTextPredicate(root,needle,mode){
      const b=n.getBoundingClientRect();
      if(x){left=Math.max(left,b.left);right=Math.min(right,b.right);}
      if(y){top=Math.max(top,b.top);bottom=Math.min(bottom,b.bottom);}
-     if(left>=right||top>=bottom)return false;
+     if(right-left<r.width/2||bottom-top<r.height/2)return false;
     }
    }
    pending=nextContext(pending,s);
@@ -979,7 +1009,7 @@ export function visibleTextPredicate(root,needle,mode){
    if(/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(n.tagName)||
       (n.namespaceURI==='http://www.w3.org/2000/svg'||n.namespaceURI==='http://www.w3.org/1999/xhtml')&&/^(script|style|noscript|template)$/.test(n.localName)||
       !branch&&!pending&&clippedAxis(n,style)||
-      style.display==='none'||style.display!=='contents'&&(style.contentVisibility==='hidden'||style.opacity!==''&&Number(style.opacity)===0)||fullyClipped(style.clipPath,n)||/^rect\(0px, 0px, 0px, 0px\)$/u.test(style.clip))return false;
+      style.display==='none'||style.display!=='contents'&&(style.contentVisibility==='hidden'||style.opacity!==''&&Number(style.opacity)===0)||style.display!=='contents'&&fullyClipped(style.clipPath,n)||/^rect\(0px, 0px, 0px, 0px\)$/u.test(style.clip))return false;
    pending=nextContext(pending,style);
    if(style.display!=='contents'&&typeof n.checkVisibility==='function'&&!n.checkVisibility({contentVisibilityAuto:true,visibilityProperty:false,opacityProperty:false}))return false;
    if(n!==e&&n.tagName==='DETAILS'&&!n.open){let child=e;while(child&&parent(child)!==n)child=parent(child);if(!child||child.tagName!=='SUMMARY'||child!==Array.from(n.children||[]).find(x=>x.tagName==='SUMMARY'))return false;}
@@ -989,7 +1019,7 @@ export function visibleTextPredicate(root,needle,mode){
  if(!unhidden(root,needle!==undefined))return {matched:false,incomplete:false,visible:false};
  const visibilityOnly=needle===undefined;
  if(visibilityOnly){const r=root.getBoundingClientRect?.(),s=getComputedStyle(root);if(s.display!=='contents'){const visible=s.visibility!=='hidden'&&s.visibility!=='collapse'&&(!r||!!(r.width&&r.height));return {matched:visible,incomplete:false,visible};}needle='';}
- let visited=0,chars=0,tail='',uncertain=false;
+ let visited=0,chars=0,tail='',uncertain=false,trimEnd=false;
  const block=e=>e.nodeType===1&&/^(block|flow-root|flex|grid|table|table-row|table-cell|list-item)/.test(getComputedStyle(e).display);
  // Traverse the rendered open-shadow/slot tree once. Closed roots cannot be
  // inspected here; limits below describe this selected accessible tree only.
@@ -1021,7 +1051,7 @@ export function visibleTextPredicate(root,needle,mode){
    if(typeof document.createRange==='function'){const range=document.createRange();range.selectNodeContents(node);rendered=rendered&&readableInk(range,owner);range.detach?.();}
    if(!rendered&&!equals)tail='';
    if(rendered){
-    if(node.nodeValue?.trim()&&(/^(?:rgba\(.*,\s*0\)|transparent)$/iu.test(style.color)||style.textDecorationLine?.includes('line-through')))
+    if(node.nodeValue?.trim()&&(/^(?:rgba\(.*,\s*0\)|transparent)$/iu.test(style.webkitTextFillColor||style.color)||style.textDecorationLine?.includes('line-through')))
      return {matched:null,incomplete:true,visible:true,reason:'visual-text-unverified'};
     const raw=String(node.nodeValue||''),part=raw.slice(0,100000-chars);chars+=part.length;
     const preLine=style.whiteSpace==='pre-line';
@@ -1032,12 +1062,17 @@ export function visibleTextPredicate(root,needle,mode){
      try{content=style.textTransform==='uppercase'?content.toLocaleUpperCase(language):content.toLocaleLowerCase(language);}
      catch{uncertain=true;continue;}
     }
+    if(equals&&collapse){
+     if(!tail||boundary)content=content.replace(/^ /u,'');
+     if(boundary&&trimEnd)tail=tail.replace(/ $/u,'');
+    }
+    if(content)trimEnd=collapse;
     const joined=tail+(collapse&&tail.endsWith(' ')?content.replace(/^ /u,''):content);
     const sample=collapse&&preLine?joined.replace(/ *\n */gu,'\n'):joined;
     if(!equals&&sample.includes(needle))return {matched:true,incomplete:false,visible:true};
     tail=equals?(boundary&&tail&&content?tail+'\n'+content:sample):sample.slice(-needle.length);
     boundary=false;
-    if(equals&&tail.length>needle.length)return {matched:false,incomplete:false,visible:true};
+    if(equals&&tail.length>needle.length+(trimEnd?1:0))return {matched:false,incomplete:false,visible:true};
     if(part.length<raw.length)return {matched:false,incomplete:true,visible:true};
    }
   }
@@ -1050,6 +1085,7 @@ export function visibleTextPredicate(root,needle,mode){
   }
  }
  const incomplete=stack.some(x=>!x.exit)||uncertain;
+ if(equals&&trimEnd)tail=tail.replace(/ $/u,'');
  if(equals&&!incomplete&&tail===needle){
   const declared=root.getAttribute?.('aria-label');
   const ids=root.getAttribute?.('aria-labelledby')?.trim().split(/\s+/u)??[];
