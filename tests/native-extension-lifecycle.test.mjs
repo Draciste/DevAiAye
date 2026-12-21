@@ -125,3 +125,74 @@ test('real companion distinguishes Page loss from actual tab removal without clo
   assert.deepEqual(ctx.pages(),[control]);
  }
 });
+
+test('real companion inventories a discarded tab without waking it and preserves the other PDF',
+ {skip:process.env.DEVAIAYE_TEST_NATIVE_EXTENSION!=='1',timeout:45000},async t=>{
+ const {createServer}=await import('node:http');
+ const dirs=fileURLToPath(new URL('../tools/tab-witness',import.meta.url));
+ const {chromium}=createRequire(new URL('../runtime/package.json',import.meta.url))('playwright-core');
+ const ctx=await chromium.launchPersistentContext('',{headless:true,
+  executablePath:process.env.DEVAIAYE_TEST_NATIVE_CHROMIUM||chromium.executablePath(),
+  ignoreDefaultArgs:['--disable-extensions'],args:['--disable-extensions-except='+dirs,'--load-extension='+dirs]});
+ let hits=0,pdf;
+ const server=createServer((request,response)=>{
+  const paper=request.url==='/twins.pdf';
+  if(request.url==='/sleep')hits++;
+  response.setHeader('content-type',paper?'application/pdf':'text/html');
+  response.setHeader('cache-control','no-store');
+  response.end(paper?pdf:'<title>original</title>document');
+ });
+ t.after(async()=>{try{await ctx.close();}finally{server.close();server.closeAllConnections();}});
+ await new Promise((ok,fail)=>server.once('error',fail).listen(0,'127.0.0.1',ok));
+ const origin='http://127.0.0.1:'+server.address().port;
+ const worker=ctx.serviceWorkers()[0]??await ctx.waitForEvent('serviceworker',{timeout:8500});
+ const extension=new URL(worker.url()).hostname,control=ctx.pages()[0],binding='b'.repeat(64);
+ const op=(action,o={})=>provider(control,{action,binding,witness:{extension,challenge:randomUUID().replaceAll('-',''),marker:randomUUID()},...o});
+ const tabs=()=>worker.evaluate(async()=> (await chrome.tabs.query({})).map(({id,discarded,status})=>({id,discarded,status})));
+ const until=async predicate=>{
+  const deadline=Date.now()+5000;
+  do{const result=await predicate();if(result)return result;await new Promise(r=>setTimeout(r,40));}while(Date.now()<deadline);
+  assert.fail('Timed out waiting for the native tab state');
+ };
+ assert.ok((await op('bind')).ok);
+ const start=await tabs();
+ const extra=async()=> (await tabs()).filter(x=>!start.some(t=>t.id===x.id));
+ const sleeper=await ctx.newPage();
+ await sleeper.goto(origin+'/sleep');
+ await control.bringToFront();
+ const [item]=await extra();
+ assert.equal(hits,1);
+ await worker.evaluate(async id=>{await chrome.tabs.discard(id);},item.id);
+ // A discard can replace the native ID. This isolated profile has just one
+ // non-control tab. Do not select or revive it by matching a URL.
+ const asleep=await until(async()=>{const rows=await extra();return rows.length===1&&rows[0].discarded&&rows[0];});
+ const inventory=await op('tabs');
+ assert.equal(inventory.result.tabCoverage.nativeAbsence,'unverified');
+ assert.equal((await extra()).find(x=>x.id===asleep.id)?.discarded,true);
+ assert.equal(hits,1);
+ await worker.evaluate(async id=>{await chrome.tabs.update(id,{active:true});},asleep.id);
+ await until(()=>hits>1);
+ await until(async()=> (await extra()).some(x=>!x.discarded&&x.status==='complete'));
+ assert.equal(hits,2);
+ const current=await extra();
+ assert.equal(current.length,1);
+ await worker.evaluate(id=>chrome.tabs.remove(id),current[0].id);
+ await until(()=>ctx.pages().length===1);
+
+ pdf=await control.pdf();
+ assert.ok(pdf.length>100);
+ const creationId=randomUUID();
+ const {tabId,tabWitness}= (await op('tab.create',{creationId})).result;
+ assert.equal(tabWitness.state,'paired');
+ const own=ctx.pages().find(p=>p!==control),url=origin+'/twins.pdf',id=tabWitness.nativeTabId;
+ const twin=await worker.evaluate(async url=>(await chrome.tabs.create({url,active:false})).id,url);
+ const response=await own.goto(url,{waitUntil:'commit'});
+ assert.equal(response.status(),200);
+ assert.equal(response.headers()['content-type'],'application/pdf');
+ await until(async()=>{const list=await extra();return [id,twin].every(k=>list.some(x=>x.id===k&&x.status==='complete'));});
+ const closed=await op('tab.closeCreated',{tabId,creationId,verifyAbsent:true});
+ assert.equal(closureEvidence070(closed.result,{pairedNativeTabId:id}).nativeTabState,'absent-observed');
+ const left=await extra();
+ assert.deepEqual(left.map(x=>x.id),[twin]);
+ await worker.evaluate(id=>chrome.tabs.remove(id),twin);
+});

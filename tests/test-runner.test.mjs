@@ -250,8 +250,12 @@ test('full reporter requires exact, unique completed cases and excludes file sum
     const known='real companion distinguishes Page loss from actual tab removal without closing survivors';
     assert.match(await skip(known,'unrelated skip'),/Not passed/);
     assert.equal(await skip(known,true),'');
+    const discarded='real companion inventories a discarded tab without waking it and preserves the other PDF';
+    assert.equal(await skip(discarded,true),'');
+    assert.match(await skip(discarded,'other'),/Not passed/);
     process.env.DEVAIAYE_TEST_NATIVE_EXTENSION='1';
     assert.match(await skip(known,true),/Not passed/);
+    assert.match(await skip(discarded,true),/Not passed/);
   } finally {
     if(enabled===undefined)delete process.env.DEVAIAYE_TEST_NATIVE_EXTENSION;
     else process.env.DEVAIAYE_TEST_NATIVE_EXTENSION=enabled;

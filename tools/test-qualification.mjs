@@ -182,7 +182,8 @@ function expectedSkip(file,name,reason){
   if(file==='tests/native-extension-lifecycle.test.mjs')return reason===true&&
     process.env.DEVAIAYE_TEST_NATIVE_EXTENSION!=='1'&&[
       'native extension cleanup waits for disconnect and removes only its owned document',
-      'real companion distinguishes Page loss from actual tab removal without closing survivors'
+      'real companion distinguishes Page loss from actual tab removal without closing survivors',
+      'real companion inventories a discarded tab without waking it and preserves the other PDF'
     ].includes(name);
   if(file==='tests/release086-artifacts-and-field.test.mjs')return process.platform==='win32'&&
     name==='leaf links are rejected without publishing a derived artifact'&&reason==='Windows file-symlink privilege unavailable';

@@ -123,7 +123,8 @@
     ],
     "tests/native-extension-lifecycle.test.mjs": [
       "0 native extension cleanup waits for disconnect and removes only its owned document",
-      "0 real companion distinguishes Page loss from actual tab removal without closing survivors"
+      "0 real companion distinguishes Page loss from actual tab removal without closing survivors",
+      "0 real companion inventories a discarded tab without waking it and preserves the other PDF"
     ],
     "tests/offer-workflow.test.mjs": [
       "0 only the product price can authorize the dependent read",

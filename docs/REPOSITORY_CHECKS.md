@@ -77,9 +77,9 @@ npm test -- --full --serial --evidence=qualification-results.json
 ```
 
 The report identifies the build, inventory, platform, Node version and each
-expected case. Only the two named companion checks can use the native
+expected case. Only the three named companion checks can use the native
 extension exemption. A new test in the same file must run or be reviewed
-separately. An inventory outcome of `complete` can include approved skips.
+separately. The third uses a private loopback server and a generated PDF to test a discarded tab, intentional wake and an identical unowned PDF. An inventory outcome of `complete` can include approved skips.
 Check the exit status and the individual cases. A crash or failure before
 report generation leaves this evidence unavailable. Each hosted test job
 archives its record separately for 14 days. Compare reports for the same
