@@ -66,10 +66,12 @@ export async function atomicBytes(file, bytes) {
     'remove-temporary-file'
   );
 }
-export async function lock(dir, work) {
+export async function lock(dir, work, operation = "maintenance") {
   await at('acquire-maintenance-lock', () => mkdir(dir, { recursive: true, mode: 0o700 }));
   const file = path.join(dir, 'update.lock');
   let handle;
+  const nonce = randomUUID();
+  let original;
   try {
     handle = await open(file, 'wx', 0o600);
   } catch (e) {
@@ -88,17 +90,23 @@ export async function lock(dir, work) {
     async () => {
       await at('record-maintenance-owner', () =>
         withCleanup(
-          () =>
-            handle.writeFile(
-              JSON.stringify({ pid: process.pid, host: os.hostname(), since: new Date().toISOString() })
-            ),
+          async () => {
+            original = await handle.stat({bigint:true});
+            await handle.writeFile(JSON.stringify({ pid: process.pid, host: os.hostname(), since: new Date().toISOString(), operation, nonce }));
+          },
           () => handle.close(),
           'close-maintenance-lock'
         )
       );
       return work();
     },
-    () => rm(file),
+    async () => {
+      const current = await lstat(file, {bigint:true});
+      if (!original || !current.isFile() || current.ino !== original.ino || current.dev !== original.dev ||
+          (await json(file)).nonce !== nonce)
+        throw fault('LOCK_CHANGED', 'Maintenance lock changed during operation. Left it intact.', {file});
+      await rm(file);
+    },
     'release-maintenance-lock'
   );
 }
@@ -120,6 +128,70 @@ export function updateLockOwner(owner) {
       : { state: 'unverified', reason: 'local-process-observation-unavailable' };
   }
 }
+// An absent PID is an observation, not permission to remove a lock.
+// Only an explicit request for this exact external installation can archive it.
+async function inspectLock(dir) {
+  const file = path.join(dir, 'update.lock');
+  const st = await lstat(file, { bigint: true });
+  if (!st.isFile() || st.nlink !== 1n || !st.size || st.size > 4096n) return null;
+  const bytes = await readFile(file);
+  const owner = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes));
+  if (!owner || typeof owner !== 'object' || Array.isArray(owner) ||
+      JSON.stringify(owner) !== bytes.toString('utf8') ||
+      Object.keys(owner).join() !== 'pid,host,since' &&
+      (Object.keys(owner).join() !== 'pid,host,since,operation,nonce' ||
+       !['tick','check','plan','configure','skip','snooze','remind','apply','rollback'].includes(owner.operation) ||
+       !/^[0-9a-f-]{36}$/.test(owner.nonce))) return null;
+  const after = await lstat(file, { bigint: true });
+  if (!sameLock(st, after)) return null;
+  const token = digest([file, st.dev, st.ino, st.birthtimeNs, st.ctimeNs, st.mtimeNs, digest(bytes)].join('\0'));
+  return { file, st, owner, token, bytes };
+}
+function sameLock(a, b) {
+  return b.isFile() && b.nlink === 1n && a.dev === b.dev && a.ino === b.ino &&
+    a.size === b.size && a.birthtimeNs === b.birthtimeNs && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
+}
+async function recoverable(ctx) {
+  if (ctx.managed || !['external','git'].includes(ctx.ownership)) return null;
+  const record = await inspectLock(ctx.stateDir);
+  if (!record) return null;
+  const { owner } = record;
+  if (updateLockOwner(owner).state !== 'pid-absent' ||
+      !Number.isFinite(Date.parse(owner.since)) || new Date(owner.since).toISOString() !== owner.since ||
+      Date.parse(owner.since) > Date.now() ||
+      (owner.operation && !['check','plan','tick'].includes(owner.operation))) return null;
+  return record;
+}
+export async function recoveryHint(ctx, observed) {
+  const record = await recoverable(ctx).catch(() => null);
+  if (record && JSON.stringify(record.owner) === JSON.stringify(observed)) {
+    return { token: record.token, operation: observed.operation ?? 'legacy-unknown',
+      guidance: 'Confirm the writer stopped, the same local PID namespace and a private state directory. Review interrupted work before update recover-lock --observed TOKEN.' };
+  }
+  return null;
+}
+export async function recoverLock(ctx, token) {
+  const refused = () => fault('LOCK_NOT_RECOVERABLE',
+    'Recheck update status. Recovery needs the unchanged local lock, an absent writer and an unmanaged installation.');
+  if (typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token)) throw refused();
+  const record = await recoverable(ctx).catch(() => null);
+  if (record?.token !== token) throw refused();
+  // Only one claimant can reserve this generation. Retain the original bytes
+  // under the claim directory. Never remove whatever later occupies update.lock.
+  const dir = path.join(ctx.stateDir, 'interrupted-' + token);
+  await at('reserve-lock-recovery', () => mkdir(dir, {mode:0o700}));
+  const current = await recoverable(ctx).catch(() => null);
+  if (current?.token !== token) throw refused();
+  const backup = path.join(dir, 'owner.json');
+  await at('archive-interrupted-lock', () => rename(record.file, backup));
+  const saved = await lstat(backup,{bigint:true});
+  if (!saved.isFile() || saved.dev !== record.st.dev || saved.ino !== record.st.ino ||
+      !(await readFile(backup)).equals(record.bytes))
+    throw fault('RECOVERY_CHANGED', 'Inspect the archived lock before any further updates.', {file:backup});
+  return {state:'lock-archived', backup, operation:record.owner.operation ?? 'legacy-unknown',
+    next:'Verify the selected installation, then check for updates. No operation was replayed.'};
+}
+
 export function stateBase() {
   const override = process.env[product.name.toUpperCase() + '_UPDATE_DIR'];
   if (override && !path.isAbsolute(override)) throw Error('Update state directory must be absolute.');

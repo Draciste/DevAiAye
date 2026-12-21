@@ -10,7 +10,8 @@ current object. For offers, check stock conflicts, conditional prices and
 delivery separately. Use `verifyOffer.requirePriceReference` with an
 independent quote ID after a variant switch and `validTodayIn` for daily
 labels. For virtual exports prefer `expectedRows` when a reference exists.
-Check `contentCheck` and completeness. A UI acknowledgement cannot prove
+Check `contentCheck` and completeness. For ranked lists set `requireOrder`
+and check `orderCheck` against the same snapshot. A UI acknowledgement cannot prove
 exactly one server write. Reconcile the operation by ID before any retry.
 
 In long sessions check `discover` for `creationCapacity`. The scoped provider

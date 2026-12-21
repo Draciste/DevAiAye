@@ -24,6 +24,7 @@ export const virtualTraversalSchema={
   rowMode:{enum:['dom','visible'],description:'Count DOM matches or only CSS-visible rows. Visibility does not require viewport intersection.'},
   expectedCount:{...integer(0,100000),description:'Caller-observed count of distinct DOM IDs, at most maxRows.'},
   requireStableContent:{type:'boolean',description:'Require full row text without changes in overlapping windows. This alone cannot verify unseen or consistently wrong values.'},
+  requireOrder:{type:'boolean',default:false,description:'Require expectedIds or expectedRows in observed DOM order, including each overlapping window. No visual or unobserved order is inferred.'},
   expectedRows:{type:'array',maxItems:2000,description:'Independent export, exact DOM text and optional valueAttribute per public id. Implies stable content and expected IDs. Host only, up to 1 MiB.',
    items:{type:'object',additionalProperties:false,required:['id','text'],properties:{
     id:{type:'string',minLength:1,maxLength:256,pattern:'\\S'},text:{type:'string',maxLength:10000},value:{type:'string',maxLength:10000}
@@ -113,6 +114,9 @@ export const richAppMethods={
   const validText=(value,max)=>withinCodePoints(value,max)&&value.length>0;
   if(!pathOK(q.versionPath)||!versionValid||typeof q.expectedDocument!=='string'||!q.expectedDocument||!['containerSelector','rowSelector','idAttribute'].every(k=>validText(q[k],512))||q.endSelector!==undefined&&!validText(q.endSelector,512)||q.valueAttribute!==undefined&&!validText(q.valueAttribute,128)||!Number.isSafeInteger(q.maxWindows)||q.maxWindows<1||q.maxWindows>1000||!Number.isSafeInteger(q.maxRows)||q.maxRows<1||q.maxRows>100000||!Number.isSafeInteger(q.timeoutMs)||q.timeoutMs<1||q.timeoutMs>120000||!Number.isSafeInteger(q.settleMs)||q.settleMs<0||q.settleMs>5000||!Number.isFinite(q.stepFraction)||q.stepFraction<=0||q.stepFraction>1||!Number.isSafeInteger(q.maxTextChars)||q.maxTextChars<0||q.maxTextChars>10000||q.expectedCount!==undefined&&(!Number.isSafeInteger(q.expectedCount)||q.expectedCount<0||q.expectedCount>q.maxRows))throw Error('Invalid bounded virtual traversal');
   if(q.requireStableContent!==undefined&&typeof q.requireStableContent!=='boolean')throw Error('Invalid requireStableContent');
+  if(q.requireOrder!==undefined&&typeof q.requireOrder!=='boolean')throw Error('Invalid requireOrder');
+  if(q.requireOrder&&q.expectedRows===undefined&&q.expectedIds===undefined)
+   throw Error('requireOrder needs an independent expectedRows or expectedIds sequence');
   const strict=q.requireStableContent===true||q.expectedRows!==undefined;
   if(strict&&!q.includeText)throw Error('Stable content requires includeText');
   let expected,reference;
@@ -155,13 +159,23 @@ export const richAppMethods={
   }
   if(q.output!==undefined&&(!Number.isSafeInteger(q.maxBytes)||q.maxBytes<1||q.maxBytes>67108864))throw Error('output requires maxBytes 1..67108864');if((await this.identity(tabId)).document!==q.expectedDocument)throw Error('Document changed');const code=`async target=>target.evaluate(${traverseVirtualRuntime.toString()},${scriptValue(q)})`;const run=await this.effect(tabId,{...(q.id?{id:q.id}:{}),summary:'Bounded virtual list scroll and extraction',code});
   if(expected){
-   const ids=new Set(run.result.rows.map(row=>row.id));
+   const observed=run.result.rows.map(row=>row.id),ids=new Set(observed);
    let matched=0;
    for(const id of ids)if(expected.has(id))matched++;
-   const missing=expected.size-matched,unexpected=ids.size-matched;
-   const state=unexpected?'mismatch':!run.result.complete?'incomplete':missing?'mismatch':'matched';
-   const keyCheck={state,matched,missing,unexpected};
-   run.result={...run.result,keyCheck,complete:run.result.complete&&state==='matched'};
+   const missing=expected.size-matched,unexpected=ids.size-matched,duplicates=observed.length-ids.size;
+   const state=unexpected||duplicates?'mismatch':!run.result.complete?'incomplete':missing?'mismatch':'matched';
+   const keyCheck={state,matched,missing,unexpected,...(duplicates?{duplicates}:{})};
+   let orderCheck;
+   if(q.requireOrder){
+    const sequence=[...expected];
+    const first=observed.findIndex((id,n)=>sequence[n]!==id);
+    const order=run.result.orderChanges;
+    const verified=Number.isSafeInteger(order)&&order>=0;
+    orderCheck={state:first>=0||order>0?'mismatch':state!=='matched'||!verified?'incomplete':'matched',
+     firstMismatchIndex:first<0?null:first,windowDisagreements:verified?order:null,basis:'observed-dom-order'};
+   }
+   run.result={...run.result,keyCheck,...(orderCheck?{orderCheck}:{}),
+    complete:run.result.complete&&state==='matched'&&(!orderCheck||orderCheck.state==='matched')};
   }
   const result=run.result;
   if(strict){
@@ -179,7 +193,7 @@ export const richAppMethods={
   }else if(result.contentChanges||expected){
    run.result={...result,contentCheck:{state:result.contentChanges?'changed':'not-checked',changed:result.contentChanges??0,reference:'none'}};
   }
-  if(!q.output)return run;const b=Buffer.from(J(run));if(b.length>q.maxBytes){const e=Error('Traversal completed but artifact exceeds maxBytes; reconcile operation before retry');e.operationId=run.operation.id;e.failurePhase='artifact-publication';e.diagnostic={phase:'artifact-publication',traversal:'observed',reason:'output-byte-budget',bytes:b.length};throw e;}let artifact;try{artifact=await withArtifact(q.output,async f=>{await writeAll(f,b);return {bytes:b.length,sha256:createHash('sha256').update(b).digest('hex')};});}catch(e){e.operationId=run.operation.id;e.failurePhase='artifact-publication';e.diagnostic={...e.diagnostic,phase:'artifact-publication',traversal:'observed',reason:e.code??'output-unavailable'};throw e;}return {operation:run.operation,artifact,stop:run.result.stop,complete:run.result.complete,...(expected?{keyCheck:run.result.keyCheck}:{}),...(run.result.contentCheck?{contentCheck:run.result.contentCheck}:{}),restoration:run.result.restoration,rows:run.result.rows.length,windows:run.result.windows,textFidelity:run.result.textFidelity,rowMode:run.result.rowMode};
+  if(!q.output)return run;const b=Buffer.from(J(run));if(b.length>q.maxBytes){const e=Error('Traversal completed but artifact exceeds maxBytes; reconcile operation before retry');e.operationId=run.operation.id;e.failurePhase='artifact-publication';e.diagnostic={phase:'artifact-publication',traversal:'observed',reason:'output-byte-budget',bytes:b.length};throw e;}let artifact;try{artifact=await withArtifact(q.output,async f=>{await writeAll(f,b);return {bytes:b.length,sha256:createHash('sha256').update(b).digest('hex')};});}catch(e){e.operationId=run.operation.id;e.failurePhase='artifact-publication';e.diagnostic={...e.diagnostic,phase:'artifact-publication',traversal:'observed',reason:e.code??'output-unavailable'};throw e;}return {operation:run.operation,artifact,stop:run.result.stop,complete:run.result.complete,...(expected?{keyCheck:run.result.keyCheck}:{}),...(run.result.orderCheck?{orderCheck:run.result.orderCheck}:{}),...(run.result.contentCheck?{contentCheck:run.result.contentCheck}:{}),restoration:run.result.restoration,rows:run.result.rows.length,windows:run.result.windows,textFidelity:run.result.textFidelity,rowMode:run.result.rowMode};
  },
  async richAppAction(tabId,options={}){
   knownOptions(options,actionOptions);frameOptions(options);if((options.frameIndex??0)!==0)throw Error('richAppAction supports only the main frame; child-frame actions are unsupported');if(options.expectedFrameDocument!==undefined&&options.expectedFrameDocument!==options.expectedDocument)throw Error('Main-frame expectedFrameDocument must match expectedDocument');const o={...options,kind:'action',limit:100};validate(o);if(o.acknowledgeAction!==true)throw Error('acknowledgeAction:true required');if(!this.leases?.get(tabId)?.owned)throw Error('Owned target required');if(typeof o.expectedDocument!=='string'||!o.expectedDocument||!pathOK(o.conditionPath)||!pathOK(o.versionPath)||!Object.hasOwn(o,'expectedVersion')||!Object.hasOwn(o,'expectedBefore')||!Object.hasOwn(o,'expectedAfter')||typeof o.method!=='string'||!/^[$A-Z_a-z][$\w]*$/.test(o.method)||['__proto__','prototype','constructor'].includes(o.method)||!Array.isArray(o.args))throw Error('Explicit version, method, args, prior and postcondition required');if((await this.identity(tabId)).document!==o.expectedDocument)throw Error('Document changed');

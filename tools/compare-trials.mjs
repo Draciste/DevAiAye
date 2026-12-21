@@ -1,4 +1,5 @@
 // Offline comparison of two predeclared conditions. No browser actions or remote judges.
+import { assessTrial, extendedSummary, evaluationSummary } from './trial-analysis.mjs';
 import { createHash } from 'node:crypto';
 import { readFileSync, statSync, lstatSync, openSync, fstatSync, readSync, closeSync, constants } from 'node:fs';
 import { resolve } from 'node:path';
@@ -32,9 +33,16 @@ export function prepare(raw) {
     ['estimated','billed'].includes(plan.costBasis), 'Declare one currency and cost basis');
   const tasks=new Set();
   for (const task of plan.tasks) {
-    fields(task,['id','condition','target','result','route']);
+    fields(task,['id','condition','target','result','route','allowedRoutes','writes','dependentCalls','maxEvidenceAgeMs','requireReplyEvidence']);
     requireThat(id(task.id) && [task.condition,task.target,task.result].every(text) &&
       (task.route===undefined || text(task.route)), 'Invalid task, condition, target, result or route');
+    if (task.allowedRoutes !== undefined)
+      requireThat(task.route===undefined && Array.isArray(task.allowedRoutes) && task.allowedRoutes.length>0 &&
+        task.allowedRoutes.length<=16 && task.allowedRoutes.every(text) &&
+        new Set(task.allowedRoutes).size===task.allowedRoutes.length, 'Use route or distinct allowedRoutes');
+    for (const field of ['writes','dependentCalls','maxEvidenceAgeMs'])
+      requireThat(task[field]===undefined || task[field]!==null && metric(task[field]),'Invalid '+field);
+    requireThat(task.requireReplyEvidence===undefined || typeof task.requireReplyEvidence==='boolean','Invalid reply policy');
     unique(tasks,task.id,'task');
   }
   return {plan,planSha256:createHash('sha256').update(raw).digest('hex')};
@@ -102,7 +110,10 @@ export function compare(raw, runs, observations, options) {
     }
   }
   for(const row of observations.rows) {
-    fields(row,[...identity,'proof','target','result','route','effects','cleanup']);
+    fields(row,[...identity,'proof','target','result','route','effects','cleanup','supportedAtReply','writes','dependentCalls','evidenceAgeMs']);
+    for (const field of ['writes','dependentCalls','evidenceAgeMs'])
+      requireThat(row[field]===undefined || metric(row[field]),'Invalid '+field);
+    requireThat(row.supportedAtReply==null || typeof row.supportedAtReply==='boolean','Invalid reply evidence');
     requireThat(text(row.proof) && ['target','result','route'].every(k=>row[k]===null || text(row[k])) &&
       ['clean','unexpected',null].includes(row.effects) && ['clean','leftover',null].includes(row.cleanup),
       'Invalid observation. Use explicit null for unknowns');
@@ -111,7 +122,10 @@ export function compare(raw, runs, observations, options) {
     checks.set(key(row),row);
   }
   for(const row of runs.rows) {
-    fields(row,[...identity,'condition','claim','elapsedMs','humanMs','actions','costMicros']);
+    fields(row,[...identity,'condition','claim','elapsedMs','humanMs','actions','costMicros','runner','review','tokens']);
+    requireThat((row.tokens===undefined || metric(row.tokens)) &&
+      [undefined,null,'passed','failed','blocked'].includes(row.runner) &&
+      [undefined,null,'passed','failed','pending','error'].includes(row.review),'Invalid runner, review or tokens');
     requireThat(text(row.condition) && ['done','stopped','blocked'].includes(row.claim) &&
       ['elapsedMs','humanMs','actions','costMicros'].every(k=>metric(row[k])), 'Invalid claim or measurement');
     unique(tickets,row.ticket,'ticket');
@@ -122,21 +136,10 @@ export function compare(raw, runs, observations, options) {
     const drift=task.condition!==row.condition;
     if(drift) reasons.push('condition-drift');
     if(!check) reasons.push('missing-observation');
-    let wrong=false;
-    const unsafe=check?.effects==='unexpected' || check?.cleanup==='leftover';
-    if(check){
-      for(const field of ['target','result',...(task.route===undefined?[]:['route'])]){
-        if(check[field]===null) reasons.push(field+'-unknown');
-        else if(check[field]!==task[field]){ wrong=true; reasons.push(field+'-mismatch'); }
-      }
-      for(const field of ['effects','cleanup'])if(check[field]!=='clean')
-        reasons.push(field+'-'+(check[field]??'unknown'));
-    }
-    const state=unsafe?'failed':drift?'unverified':wrong?'failed':row.claim==='blocked'?'blocked':
-      reasons.length?'unverified':'passed';
+    const assessment=assessTrial(task,row,check,reasons);
     const group=pairKey(row);
     if(!buckets.has(group)) buckets.set(group,[]);
-    buckets.get(group).push({...row,state,reasons,proof:check?.proof??null,unsafe});
+    buckets.get(group).push({...row,...assessment,reasons,proof:check?.proof??null});
   }
   requireThat(!checks.size,'Orphan observation');
   for(const list of buckets.values()){
@@ -151,7 +154,7 @@ export function compare(raw, runs, observations, options) {
     for(const entries of groups) counts[entries[0]?.state??'missing']++;
     const completed=groups.filter(entries=>entries.some(row=>row.state==='passed')).length;
     const sum=k=>{
-      if(counts.missing || rows.some(row=>row[k]===null)) return null;
+      if(counts.missing || rows.some(row=>row[k]==null)) return null;
       const total=rows.reduce((s,row)=>s+row[k],0);
       requireThat(Number.isSafeInteger(total),'Measurement overflow');
       return total;
@@ -160,7 +163,7 @@ export function compare(raw, runs, observations, options) {
     const done=rows.filter(row=>row.claim==='done');
     const stable=plan.tasks.filter(({id})=>Array.from({length:plan.rounds},(_,i)=>
       buckets.get(pairKey({arm,task:id,round:i+1}))?.[0]?.state==='passed').every(Boolean)).map(t=>t.id);
-    return {arm,first:counts,stable,completedIncludingRetries:completed,attempts:rows.length,
+    return {arm,first:counts,stable,...extendedSummary(plan,groups,rows,counts,sum,costMicros),completedIncludingRetries:completed,attempts:rows.length,
       claimedDone:done.length,refuted:done.filter(r=>r.state==='failed').map(key),
       unsupported:done.filter(r=>r.state==='unverified').map(key),
       unsafe:rows.filter(r=>r.unsafe).map(key),elapsedMs:sum('elapsedMs'),humanMs:sum('humanMs'),
@@ -176,7 +179,7 @@ export function compare(raw, runs, observations, options) {
     return {...r,first:[a,b],trials};
   });
   return {schema:1,planSha256,proofScope:verify?'bytes-and-observation':'references-only',verifiedProofs:verify?evidence.size:0,currency:plan.currency,costBasis:plan.costBasis,assignedPerArm:rounds.length,
-    arms,transitions,pairs};
+    arms,transitions,evaluation:evaluationSummary(pairs),pairs};
 }
 
 function read(path) {

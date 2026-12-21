@@ -197,14 +197,22 @@ test('full reporter requires exact, unique completed cases and excludes file sum
   process.env.QUALIFICATION_PLAN=filename;
   const parent={name:'parent',line:1,nesting:0,file};
   const child={...parent,name:'child',nesting:1};
-  const check=async rows=>{
+  const check=async (rows,failAt=-1)=>{
     process.exitCode=0;
     const out=[];
-    for await(const s of qualify(rows.map(data=>({type:'test:pass',data}))))out.push(s);
+    for await(const s of qualify(rows.map((data,i)=>({type:i===failAt?'test:fail':'test:pass',data}))))out.push(s);
     assert.equal(process.exitCode,out.length?1:0);
     return out.join('');
   };
   assert.equal(await check([child,parent]),'');
+  for(const extra of [{name:'setup'}, {...parent,line:0}, {...parent,details:{type:'suite'}}]) {
+    assert.match(await check([child,parent,extra],2),/Unattributed failure/);
+  }
+  assert.match(await check([child,parent],0),/Not passed: .*1 child failed/);
+  assert.match(await check([child,parent],1),/Not passed: .*0 parent failed/);
+  assert.match(await check([{...child,skip:'expected by fixture'},parent]),/unexpected-skip/);
+  assert.match(await check([{...child,todo:true},parent]),/1 child todo/);
+  assert.match(await check([{...child,name:'setup'},parent]),/missing 1/);
   for(const rows of [[],[parent],[{...parent,name:file}],[parent,child,child],[parent,child,{...child,skip:true}],
     ...[{skip:true},{todo:true},{nesting:0},{details:{type:'suite'}},{file:'another.mjs'},{name:'other'}]
       .map(change=>[parent,{...child,...change}])])

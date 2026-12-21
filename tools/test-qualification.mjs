@@ -223,7 +223,10 @@ export default async function* qualify(events) {
     }
     for await(const {type,data} of events){
       if(type!=='test:pass'&&type!=='test:fail')continue;
-      if(!data.file||!data.line||data.details?.type==='suite')continue;
+      if(!data.file||!data.line||data.details?.type==='suite'){
+        if(type==='test:fail')issues.push('Unattributed failure: '+(data.file??'unknown file')+' '+(data.name??'unknown test'));
+        continue;
+      }
       const row=pending.get(fileIdentity(data.file));
       const key=data.nesting+' '+data.name;
       if(!row||!row.remaining.delete(key)){
@@ -241,7 +244,7 @@ export default async function* qualify(events) {
       const state=type!=='test:pass'?'failed':data.todo!==undefined?'todo':data.skip===undefined?'passed':
         expectedSkip(row.file,data.name,data.skip)?'expected-skip':'unexpected-skip';
       if(output)tests.push({file:row.file,key,state});
-      if(!['passed','expected-skip'].includes(state))issues.push('Not passed: '+row.file+' '+key);
+      if(!['passed','expected-skip'].includes(state))issues.push('Not passed: '+row.file+' '+key+' '+state);
     }
     for(const row of pending.values())if(row.children.size)issues.push('Missing parent event in '+row.file);
     for(const {file,remaining} of pending.values())if(remaining.size)

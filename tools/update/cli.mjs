@@ -16,6 +16,8 @@ import {
   settings,
   source,
   updateLockOwner,
+  recoveryHint,
+  recoverLock,
   validVersion
 } from './core.mjs';
 import { product } from './product.mjs';
@@ -207,6 +209,8 @@ export async function status(ctx, cache, loadedVersion = ctx.local, insideWriter
   // A matching PID alone does not mean this call holds the writer lock.
   const maintenanceLock = held === missing || (insideWriter && held?.pid === process.pid)
     ? null : isRecord(held) ? held : { owner: 'unknown', detail: 'Unreadable lock metadata.' };
+  const maintenanceOwner = maintenanceLock && updateLockOwner(maintenanceLock);
+  const lockRecovery = maintenanceOwner?.state === 'pid-absent' ? await recoveryHint(ctx, maintenanceLock) : null;
   const enabled = cfg.mode !== 'manual' && !passiveDisabled();
   const now = Date.now();
   const last = cache.release?.at;
@@ -235,7 +239,7 @@ export async function status(ctx, cache, loadedVersion = ctx.local, insideWriter
     rollbackHold: !!current?.rollbackHold,
     identity,
     maintenanceLock,
-    ...(maintenanceLock ? { maintenanceOwner: updateLockOwner(maintenanceLock), passiveCheckBlock: 'maintenance-lock' } : {}),
+    ...(maintenanceLock ? { maintenanceOwner, lockRecovery, passiveCheckBlock: 'maintenance-lock' } : {}),
     lastInstallation: current
       ? await json(path.join(ctx.stateDir, 'last-installation.json'), null).catch((e) => ({
           state: 'unreadable',
@@ -320,6 +324,7 @@ export function announcement(s, rows = s.notifications?.filter(row => row.state 
 }
 const commands = {
   status: [],
+  'recover-lock': ['observed'],
   skip: ['version', 'dependency'],
   snooze: ['version', 'dependency', 'hours'],
   remind: ['version', 'dependency'],
@@ -351,6 +356,8 @@ export function parse(argv) {
       opts[name] = v;
     }
   }
+  if (cmd === 'recover-lock' && !/^[a-f0-9]{64}$/.test(opts.observed??''))
+    throw Error('Use recover-lock --observed TOKEN after inspecting update status');
   if (opts.only && !['all', 'product', 'dependencies'].includes(opts.only))
     throw Error('Choose --only product, dependencies or all');
   if (opts.mode && !modes.includes(opts.mode)) throw Error('Choose --mode notify, manual or auto');
@@ -371,7 +378,7 @@ export async function execute(argv, root = source, managed = null) {
       default: 'notify',
       commands,
       notes:
-        'status is cached. skip, snooze --hours 1..8760 and remind require --version and accept --dependency NAME for an exact cached offer. Decisions follow this installation across CLI and MCP. Use update configure --mode manual to stop all passive checks. verify [--to ABSOLUTE_MANAGED_HOME] [--expect X.Y.Z] starts a fresh local CLI and MCP without network. check/plan refresh public metadata. install --to uses a new directory. apply and rollback require a managed installation. Use apply --to ABSOLUTE_MANAGED_HOME from a trusted copy to recover an older updater.'
+        'status is cached. recover-lock --observed TOKEN archives an inspected stale local lock outside managed installations. skip, snooze --hours 1..8760 and remind require --version and accept --dependency NAME for an exact cached offer. Decisions follow this installation across CLI and MCP. Use update configure --mode manual to stop all passive checks. verify [--to ABSOLUTE_MANAGED_HOME] [--expect X.Y.Z] starts a fresh local CLI and MCP without network. check/plan refresh public metadata. install --to uses a new directory. apply and rollback require a managed installation. Use apply --to ABSOLUTE_MANAGED_HOME from a trusted copy to recover an older updater.'
     };
   if (cmd === 'install') return (await import('./managed.mjs')).bootstrap(opts.to, opts.version);
   if (cmd === 'verify' && (opts.to || managed)) {
@@ -401,6 +408,7 @@ export async function execute(argv, root = source, managed = null) {
     };
   }
   if (cmd === 'status') return status(ctx);
+  if (cmd === 'recover-lock') return recoverLock(ctx, opts.observed);
   if (cmd === 'schedule') return (await import('./schedule.mjs')).schedule(ctx);
   return lock(ctx.stateDir, async () => {
     const { config: cfg, settingsDiagnostic } = await policy(ctx),
@@ -505,7 +513,7 @@ export async function execute(argv, root = source, managed = null) {
       throw Error('Requested version is newer than the latest stable release');
     if (cmd === 'tick' && compare(chosen, ctx.local) <= 0) return s;
     return (await import('./managed.mjs')).activate(ctx.managed, chosen, { auto: cmd === 'tick' });
-  });
+  }, cmd);
 }
 export async function cli(argv, root, managed) {
   try {

@@ -300,3 +300,89 @@ test('late PNG bytes and late native price snapshots cannot authorize publicatio
  assert.equal((await offer()).verification.comparable,false);
  assert.equal(snapshotMs,undefined);
 });
+
+test('allocatable units stay distinct from totals and zero reservations in the dependent workflow',disposable,async t=>{
+ const {check}=await watch(t);
+ for(const note of ['4 ks celkem','Celkom: 4 ks','4 ks celkovo','Total stock: 4 units','Voľné: 0 ks',
+   'Voľné kusy: 2','Voľných kusov: 2','2 ks voľné','K odberu: 0 ks','0 ks k odberu',
+   'Volných kusů: ０','Verfügbar: 0.','Dostępnych: 0 szt.','Available for collection: 2','Disponibles : 0.']){
+  const offer=await check(render(note.normalize('NFD')),spec(),false,note);
+  assert.equal(offer.verification.comparable,false);
+ }
+ for(const note of ['4 ks celkem, volné: 4 ks','Celkom 4 ks, voľné 4 ks','Available: 4, reserved: 0',
+   '4 ks voľné','4 ks volné, 0 ks rezervováno','Pobočka 2']){
+  await check(render(note),spec(),true,note);
+ }
+});
+test('ordered exports validate the reference sequence, overlap and the full set independently',disposable,async t=>{
+ const {client,page,set}=await watch(t);
+ await set('<div id="grid" style="height:40px;overflow:auto"></div>');
+ const expectedRows=Array.from({length:25},(_,n)=>({id:'č'+n,text:'東京 '+n,value:String(n+100)}));
+ await page.evaluate(rows=>{
+  window.rev=1;
+  for(const row of rows){
+   const el=document.createElement('div');
+   el.textContent=row.text; el.dataset.id=row.id; el.dataset.value=row.value;
+   el.style.height='10px'; document.querySelector('#grid').append(el);
+  }
+ },expectedRows);
+ const base={containerSelector:'#grid',rowSelector:'div',idAttribute:'data-id',valueAttribute:'data-value',
+  versionPath:['rev'],expectedVersion:1,expectedDocument:(await client.identity()).document,acknowledgeScroll:true,settleMs:25};
+ const run=async q=>(await client.traverseVirtualList(1,{...base,...q})).result;
+ const ranked={expectedRows,requireOrder:true};
+ assert.equal((await run(ranked)).orderCheck.state,'matched');
+ assert.equal((await run({expectedRows:expectedRows.toReversed()})).complete,true);
+ const wrong=await run({...ranked,expectedRows:expectedRows.toReversed()});
+ assert.equal(wrong.keyCheck.state,'matched');
+ assert.equal(wrong.orderCheck.state,'mismatch');
+ assert.equal(wrong.orderCheck.firstMismatchIndex,0);
+ assert.equal(wrong.complete,false);
+ const partial=await run({...ranked,maxWindows:1});
+ assert.equal(partial.orderCheck.state,'incomplete');
+ assert.equal(partial.complete,false);
+ const ids=expectedRows.map(row=>row.id);
+ assert.equal((await run({expectedIds:ids,requireOrder:true,includeText:false})).orderCheck.state,'matched');
+ await assert.rejects(run({requireOrder:true}),/requireOrder/);
+ await assert.rejects(run({requireOrder:1,expectedRows}),/requireOrder/);
+ // Observe the actual grid against a fixed reference, including its last record.
+ await page.evaluate(()=>document.querySelector('#grid').style.height='300px');
+ const change=(i,key,value)=>page.evaluate(([i,key,value])=>{
+  document.querySelectorAll('#grid div')[i].dataset[key]=value;
+ },[i,key,value]);
+ for(const [i,row] of expectedRows.entries()){
+  await change(i,'value',String(Number(row.value)+1));
+  const result=await run(ranked);
+  assert.equal(result.complete,false);
+  assert.equal(result.contentCheck.mismatches,1);
+  await change(i,'value',row.value);
+  await change(i,'id',ids[(i+1)%ids.length]);
+  const duplicate=await run(ranked);
+  assert.equal(duplicate.complete,false);
+  assert.notEqual(duplicate.keyCheck.state,'matched');
+  await change(i,'id',row.id);
+ }
+ assert.equal((await run(ranked)).complete,true);
+ await page.evaluate(()=>document.querySelector('#grid').style.height='40px');
+ const swap=()=>page.evaluate(()=>{
+  const [a,b]=document.querySelectorAll('#grid div');
+  [a.dataset.value,b.dataset.value]=[b.dataset.value,a.dataset.value];
+ });
+ await swap();
+ const substituted=await run(ranked);
+ assert.equal(substituted.contentCheck.mismatches,2);
+ assert.equal(substituted.complete,false);
+ await swap();
+ await page.evaluate(()=>{
+  const parent=document.querySelector('#grid');
+  parent.addEventListener('scroll',function move(){
+   if(!parent.scrollTop)return;
+   parent.removeEventListener('scroll',move);
+   parent.prepend(parent.children[1]);
+  });
+ });
+ const changed=await run(ranked);
+ assert.equal(changed.orderCheck.state,'mismatch');
+ assert.equal(changed.orderCheck.firstMismatchIndex,null);
+ assert.ok(changed.orderCheck.windowDisagreements>0);
+ assert.equal(changed.complete,false);
+});

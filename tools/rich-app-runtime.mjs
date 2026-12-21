@@ -66,7 +66,7 @@ export async function traverseVirtualRuntime(q){
  const version=()=>{const v=path(q.versionPath);if(!(v===null||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v)||typeof v==='string'&&v.length<=8192&&[...v].length<=4096))throw Error('Version must be a bounded scalar');return JSON.stringify(v);},doc=()=>String(performance.timeOrigin);if(doc()!==q.expectedDocument||version()!==JSON.stringify(q.expectedVersion))throw Error('Stale document or version');
  const cs=document.querySelectorAll(q.containerSelector);if(cs.length!==1)throw Error('Container must be unique');
  const c=cs[0],initial=c.scrollTop;
- let ownScroll=initial,restoration='not-needed',stop='window-limit',windows=0,stable=true,prior=null,contentChanges=0;
+ let ownScroll=initial,restoration='not-needed',stop='window-limit',windows=0,stable=true,prior=null,contentChanges=0,orderChanges=0;
  const rows=[],seen=new Map(),windowLog=[],deadline=performance.now()+q.timeoutMs;
  const markerMode=q.endMarkerMode??'visible',rowMode=q.rowMode??'dom';
  let endMarker=null;
@@ -174,12 +174,25 @@ export async function traverseVirtualRuntime(q){
      }
     }
    }
+   // The page sees no reference keys. Compare the sequence of this
+   // window with first-seen indices before collapsing repeated rows.
+   if(q.requireOrder){
+    let last=-1;
+    for(const id of ids){
+     const n=seen.get(id);
+     if(n===undefined)continue;
+     if(n<=last){orderChanges++;break;}
+     last=n;
+    }
+   }
    const position=c.scrollTop,end=c.scrollHeight-c.clientHeight<=position+1;
    contentChanges+=changed;
    windowLog.push({position,domMatches:elements.length,scanned,visible,inViewport,observedIds:ids.size,missingIds:missing,duplicateIds:duplicate,added,changed,emptySamples,atScrollEnd:end});windows++;
    if(missing){stop='missing-stable-id';break;}
    if(duplicate){stop='duplicate-id-in-window';break;}
    if(stop==='row-limit'||stop==='timeout')break;
+   problem=observePosition();
+   if(problem){stop=problem;stable=problem==='timeout';break;}
    if(prior&&ids.size&&![...ids].some(id=>prior.has(id))){stop='window-gap';break;}
    if(!ids.size&&(prior||!end)){stop='empty-window-unverified';break;}
    if(q.expectedCount!==undefined&&rows.length>=q.expectedCount&&(!q.requireScrollEnd||end||rows.length>q.expectedCount)){stop=rows.length===q.expectedCount?'expected-count':'count-exceeded';break;}
@@ -201,8 +214,13 @@ export async function traverseVirtualRuntime(q){
    await settle();
   }
  }finally{try{if(initial===ownScroll)restoration='not-needed';else if(stable&&c.isConnected&&doc()===q.expectedDocument&&version()===JSON.stringify(q.expectedVersion)&&c.scrollTop===ownScroll){c.scrollTop=initial;restoration=c.scrollTop===initial?'restored':'restore-unverified';}else restoration='skipped-source-or-position-changed';}catch{restoration='unavailable';}}
+ if(stop==='end-marker'||stop==='expected-count'){
+  ownScroll=initial;
+  const changed=observePosition();
+  if(changed||!c.isConnected||c.scrollTop!==initial){stop=changed??'restoration-unverified';stable=false;}
+ }
  const complete=(stop==='end-marker'||stop==='expected-count')&&stable&&initial===0&&(q.expectedCount===undefined||rows.length>=q.expectedCount);
- return {verified:true,rows,windowLog,windows,stop,complete,endMarker,rowMode,contentChanges,textFidelity:q.includeText?{truncatedRows:rows.filter(r=>r.textTruncated).length,complete:rows.every(r=>!r.textTruncated),scope:'observed rows only; revisions of truncated text are compared using the returned prefix and original length'}:null,restoration,coverage:'Observed DOM IDs only. Visible counts use CSS box visibility; inViewport is geometric intersection with the scroll container. End marker/count is caller-provided evidence, not independent server completeness; missed rows remain possible.',sourceVersion:q.expectedVersion};
+ return {verified:true,rows,windowLog,windows,stop,complete,endMarker,rowMode,contentChanges,...(q.requireOrder?{orderChanges}:{}),textFidelity:q.includeText?{truncatedRows:rows.filter(r=>r.textTruncated).length,complete:rows.every(r=>!r.textTruncated),scope:'observed rows only; revisions of truncated text are compared using the returned prefix and original length'}:null,restoration,coverage:'Observed DOM IDs only. Visible counts use CSS box visibility; inViewport is geometric intersection with the scroll container. End marker/count is caller-provided evidence, not independent server completeness; missed rows remain possible.',sourceVersion:q.expectedVersion};
 }
 // Explicit, short-lived event listener registry in the selected main-world document.
 export function richObserverRuntime(q){

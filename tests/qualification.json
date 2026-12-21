@@ -146,7 +146,11 @@
       "0 missing observations, blocks, changed conditions and collateral effects do not disappear",
       "0 the comparison rejects swapped, reused, ambiguous and nonconsecutive trial evidence",
       "0 the packaged comparison CLI binds a plan to UTF-8 bytes and reports empty runs",
-      "0 a checked proof binds plan, exact adjudication and file bytes independently"
+      "0 a checked proof binds plan, exact adjudication and file bytes independently",
+      "0 first attempts separate runner completion, missing judgments and independent effects",
+      "0 a later receipt resolves a write but cannot validate an earlier unsupported claim",
+      "0 two successful writes on retry remain excessive and never count as a clean completion",
+      "0 trial dimensions reject malformed observations and retain the original three-file format"
     ],
     "tests/paired-evidence.test.mjs": [
       "0 a busy price cannot authorize a dependent read even with partial acceptance",
@@ -381,7 +385,9 @@
       "0 provider inventory warns before exhaustion and makes no native absence claim",
       "0 network diagnostics distinguish provider reports without accepting a forged cause",
       "0 accessible names do not prove keyboard reachability or activation",
-      "0 late PNG bytes and late native price snapshots cannot authorize publication or comparison"
+      "0 late PNG bytes and late native price snapshots cannot authorize publication or comparison",
+      "0 allocatable units stay distinct from totals and zero reservations in the dependent workflow",
+      "0 ordered exports validate the reference sequence, overlap and the full set independently"
     ],
     "tests/screenshot-publication.test.mjs": [
       "0 captureVisual leaves the final path absent during successful and refused captures",
@@ -498,7 +504,9 @@
       "0 partial dependency observation is retried and process-level mode is visible",
       "0 damaged observations report the cause and rebuild through an explicit refresh",
       "0 malformed nested dependency cache preserves a valid release observation",
-      "0 notification handoff rechecks a pending skip, delay or reminder independently per offer"
+      "0 notification handoff rechecks a pending skip, delay or reminder independently per offer",
+      "0 only a reviewed local lock generation can be archived once without replaying work",
+      "0 release of a writer never removes a substituted lock and reports uncertain cleanup"
     ]
   },
   "offers": {

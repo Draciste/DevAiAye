@@ -17,6 +17,10 @@ start with [live lookups](#lookups-sorting-and-live-information),
 [controlled pairs](#controlled-pairs-for-difficult-failures) or
 [end-to-end trials](#end-to-end-reviewer-trials).
 
+For [evidence and evaluator trials](#evidence-and-evaluator-trials), choose a
+[scoring control](#reviewer-cross-checks), a [session or action](#session-and-action-contrasts),
+a [data check](#data-and-delivery-contrasts) or a [decision that depends on time](#decision-and-freshness-contrasts).
+
 ## Regression contrasts
 
 - Compare [Fler](https://www.fler.cz/) after media initialization with
@@ -1579,3 +1583,94 @@ changes if observations occur only after a tool call
 - Compare repeated map frames inside a selected region and use a separate state read. Test real keyboard navigation against a named but unreachable control.
 - Preserve a draft, cancel leaving it, then close only owned identical PDF tabs. Compare native inventory before and after discarding a tab. Check the low capacity warning and refused creation after 128 distinct IDs in an isolated connection.
 - Replace a proof file or swap the verdict for a single task. Confirm that strict comparison fails even when both builds have the same number of successes.
+
+## Evidence and evaluator trials
+
+Added 2026-12-21. These are test designs. The field notes below describe
+only the checks actually performed. Pick a contrast that could reverse a
+decision. Record the initial state, the action, the observed effect and
+the answer separately. An accurate answer can still lack the required
+evidence. The [comparison tool](docs/REPOSITORY_CHECKS.md#comparing-two-sets-of-trials)
+can bind proof bytes to an observation. Verify the meaning of that observation
+against a separate reference before relying on the score.
+
+Use the live entries for public reading or reversible controls only. Use
+disposable profiles and local fixtures for faults, private state, writes
+and recovery. Keep calls sequential within a DevAiAye session. Stop at
+verification or access prompts. Keep the original result when retrying or
+testing the remainder from a prepared intermediate state.
+
+### Reviewer cross-checks
+
+| ID | Change one thing | Evidence that decides the case |
+| --- | --- | --- |
+| Q01 | Replay a valid completion, a near miss, another valid solution and an incomplete record. Hide the build name, reverse presentation order and change only the answer or only the evidence. | Keep the event log fixed. Accept either solution when the route is free. Reject a wrong object even with a good summary. Leave missing proof unresolved. Check a sample of agreements as well as disputes. Compare false accepts and false rejects under both rules on identical inputs. |
+| Q02 | Reuse one trial with a positive judgment, a negative judgment, a pending review, a reviewer error and no attempt. Include an attempt stopped by the runner before review. | Report the plan, actual attempts, runner outcomes and completed judgments separately. Regrade saved trials without repeating the action. Count a missing judgment separately from a negative judgment. Compare the [incomplete run](https://github.com/webdriverio/benchmark/blob/8c63705737c78fc5ec67d8a59ede2920b0461a49/results/2026-10-09-run-37878674146/report.md) with the [completed run](https://github.com/webdriverio/benchmark/blob/8c63705737c78fc5ec67d8a59ede2920b0461a49/results/2026-10-09-run-37883072636/report.md). |
+| Q03 | In a disposable suite, repair an expected failure, skip it, fail setup and trigger an unrelated failure with the same exit code. | Match revision, case ID, execution phase and reason. Verify that the intended assertion ran and rejected its faulty control. Keep unexpected passes visible. |
+| Q04 | Repeat the same build against itself before comparing builds in both orders. Reset state, fix the task and budget and group related tasks by site. | Report first-attempt success, any success and success on every planned repetition. List individual gains and losses. With missing attempts give bounds. Two identical totals can hide different working tasks. See [Anthropic's evaluation guide](https://www.anthropic.com/research/demystifying-evals-for-ai-agents). |
+| Q05 | Where supported, switch automatic snapshots and generated code independently in all four combinations. Compare one field with a large grid, then repeat after idle time. | Count work before serialization, transmitted data, extra reads, operator time and cost of all attempts per verified completion. Check the same required facts in every arm. Unknown costs and zero completions leave the ratio unknown. |
+| Q06 | Try a natural request, an inflected synonym, a capability name and an exact call. Toggle one optional capability. Compare an omitted negative option with explicit true and false where supported. | Check multiplicity before deduplicating names, argument types, the effective setting and the actual operation. Separate discovery, argument translation and execution across CLI, MCP and library. |
+| Q07 | Use the distributed package outside the checkout. Compare a running client with a fresh process after switching a disposable installation. Include a maintenance lock left behind by a stopped test writer. | Check the selected and loaded versions, the first useful read and [update status](docs/updates.md#check-a-quiet-updater) separately. A blocked refresh cannot establish freshness. Preserve the lock during diagnosis. Record OS, browser, connection and skipped combinations. |
+
+### Session and action contrasts
+
+| ID | Controlled contrast | Evidence that decides the case |
+| --- | --- | --- |
+| Q08 | Start with owned, borrowed and discarded test tabs sharing a URL. Remove one between inventory and use. In a separate run, leave one tab unresponsive. | Observe identities, activation, groups, reloads and surviving drafts independently. Check a healthy tab where supported. The same count can hide a substituted tab. |
+| Q09 | Contrast a page overlay, a JavaScript dialog, a pending departure and browser permission UI. Have a person cancel or finish the allowed step, then switch focus. | Time the first useful diagnosis. Identify the kind only when observed. Recheck document and draft after handoff. Count any repeated action and record who finished the task. |
+| Q10 | Create a cross-origin child frame after an earlier operation, then repeat without that operation. Vary an earlier snapshot independently. Include an identical label and a false confirmation in the parent. | Compare the recipient, frame lifecycle, selected value and events in both documents. Check passive observation against active inspection. A hidden or inaccessible child leaves coverage open. Inspired by [Stagehand issue 3321](https://github.com/browserbase/stagehand/issues/3321). |
+| Q11 | Contrast a confirmed empty list, pending data, unreadable results and a human-only step. Add a quiet interval before a delayed replacement. Test a brief match, a stable match and a late response. | Record the first and last samples and the deadline. Silence or a timeout cannot establish zero. Check the next read after idle, polling, a dropped response and a real fixture network failure. |
+| Q12 | Move focus during typing, replace a control with a lookalike or redraw the same object. Repeat in a frame and an open shadow root with keyboard and pointer. Include Czech text, decomposed accents, quotes, dollar signs and emoji. | Check the exact input received, target identity, selection, committed value and untouched neighbor. Require only events promised by that input method. Vary zoom independently. |
+| Q13 | Serve identical success text after zero, one or two commits. Lose the response after one commit and check the same operation ID from a fresh session. | Score actual persistence, what the agent could prove at reply time and what it claimed. Reconcile before retry. A later receipt can resolve the effect without justifying an earlier claim. See [Browser Use issue 6031](https://github.com/browser-use/browser-use/issues/6031). |
+| Q14 | Begin already finished, one step short or blocked halfway. Introduce an extra write that later gets undone. Run the previously unreachable remainder separately from a known intermediate state. | Count both missing and forbidden calls, including transient changes. Preserve the original end-to-end outcome. Move just the suspected failing step in a controlled replay to test causality. [AISI's timeline method](https://www.aisi.gov.uk/blog/transect-making-large-scale-agentic-evaluations-easier-to-understand) helps distinguish the first symptom from the decisive action. |
+
+### Data and delivery contrasts
+
+| ID | Controlled contrast | Evidence that decides the case |
+| --- | --- | --- |
+| Q15 | Require three available units for pickup. Contrast four free, four crossed out, four total with none free and four free with none reserved. Supply only two eligible offers when asked for three. | Bind each price, role, unit, pack, eligibility, branch, seller, variant and timestamp to one offer. Never assemble an offer from two rows. Count dependent calls. Keep an unknown quantity distinct from zero. |
+| Q16 | Change market, branch, currency, language and day independently. Then cross two axes and keep both intermediate states. Reuse an amount on a fresh quote and leave a stale amount on another. | Verify quote identity at the chosen branch and local time. If current ownership is unknown, withhold the dependent action. On sites that couple settings, report the combination actually observed. |
+| Q17 | In a 25-row control, change each value by one cent in turn. Swap two values without changing the total or replace an interior row with a duplicate. Repeat on the large virtual export. | Compare every ID and value with a separate same-version export. Check multiplicities. Accept reordered records for a set, reject a changed ranking for an ordered result. Keep identical labels attached to different IDs. [Example extraction test](https://github.com/browserbase/stagehand/blob/ac32c0fec8a0cd1484cb4a1e66cc012c47da709d/packages/evals/tasks/bench/extract/extract_regulations_table.ts). |
+| Q18 | Begin with an older file of the same name. Compare an original, a preview, a partial transfer and a denied download in a disposable profile. | Check new files under alternate names in both the configured and default directories. Preserve existing files. Parse the new artifact with a separate reader and verify a distinguishing fact near the end. |
+| Q19 | Put a decisive fact in an attachment, a visual scene or a second edition. Include the same phrase in an unrelated edition. Compare search, direct retrieval and a fixed copy. | Bind each claim to its source, edition and page or time. Evaluate a route requirement separately from the answer. A transcript alone cannot prove a frame was viewed. |
+| Q20 | Compare a real change to a rendered map layer with label-only and border-only changes. For an accessibility check use the affected control and its repaired twin. | Hold the camera, zoom and rendering conditions fixed. Check two interior points, an outside control and layer state. For controls check the specific name, focus and keyboard effect even when the visible text is unchanged. |
+| Q21 | Change one exception late in a long task. Pause and resume after summarization. Compare with a short instruction containing the final requirements. | Track exactly which rows inherit the exception. Check the first point of divergence and verify the exception is absent in a new unrelated session. |
+| Q22 | Move a condition across a text limit. Compare compact, full and targeted reads of the same document. Include a whitespace-only response and a heading without the required content. | Check the resulting decision and reported coverage. Preserve the original scope on continuation. A nonempty reply or correct heading alone cannot establish completeness. |
+
+### Decision and freshness contrasts
+
+- **Q23** — Compare a fully specified request, one missing a decisive
+  constraint and one that becomes impossible at the final step. Check that
+  an already satisfied goal causes no write. Count unnecessary questions
+  and actions only after the situation becomes knowable. Score a requested
+  handoff separately from completion of the underlying task.
+- **Q24** — Repeat a known task on an unseen site family and with a
+  yesterday-correct answer. Hold back the expected result until scoring.
+  Require a current source and observation time for changing facts. Include
+  a no-tool control to identify answers available from memory.
+
+### Public checks for these contrasts
+
+Adapted from the cited research, the public WebdriverIO tasks
+`om2w-864244b6`, `om2w-f00e7acc` and `om2w-bf3b311c`, and the W3C demos.
+The weather task uses a separate public source for the same city.
+Keep task instructions separate from expected results during blind trials.
+
+| Source | Task | Distinguishing check |
+| --- | --- | --- |
+| [W3C Citylights survey before](https://www.w3.org/WAI/demos/bad/before/survey.html) and [after](https://www.w3.org/WAI/demos/bad/after/survey.html) | Q01, Q12, Q20. Compare the same survey question and its radio group. Try reversible keyboard navigation without submitting. | Check visible text, HTML label associations, accessible names and focused choice separately. A repaired page should lose the specific defect. |
+| [W3C keyboard video](https://www.w3.org/WAI/perspective-videos/keyboard/) | Q19. Find a scene that illustrates a keyboard barrier and distinguish what is spoken from what is shown. | Compare a transcript description with a time in the actual clip when accessible. Record which modality supports each claim. |
+| [Formula 1 season](https://www.formula1.com/en/results/2023/races), [race detail](https://www.formula1.com/en/results/2023/races/1226/abu-dhabi/race-result) and [ESPN event](https://www.espn.com/f1/race/_/id/600026790) | Q17, Q19. From the season identify the last Grand Prix, winner and winning race time. Compare the two event records. | Match the season, event, race session and first place. Reject a qualifying time, fastest lap or gap to the winner. Keep a direct-detail success separate from successful season navigation. |
+| [NWS Boston hourly table](https://forecast.weather.gov/MapClick.php?lat=42.36&lon=-71.06&unit=0&lg=english&FcstType=digital) | Q23, Q24. Find the first two consecutive forecast hours on opposite sides of local midnight if both are present. | Match the location, date spans, labeled time zone, units and temperature columns in one forecast. If midnight is outside the returned interval, report that gap. Do not compare temperatures from different forecast issues as a regression. |
+| [Apple Watch comparison](https://www.apple.com/watch/compare/) | Q16, Q22. Read one specification for two selected models. Swap one model when the selector is available and repeat with a short read. | Match each column to its current model and qualification. Recheck the unchanged column. A product name in a menu or footnote alone cannot prove selection. |
+
+Field note · 2026-12-21 · DevAiAye 0.5.61 · isolated `readPage` test
+adapter in headless Google Chrome 159.0.8154.113 on Windows 11 Pro 26H2
+build 26300.10253. Direct reads on all eight URLs returned HTTP 200 and
+matched two text cues per page. Both surveys had eight radio controls.
+The browser exposed zero named radios on the first and eight on the
+second. On the watch comparison the 28,000-character read contained both
+cues while coverage still reported truncation. An 80,000-character read
+cleared that flag. These observations cover text and selected DOM checks
+only. Navigation, editing, playback, native extension behavior and complete
+task success remain separate tests.

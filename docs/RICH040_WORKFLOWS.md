@@ -393,3 +393,15 @@ the host. Limits are 2,000 rows, 64 KiB of IDs and 1 MiB of UTF-8 field data
 combined, subject to transport limits. A reference implies strict checks.
 Inspect `complete`, `keyCheck` and `contentCheck`. Only `matched` for content
 compares against the supplied rows. `stable-observations` covers samples only.
+
+### Ranked exports
+
+For leaderboards or another sequence-sensitive export, supply
+`requireOrder: true` with `expectedRows` or `expectedIds` in reference order.
+Inspect `orderCheck.state` alongside completeness, keys and content.
+`matched` covers the sampled DOM sequence. A different sequence or reversal
+within a sampled window yields `mismatch`. Partial agreement is
+`incomplete`. A null first mismatch index can mean the first-seen IDs
+matched but a later window disagreed. The default remains order-insensitive.
+Use an independent reference from the same revision. CSS layout, unseen
+rows and the server's sort criteria need separate evidence.

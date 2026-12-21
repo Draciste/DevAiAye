@@ -177,3 +177,27 @@ switches and last installation receipt. If interrupted, retain the exact
 unchanged lock as a backup once no writer is active. Verify a pending switch
 first. Then run `update check --only product --fresh` and check the new
 successful timestamp and lock release. Never clear a lock based on age alone.
+
+### Recover an interrupted metadata check
+
+Run `devaiaye update status` from the affected installation. An eligible
+`lockRecovery` includes the token of the exact lock you inspected. In a
+private, local Git or external installation, first confirm independent evidence
+that the writer and its children stopped, the PID namespace is the same and
+there is no pending switch. A legacy record has no operation name. Review
+interrupted work separately. If uncertain, preserve it for manual diagnosis.
+
+```text
+devaiaye update recover-lock --observed TOKEN
+devaiaye update status
+devaiaye update check --only product --fresh
+```
+
+Substitute the reviewed token only once. The command rechecks ownership
+and archives the original under `interrupted-<token>/owner.json`. It never
+replays a command. Inspect the returned path and status before the fresh
+check. Stop if the token changed or the recovery directory already exists.
+A concurrent administrator, shared filesystem or container with a different
+PID namespace rules out this procedure. Managed installations, unknown hosts,
+unreadable records, linked locks, live PIDs and known modifying operations
+do not qualify. Review those manually with the installation owner.

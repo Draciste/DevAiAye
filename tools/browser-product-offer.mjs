@@ -355,8 +355,21 @@ function sampleOffer(request,inspectSource,paintRisk){
      }
     }
     const counts=new Set();
+    let hasTotal=false,hasFreeCount=false;
     for(const part of parts.filter(Boolean)){
      const text=part.slice(0,4096).normalize('NFKC').replace(/\p{Default_Ignorable_Code_Point}/gu,'').replace(/\s+/gu,' ');
+     // A total is not an allocatable quantity. Capture an independent
+     // available count even when the record also contains the same total.
+     const units=String.raw`(?:ks|kus(?:y|ov|ů)?|szt\.?|stück|units?|items?|pcs?\.?|pièces?)`;
+     const available=String.raw`(?:vo[lľ]n(?:[áéýí]|ých)(?: (?:kusov|kusů|kusy|ks))?|dostupn(?:[áéýí]|ých)(?: (?:kusov|kusů|kusy|ks))?|k dispoz[ií]ci[i]?|k odberu|k odběru|na vyzdvihnutie|available(?: for (?:pickup|collection))?|ready for pickup|frei verfügbar|verfügbar|do odbioru|dostępn(?:e|ych|a|y)|disponibles?)`;
+     const quantity=String.raw`(\p{Nd}+)(?![\p{L}\p{N}]|[.,]\p{Nd})`;
+     const free=new RegExp(String.raw`(?<!\p{L})${available}(?!\p{L})\s*[:：]?\s*${quantity}(?!\s*(?:%|:|days?|dn[íy]|hodin|hours?|tage|jours?))`,'giu');
+     const left=new RegExp(String.raw`(?<![\p{L}\p{N}.,])(\p{Nd}+)\s*(?:${units}\s+)?${available}(?!\p{L})`,'giu');
+     for(const expr of [free,left])for(const match of text.matchAll(expr)){
+      hasFreeCount=true;
+      counts.add(match[1]);
+     }
+     if(/(?<!\p{L})(?:celkem|celkovo|spolu|celkom|total(?: stock)?|insgesamt|gesamt(?:bestand)?|łącznie|razem)\s*[:：]?\s*\p{Nd}+(?![\p{Nd}]|[.,]\p{Nd})\s*(?:ks|kus(?:y|ov|ů)?|szt\.?|stück|units?|items?|pcs?\.?|pièces?)(?!\p{L})|(?<!\p{N})\p{Nd}+\s*(?:ks|kus(?:y|ov|ů)?|szt\.?|stück|units?|items?|pcs?\.?|pièces?)\s+(?:celkem|celkovo|celkom|spolu|(?:in |au )?total|insgesamt|gesamt|łącznie|razem)(?!\p{L})/iu.test(text))hasTotal=true;
      for(const m of text.matchAll(/(?=(?<![\p{L}\p{N}.,])(\p{Nd}+)\s+(?:(?:ks|kusy?|kusů|items?|units?|pcs?)\s+)?(?:(?:ihned|hned|immediately|currently|now)\s+)?(?:available|k odběru|k vyzvednutí|pro vás|k dispozici|voln[áéýí]|verfügbar|dostępne)(?!\p{L})|(?<!\p{L})(?:voln[áéýí]|volných|dostupn[áéýí]) (?:kusy|kusů|ks)\s*:?\s*(\p{Nd}+)(?![\p{Nd}.,]))/giu))counts.add(m[1]??m[2]);
      // Read both "only 2 left" and "2 left". Keep the unit mandatory
      // after branch labels so that branch numbers don't become stock.
@@ -368,6 +381,7 @@ function sampleOffer(request,inspectSource,paintRisk){
      for(const match of text.matchAll(/(?=(?<!\p{L})(?:dostupných kusů|dostupné množství|k (?:osobnímu )?(?:odběru|vyzvednutí)|na vyzdvihnutie|en stock|abholbereit|do odbioru|ready for pickup)\s*[:：]?\s*(\p{Nd}+)(?![\p{Nd}.,])|(?<![\p{L}\p{N}.,])(\p{Nd}+)\s*(?:ks|kusy?|kusů|szt\.?|stück|pcs?|units?|pièces?)\s+(?:připraven[oyéá]?\s+)?(?:k (?:osobnímu )?(?:odběru|vyzvednutí)|na vyzdvihnutie|do odbioru|ready for pickup|abholbereit)(?!\p{L}))/giu))counts.add(match[1]??match[2]);
       for(const match of text.matchAll(/(?=(?<!\p{L})(?:k dispozici|k dispozícii|voln[áéýí]|volných|dostupn[áéýí]|dostupných|zbývá|zostáva|available(?: for pickup)?|in stock|na prodejně|ihned k odběru|frei verfügbar|verfügbar|dostępne|skladem|skladom|disponibles?)\s*[:：]?\s*(\p{Nd}+)(?![\p{Nd}.,])(?:\s*(?:ks|kusy?|kusů|szt|stück|pcs?|units?|pièces?))?(?=$|[\s.,;:)])|(?<![\p{L}\p{N}.,])(\p{Nd}+)\s*(?:ks|kusy?|kusů|szt\.?|stück|pcs?|units?|pièces?)\s+(?:voln\p{L}*|dostupn\p{L}*|k dispozici|available|(?:frei )?verfügbar|dostępne|disponibles?)(?!\p{L}))/giu))counts.add(match[1]??match[2]);
     }
+    if(hasTotal&&!hasFreeCount)descriptor.stockSourceHint='total-without-availability';
     if(counts.size)descriptor.availabilityCounts=[...counts];
     if(raw.length>4096)descriptor.stockSourceHint='incomplete';
     else if(kind==='branch-stock'&&/(?<!\p{L})(?:only online|(?:pouze|jen) (?:na |v )?e-?shopu|není (?:možné vyzvednutí|k odběru)|supplier|central warehouse|online only|dodavatel(?:e)?|dodávateľ(?:a)?|zentrallager|lieferant|entrepôt central|dostawca|centr[aá]ln[íy] sklad|extern[íý] sklad|(?:pouze|iba|jen) online|skladem v e-?shopu)(?!\p{L})/iu.test(source))

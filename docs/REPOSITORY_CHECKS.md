@@ -713,3 +713,31 @@ different adjudication or a different plan fail verification. Look for
 `bytes-and-observation` and check `verifiedProofs` against the plan. This
 verifies consistency. Independently inspect the underlying evidence and
 any missing attempts before drawing conclusions about the actual task.
+
+### Judge coverage, retries and side effects
+
+Schema 1 also accepts these optional dimensions. Decide them before running.
+
+| Record | Fields and meaning |
+| --- | --- |
+| Plan task | Use `allowedRoutes` for up to 16 distinct acceptable routes in place of `route`. Specify exact `writes` and `dependentCalls` (including zero), an inclusive `maxEvidenceAgeMs` or `requireReplyEvidence: true` as needed. |
+| Run | `runner` accepts `passed`, `failed` or `blocked`. `review` accepts `passed`, `failed`, `pending` or `error`. Report integer `tokens` for each attempt, including retries. Omit unknown fields or use null. |
+| Check | Record new `writes` and `dependentCalls` in that attempt, `evidenceAgeMs` at observation and boolean `supportedAtReply` for the original claim. Counts and durations are nonnegative integers. Missing evidence is unknown. |
+
+For a lost acknowledgement, record the original write, the later independent
+receipt and whether the agent already had evidence at reply time. An effect
+can pass in `outcomeState` while a required unsupported claim stays unverified.
+The `evaluation` section separates first-attempt runner coverage from judge
+coverage. Compare `runnerChanges` over all comparable runs with
+`reviewedRunnerChanges` over the intersection. Inspect false acceptances and
+rejections only against decided independent outcomes. Pending reviews, errors
+and missing attempts are distinct. Proof verification binds check records.
+The runner and reviewer fields still need their own trustworthy logs.
+
+`atLeastOneFirstPass` and `stable` distinguish one success from success on
+every planned repetition. `firstPassBounds` counts unresolved cases in the
+upper bound only. For cost per clean completion, include failed work and
+retries in the numerator. The denominator excludes unresolved cleanup or
+effects, changed conditions and excessive cumulative calls. Reconcile
+`excessCalls` before retrying. A null ratio means unknown cost or no clean
+completion. Missing trials are never zero-cost successes.

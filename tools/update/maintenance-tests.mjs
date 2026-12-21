@@ -1259,3 +1259,53 @@ test('fresh launcher refuses a broken runtime despite matching CLI and MCP ident
   await assert.rejects(activate(home,'0.3.2',{stage,smoke:goodSmoke}));
   assert.equal((await marker(home)).active,'0.3.1');
 });
+
+test('only a reviewed local lock generation can be archived once without replaying work', async t=>{
+  const dir=await temp(t);
+  const ctx={stateDir:dir,root:dir,local:'0.3.9',managed:null,ownership:'external'};
+  const {recoverLock}=await import('./core.mjs');
+  const file=path.join(dir,'update.lock');
+  const writer=spawnSync(process.execPath,['-p','process.pid'],{encoding:'utf8',timeout:10000,windowsHide:true});
+  assert.equal(writer.status,0);
+  const original=JSON.stringify({pid:Number(writer.stdout),host:os.hostname(),since:new Date(1).toISOString()});
+  await writeFile(file,original);
+  const first=(await status(ctx)).lockRecovery.token;
+  assert.match(first,/^[0-9a-f]{64}$/);
+  assert.throws(()=>parse(['recover-lock']));
+  assert.throws(()=>parse(['recover-lock','--observed','../bad']));
+  assert.equal(parse(['recover-lock','--observed',first]).opts.observed,first);
+  await assert.rejects(recoverLock({...ctx,managed:dir},first),{code:'LOCK_NOT_RECOVERABLE'});
+  for(const body of ['null','{',original.slice(0,-1)+',"host":"other"}',
+    JSON.stringify({...JSON.parse(original),pid:process.pid}),
+    JSON.stringify({...JSON.parse(original),since:new Date(Date.now()+86400000).toISOString()}),
+    JSON.stringify({...JSON.parse(original),host:'foreign.invalid'})]){
+    await writeFile(file,body);
+    assert.equal((await status(ctx)).lockRecovery,null);
+    await assert.rejects(recoverLock(ctx,first),{code:'LOCK_NOT_RECOVERABLE'});
+    assert.equal(await readFile(file,'utf8'),body);
+  }
+  await writeFile(file,JSON.stringify({...JSON.parse(original),since:new Date(2).toISOString()}));
+  await assert.rejects(recoverLock(ctx,first),{code:'LOCK_NOT_RECOVERABLE'});
+  const next=(await status(ctx)).lockRecovery.token;
+  const results=await Promise.allSettled([recoverLock(ctx,next),recoverLock(ctx,next)]);
+  const successes=results.filter(x=>x.status==='fulfilled');
+  assert.equal(successes.length,1);
+  assert.equal(successes[0].value.state,'lock-archived');
+  assert.deepEqual(await json(successes[0].value.backup),{...JSON.parse(original),since:new Date(2).toISOString()});
+  assert.equal((await status(ctx)).maintenanceLock,null);
+  await lock(dir,async()=>{
+    assert.equal((await json(file)).operation,'check');
+    await assert.rejects(recoverLock(ctx,next),{code:'LOCK_NOT_RECOVERABLE'});
+  },'check');
+  assert.equal((await readdir(dir)).length,1);
+});
+
+test('release of a writer never removes a substituted lock and reports uncertain cleanup',async t=>{
+  const dir=await temp(t),file=path.join(dir,'update.lock');
+  const replacement=JSON.stringify({pid:process.pid,host:os.hostname(),since:new Date().toISOString()});
+  await assert.rejects(lock(dir,async()=>{
+    await writeFile(file,replacement);
+    return {state:'completed'};
+  },'tick'),e=>e.code==='LOCK_CHANGED'&&e.completed.state==='completed');
+  assert.equal(await readFile(file,'utf8'),replacement);
+});

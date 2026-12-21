@@ -92,7 +92,7 @@ const aliases={
  'browser.sourceMapInfo':'CDP child session source map',
  'browser.detach':'Chrome group cleanup saved tab group',
  'browser.discover':'browser.tabs tabs list session capacity discarded native visibility',
- 'browser.traverseVirtualList':'virtual rows expectedRows independent reference export stable content drift',
+ 'browser.traverseVirtualList':'virtual rows expectedRows requireOrder ranking independent reference export stable content drift pořadí řádků',
  'local.compareVisual':'stable changes animation region repeat frame screenshots',
  'browser.developerFeature':'browser.dev dispatch developer method',
  'browser.openProgressive':'delayed navigation slow server precommit redirect human verification pending intermediate same tab no replay',
@@ -351,7 +351,7 @@ function providerRoute(row,provider){
 }
 function methodWarning(row) {
  if(row.name==='readProductOffer')return 'Use unique DOM CSS selectors, not Playwright >> nth= syntax. Inspect state and verification before comparing. Pin expectedProductUrls for redirects and priceReference for a public quote ID. Use requirePriceReference after selection and validTodayIn for a market day.';
- if(row.name==='traverseVirtualList')return 'Use expectedRows for an independent content comparison. Matching IDs alone cannot detect substitutions.';
+ if(row.name==='traverseVirtualList')return 'Use expectedRows for an independent content comparison. Matching IDs alone cannot detect substitutions. Add requireOrder for a ranked export.';
  if(row.name==='discover')return 'Check creationCapacity on the scoped provider. A missing page does not establish native tab absence.';
  if(row.name==='compareVisual')return 'Use stability with independent repeat captures to distinguish visual change from motion.';
  if(row.name==='semanticAction')return 'Use recordBinding for recycled row controls. Verify opening, selection and committed effects separately from focus or filling.';

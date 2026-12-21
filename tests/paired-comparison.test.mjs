@@ -142,3 +142,108 @@ test('a checked proof binds plan, exact adjudication and file bytes independentl
   await rm(path);
   assert.throws(go);
 });
+
+function mappedTrial(overrides={}) {
+  const d=example();
+  const task={id:'a',condition:'local-Č',target:'A42',result:'8,90 €',allowedRoutes:['UI','API'],
+    writes:1,dependentCalls:0,maxEvidenceAgeMs:1000,requireReplyEvidence:true,...overrides};
+  const plan=JSON.stringify({...JSON.parse(d.plan),tasks:[task]});
+  const {planSha256}=prepare(plan);
+  const runs={planSha256,rows:d.runs.rows.filter(t=>t.task==='a').map(t=>({...t,tokens:100,runner:'passed',review:'passed'}))};
+  const checks={planSha256,rows:d.checks.rows.filter(t=>t.task==='a').map(t=>({...t,writes:1,dependentCalls:0,evidenceAgeMs:1000,supportedAtReply:true}))};
+  return {runs:runs.rows,checks:checks.rows,evaluate:()=>compare(plan,runs,checks)};
+}
+test('first attempts separate runner completion, missing judgments and independent effects',()=>{
+  const {runs,checks,evaluate}=mappedTrial();
+  runs[1].review='pending';
+  runs[2].runner='failed';
+  runs[3].review='error';
+  checks[0].route='API';
+  const result=evaluate();
+  const {evaluation:e}=result;
+  assert.equal(e.runnerPairs.both,2);
+  assert.equal(e.reviewedPairs.both,1);
+  assert.equal(e.runnerChanges,1);
+  assert.equal(e.reviewedRunnerPairs,1);
+  assert.equal(e.reviewedRunnerChanges,1);
+  assert.equal(e.byArm[0].pending,1);
+  assert.equal(e.byArm[1].error,1);
+  assert.equal(e.byArm[0].correctAccept,1);
+  assert.equal(e.byArm[1].falseAccept,1);
+  assert.deepEqual(e.disagreement,[runs[2].ticket]);
+  runs[0].review='failed';
+  runs[2].review=null;
+  checks[0].route='other';
+  const revised=evaluate();
+  assert.equal(revised.evaluation.byArm[0].correctReject,1);
+  assert.equal(revised.evaluation.byArm[1].unreported,1);
+  assert.equal(revised.arms[0].first.failed,1);
+  checks[0].route='API';
+  assert.equal(evaluate().evaluation.byArm[0].falseReject,1);
+  checks.shift();
+  const unknown=evaluate();
+  assert.equal(unknown.evaluation.byArm[0].unresolvedReference,1);
+  assert.equal(unknown.evaluation.byArm[0].falseReject,0);
+  assert.deepEqual(unknown.arms[0].firstPassBounds,{lower:1,upper:2,planned:2});
+});
+test('a later receipt resolves a write but cannot validate an earlier unsupported claim',()=>{
+  const {checks,runs,evaluate}=mappedTrial();
+  checks[0].supportedAtReply=false;
+  checks[1].evidenceAgeMs++;
+  checks[2].dependentCalls=1;
+  checks[3].writes=0;
+  let result=evaluate();
+  assert.equal(result.pairs[0].trials[0][0].outcomeState,'passed');
+  assert.equal(result.pairs[0].first[0],'unverified');
+  assert.deepEqual(result.arms[0].unsupportedAtReply,[runs[0].ticket]);
+  assert.equal(result.arms[0].first.failed,1);
+  assert.equal(result.arms[1].unsafe.length,1);
+  assert.equal(result.arms[1].first.failed,2);
+  assert.equal(result.arms[0].tokensPerCleanCompletion,null);
+  assert.equal(result.arms[1].costMicrosPerCleanCompletion,null);
+  checks[0].supportedAtReply=true;
+  checks[1].evidenceAgeMs=null;
+  checks[3].writes=null;
+  result=evaluate();
+  assert.equal(result.arms[0].first.unverified,1);
+  assert.equal(result.arms[1].first.unverified,1);
+  assert.equal(result.arms[0].tokensPerCleanCompletion,200);
+  assert.deepEqual(result.arms[0].atLeastOneFirstPass,['a']);
+  assert.deepEqual(result.arms[0].stable,[]);
+});
+test('two successful writes on retry remain excessive and never count as a clean completion',()=>{
+  const {runs,checks,evaluate}=mappedTrial();
+  runs.push({...runs[0],ticket:'again',attempt:2});
+  checks.push({...checks[0],ticket:'again',attempt:2,proof:'again.json'});
+  const arm=evaluate().arms[0];
+  assert.equal(arm.completedIncludingRetries,2);
+  assert.equal(arm.cleanCompletions,1);
+  assert.deepEqual(arm.excessCalls,[{ticket:'again',field:'writes'}]);
+  assert.equal(arm.tokensPerCleanCompletion,300);
+  assert.equal(arm.costMicrosPerCleanCompletion,30);
+  checks[0].writes=0;
+  assert.equal(evaluate().arms[0].cleanCompletions,2);
+  runs[0].tokens=null;
+  assert.equal(evaluate().arms[0].tokensPerCleanCompletion,null);
+  checks[0].writes=null;
+  assert.equal(evaluate().arms[0].cleanCompletions,1);
+  checks[0].writes=1;
+  checks[0].effects='unexpected';
+  checks[0].target=null;
+  runs[0].condition='other';
+  assert.equal(evaluate().arms[0].first.failed,1);
+});
+test('trial dimensions reject malformed observations and retain the original three-file format',()=>{
+  for(const field of [{writes:false},{dependentCalls:-1},{maxEvidenceAgeMs:0.1},{allowedRoutes:[]},
+    {route:'UI'},{allowedRoutes:['a','a']},{requireReplyEvidence:1}])assert.throws(()=>mappedTrial(field));
+  for (const [file,change] of [['runs',{runner:'ok'}],['runs',{tokens:-1}],['runs',{review:'toString'}],
+    ['checks',{writes:true}],['checks',{supportedAtReply:0}],['checks',{evidenceAgeMs:Infinity}]]){
+    const t=mappedTrial(); Object.assign(t[file][0],change);
+    assert.throws(t.evaluate);
+  }
+  const old=example().evaluate();
+  assert.equal(old.evaluation.byArm[0].unreported,4);
+  assert.equal(old.evaluation.runnerPairs.neither,4);
+  assert.equal(old.arms[0].tokens,null);
+  assert.equal(old.arms[0].first.passed,2);
+});
