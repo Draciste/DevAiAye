@@ -96,6 +96,7 @@ export function mcpErrorResult(raw){
  if(batchLock.kind==='batch-lock-cleanup'&&batchLock.state==='unconfirmed')out.batchLockCleanup=batchLock;
  if(['ACTION_POSTCONDITION_NOT_OBSERVED','ACTION_TRANSITION_BASELINE_UNKNOWN'].includes(e.code)){out.stage=e.stage==='application-verification'?e.stage:'application-verification';if(typeof e.causeCode==='string'&&/^[A-Z][A-Z0-9_]{0,127}$/.test(e.causeCode))out.causeCode=e.causeCode;}
  if(out.stage==='application-verification'&&out.effectUnknown===false){
+  if(out.dispatch==='completed')out.outcomeEvidence={command:'completed',ui:'unconfirmed',serverCommit:'unverified',exactlyOnce:'unverified',automaticReplay:false,next:'Reconcile by operation ID before any replay. A completed command does not prove a durable result.'};
   const operation=fields(get(raw,'operation'),['id','state','revision'],128);
   if(typeof operation.id==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(operation.id)&&['dispatched','command-completed'].includes(operation.state)&&Number.isSafeInteger(operation.revision)&&operation.revision>=0)out.operation=operation;
   if(typeof details.journalError==='string')out.journalError=redactError(details.journalError.slice(0,1024));

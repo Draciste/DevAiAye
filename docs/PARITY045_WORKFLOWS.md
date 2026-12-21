@@ -144,3 +144,19 @@ The portable test provider is opt-in. See `node tools/portable-launch.mjs help` 
 The present release adds Windows Chrome evidence only. Prior Linux/macOS receipts remain version-specific; new features are not retroactively qualified on those platforms. Clipboard permission behavior, beforeunload/popup races, broad site coverage, Firefox/WebKit and deep retained-object diagnosis retain their documented limits.
 
 Same-name attach must refuse an existing upstream registry entry rather than silently replacing another connection. An uncertain registry or stale record requires reconciliation/new unique session, not automatic stop or deletion. Raw upstream clients do not participate in the cooperative attach lock.
+
+## Repeated image samples
+
+Give `local.compareVisual` two additional local PNGs in
+`stability: {baselineRepeat, currentRepeat}`, captured under the same
+conditions at each state. Use four distinct files. An optional
+`stability.region` takes integer `x`, `y`, `width` and `height` in image pixels.
+The regular diff still covers the full image. The region counts exact RGBA
+changes only where both pairs agree internally. Motion is reported separately.
+If all observed differences move, the region is inconclusive. A repeatable
+change elsewhere does not establish a specific business outcome. Use a
+separate state check and inspect the region that matters.
+
+Test keyboard access with Tab, Shift+Tab, activation and focus return after
+closing a dialog. Accessible names or an empty axe finding list cannot prove
+that a keyboard user can complete the task.

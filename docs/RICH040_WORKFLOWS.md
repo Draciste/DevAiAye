@@ -378,3 +378,18 @@ Check `complete`, the ID list, `windowLog`, `stop` and `restoration`. A marker
 alone cannot overrule a count mismatch. In visible mode many fully clipped
 or transparent rows and markers are excluded. Explicit DOM mode can include
 invisible templates.
+
+## Content checks for virtual lists
+
+`traverseVirtualList` can accept `requireStableContent: true`. Keep text enabled.
+It requires scroll end and rejects truncated text or changes observed for
+the same ID across windows. Unseen changes can still escape sampling.
+
+For an independent check pass `expectedRows` instead of `expectedIds`.
+For example, use `[{"id":"A","text":"Brno 120 Kč","value":"120"}]` with a
+`valueAttribute`. Omit `value` when there is no value attribute. Exact text
+and value must match per ID in any order. Keep the public reference on
+the host. Limits are 2,000 rows, 64 KiB of IDs and 1 MiB of UTF-8 field data
+combined, subject to transport limits. A reference implies strict checks.
+Inspect `complete`, `keyCheck` and `contentCheck`. Only `matched` for content
+compares against the supplied rows. `stable-observations` covers samples only.

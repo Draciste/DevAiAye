@@ -95,6 +95,15 @@ Check the quantity per pack separately from the order minimum and available
 stock. Keep named fractional units with the amount. Plain text can join
 superscript digits and make a price look a hundred times larger.
 
+After a variant change, check the quote ID on the price itself. A stock
+count next to an unavailable label cannot authorize a follow-up. For a
+daily offer, check the date in its market time zone.
+
+**Export and image checks** — [Compare virtual rows](docs/RICH040_WORKFLOWS.md)
+by ID and content against an independent export. For animated maps and
+charts, [compare repeated captures](docs/PARITY045_WORKFLOWS.md) to separate
+stable pixel changes from movement.
+
 **Reliable form feedback** — [Guarded input](docs/READINESS084.md) checks
 focus and the typed prefix. A filled field can still lack a selected
 suggestion. Check the selected record before repeating an action. The
@@ -116,6 +125,10 @@ The close receipt distinguishes a dispatched command, loss of a Page and a
 confirmed native tab removal. Check `cleanupSummary` for the page, native
 tab and group separately. [Optional Chrome observation](docs/CONNECTION077.md#optional-native-tab-observation)
 can check a previously paired tab. It never closes another tab by matching a URL.
+
+On the scoped Playwright provider, check `creationCapacity` before a long
+run. The connection tracks at most 128 creation IDs, including closed tabs.
+A discarded tab may be absent from the provider's page list.
 
 **Dynamic forms** — DevAiAye checks whether a browser can represent a value
 before filling it. For an empty autocomplete field, `actOn.keyDelayMs` can

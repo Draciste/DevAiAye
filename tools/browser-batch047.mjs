@@ -222,7 +222,8 @@ export const batch047Methods={
    const readinessSteps=new Set(pre.plan.steps.filter(step=>readinessMethods.has(step.method)).map(step=>step.id));
    const readinessByStep=new Map();
    const freshOffers=new Map(pre.plan.steps.filter(step=>step.method==='readProductOffer'&&
-    step.args?.verifyOffer?.resumePolicy==='revalidate').map(step=>[step.id,step.args]));
+    (step.args?.verifyOffer?.resumePolicy==='revalidate'||step.args?.verifyOffer?.validTodayIn!==undefined||
+     step.args?.verifyOffer?.requirePriceReference===true)).map(step=>[step.id,step.args]));
    const offerDependencies=new Map(),qualifiedOffers=new Map();
    const snapshot=offer=>offer?.verification?.comparable===true?JSON.stringify(comparableOfferSnapshot(offer)):null;
    const checkPrice=async(id,signal)=>{

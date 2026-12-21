@@ -266,3 +266,17 @@ Check the original paired native ID before and after the operation using
 the same browser session when available. Even successful tab removal
 leaves group cleanup unverified until separately observed. Inspect the
 original profile if the provider has no native inventory.
+
+## Long sessions and missing pages
+
+On the scoped Playwright provider, inspect `creationCapacity` in the connection
+or tab inventory. The last eight of 128 historical creation IDs trigger a low
+capacity warning. Closing a tab preserves its creation history. Reconcile
+pending operations and owned tabs before starting a new connection and
+obtain new identifiers. Do not retry a write to recover a missing result.
+
+`tabCoverage` describes the inventory boundary. A discarded tab may still
+exist outside the visible Page set. Check the paired witness or browser UI.
+For a provider network error, `commandObservation.networkDiagnostic` can
+suggest a check. Compare DNS and policy for the browser binary actually
+running. A timeout does not identify a firewall rule.

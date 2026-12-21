@@ -692,3 +692,24 @@ The command checks consistency and prints observations. A zero exit status
 alone gives no release verdict. Review every loss, unsupported claim and
 unresolved pair. For a service outage distinguish finding the answer from
 recognizing the outage correctly.
+
+### Verify the evidence behind a comparison
+
+The three-file form reports `proofScope: "references-only"`. It compares
+submitted observations and does not open the proof references. For a release
+review retain the original plan digest separately and run
+
+```text
+node tools/compare-trials.mjs plan.json runs.json checks.json --verify-proofs DIR EXPECTED_PLAN_SHA256
+```
+
+Use a dedicated local directory. Each check's `proof` must be the lowercase
+SHA-256 of a regular UTF-8 file named `<digest>.json`. Its object has
+`planSha256`, `observation` (the complete check row without `proof`) and
+`evidence` (a short nonblank observation note). Record the independent
+observation first, hash the exact bytes, then fill in the proof field.
+Limit files to 1 MiB each and 64 MiB total. Missing or changed files, a
+different adjudication or a different plan fail verification. Look for
+`bytes-and-observation` and check `verifiedProofs` against the plan. This
+verifies consistency. Independently inspect the underlying evidence and
+any missing attempts before drawing conclusions about the actual task.

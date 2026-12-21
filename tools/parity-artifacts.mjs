@@ -35,16 +35,30 @@ async function runVisualComparison(options){
  visualQueue=run.catch(()=>{});
  try{return await run;}finally{visualJobs--;}
 }
-export async function compareVisual({baseline,current,baselineEnvironment,currentEnvironment,output,threshold=0.1,includeAA=false,exactRGBA=false,baselineEvidence,currentEvidence,maxPixels=16000000,maxBytes=33554432}={}){
+export async function compareVisual({baseline,current,baselineEnvironment,currentEnvironment,output,threshold=0.1,includeAA=false,exactRGBA=false,stability,baselineEvidence,currentEvidence,maxPixels=16000000,maxBytes=33554432}={}){
  inspectData066({baselineEnvironment,currentEnvironment},{maxBytes:65536,maxDepth:16,maxNodes:10000});
  if(!obj(baselineEnvironment)||!obj(currentEnvironment)||!['dpr','viewport','userAgent','fonts','mode'].every(k=>Object.hasOwn(baselineEnvironment,k)&&Object.hasOwn(currentEnvironment,k)))throw Error('Complete explicit capture environments required');
  if(stable(baselineEnvironment)!==stable(currentEnvironment))return {state:'environment-mismatch',baselineEnvironment,currentEnvironment};
  bound(maxPixels,64000000,'maxPixels');bound(maxBytes,67108864,'maxBytes');if(!Number.isFinite(threshold)||threshold<0||threshold>1||typeof includeAA!=='boolean'||typeof exactRGBA!=='boolean')throw Error('Invalid comparison options');
- const job=await runVisualComparison({baseline,current,baselineEvidence,currentEvidence,maxPixels,maxBytes,threshold,includeAA,exactRGBA});
+ if(stability!==undefined){
+  inspectData066(stability,{maxBytes:32768,maxNodes:24,maxDepth:4});
+  if(!obj(stability)||Object.keys(stability).some(k=>!['baselineRepeat','currentRepeat','region'].includes(k)))
+   throw Error('Expected repeat captures and an optional region');
+  const files=[baseline,current,stability.baselineRepeat,stability.currentRepeat];
+  if(files.some(p=>typeof p!=='string'||!p.trim()))throw Error('Four local PNG paths required');
+  const samples=await Promise.all(files.map(p=>stat(p,{bigint:true})));
+  if(samples.some(s=>!s.isFile())||new Set(samples.map(s=>s.dev+'/'+s.ino)).size!==4)
+   throw Error('Use four distinct regular capture files');
+  const box=stability.region;
+  if(box!==undefined&&(!obj(box)||Object.keys(box).length!==4||
+    ['x','y','width','height'].some(k=>!Number.isSafeInteger(box[k])||box[k]<(['x','y'].includes(k)?0:1))))
+   throw Error('Invalid comparison region');
+ }
+ const job=await runVisualComparison({baseline,current,baselineEvidence,currentEvidence,maxPixels,maxBytes,threshold,includeAA,exactRGBA,stability});
  if(job.state==='dimension-mismatch')return job;
  const {width:w,height:h,changedPixels:changed,exactChangedPixels,pngPreflight}=job;
  const bytes=Buffer.from(job.bytes.buffer,job.bytes.byteOffset,job.bytes.byteLength);
- const artifact=await withArtifact(output,async fh=>{await writeAll(fh,bytes);return {bytes:bytes.length,sha256:hash(bytes)};});return {state:'compared',width:w,height:h,pixels:w*h,changedPixels:changed,changedFraction:changed/(w*h),threshold,includeAA,measurement:includeAA?'pixelmatch threshold, anti-aliased pixels included':'pixelmatch threshold, anti-aliased pixels excluded',...(exactRGBA?{exactChangedPixels,exactComparison:'any RGBA channel differs'}:{}),artifact,pngPreflight,warnings:['Pixel differences do not establish semantic correctness or saved state.','Environment metadata is caller supplied and cannot establish exact font/rendering equivalence.']};
+ const artifact=await withArtifact(output,async fh=>{await writeAll(fh,bytes);return {bytes:bytes.length,sha256:hash(bytes)};});return {state:'compared',...(job.stability?{stability:job.stability}:{}),width:w,height:h,pixels:w*h,changedPixels:changed,changedFraction:changed/(w*h),threshold,includeAA,measurement:includeAA?'pixelmatch threshold, anti-aliased pixels included':'pixelmatch threshold, anti-aliased pixels excluded',...(exactRGBA?{exactChangedPixels,exactComparison:'any RGBA channel differs'}:{}),artifact,pngPreflight,warnings:['Pixel differences do not establish semantic correctness or saved state.','Environment metadata is caller supplied and cannot establish exact font/rendering equivalence.']};
 }
 const extractionSchemaContract='Strict Ajv JSON Schema draft 7. Omit $schema or use http://json-schema.org/draft-07/schema or its Ajv alias http://json-schema.org/schema, with optional # at the root. Named formats are unsupported. Use pattern, type and other supported draft 7 keywords. Caller-provided schema compilation and validation run in a bounded worker.';
 export async function validateExtracted({schema,records,source,truncated=false,minRecords}={}){
@@ -63,7 +77,7 @@ export async function writeRunManifest({output,runId,operations,artifacts,clockD
  const manifest={version:1,kind:'run-manifest',runId,createdAt:new Date().toISOString(),clockDomains,operations,artifacts:checked,...(eventSummary?{events,eventSummary}:{}),warnings:['Artifact existence and sizes are observations, not integrity verification.','Clock domains may be incomparable; trace types are not interchangeable.','Traces and artifacts may contain private data.']};const bytes=Buffer.from(JSON.stringify(manifest,null,2));if(bytes.length>maxBytes)throw Error('Manifest exceeds maxBytes');const artifact=await withArtifact(output,async fh=>{await writeAll(fh,bytes);return {bytes:bytes.length,sha256:hash(bytes)};});return {manifest,artifact};
 }
 export const parityArtifactDispatch={compareVisual,validateExtracted,writeRunManifest};
-export const parityArtifactDescriptions={compareVisual:'Compare two local PNGs using pixelmatch, requiring capture environment compatibility.',validateExtracted:'Validate extracted records while preserving raw values and source. '+extractionSchemaContract,writeRunManifest:'Write a local run manifest linking operations, clock domains and artifact availability.'};
+export const parityArtifactDescriptions={compareVisual:'Compare local PNGs using pixelmatch with optional repeated frames to isolate stable changes, requiring capture environment compatibility.',validateExtracted:'Validate extracted records while preserving raw values and source. '+extractionSchemaContract,writeRunManifest:'Write a local run manifest linking operations, clock domains and artifact availability.'};
 
 // Adapter for callers that already hold an authorized Playwright Page. This is not
 // wired to the CLI transport: constructing an unrelated browser connection is avoided.
@@ -96,6 +110,15 @@ for(const s of Object.values(parityArtifactSchemas))s.additionalProperties=false
 parityArtifactSchemas.compareVisual.properties.baseline.minLength=1;
 parityArtifactSchemas.compareVisual.properties.current.minLength=1;
 parityArtifactSchemas.compareVisual.properties.output.minLength=1;
+parityArtifactSchemas.compareVisual.properties.stability={
+ type:'object',additionalProperties:false,required:['baselineRepeat','currentRepeat'],
+ description:'Separate PNG samples taken before and after the action, in the same environment as their originals. Exact RGBA in the optional region, independent of the full diff threshold.',
+ properties:{baselineRepeat:{type:'string',minLength:1},currentRepeat:{type:'string',minLength:1},
+  region:{type:'object',additionalProperties:false,required:['x','y','width','height'],properties:{
+   x:{type:'integer',minimum:0},y:{type:'integer',minimum:0},width:{type:'integer',minimum:1},height:{type:'integer',minimum:1}
+  }}
+ }
+};
 const captureEvidence={type:'object',additionalProperties:false,required:['bytes','sha256'],properties:{bytes:{type:'integer',minimum:1,maximum:67108864},sha256:{type:'string',pattern:'^[a-f0-9]{64}$'}}};
 Object.assign(parityArtifactSchemas.compareVisual.properties,{baselineEvidence:captureEvidence,currentEvidence:captureEvidence});
 parityArtifactSchemas.writeRunManifest.properties.output.minLength=1;

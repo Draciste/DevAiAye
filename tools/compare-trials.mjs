@@ -1,6 +1,6 @@
 // Offline comparison of two predeclared conditions. No browser actions or remote judges.
 import { createHash } from 'node:crypto';
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, statSync, lstatSync, openSync, fstatSync, readSync, closeSync, constants } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseUniqueJson } from './test-qualification.mjs';
@@ -40,8 +40,52 @@ export function prepare(raw) {
   return {plan,planSha256:createHash('sha256').update(raw).digest('hex')};
 }
 
-export function compare(raw, runs, observations) {
+// Opt-in local receipts. Observation data can select a digest, never a path.
+// The digest covers the exact UTF-8 bytes, including which trial made the claim.
+function proofReader(directory,planSha256){
+ const root=resolve(directory);
+ requireThat(lstatSync(root).isDirectory(),'A dedicated proof directory is required');
+ let remaining=64*1024*1024;
+ return row=>{
+  requireThat(/^[a-f0-9]{64}$/.test(row.proof),'Proof must be a lowercase SHA-256 digest');
+  const path=resolve(root,row.proof+'.json');
+  const entry=lstatSync(path,{bigint:true});
+  requireThat(entry.isFile()&&entry.size>0n&&entry.size<=1048576n&&entry.size<=BigInt(remaining),'Invalid proof size or type');
+  const fd=openSync(path,constants.O_RDONLY|(constants.O_NOFOLLOW??0)|(constants.O_NONBLOCK??0));
+  let bytes;
+  try{
+   const opened=fstatSync(fd,{bigint:true});
+   requireThat(opened.isFile()&&opened.ino===entry.ino&&opened.dev===entry.dev&&opened.size===entry.size,'Proof changed before reading');
+   bytes=Buffer.alloc(Number(entry.size)+1);
+   let count=0;
+   while(count<bytes.length){
+    const n=readSync(fd,bytes,count,bytes.length-count,null);
+    if(!n)break;
+    count+=n;
+   }
+   requireThat(count===bytes.length-1,'Proof length changed while reading');
+   bytes=bytes.subarray(0,count);
+  }finally{closeSync(fd);}
+  remaining-=bytes.length;
+  requireThat(createHash('sha256').update(bytes).digest('hex')===row.proof,'Proof digest mismatch');
+  const record=parseUniqueJson(new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes));
+  fields(record,['planSha256','observation','evidence']);
+  requireThat(record.planSha256===planSha256&&text(record.evidence),'Missing evidence or wrong proof plan');
+  const keys=Object.keys(row).filter(k=>k!=='proof');
+  fields(record.observation,keys);
+  requireThat(keys.every(k=>Object.hasOwn(record.observation,k)&&row[k]===record.observation[k]),'Proof does not match observation');
+ };
+}
+
+export function compare(raw, runs, observations, options) {
   const {plan,planSha256}=prepare(raw);
+  let verify;
+  if(options!==undefined){
+    fields(options,['proofDirectory','expectedPlanSha256']);
+    requireThat(options.expectedPlanSha256===planSha256,'Independent plan digest mismatch');
+    requireThat(text(options.proofDirectory),'Missing proof directory');
+    verify=proofReader(options.proofDirectory,planSha256);
+  }
   const tasks=new Map(plan.tasks.map(v=>[v.id,v]));
   const rounds=plan.tasks.flatMap(({id:task})=>Array.from({length:plan.rounds},(_,i)=>({task,round:i+1})));
   const checks=new Map(), buckets=new Map(), evidence=new Set(), tickets=new Set();
@@ -63,6 +107,7 @@ export function compare(raw, runs, observations) {
       ['clean','unexpected',null].includes(row.effects) && ['clean','leftover',null].includes(row.cleanup),
       'Invalid observation. Use explicit null for unknowns');
     unique(evidence,row.proof,'proof reference');
+    verify?.(row);
     checks.set(key(row),row);
   }
   for(const row of runs.rows) {
@@ -130,7 +175,7 @@ export function compare(raw, runs, observations) {
     transitions[change].push(r.task+'/'+r.round);
     return {...r,first:[a,b],trials};
   });
-  return {schema:1,planSha256,currency:plan.currency,costBasis:plan.costBasis,assignedPerArm:rounds.length,
+  return {schema:1,planSha256,proofScope:verify?'bytes-and-observation':'references-only',verifiedProofs:verify?evidence.size:0,currency:plan.currency,costBasis:plan.costBasis,assignedPerArm:rounds.length,
     arms,transitions,pairs};
 }
 
@@ -142,10 +187,12 @@ function read(path) {
 if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   try{
     const files=process.argv.slice(2);
-    requireThat([1,3].includes(files.length),'Usage: node tools/compare-trials.mjs PLAN [RUNS CHECKS]');
+    requireThat([1,3].includes(files.length)||files.length===6&&files[3]==='--verify-proofs',
+      'Usage: node tools/compare-trials.mjs PLAN [RUNS CHECKS [--verify-proofs DIRECTORY EXPECTED_PLAN_SHA256]]');
     const plan=read(files[0]);
     const result=files.length===1?{planSha256:prepare(plan).planSha256,rows:[]}:
-      compare(plan,parseUniqueJson(read(files[1])),parseUniqueJson(read(files[2])));
+      compare(plan,parseUniqueJson(read(files[1])),parseUniqueJson(read(files[2])),
+        files.length===6?{proofDirectory:files[4],expectedPlanSha256:files[5]}:undefined);
     console.log(JSON.stringify(result,null,2));
   }catch(error){
     console.error(error instanceof SyntaxError?'Invalid JSON input':error.message);

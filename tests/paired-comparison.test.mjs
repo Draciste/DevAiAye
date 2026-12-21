@@ -106,3 +106,39 @@ test('the packaged comparison CLI binds a plan to UTF-8 bytes and reports empty 
   await writeFile(join(dir,'p.json'),Buffer.from([0xff]));
   assert.notEqual(invoke('p.json').status,0);
 });
+
+test('a checked proof binds plan, exact adjudication and file bytes independently',async t=>{
+  const {createHash}=await import('node:crypto');
+  const dir=await mkdtemp(join(tmpdir(),'proof-č-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const {plan,runs,checks,evaluate}=example(),planSha256=checks.planSha256;
+  const opts={expectedPlanSha256:planSha256,proofDirectory:dir};
+  const go=()=>compare(plan,runs,checks,opts);
+  assert.equal(evaluate().proofScope,'references-only');
+  assert.throws(go);
+  for(const row of checks.rows){
+    const {proof,...observation}=row;
+    const bytes=JSON.stringify({planSha256,observation,evidence:'Independent observation Č'});
+    row.proof=createHash('sha256').update(bytes).digest('hex');
+    await writeFile(join(dir,row.proof+'.json'),bytes);
+  }
+  assert.equal(go().verifiedProofs,8);
+  assert.equal(go().proofScope,'bytes-and-observation');
+  assert.throws(()=>compare(plan,runs,checks,{...opts,expectedPlanSha256:'0'.repeat(64)}));
+  const row=checks.rows[0],original=row.target;
+  row.target='incorrect';
+  assert.throws(go);
+  row.target=original;
+  const paths=['plan','runs','checks'].map(k=>join(dir,k));
+  for(const [i,bytes] of [plan,JSON.stringify(runs),JSON.stringify(checks)].entries())await writeFile(paths[i],bytes);
+  const cli=()=>spawnSync(process.execPath,[fileURLToPath(new URL('../tools/compare-trials.mjs',import.meta.url)),...paths,'--verify-proofs',dir,planSha256],{encoding:'utf8'});
+  const ok=cli();
+  assert.equal(ok.status,0,ok.stderr);
+  assert.equal(JSON.parse(ok.stdout).verifiedProofs,8);
+  const path=join(dir,row.proof+'.json');
+  await writeFile(path,'{}');
+  assert.throws(go,/digest/i);
+  assert.equal(cli().status,1);
+  await rm(path);
+  assert.throws(go);
+});

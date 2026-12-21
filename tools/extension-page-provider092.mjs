@@ -56,10 +56,15 @@ export async function extensionPageProvider092(page,{action,binding,tabId,creati
   else bootstrap.reason??='page-close-not-observed';
   return {ok:true,result:receipt(bootstrap.state)};
  }
+ const capacity=()=>{
+  const used=state.creations.size,limit=128,remaining=limit-used;
+  return {used,limit,remaining,status:remaining===0?'exhausted':remaining<=8?'low':'available',
+   ...(remaining<=8?{next:'Closing tabs does not reset this limit. Reconcile owned work before a fresh connection. Do not replay actions or reuse tab IDs.'}:{})};
+ };
  if(action==='bind'||action==='info')return {ok:true,result:{
   connectionDocument:binding,welcomeId:null,tabIds:pages().map(idFor),idScope:'playwright-session',
   provider:'playwright-extension-pages',extensionVersion:null,
-  bootstrap:state.bootstrap?.state??'ownership-unverified',creationCapacity:{used:state.creations.size,limit:128,remaining:128-state.creations.size}
+  bootstrap:state.bootstrap?.state??'ownership-unverified',creationCapacity:capacity()
  }};
  const target=pages().find(p=>state.ids.get(p)===tabId);
  if(action==='popup.resolve'||action==='popup.close'){
@@ -96,7 +101,8 @@ export async function extensionPageProvider092(page,{action,binding,tabId,creati
    }catch{}
    return {id:idFor(p),title,titleTruncated,...(titleInvalidUnicode?{titleInvalidUnicode}:{}),url:u.protocol==='file:'?'file:':u.origin==='null'?u.href:u.origin+u.pathname};
   }));
-  return {ok:true,result:{connectionDocument:binding,idScope:'playwright-session',tabs:result}};
+  return {ok:true,result:{connectionDocument:binding,idScope:'playwright-session',tabs:result,creationCapacity:capacity(),
+   tabCoverage:{scope:'provider-pages',nativeAbsence:'unverified',discarded:'unknown',next:'Missing or replaced pages require an independent tab check. Never transfer ownership by URL.'}}};
  }
  if(action==='release'){
   if(!target)return fail('TARGET_DENIED','Target is not in the original Playwright connection');

@@ -626,7 +626,7 @@ export class BrowserAccess {
   try{await writeFile(temp,JSON.stringify(this.cache),{flag:'wx',mode:0o600});await rename(temp,path.join(this.dir,'capabilities.json'));}finally{await unlink(temp).catch(()=>{});}
   return {...this.cache,creationCapacity:info.creationCapacity};
  }
- async discover(){const binding=await this.pageProviderBinding092();if(binding)return this.pageProviderCall092('tabs',binding);return this.run(`async page=>{${WELCOME}return welcome.evaluate(async()=>{const i=await (${INFO})();return {connectionDocument:i.connectionDocument,tabs:await Promise.all(i.tabIds.filter(id=>id!==i.welcomeId).map(async id=>{const t=await chrome.tabs.get(id);const u=new URL(t.url);return {id,title:t.title,url:u.origin+u.pathname};}))};});}`);}
+ async discover(){const binding=await this.pageProviderBinding092();if(binding)return this.pageProviderCall092('tabs',binding);return this.run(`async page=>{${WELCOME}return welcome.evaluate(async()=>{const i=await (${INFO})();return {connectionDocument:i.connectionDocument,tabCoverage:{scope:'connected-tabs',nativeAbsence:'unverified'},tabs:await Promise.all(i.tabIds.filter(id=>id!==i.welcomeId).map(async id=>{const t=await chrome.tabs.get(id);const u=new URL(t.url);return {id,title:t.title,discarded:t.discarded??null,groupId:t.groupId??null,url:u.origin+u.pathname};}))};});}`);}
  async claim(tabId,{owned=false}={},admissionGuard){
   if(!Number.isSafeInteger(tabId))throw new Error('Numeric tab handle from this session required');
   const i=await this.info();if(tabId===i.welcomeId||!i.tabIds.includes(tabId))throw new Error('Tab outside this connection');
@@ -801,6 +801,7 @@ export class BrowserAccess {
     receipt.snapshotState==='unavailable'?{method:'browser.readPage',tabId:originalLease.tabId,reason:'Read the current document on the same tab. The navigation command completed but a subsequent document snapshot was unavailable.'}:null;
    const pdf=pdfHandoff072(receipt,receipt);
    return {...originalLease,navigation:'succeeded',navigationScope:'command',
+    ...(before.creationCapacity?.remaining<=9?{creationCapacityBeforeOpen:before.creationCapacity,capacityAdvice:'Check remaining capacity with discover before opening more tabs. Closing tabs does not reset the limit.'}:{}),
     targetAccess:receipt.targetAccess??(receipt.snapshotState==='unavailable'?'snapshot-unavailable':'not-rechecked'),
     ...(receipt.targetAccess==='provider-page-lost'?{
      accessRecovery:'Inspect navigationStatus072 without page access. Reconcile ownership and identity before another operation. Never retry by URL alone.',

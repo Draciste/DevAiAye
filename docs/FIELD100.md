@@ -649,3 +649,30 @@ exhaustive multilingual classifier.
 not imply four packs available or a minimum order of four. Keep order
 requirements, currency, selected branch, variant and pickup timing separate.
 When resuming a workflow, revalidate the offer before a dependent action.
+
+## Evidence after changing an offer
+
+A count is useful only for the selected stock source, variant and, for
+branch stock, location. Treat conflicting or deferred availability as
+unverified. Check the original labels for unfamiliar languages. Separate
+member-only prices from public prices, and a free delivery label from a
+complete quote including fees, taxes and pickup conditions.
+
+When switching variants use a public ID from an independent selection
+record. Request both controls inside `verifyOffer` where applicable.
+
+```json
+{
+  "requirePriceReference": true,
+  "priceReference": {"attribute": "data-quote", "expected": "Q42"},
+  "validTodayIn": "Europe/Prague"
+}
+```
+
+The reference must match on every current price node. A missing reference
+cannot pass the required check. Identical amounts can be legitimate.
+Select a `validity` field in the same offer for a daily label. It must equal
+the host's current calendar date in the requested named time zone in
+`YYYY-MM-DD` form. This does not interpret intervals or prove a quote is
+unexpired. Omit the day check for other date formats or terms. Both strict
+options request fresh verification before dependent workflow steps.

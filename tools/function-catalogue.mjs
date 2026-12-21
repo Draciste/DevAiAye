@@ -91,7 +91,9 @@ const aliases={
  'browser.scriptSources':'CDP child session script inventory',
  'browser.sourceMapInfo':'CDP child session source map',
  'browser.detach':'Chrome group cleanup saved tab group',
- 'browser.discover':'browser.tabs tabs list session',
+ 'browser.discover':'browser.tabs tabs list session capacity discarded native visibility',
+ 'browser.traverseVirtualList':'virtual rows expectedRows independent reference export stable content drift',
+ 'local.compareVisual':'stable changes animation region repeat frame screenshots',
  'browser.developerFeature':'browser.dev dispatch developer method',
  'browser.openProgressive':'delayed navigation slow server precommit redirect human verification pending intermediate same tab no replay',
  'browser.pageReadiness':'jsem člověk are you human redirects delayed content readiness pending loading challenge busy refresh interstitial provisional diagnostics human verification čekání na člověka ověření člověka',
@@ -348,9 +350,12 @@ function providerRoute(row,provider){
  return {providerFit:{provider,state:'native-route-unavailable',...variants[row.name],meaning:'Based on declared provider. A DOM read observes the current document only; completion and native diagnostics require separate evidence.'}};
 }
 function methodWarning(row) {
- if(row.name==='readProductOffer')return 'Use unique DOM CSS selectors, not Playwright >> nth= syntax. Inspect state and verification before comparing. Pin expectedProductUrls for redirects and priceReference for a public quote ID.';
+ if(row.name==='readProductOffer')return 'Use unique DOM CSS selectors, not Playwright >> nth= syntax. Inspect state and verification before comparing. Pin expectedProductUrls for redirects and priceReference for a public quote ID. Use requirePriceReference after selection and validTodayIn for a market day.';
+ if(row.name==='traverseVirtualList')return 'Use expectedRows for an independent content comparison. Matching IDs alone cannot detect substitutions.';
+ if(row.name==='discover')return 'Check creationCapacity on the scoped provider. A missing page does not establish native tab absence.';
+ if(row.name==='compareVisual')return 'Use stability with independent repeat captures to distinguish visual change from motion.';
  if(row.name==='semanticAction')return 'Use recordBinding for recycled row controls. Verify opening, selection and committed effects separately from focus or filling.';
- if(row.name==='waitForState'||row.name==='actOn')return 'Use textMode equals on a unique status node for a full text check. Substrings can match negative messages.';
+ if(row.name==='waitForState'||row.name==='actOn')return 'Use textMode equals on a unique status node for a full text check. Substrings can match negative messages. UI feedback does not certify a durable or exactly-once effect.';
  if(row.name==='auditParityAccessibility') return 'HIGH COST: runs axe in selected documents. Requires acknowledgeCost:true. Use include and budgets to limit collection. Check state, coverage and manualChecks before relying on a finding.';
  if(row.name==='release')return 'MCP release accepts a borrowed claim and leaves the page open. On the scoped provider the underlying browser permission remains until disconnect or reassignment.';
  if(row.name==='retrieveResource') return 'NEW GET: isolated same-origin Fetch, with redirect refusal and a decoded output byte limit. Requires acknowledgeCost:true.';
@@ -460,7 +465,7 @@ function registry(){
  });
  for(const [id,limits] of [
   [attachMcpSchemaId085,'Attach the named session using its authorized connection. The library attach options use a separate schema.'],
-  ['browser.tabs','List tabs visible to the attached session. Listing does not claim a tab.'],
+  ['browser.tabs','List tabs visible to the attached session. Listing does not claim a tab. Check creationCapacity and tabCoverage.'],
   ['browser.dev','Run one registered developer method. Use its own input contract and supply a claim for a tab or handle method.'],
   ['browser.sessionStatus','Read-only status and last direct capture receipt for this named session. No browser command or replay. Lost processes require ordinary recovery.']
  ]){

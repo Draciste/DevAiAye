@@ -144,7 +144,8 @@
       "0 equal totals still reveal lost and gained tasks, retries and divergent stability",
       "0 missing observations, blocks, changed conditions and collateral effects do not disappear",
       "0 the comparison rejects swapped, reused, ambiguous and nonconsecutive trial evidence",
-      "0 the packaged comparison CLI binds a plan to UTF-8 bytes and reports empty runs"
+      "0 the packaged comparison CLI binds a plan to UTF-8 bytes and reports empty runs",
+      "0 a checked proof binds plan, exact adjudication and file bytes independently"
     ],
     "tests/paired-evidence.test.mjs": [
       "0 a busy price cannot authorize a dependent read even with partial acceptance",
@@ -364,6 +365,21 @@
       "0 CSS mask plateau, unreadable paint and a changed DOM have separate evidence",
       "0 bounded controls offer specific recovery and only shorten unique context paths",
       "0 doctor distinguishes media file presence from a live connection"
+    ],
+    "tests/reviewer-outcomes.test.mjs": [
+      "0 stock contradictions stop dependent work across locales and fulfilment sources",
+      "0 stock gate keeps a positive branch distinct from unrelated or reservation data",
+      "0 loyalty terms survive punctuation without rejecting non-members or ordinary product names",
+      "0 standalone free delivery is not a shipping fee or a waiver of other terms",
+      "0 market day boundaries use a named zone and cannot be inferred from a price locale",
+      "0 a stale day or unbound dynamic quote cannot qualify the same amount",
+      "0 strict export compares row values by identity and does not send references to the page",
+      "0 overlap drift cannot satisfy a stable export even when all keys are present",
+      "0 stable visual changes exclude animation and respect the selected region",
+      "0 one click with transient acknowledgement leaves the application and commit unconfirmed",
+      "0 provider inventory warns before exhaustion and makes no native absence claim",
+      "0 network diagnostics distinguish provider reports without accepting a forged cause",
+      "0 accessible names do not prove keyboard reachability or activation"
     ],
     "tests/screenshot-publication.test.mjs": [
       "0 captureVisual leaves the final path absent during successful and refused captures",

@@ -23,6 +23,11 @@ export const virtualTraversalSchema={
   timeoutMs:{...integer(1,120000),default:30000},settleMs:{...integer(0,5000),default:100},stepFraction:{type:'number',exclusiveMinimum:0,maximum:1,default:0.8},
   rowMode:{enum:['dom','visible'],description:'Count DOM matches or only CSS-visible rows. Visibility does not require viewport intersection.'},
   expectedCount:{...integer(0,100000),description:'Caller-observed count of distinct DOM IDs, at most maxRows.'},
+  requireStableContent:{type:'boolean',description:'Require full row text without changes in overlapping windows. This alone cannot verify unseen or consistently wrong values.'},
+  expectedRows:{type:'array',maxItems:2000,description:'Independent export, exact DOM text and optional valueAttribute per public id. Implies stable content and expected IDs. Host only, up to 1 MiB.',
+   items:{type:'object',additionalProperties:false,required:['id','text'],properties:{
+    id:{type:'string',minLength:1,maxLength:256,pattern:'\\S'},text:{type:'string',maxLength:10000},value:{type:'string',maxLength:10000}
+   }}},
   expectedIds:{type:'array',maxItems:2000,uniqueItems:true,items:{type:'string',minLength:1,maxLength:256,pattern:'\\S'},
    description:'Independent public row IDs in any order, up to 64 KiB of UTF-8 keys. Implies expectedCount and requires reaching the scroll end.'},
   output:{type:'string',minLength:1},maxBytes:integer(1,67108864),id:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,96}$'}
@@ -107,7 +112,31 @@ export const richAppMethods={
   const versionValid=q.expectedVersion===null||typeof q.expectedVersion==='boolean'||Number.isFinite(q.expectedVersion)||withinCodePoints(q.expectedVersion,4096);
   const validText=(value,max)=>withinCodePoints(value,max)&&value.length>0;
   if(!pathOK(q.versionPath)||!versionValid||typeof q.expectedDocument!=='string'||!q.expectedDocument||!['containerSelector','rowSelector','idAttribute'].every(k=>validText(q[k],512))||q.endSelector!==undefined&&!validText(q.endSelector,512)||q.valueAttribute!==undefined&&!validText(q.valueAttribute,128)||!Number.isSafeInteger(q.maxWindows)||q.maxWindows<1||q.maxWindows>1000||!Number.isSafeInteger(q.maxRows)||q.maxRows<1||q.maxRows>100000||!Number.isSafeInteger(q.timeoutMs)||q.timeoutMs<1||q.timeoutMs>120000||!Number.isSafeInteger(q.settleMs)||q.settleMs<0||q.settleMs>5000||!Number.isFinite(q.stepFraction)||q.stepFraction<=0||q.stepFraction>1||!Number.isSafeInteger(q.maxTextChars)||q.maxTextChars<0||q.maxTextChars>10000||q.expectedCount!==undefined&&(!Number.isSafeInteger(q.expectedCount)||q.expectedCount<0||q.expectedCount>q.maxRows))throw Error('Invalid bounded virtual traversal');
-  let expected;
+  if(q.requireStableContent!==undefined&&typeof q.requireStableContent!=='boolean')throw Error('Invalid requireStableContent');
+  const strict=q.requireStableContent===true||q.expectedRows!==undefined;
+  if(strict&&!q.includeText)throw Error('Stable content requires includeText');
+  let expected,reference;
+  if(q.expectedRows!==undefined){
+   if(q.expectedIds!==undefined||!Array.isArray(q.expectedRows)||q.expectedRows.length>2000)
+    throw Error('Use expectedRows alone with up to 2000 reference rows');
+   reference=new Map();
+   let bytes=0;
+   for(const row of q.expectedRows){
+    const valueRequired=q.valueAttribute!==undefined;
+    if(!row||typeof row!=='object'||Array.isArray(row)||!Object.hasOwn(row,'text')||!Object.hasOwn(row,'id')||
+       Object.keys(row).some(k=>!['text','id','value'].includes(k))||Object.hasOwn(row,'value')!==valueRequired||
+       !validText(row.id,256)||reference.has(row.id))throw Error('Invalid or duplicate expectedRows reference');
+    for(const s of valueRequired?[row.id,row.text,row.value]:[row.id,row.text]){
+     if(typeof s!=='string'||s.length>10000||!s.isWellFormed()||(bytes+=Buffer.byteLength(s))>1048576)
+      throw Error('Invalid or oversized expectedRows value');
+    }
+    reference.set(row.id,{text:row.text,value:valueRequired?row.value:undefined});
+   }
+   q.expectedIds=[...reference.keys()];
+   delete q.expectedRows;
+  }
+  delete q.requireStableContent;
+  if(strict)q.requireScrollEnd=true;
   if(q.expectedIds!==undefined){
    const ids=q.expectedIds;
    if(!Array.isArray(ids)||ids.length>2000||ids.length>q.maxRows||
@@ -134,7 +163,23 @@ export const richAppMethods={
    const keyCheck={state,matched,missing,unexpected};
    run.result={...run.result,keyCheck,complete:run.result.complete&&state==='matched'};
   }
-  if(!q.output)return run;const b=Buffer.from(J(run));if(b.length>q.maxBytes){const e=Error('Traversal completed but artifact exceeds maxBytes; reconcile operation before retry');e.operationId=run.operation.id;e.failurePhase='artifact-publication';e.diagnostic={phase:'artifact-publication',traversal:'observed',reason:'output-byte-budget',bytes:b.length};throw e;}let artifact;try{artifact=await withArtifact(q.output,async f=>{await writeAll(f,b);return {bytes:b.length,sha256:createHash('sha256').update(b).digest('hex')};});}catch(e){e.operationId=run.operation.id;e.failurePhase='artifact-publication';e.diagnostic={...e.diagnostic,phase:'artifact-publication',traversal:'observed',reason:e.code??'output-unavailable'};throw e;}return {operation:run.operation,artifact,stop:run.result.stop,complete:run.result.complete,...(expected?{keyCheck:run.result.keyCheck}:{}),restoration:run.result.restoration,rows:run.result.rows.length,windows:run.result.windows,textFidelity:run.result.textFidelity,rowMode:run.result.rowMode};
+  const result=run.result;
+  if(strict){
+   const changed=result.contentChanges??0;
+   const truncated=result.rows.some(r=>r.textTruncated||typeof r.text!=='string');
+   let mismatches=0;
+   if(reference)for(const item of result.rows){
+    const ref=reference.get(item.id);
+    if(!ref||(!item.textTruncated&&ref.text!==item.text)||ref.value!==item.value)mismatches++;
+   }
+   const state=changed?'changed':mismatches?'mismatch':truncated||!result.complete?'incomplete':
+    reference?'matched':'stable-observations';
+   const contentCheck={state,changed,truncated,mismatches,reference:reference?'independent-rows':'none'};
+   run.result={...result,contentCheck,complete:result.complete&&['matched','stable-observations'].includes(state)};
+  }else if(result.contentChanges||expected){
+   run.result={...result,contentCheck:{state:result.contentChanges?'changed':'not-checked',changed:result.contentChanges??0,reference:'none'}};
+  }
+  if(!q.output)return run;const b=Buffer.from(J(run));if(b.length>q.maxBytes){const e=Error('Traversal completed but artifact exceeds maxBytes; reconcile operation before retry');e.operationId=run.operation.id;e.failurePhase='artifact-publication';e.diagnostic={phase:'artifact-publication',traversal:'observed',reason:'output-byte-budget',bytes:b.length};throw e;}let artifact;try{artifact=await withArtifact(q.output,async f=>{await writeAll(f,b);return {bytes:b.length,sha256:createHash('sha256').update(b).digest('hex')};});}catch(e){e.operationId=run.operation.id;e.failurePhase='artifact-publication';e.diagnostic={...e.diagnostic,phase:'artifact-publication',traversal:'observed',reason:e.code??'output-unavailable'};throw e;}return {operation:run.operation,artifact,stop:run.result.stop,complete:run.result.complete,...(expected?{keyCheck:run.result.keyCheck}:{}),...(run.result.contentCheck?{contentCheck:run.result.contentCheck}:{}),restoration:run.result.restoration,rows:run.result.rows.length,windows:run.result.windows,textFidelity:run.result.textFidelity,rowMode:run.result.rowMode};
  },
  async richAppAction(tabId,options={}){
   knownOptions(options,actionOptions);frameOptions(options);if((options.frameIndex??0)!==0)throw Error('richAppAction supports only the main frame; child-frame actions are unsupported');if(options.expectedFrameDocument!==undefined&&options.expectedFrameDocument!==options.expectedDocument)throw Error('Main-frame expectedFrameDocument must match expectedDocument');const o={...options,kind:'action',limit:100};validate(o);if(o.acknowledgeAction!==true)throw Error('acknowledgeAction:true required');if(!this.leases?.get(tabId)?.owned)throw Error('Owned target required');if(typeof o.expectedDocument!=='string'||!o.expectedDocument||!pathOK(o.conditionPath)||!pathOK(o.versionPath)||!Object.hasOwn(o,'expectedVersion')||!Object.hasOwn(o,'expectedBefore')||!Object.hasOwn(o,'expectedAfter')||typeof o.method!=='string'||!/^[$A-Z_a-z][$\w]*$/.test(o.method)||['__proto__','prototype','constructor'].includes(o.method)||!Array.isArray(o.args))throw Error('Explicit version, method, args, prior and postcondition required');if((await this.identity(tabId)).document!==o.expectedDocument)throw Error('Document changed');

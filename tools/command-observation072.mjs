@@ -23,11 +23,19 @@ export function commandObservation072({envelope=null,envelopeReceived=false,exit
  const modal=match?.[1]===command?modalObservation(match[2]):chooser?.[1]===command?fileChooserObservation():undefined;
  return {kind:'command-observation072',resultEnvelopeReceived:validEnvelope,commandErrorObserved,navigationErrorCode:nav?.[2]??null,navigationOperation:operation,downloadCandidate:operation!==null&&/^[^\r\n]{0,512}\bDownload is starting\b/i.test(text),exitCode:Number.isInteger(exitCode)&&exitCode>=0&&exitCode<=255?exitCode:null,transportReason:reason,cancellationUnknown:true,...(modal?{modal}:{}),authority:'provider-reported envelope; error text is untrusted, navigation category is not independently verified cause',replay:'No automatic retry; command completion or an error does not establish all browser/server effects.'};
 }
+function networkHint(code){
+ if(code==='ERR_NAME_NOT_RESOLVED'||code==='ERR_NAME_RESOLUTION_FAILED'||code==='ERR_DNS_TIMED_OUT')return 'Check DNS in this browser and compare a known host. Check the browser executable and firewall log. A DNS error does not prove a firewall block.';
+ if(code==='ERR_NETWORK_ACCESS_DENIED'||code==='ERR_ACCESS_DENIED')return 'Check browser and OS network policy for the actual executable. Do not change permissions automatically.';
+ if(code==='ERR_CONNECTION_REFUSED')return 'Check the destination, service and proxy. A refusal does not establish a DNS failure.';
+ if(code==='ERR_TIMED_OUT'||code==='ERR_CONNECTION_TIMED_OUT')return 'A timeout alone cannot identify the cause. Check connectivity and reconcile any previous submission.';
+}
 export function projectCommandObservation072(value){
  if(dataProperty066(value,'kind')!=='command-observation072')return undefined;
  const get=k=>dataProperty066(value,k),out={kind:'command-observation072'};
  for(const k of ['resultEnvelopeReceived','commandErrorObserved','downloadCandidate','cancellationUnknown']){const v=get(k);if(typeof v==='boolean'||k==='commandErrorObserved'&&v===null)out[k]=v;}
  const code=get('navigationErrorCode');out.navigationErrorCode=typeof code==='string'&&/^ERR_[A-Z0-9_]{1,100}$/.test(code)?code:null;
+ const hint=networkHint(out.navigationErrorCode);
+ if(hint)out.networkDiagnostic={cause:'unverified',next:hint};
  const op=get('navigationOperation');out.navigationOperation=['goto','reload','goBack','goForward','waitForNavigation'].includes(op)?op:null;
  const exit=get('exitCode');out.exitCode=Number.isInteger(exit)&&exit>=0&&exit<=255?exit:null;
  const reason=get('transportReason');out.transportReason=typeof reason==='string'&&/^[a-z_]{1,128}$/.test(reason)?reason:null;

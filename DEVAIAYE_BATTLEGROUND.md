@@ -1570,3 +1570,12 @@ elapsed time, operator effort, retries, cost per verified completion and
 cleanup. A batch can hide intermediate
 changes if observations occur only after a tool call
 ([WebdriverIO methodology](https://github.com/webdriverio/benchmark/blob/8c63705737c78fc5ec67d8a59ede2920b0461a49/README.md)).
+
+### Reviewer controls for ambiguous outcomes
+
+- Try a quantity with and without a contradictory stock label, a waived membership condition, free delivery with a colon, and an unchanged amount on a new quote. Cross midnight in the market and a different time zone. Count the dependent calls.
+- Use an isolated service for writes. Drop the reply before and after commit, repeat with server deduplication and try a transient acknowledgement. Count application commits separately from clicks and requests. Never exercise these cases against checkout forms.
+- Compare 500 virtual rows to an independent export. Change an overlapping value and then a value under a stable key. Verify both strict rejection and a clean reordered export.
+- Compare repeated map frames inside a selected region and use a separate state read. Test real keyboard navigation against a named but unreachable control.
+- Preserve a draft, cancel leaving it, then close only owned identical PDF tabs. Compare native inventory before and after discarding a tab. Check the low capacity warning and refused creation after 128 distinct IDs in an isolated connection.
+- Replace a proof file or swap the verdict for a single task. Confirm that strict comparison fails even when both builds have the same number of successes.

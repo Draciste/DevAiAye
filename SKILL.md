@@ -5,6 +5,19 @@ description: Use DevAiAye for authorized browser control, web research, data ext
 
 # DevAiAye
 
+Before a consequential action, confirm that the evidence belongs to the
+current object. For offers, check stock conflicts, conditional prices and
+delivery separately. Use `verifyOffer.requirePriceReference` with an
+independent quote ID after a variant switch and `validTodayIn` for daily
+labels. For virtual exports prefer `expectedRows` when a reference exists.
+Check `contentCheck` and completeness. A UI acknowledgement cannot prove
+exactly one server write. Reconcile the operation by ID before any retry.
+
+In long sessions check `discover` for `creationCapacity`. The scoped provider
+tracks up to 128 creation IDs per connection, including closed tabs.
+Reconcile work before reconnecting. A missing Page can be a discarded tab.
+Use the paired native witness when available. Never infer ownership by URL.
+
 For a complete status use `textMode:"equals"` with a unique selector.
 `rendered-equals` compares the full rendered text after supported whitespace
 and case transformations. A CSS match cannot prove visible pixels or
