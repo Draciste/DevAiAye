@@ -9,6 +9,11 @@ implementation notes and verification records.
 
 ## Local builds and qualification tags
 
+The [0.5.60 qualification tag](https://github.com/Draciste/DevAiAye/tree/v0.5.60)
+exposed a timing-sensitive assertion in the Linux MCP test. Its
+[changes](docs/releases/0.5.md#v0-5-60) ship in
+[0.5.61](docs/releases/0.5.md#v0-5-61) with the diagnostic and test fixes.
+
 The [0.5.49 qualification tag](https://github.com/Draciste/DevAiAye/tree/v0.5.49)
 caught a macOS workspace alias mismatch. Its compatibility changes ship in
 [0.5.50](docs/releases/0.5.md#v0-5-50) with the path correction.
@@ -37,7 +42,7 @@ and [test improvements](docs/releases/0.5.md#v0-5-22) ship in 0.5.23.
 
 | Version | Published (UTC) | Main changes |
 | --- | --- | --- |
-| [0.5.60](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.60) | 2026-12-21 | Verify stock and quote evidence, compare virtual row content and repeated frames, and check reviewer proofs. [Notes](docs/releases/0.5.md#v0-5-60) |
+| [0.5.61](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.61) | 2026-12-21 | Verify stock and quote evidence, compare virtual row content and repeated frames, preserve incomplete stability checks and verify reviewer proofs. [Notes](docs/releases/0.5.md#v0-5-61) |
 | [0.5.59](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.59) | 2026-12-21 | Recheck dependent offers, verify virtual list membership and compare paired browser trials. [Notes](docs/releases/0.5.md#v0-5-59) |
 | [0.5.58](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.58) | 2026-12-21 | Verify stock and price evidence, masked text, control recovery and cleanup results. [Notes](docs/releases/0.5.md#v0-5-58) |
 | [0.5.57](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.57) | 2026-12-21 | Guard focus and caret changes, check offer evidence and preserve list, tab and stream outcomes. [Notes](docs/releases/0.5.md#v0-5-57) |
