@@ -42,6 +42,7 @@ and [test improvements](docs/releases/0.5.md#v0-5-22) ship in 0.5.23.
 
 | Version | Published (UTC) | Main changes |
 | --- | --- | --- |
+| [0.5.63](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.63) | 2026-12-22 | Check seller and selection identity, reconcile download events, filter event windows and expose trial selection bias. [Notes](docs/releases/0.5.md#v0-5-63) |
 | [0.5.62](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.62) | 2026-12-21 | Verify allocatable stock and ranked exports, separate trial evidence from reviewer scores and recover interrupted checks. [Notes](docs/releases/0.5.md#v0-5-62) |
 | [0.5.61](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.61) | 2026-12-21 | Verify stock and quote evidence, compare virtual row content and repeated frames, preserve incomplete stability checks and verify reviewer proofs. [Notes](docs/releases/0.5.md#v0-5-61) |
 | [0.5.59](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.59) | 2026-12-21 | Recheck dependent offers, verify virtual list membership and compare paired browser trials. [Notes](docs/releases/0.5.md#v0-5-59) |
