@@ -445,7 +445,8 @@
       "0 rejected download observations preclude completion even with an apparently valid candidate",
       "0 elapsed event windows separate start, overlap, endpoint and repeated play identities",
       "0 both clock transitions use elapsed time and preserve conflicts across equivalent offsets",
-      "0 a late clean receipt cannot restore a lost download observation or validate file size"
+      "0 a late clean receipt cannot restore a lost download observation or validate file size",
+      "0 catalogue retrieves offer bindings, download counters and time windows by field and by task"
     ],
     "tests/verification107.test.mjs": [
       "0 original Page loss retains its HTTP event and distinct browser cleanup scope",

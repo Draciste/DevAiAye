@@ -235,3 +235,17 @@ test('a late clean receipt cannot restore a lost download observation or validat
  assert.equal(result.contentVerification,'matches-expected-sha256');
  assert.equal(result.downloadAttribution,'not-established');
 });
+
+import {describeCatalogue} from '../tools/function-catalogue.mjs';
+test('catalogue retrieves offer bindings, download counters and time windows by field and by task',()=>{
+ for(const [id,queries] of [
+  ['browser.readProductOffer',['priceReference','generationReference','stock-seller','stock record','vyzvednutí na prodejně']],
+  ['browser.downloadStatus',['beginEvents','distinctGuids','duplicitní stažení']],
+  ['local.selectEventWindow',['time window','časové okno','uncertainOverlap']]
+ ]){
+  for(const query of queries)assert.equal(describeCatalogue({query,limit:1}).items[0]?.id,id,query);
+  const item=describeCatalogue({id,minimal:true}).item;
+  assert.equal(item.schemaAvailable,true,id);
+  assert.ok(item.invoke.mcp,id);
+ }
+});
