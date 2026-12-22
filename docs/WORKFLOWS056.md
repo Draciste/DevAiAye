@@ -98,3 +98,27 @@ Example event history: prepared → dispatch-attempted → observed/challenge �
 observed/form-returned → parse-rejected → dispatch-attempted → observed/result-
 candidate → verified/selected-representation-matched. No step by itself authorizes
 repeating the action. Further action depends on actual reconciliation and scope.
+
+## Elapsed event windows
+
+Use `devaiaye parity selectEventWindow --request-file window.json` or
+`devaiaye_artifact` with method `selectEventWindow` and this request.
+
+```json
+{"until":"2026-03-28T10:07:00+01:00","elapsedMs":3600000,"events":[
+  {"id":"play-1","start":"2026-03-28T09:05:00+01:00","end":"2026-03-28T09:09:00+01:00"},
+  {"id":"play-2","start":"2026-03-28T09:07:00+01:00"},
+  {"id":"play-3","start":"2026-03-28T09:02:00+01:00"}
+]}
+```
+
+The interval includes the lower bound and excludes the upper bound.
+Both first plays overlap, but only play-2 started inside. The end of
+play-3 is missing, so its overlap is uncertain. Use actual UTC offsets
+or Z with seconds and up to three fractional digits. Durations are
+positive elapsed milliseconds up to 365 days. The local operation reads
+up to 5,000 supplied events. It cannot establish that the source listed
+every event. Collect all relevant hourly blocks, including the preceding
+one. Use one ID per occurrence. Equivalent instants with the same ID
+deduplicate. Conflicting intervals under one ID are reported separately.
+Check `startedComplete` and `overlapComplete` for the supplied set.

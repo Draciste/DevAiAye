@@ -37,6 +37,10 @@ export const productOfferSchema=typedObject({
    attribute:{type:'string',pattern:'^data-[a-z0-9][a-z0-9_.-]{0,62}$'},
    expected:{type:'string',minLength:1,maxLength:256,pattern:'\\S'}
   },['attribute','expected']),description:'Verify a known public quote or variant identifier directly on every selected current price node. Exact string comparison. Never use private identifiers.'},
+  generationReference:{...typedObject({
+   attribute:{type:'string',pattern:'^data-[a-z0-9][a-z0-9_.-]{0,62}$'},
+   expected:{type:'string',minLength:1,maxLength:256,pattern:'\\S'}
+  },['attribute','expected']),description:'Match an independent public selection generation on each current price and, with minimumStock, its stock record. Supply the intended turn before reading. A stable SKU or quote alone cannot distinguish A to B to A.'},
   expectedPublicVariant:{type:'string',minLength:1,maxLength:256,description:'Expected value of the explicitly selected public variant query key. It may differ from the displayed variant value.'},
   validTodayIn:{type:'string',minLength:1,maxLength:96,description:'Require an observed validity field equal to today (YYYY-MM-DD) at this IANA time zone on the host. A day label, not an expiry interval. Rechecked before dependent steps.'},
   requirePriceReference:{type:'boolean',description:'Refuse comparison until a public reference on the current price is supplied and matched. For dynamic variants and sellers.'},
@@ -44,7 +48,7 @@ export const productOfferSchema=typedObject({
   acceptQualifiedPrice:{type:'boolean',description:'Allow explicitly labelled price conditions when the expected price-condition or unit is corroborated.'}
  }),
  fields:{type:'array',minItems:1,maxItems:12,items:{...typedObject({
-  kind:{enum:[...evidenceKinds,...priceKinds,'discount','order-limit','loyalty-points','seller-stock','supplier-stock','stock-variant','pickup','access-marker']},
+  kind:{enum:[...evidenceKinds,...priceKinds,'discount','order-limit','loyalty-points','seller-stock','supplier-stock','stock-variant','stock-seller','pickup','access-marker']},
   selector:selectorText,
   currencyHint:{type:'string',pattern:'^[A-Z]{3}$',description:'Caller-supplied currency for a price field without a printed currency. Independent currency evidence is still required for verification.'},
   source:{enum:['rendered-text','native-aria','price-parts','selected-option','checked-radio']},
@@ -94,9 +98,11 @@ export function validateProductOffer(request){
  }
  const stock=request.verifyOffer?.minimumStock;
  const expected=request.verifyOffer?.expected;
- if([...Object.values(expected??{}),request.verifyOffer?.priceReference?.expected,request.verifyOffer?.expectedPublicVariant]
+ if([...Object.values(expected??{}),request.verifyOffer?.priceReference?.expected,request.verifyOffer?.generationReference?.expected,request.verifyOffer?.expectedPublicVariant]
     .some(value=>value!==undefined&&(!value.isWellFormed()||!value.replace(/[\s\p{Default_Ignorable_Code_Point}]/gu,''))))
   throw Object.assign(Error('Expected offer evidence must contain a usable identifier or value'),{code:'INVALID_ARGUMENT',dispatch:'not-attempted',effectUnknown:false});
+ if(request.fields.some(f=>f.kind==='stock-seller')&&(!stock||!expected?.seller))
+  throw Object.assign(Error('stock-seller requires minimumStock and expected seller'),{code:'INVALID_ARGUMENT',dispatch:'not-attempted',effectUnknown:false});
  if(stock&&(!request.stockRecordSelector||!expected?.['stock-source']||!expected.variant||stock.kind==='branch-stock'&&!expected.branch))
   throw Object.assign(Error('minimumStock requires stockRecordSelector, expected variant and stock-source, and the expected branch for branch stock'),{code:'INVALID_ARGUMENT',dispatch:'not-attempted',effectUnknown:false});
  return request;
@@ -305,12 +311,22 @@ function sampleOffer(request,inspectSource,paintRisk){
   descriptor.owner=ownerFor(field.node);
   // A sibling spinner outside the selected evidence is not a readiness signal.
   if(field.node.closest('[aria-busy="true" i]'))descriptor.updatePending=true;
+  const turn=request.verifyOffer?.generationReference;
+  if(turn&&(kind==='current-price'||kind===request.verifyOffer.minimumStock?.kind)){
+   let node=field.node;
+   if(kind!=='current-price'){
+    try{node=field.node.closest(request.stockRecordSelector);}
+    catch{node=null;}
+   }
+   const value=node&&card.node.contains(node)?node.getAttribute(turn.attribute):null;
+   descriptor.generationState=value===null?'missing':value===turn.expected?'matched':'conflict';
+  }
   const reference=request.verifyOffer?.priceReference;
   if(kind==='current-price'&&reference){
    const value=field.node.getAttribute(reference.attribute);
    descriptor.referenceState=value===null?'missing':value===reference.expected?'matched':'conflict';
   }
-  if(['branch','branch-stock','stock-source','stock-variant','variant','fulfilment','pickup','seller-stock','supplier-stock'].includes(kind)){
+  if(['branch','branch-stock','stock-source','stock-variant','stock-seller','seller','variant','fulfilment','pickup','seller-stock','supplier-stock'].includes(kind)){
    descriptor.stockRecord=stockRecordFor(field.node);
    if(['branch-stock','seller-stock','supplier-stock'].includes(kind)){
     const marker=request.stockRecordSelector??'tr,[role="row"],[data-branch-id],[data-store-id],[data-stock-record],li';
@@ -830,15 +846,22 @@ function verifyMinimumStock(stock,fields,owners,expected){
  const variants=declaredVariants.length?declaredVariants:fields.filter(field=>field.kind==='variant'&&field.stockRecord===quantity?.stockRecord);
  const variantBinding=!quantity||quantity.stockRecord==null||!variants.length||variants.some(field=>!sameRecord(field))?'unverified':
   variants.every(field=>label(field.selectedValue??field.text)===label(expected.variant))?'matched':'conflict';
+ // A card-wide seller label may describe an offer, while a seller inside a
+ // stock record applies to that row only. Never combine competing records.
+ const sellers=fields.filter(f=>f.kind==='stock-seller'||f.kind==='seller'&&f.stockRecord!=null);
+ const sellerBinding=!sellers.length?'not-checked':
+  !quantity||quantity.stockRecord==null||sellers.some(f=>!sameRecord(f))?'unverified':
+  !expected.seller?'not-checked':
+  sellers.every(f=>label(f.selectedValue??f.text)===label(expected.seller))?'matched':'conflict';
  const observedUnits=amount?Number(amount[2]):null;
  const quantityBasis=!amount?null:(amount[1]||amount[3])?'lower-bound':'exact';
  const conflict=quantity?.availabilityCounts?.some(n=>Number(stockDigits(n))!==observedUnits);
- const recordVerified=!conflict&&quantities.length===1&&quantity.stockRecord!=null&&owners.size===1&&owners.has(quantity.owner)&&
+ const recordVerified=!conflict&&['matched','not-checked'].includes(sellerBinding)&&quantities.length===1&&quantity.stockRecord!=null&&owners.size===1&&owners.has(quantity.owner)&&
   evidence.length>0&&evidence.every(field=>sameRecord(field)&&label(field.text)===label(expected[field.kind]))&&
   evidence.some(field=>field.kind==='stock-source')&&
   !quantity.stockSourceHint&&(stock.kind!=='branch-stock'||evidence.some(field=>field.kind==='branch'));
 
- return {kind:'minimum-stock',stockKind:stock.kind,minimumUnits:stock.units,observedUnits,quantityBasis,variantBinding,...(conflict?{reason:'availability-count-conflict'}:quantity?.stockSourceHint?{reason:quantity.stockSourceHint}:{}),
+ return {kind:'minimum-stock',stockKind:stock.kind,minimumUnits:stock.units,observedUnits,quantityBasis,variantBinding,sellerBinding,...(conflict?{reason:'availability-count-conflict'}:quantity?.stockSourceHint?{reason:quantity.stockSourceHint}:{}),
   state:!amount||!recordVerified||variantBinding!=='matched'?'unverified':observedUnits>=stock.units?'matched':quantityBasis==='exact'?'insufficient':'unverified'};
 }
 // The merchant calendar uses the host clock and an explicit zone, never page time.
@@ -874,6 +897,12 @@ function verifyOffer(request,fields,price,publicVariant,source){
   checks.push({kind:'market-day',state,day,timeZone:request.validTodayIn});
   if(state!=='matched')blockers.push('market-day-'+state);
  }
+ if(request.generationReference){
+  const kinds=['current-price',...(request.minimumStock?[request.minimumStock.kind]:[])];
+  const refs=fields.filter(f=>kinds.includes(f.kind));
+  needs('generation-reference',refs.some(f=>f.generationState==='conflict')?'conflict':
+   kinds.every(k=>refs.some(f=>f.kind===k))&&refs.every(f=>f.state==='observed'&&f.generationState==='matched')?'matched':'missing');
+ }
  if(request.requirePriceReference&&!request.priceReference)needs('price-reference','missing');
  if(request.expectedProductUrls){
   needs('product-url',!origin||!source?.url?'missing':request.expectedProductUrls.includes(source.url)?'matched':'conflict');
@@ -884,7 +913,7 @@ function verifyOffer(request,fields,price,publicVariant,source){
    current.length&&current.every(f=>f.referenceState==='matched')?'matched':'missing');
  }
  if(fields.some(f=>f.updatePending&&(f.kind==='current-price'||f.kind==='currency-code'||Object.hasOwn(expected,f.kind)||request.validTodayIn&&f.kind==='validity'||
-    request.minimumStock&&[...stockEvidenceKinds,'seller-stock','supplier-stock','variant','stock-variant'].includes(f.kind))))
+    request.minimumStock&&[...stockEvidenceKinds,'seller-stock','supplier-stock','variant','stock-variant','stock-seller','seller'].includes(f.kind))))
   blockers.push('offer-update-in-progress');
  if(request.expectedPublicVariant!==undefined){
   const state=publicVariant?.state!=='observed'?'missing':publicVariant.value===request.expectedPublicVariant?'matched':'conflict';
@@ -964,7 +993,7 @@ function verifyOffer(request,fields,price,publicVariant,source){
 export function comparableOfferSnapshot(offer){
  const current=offer?.prices?.['current-price']?.values??[];
  const ordered=values=>[...new Set(values.map(value=>JSON.stringify(value)))].sort();
- const axes=new Set([...evidenceKinds,'pickup','seller-stock','supplier-stock','stock-variant','order-limit']);
+ const axes=new Set([...evidenceKinds,'pickup','seller-stock','supplier-stock','stock-variant','stock-seller','order-limit']);
  const fields=offer?.fields??[];
  const observed=fields.filter(field=>axes.has(field.kind)).map(field=>{
   const text=label(field.selectedValue??field.text);
@@ -1121,6 +1150,7 @@ export const productOfferMethods={
      reason:verification?.blockers.includes('offer-update-in-progress')?'The selected evidence is marked busy. Wait for the update to finish and recheck the same offer.':
       verification?.blockers.some(x=>x.startsWith('market-day-'))?'Read the current ISO calendar day on this exact offer in the selected market time zone. Do not reuse a prior date.':
       verification?.blockers.some(x=>x.startsWith('product-url-'))?'Verify the final product page. A listing or redirect on the same origin is insufficient.':
+      verification?.blockers.some(x=>x.startsWith('generation-reference-'))?'Read the public selection generation on the price and the requested stock row. Reconcile a late update before using the offer.':
       verification?.blockers.some(x=>x.startsWith('price-reference-'))?'Verify that each current price carries the expected public quote reference. An unchanged amount cannot bind a new offer.':
       verification?.blockers.some(x=>x.startsWith('document-origin-'))?'Check the actual page origin and offer identity before comparing a price.':
       fields.some(f=>f.numericConflict||f.generatedNumeric)?'Check visible digits and separators. Compare explicit price-parts and the accessible label before proceeding.':
@@ -1135,6 +1165,7 @@ export const productOfferMethods={
   const result={kind:'product-offer-evidence',tabId,selector:request.selector,...sample,
    decisionScope:{price:!partial&&verification?.comparable===true?'comparable-within-checked-fields':'unverified',
     localAvailability:'unverified',purchase:'unverified',
+    generationBinding:verification?.checks.find(c=>c.kind==='generation-reference')?.state??'not-checked',
     quoteBinding:verification?.checks.find(c=>c.kind==='price-reference')?.state??'not-checked',
     marketDay:verification?.checks.find(c=>c.kind==='market-day')?.state??'not-checked',
     ...(request.verifyOffer?.expected?.variant&&!request.verifyOffer.priceReference?

@@ -680,3 +680,50 @@ options request fresh verification before dependent workflow steps.
 The native accessibility read shares a 1.5 second observation budget across
 price fields, including the locator scope check. A late snapshot is unavailable
 for comparison. Inspect field and blocker states before repeating a read.
+
+## Repeated selections and stock ownership
+
+A price can have the correct amount and quote ID yet belong to the first
+visit to A in a sequence A, B, A. If the site publishes an identifier for
+each selection, pin the intended one independently. Here is a complete
+`browser.readProductOffer` request for a public sample card.
+
+```json
+{
+  "selector":"article", "offerOwnerSelector":"article", "stockRecordSelector":".stock",
+  "priceLocale":"cs-CZ",
+  "fields":[
+    {"kind":"sku","selector":".sku"},
+    {"kind":"seller","selector":".seller"},
+    {"kind":"variant","selector":".variant","source":"checked-radio"},
+    {"kind":"current-price","selector":".price"},
+    {"kind":"branch","selector":".stock .branch"},
+    {"kind":"stock-source","selector":".stock .source"},
+    {"kind":"stock-variant","selector":".stock .size"},
+    {"kind":"stock-seller","selector":".stock .merchant"},
+    {"kind":"branch-stock","selector":".stock .count"}
+  ],
+  "verifyOffer":{
+    "expected":{"sku":"A42","variant":"L","seller":"Shop A","branch":"Praha","stock-source":"Prodejna"},
+    "currencyCode":"CZK","minimumStock":{"kind":"branch-stock","units":3},
+    "priceReference":{"attribute":"data-quote","expected":"p1"},
+    "generationReference":{"attribute":"data-turn","expected":"A2"},
+    "resumePolicy":"revalidate"
+  }
+}
+```
+
+Every selected current price and, with `minimumStock`, the enclosing
+stock record must carry `data-turn="A2"`. A missing marker or a late A1
+blocks comparison and dependent work. Check `decisionScope.generationBinding`.
+Without this option the result is `not-checked`. A constant SKU, an amount or
+a marker copied from the answer cannot establish freshness. If a site
+exposes no such ID, verify the state independently before relying on it.
+
+Use `stock-seller` with `minimumStock` and `expected.seller`. Select the offer
+seller and its label in the stock row separately. A seller label inside a
+different stock record cannot support the count. Inspect `sellerBinding`
+in the minimum-stock check. A card-level label alone leaves that binding
+unchecked. Compare offers only after checking pickup, delivery, transfer
+permission, quantity, eligibility and all mandatory fees. Do not add two
+branches together for a single-store request.

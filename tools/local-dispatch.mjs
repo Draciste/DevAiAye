@@ -27,12 +27,13 @@ import {artifact059Dispatch} from './artifact-inspect059.mjs';
 import {assessment059Dispatch} from './evidence059.mjs';
 import {artifact057Dispatch} from './artifact-analysis057.mjs';
 import {mining057OfflineDispatch} from './datamining057.mjs';
+import {selectEventWindow} from './event-window.mjs';
 import {workflowLocal056Dispatch} from './workflow-local056.mjs';
 import {parityArtifactDispatch} from './parity-artifacts.mjs';
 import {addonOfflineDispatch} from './browser-addons046.mjs';
 import {batchOfflineDispatch} from './browser-batch047.mjs';
 import {inspectAssetManifestFile} from './media-collection.mjs';
-const localImplementations066={readGuide,writeArtifact,inspectAssetManifestFile,...peer074OfflineDispatch,...opencli073OfflineDispatch,...googleChrome071OfflineDispatch,...fieldEvidence069Dispatch,...hostileSignals067OfflineDispatch,inspectValueContext066,...expansion062OfflineDispatch,...expansionWorkflow062OfflineDispatch,...expansionMedia062OfflineDispatch,...adoption061OfflineDispatch,...workflow061OfflineDispatch,...diagnosticProvider061Dispatch,...lighthouse064Dispatch,...representationAdvice065OfflineDispatch,...artifact059Dispatch,...assessment059Dispatch,...artifact057Dispatch,...mining057OfflineDispatch,...workflowLocal056Dispatch,...parityArtifactDispatch,...addonOfflineDispatch,...disposableScenarios084Dispatch,...runEvidence084Dispatch,...batchOfflineDispatch};
+const localImplementations066={selectEventWindow,readGuide,writeArtifact,inspectAssetManifestFile,...peer074OfflineDispatch,...opencli073OfflineDispatch,...googleChrome071OfflineDispatch,...fieldEvidence069Dispatch,...hostileSignals067OfflineDispatch,inspectValueContext066,...expansion062OfflineDispatch,...expansionWorkflow062OfflineDispatch,...expansionMedia062OfflineDispatch,...adoption061OfflineDispatch,...workflow061OfflineDispatch,...diagnosticProvider061Dispatch,...lighthouse064Dispatch,...representationAdvice065OfflineDispatch,...artifact059Dispatch,...assessment059Dispatch,...artifact057Dispatch,...mining057OfflineDispatch,...workflowLocal056Dispatch,...parityArtifactDispatch,...addonOfflineDispatch,...disposableScenarios084Dispatch,...runEvidence084Dispatch,...batchOfflineDispatch};
 
 // Preserve synchronous versus Promise return contracts while guarding both surfaces.
 export const localArtifactDispatch=Object.fromEntries(Object.entries(localImplementations066).map(([name,fn])=>[name,function(...args){

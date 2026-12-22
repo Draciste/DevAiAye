@@ -459,3 +459,20 @@ expiry/reset and pagination remain visible. No silence-as-success inference.
 Performance domain management uses enable/getMetrics/disable only on a task-owned
 tab. Existing enabled-domain metrics can be read with manageDomain:false. A snapshot
 is a numeric diagnostic sample, not a benchmark or complete CPU/GPU/OS profiler.
+
+## Transfer notices and delivery
+
+With `browser.downloadStatus` and `browser.waitDownload`, inspect
+`observation.distinctGuids` and each item's `beginEvents` and `terminalEvents`.
+One GUID can produce repeated notices. Old handles may lack counts.
+A conflicting terminal report, malformed progress for a tracked transfer,
+or loss of observation leaves the result unknown. Preserve the handle and
+reconcile before a retry. The last event on a surviving item cannot fill
+a gap in the stream. `observation.fileDelivery` remains `unverified`.
+
+Check a caller-selected file using `browser.verifyDownloadArtifact`.
+Use a fresh destination and an independently known digest. A partial or
+lost stream cannot confirm size from a browser event. Even matching bytes
+need separate provenance for a particular request, account or edition.
+See [Playwright downloads](https://playwright.dev/docs/api/class-download)
+and the [Chrome Page events](https://chromedevtools.github.io/devtools-protocol/tot/Page/#event-downloadProgress).

@@ -288,7 +288,7 @@ fieldRecipes069['compare-product-offers']={purpose:'Compare the observed price a
   why:'Start with an observed narrower region or a bounded body read if the expected main area is empty. Check for the expected product, loading, login or challenge evidence in the same claimed tab. HTTP success and access markers leave the product goal separate.'},
  {method:'browser.readProductOffer',when:'when-narrowing-unresolved-claims-or-after-a-separately-chosen-variant-change',
   binding:{option:'selector',from:'browser.readProductOffer',field:'selector',select:'same current card on the same claimed tab',when:'same-card-recheck'},
-  why:'Use the targeted nextStep and check the same SKU/EAN, current selection or an explicitly public variant query key. Compare the observed label, value and individual stock scopes before attributing an effect.'}
+  why:'Use the targeted nextStep and check the same SKU/EAN, current selection or an explicitly public variant query key. Compare the observed label, value and individual stock scopes before attributing an effect. For repeated selections supply an independent generationReference. Match stock-seller to the requested seller when a card contains several offers.'}
 ],limits:'Point-in-time site claims for one main-document card. Label meaning, offer identity across sites and permission decisions remain with the caller.'};
 
 export const scopedFieldRecipes069={

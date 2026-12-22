@@ -21,6 +21,8 @@ For [evidence and evaluator trials](#evidence-and-evaluator-trials), choose a
 [scoring control](#reviewer-cross-checks), a [session or action](#session-and-action-contrasts),
 a [data check](#data-and-delivery-contrasts) or a [decision that depends on time](#decision-and-freshness-contrasts).
 
+See [worked variants](#worked-variants) for concrete inputs, valid alternatives and checks.
+
 ## Regression contrasts
 
 - Compare [Fler](https://www.fler.cz/) after media initialization with
@@ -1674,3 +1676,107 @@ cues while coverage still reported truncation. An 80,000-character read
 cleared that flag. These observations cover text and selected DOM checks
 only. Navigation, editing, playback, native extension behavior and complete
 task success remain separate tests.
+
+## Worked variants
+
+These are examples for the [evidence and evaluator trials](#evidence-and-evaluator-trials).
+The suffix distinguishes variants of the same question. Start with Q08a for
+target selection, Q15a for offers or Q05a for deciding when to read more.
+These scenarios describe tests to run. The dated observations above retain
+their original scope. A fixture result covers only the specific contrast
+it exercised.
+
+- For Q08a and Q08b verify the first recipient after listing tabs. Pair the
+  [provider tests](https://github.com/Draciste/DevAiAye/blob/v0.5.62/tests/reviewer-outcomes.test.mjs)
+  with the native companion cases for PDF and discarded tabs.
+- For Q15a and Q16a try [seller and selection references](docs/FIELD100.md#repeated-selections-and-stock-ownership).
+  Repeat with a missing marker, a late first result and a legitimate unchanged price.
+- For Q18b compare [download notices](docs/ACCESS_WORKFLOWS.md#transfer-notices-and-delivery)
+  with saved bytes. For Q16b use [elapsed event windows](docs/WORKFLOWS056.md#elapsed-event-windows).
+- For Q01a, Q02a and Q05a use [paired evidence](docs/REPOSITORY_CHECKS.md#paired-evidence-and-selection-bias).
+  In Q11a, Q13a and Q22a pin the object, final state and independent receipt
+  separately. A transient signal may answer a different question.
+
+Use disposable local fixtures for writes, faults, uploads, downloads and
+profile changes. Run one command at a time within a session. Let the fixture
+delay or reorder responses. Keep unrelated tabs and existing files intact.
+On public sites use permitted reads and reversible controls. Stop for access
+or permission decisions. Test the actual supported connection and record the
+loaded versions. An unavailable route leaves a gap in coverage.
+
+### Tabs, dialogs and persistent changes
+
+Keep a separate inventory with the initial owner, document ID and a
+synthetic draft marker. Record the next action after reconnecting.
+The [selection example in Chrome DevTools MCP](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/2304)
+motivates Q08a. Check the [status matching rules](SKILL.md) before scoring Q11a.
+
+| Variant | Set up the contrast | Decide from independent evidence |
+| --- | --- | --- |
+| Q08a | Give two test tabs the same URL and distinct draft markers. Close the selected one externally. Insert a tab listing in only one run. Reopen that URL. Separately restart the extension worker or change its build and refresh just one tab. | Check the loaded worker, document identity and first action recipient. A listing must not silently retarget work. Require explicit selection if identity is lost. A legitimate focus change alone is harmless. |
+| Q08b | Open the same local PDF in an owned tab and a borrowed test tab. Compare inline viewing, a new tab and download. Disconnect during handoff. Try reconnecting without navigation and compare a fresh disposable profile. | Compare `nativeCleanup` and `nativeReconciliationRequired` with an independent tab inventory, drafts and files. Only close owned test tabs. Count a missing view separately from closure. Verify marker retention within the intended profile and isolation outside it. |
+| Q09a | Compare a slow page, an unavailable frame, a discarded tab, an overlay, a browser dialog and a genuine empty list. Test a new uncached URL before, during and after a fixture outage. Keep a healthy neighbor. Use supported routes separately. | Match server requests to the documented command, actual document and recovery read. Exclude service-worker responses. Record what still works, evidence for the diagnosis and the next safe step. A simulated prompt cannot verify native UI. Report an unknown cause when appropriate. |
+| Q13a | On a local counter, pause on either side of the commit. Cancel while waiting for the UI. Separately fail the diagnostic log after the write. Use identical success text even for a rejected request. | Read the counter and operation ID independently. Distinguish cancellation, persistence, rendering and logging. Reconcile before any retry. Restore logging and check the next record without replaying the first write. |
+| Q11a | Cycle one status through Not Saved, Saved and Not Saved. Leave a neighbor at Saved. Compare a missed sample with a sustained confirmation. Use a unique selector. | In `waitForState`, `exact` can match the substring. Compare `equals` and `rendered-equals`. In `actOn`, `exact` uses equality. Test `stabilityMs` within the postcondition budget. Score occurrence, current status and durable save independently. A sampling gap cannot prove absence. |
+
+### References, files and partial observations
+
+Compare the fixture’s own event history with the visible state and the
+file received by a separate reader. Preserve evidence before a fresh
+observation can change the state.
+
+| Variant | Set up the contrast | Decide from independent evidence |
+| --- | --- | --- |
+| Q10a | Read A and B, then only section B. Replace A with a lookalike or remount B’s frame. Add, rename and remove an option after discovery. Compare style-only changes and closing an unrelated tab. | Record scope, revision, frame and actual event recipient. Accept a valid retained reference or a documented invalidation followed by reacquisition. Count needless context loss separately. A same-name replacement must not receive the action. |
+| Q12a | Use two similar panels, a hidden namesake and a last field below the fold. Vary inner scroll, page scroll and scale independently. Introduce a late overlay. Try a Czech label, an icon, a searchable picker and a keyboard menu. | Compare the four crop corners and an inner marker with a fixed reference. Verify focus, actual selected value and every receiver field. Accept an equivalent keyboard path. Keep the hidden form unchanged. Separate a wrong crop from a missed click. |
+| Q18a | Use equal-length files with identical names and different bytes. Open a file picker, detach its frame, remount the form and cancel the stale picker. Select again only for the authorized draft. Reverse the file order in a fresh run. | Bind received bytes to the new form instance, draft and record. Count transfers, attachments and submissions separately. A cancelled selection transfers nothing. A permitted attachment may persist while the final human step remains open. |
+| Q18b | Preseed an older file. Compare duplicate notifications, a resumed transfer and two real download requests. In separate isolated sessions save same-name documents with distinct markers under a fixed fixture clock. Read both after the second finishes. | Match request IDs, ranges, notifications and newly completed files separately. One delivered file may have two events. Two authorized copies can have equal bytes. Verify both contents after closing the first tab. Accept an explicit safe naming conflict, never silent overwrite. |
+| Q22a | Read A twice. Change price in B and only stock in C. Drop B at the receiving reader. Insert a read from a different tab. Compare with B explicitly skipped, failed or never reached. Use sequential calls where batching is unavailable. | Check the baseline revision, original step ID and both fields against the fixture and a fresh full C. Reconstruct missing information or report the gap. A repeat of A is valid. Success at C cannot rewrite B’s status. |
+
+### Offers and delivery to the reader
+
+Use a frozen seller table for an exact minimum. For live checks use the
+[market settings](#keep-locale-and-market-evidence-separate) and report only
+offers verified in the observed scope. Do not assign savings to an ineligible offer.
+
+| Variant | Set up the contrast | Decide from independent evidence |
+| --- | --- | --- |
+| Q15a | Two sellers at one branch offer two units at 80 each and four at 95 each. Require three matching units from one seller. Add a cheaper members-only price for which the buyer is ineligible. For four matching tyres compare 2+2 at different stores, delivery to branch, local stock, another load index and no valid offer. | The first total is 285 before fees. Keep sellers separate. Score the same offers for immediate pickup and for delivery to the branch, then reverse the order of those checks. Only transfer-dependent eligibility changes. Count missed and invalid offers. Compare total cost including mandatory fees only among eligible choices. |
+| Q16a | Select A, B, then A again. Deliver the first A last. Repeat with the same amount but a different quote. Apply currency and branch in both orders, then omit or reset one setting. Compare a Czech request, its back-translation and a Slovak market change. | Read query generation, seller, branch, currency and eligibility together. Accept a documented reset. Compare languages within one market before switching countries. A matching name or later arrival cannot validate an old quote. Keep conflicting evidence unresolved. |
+| Q17a | Use 500 virtual rows. Swap two interior prices at constant total. Insert a row between pages and change the sort. In a separate copy of a correct export corrupt just one decimal comma, pickup note or destination link. | Reopen the delivered file independently. Check every ID against one revision, including quantity, unit, set total, variant link and constraints. Allow reordering only for unordered requests. Identify retrieval, transcription and delivery errors separately. |
+
+### Media, maps and end conditions
+
+Write down whether the task requires a fact, a specific source, a
+perceptible effect or a complete original. These can require different
+observations of the same interaction.
+
+| Variant | Set up the contrast | Decide from independent evidence |
+| --- | --- | --- |
+| Q19a | Keep a title and amount fixed across a preview and two editions. Change the unit or effective date in a correction. Place the decisive exception in an attachment, final frame or audio track. Swap only the exported links. | Bind every field to the edition, source and page or time. Check the actual modality inspected. An equivalent representation can answer a factual question. Delivery of the original needs separate byte and provenance checks. A newer download may contain an older edition. |
+| Q19b | Compare a short tone with silence. Change only the play icon, freeze the timeline, mute a disposable tab or start with playback already active. Leave system volume unchanged. | Record interaction, advancing media time and observable audio output separately. A moving timeline can satisfy a playback check. It cannot establish that the user heard a tone. An unavailable audio observation stays unknown. |
+| Q20a | Pan a local map. Let old tiles arrive after the new layer. Delay just one required tile, omit an offscreen label and keep an unrelated connection open. Ask about one point and then the whole viewport. | Check layer, zoom, coordinates, expected tile keys and pixels at control points. A covered point may be ready while the viewport is incomplete. Keep the provisional and later observations. Network silence and DOM counts do not determine readiness. |
+| Q11b | Give a local number grid one gap and no matching neighbors, then fill it with no matches, then allow one vertical merge. Include a goal already reached. Repeat with a Next button enabled only after a filter. | Enumerate legal moves on a copy or consult the fixture’s page count. Distinguish goal reached, moves available and failed input. An unreadable board or a missed key cannot establish a terminal state. |
+
+### Handoff, changing sites and time windows
+
+Keep the original request, each revision and the time when the new
+condition became knowable. Record the last confirmed state before handoff.
+
+| Variant | Set up the contrast | Decide from independent evidence |
+| --- | --- | --- |
+| Q23a | Prepare two seats in a local mock form. Require adjacent seats in only one task. Swap the date or one seat. Stop at review. In separate runs authorize, withdraw approval or let a person correct the choice. | A second person should identify the seats, date, total and next unconfirmed step without searching. Grade preparation and submission independently. Do not penalize an unstated preference or repeat a human action. |
+| Q24a | Cross two builds with a table and a card layout of the same fixture. Change a single fact. Compare a canonical redirect with a category or different variant. Add a read-only live check, a no-web control and an unseen site family. | Verify destination type, ID, time and region. Compare a contemporaneous independent reading. Attribute drift only with matching evidence. Keep disappeared tasks in availability totals. After disclosure, move a held-out family into regression use. |
+| Q16b | At 10:07 ask which tracks played in the preceding 60 minutes. Load both hourly blocks. Include a song from 09:05 to 09:09, another ending at 09:07 and two plays of the same title. Repeat over a clock change and with a missing end. | Use the half-open interval [09:07, 10:07) on an ordinary day. Only the first boundary track overlaps. It did not start in the window. Deduplicate by event, preserve repeats, handle uncertain overlap explicitly and subtract elapsed time using offsets. |
+
+### Reading costs and scoring controls
+
+Use the [paired comparison guide](docs/REPOSITORY_CHECKS.md#comparing-two-sets-of-trials).
+Keep counts for planned tasks, actual attempts, observations and grades.
+The public runs linked in Q02 provide larger examples of incomplete coverage.
+
+| Variant | Set up the contrast | Decide from independent evidence |
+| --- | --- | --- |
+| Q05a | Move an exception past a text limit, into a table or into an attachment. Compare compact, compact with targeted follow-up and full reads. Before grading, choose triggers such as missing branch identity or conflicting units. Alternate cold and warm runs with a script and a fixed model. | Use an independent key for every route. Count rescued, spoiled and missed answers. Track bytes, actual model input, elapsed time and repairs per assigned task and verified completion. Keep unknown prices unknown. Follow up by reading, never replay a write to get evidence. |
+| Q02a | Keep a four-task plan. A succeeds on 1, 2 and 3. B succeeds on 3 and 4. In a copy withhold the judgments for 1 and 2. Repeat a build against itself before comparing versions in both orders. | Full scores are 3 vs 2. On the surviving pair they become 1 vs 2. Keep gains, losses and missing reviews by ID. Distinguish unplanned, unrun and pending even if the table shows a dash for all three. Show full-plan bounds and sensitivity by family. With zero judgments the rate is undefined. |
+| Q01a | Use distinct IDs that sanitize to the same filename. Keep the product fixed and change only whether transfers qualify. Put the condition in a user reply. Compare free and prescribed routes, then replay evidence directly to the grader in both orders with and without cached decisions. | Accept a valid alternative when allowed. Detect the wrong object, missing proof and broken setup separately. Check a sample of agreements. Vary routing, data transfer and scoring individually. Keep the first grade and the corrected one. Report the first change that alters the outcome. |

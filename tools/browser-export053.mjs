@@ -13,7 +13,7 @@ export const export053Methods={
    if(Array.isArray(observed?.items))observation={state:observed.state,item:observed.items.find(x=>x.guid===guid)??null,coverage:observed.observation};
   }catch{ /* A missing observer cannot establish attribution of selected local bytes. */ }
   const {item}=observation;
-  const expectedBytes=item?.state==='completed'&&Number.isSafeInteger(item.totalBytes)&&item.totalBytes>0?item.totalBytes:null;
+  const expectedBytes=!['unknown','partial'].includes(observation.state)&&item?.state==='completed'&&Number.isSafeInteger(item.totalBytes)&&item.totalBytes>0?item.totalBytes:null;
   const sizeMatches=expectedBytes===null?null:artifact.bytes===expectedBytes;
   const hashMatches=expectedSha256===undefined||!artifact.sha256?null:artifact.sha256.toLowerCase()===expectedSha256.toLowerCase();
   return {kind:'download-artifact-reconciliation',guid,path,observation,artifact,sizeMatches,hashMatches,

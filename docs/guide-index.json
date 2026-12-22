@@ -3,28 +3,28 @@
   "version": "0.5.62",
   "files": {
     "CATALOG.md": {
-      "bytes": 8035,
-      "sha256": "06cb8285248e502fad26090fbbff409f9335f4471648ba8f1b1ad73038f34528"
+      "bytes": 8569,
+      "sha256": "f3884bb7ac58a07f2689e972956ea1f46e4bcdf074f4b7990a7977b9f1f8d8ce"
     },
     "CHANGELOG.md": {
       "bytes": 30333,
       "sha256": "6ad173939b67d014994436dedfbf1aaec92e185c28a1d8bef6eba51569543bca"
     },
     "DEVAIAYE_BATTLEGROUND.md": {
-      "bytes": 240816,
-      "sha256": "f454c7f5da286100201c58081a1272ac0d3f55430b2eeb07145dda3d02af00b5"
+      "bytes": 256097,
+      "sha256": "408ee69b16e00a3536aa343d4888b1a384f83a00acf7f9074599ccaf00ff4132"
     },
     "README.md": {
-      "bytes": 23516,
-      "sha256": "8c5a0570163ccd7c08eec94e209de8379aae36aaecbb24cdf707762d2bbeaa89"
+      "bytes": 24222,
+      "sha256": "988dac385828cddd3240448916968e60fd2fdd954f4626545d8ff8ec6af0753c"
     },
     "SKILL.md": {
-      "bytes": 7654,
-      "sha256": "c7f96de690a0b29c185d30c2dbb4013ebf1573aaf48ab3034b7acf4e2dc21a15"
+      "bytes": 7996,
+      "sha256": "7a9656e41f4040dece59b9c7e0ac7156159bb288f9d7dbfcef60409d2265a1a7"
     },
     "docs/ACCESS_WORKFLOWS.md": {
-      "bytes": 29941,
-      "sha256": "ac92dc7bcf541cd19a6335d8f46dd6bff4ffdc0fcf91c186b6b5dee32f7076e6"
+      "bytes": 30958,
+      "sha256": "20d0926cd111d68e7a63fd26e7436ee82cb9161c51c0e7bc7de4218c7ff56486"
     },
     "docs/ADOPTION061.md": {
       "bytes": 4653,
@@ -119,8 +119,8 @@
       "sha256": "17e6559fec2655e6158becec9839ecd69c2ef35817c4aca9b0c1f448d6a37f0b"
     },
     "docs/FIELD100.md": {
-      "bytes": 47449,
-      "sha256": "208a325192b7d1bc4d63968bcf50d8115eeebe635604e5efc6c1c9fa43b16dc3"
+      "bytes": 49704,
+      "sha256": "814bdf3d73f89365be58419b2a5fc09230312e4ce06191e2bf779a5ae64f317c"
     },
     "docs/FIELDWORK090.md": {
       "bytes": 4149,
@@ -251,8 +251,8 @@
       "sha256": "b4e996d0fbc011cd938df422bd453dc3544f3ae0e46a52c7491d051c965f20d0"
     },
     "docs/REPOSITORY_CHECKS.md": {
-      "bytes": 43019,
-      "sha256": "0a63c7a5e57dfd17920faae540a90c8880558abf95ac77fcad39435ca26ec8b7"
+      "bytes": 45659,
+      "sha256": "9f57339f6a754c80e0b07e31faa14835b9820783f8c9416e4d459d6f850e765f"
     },
     "docs/RICH040_WORKFLOWS.md": {
       "bytes": 25564,
@@ -295,8 +295,8 @@
       "sha256": "cae8c22c71e3708ee996c5edff0102d636811c51e610fd05f671657d5549f1e2"
     },
     "docs/WORKFLOWS056.md": {
-      "bytes": 6326,
-      "sha256": "800b765b0e0253dac286ff756b6116b05ffe301a4a5ad3ac8ee4b0c4eb79cbad"
+      "bytes": 7478,
+      "sha256": "5ca19b18ea7b6293c0e13efe2adc246c2bb84e0ec4b81fcd2b9bfc10a818be08"
     },
     "docs/guides/capture-and-print.md": {
       "bytes": 9526,

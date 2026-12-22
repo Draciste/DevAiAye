@@ -741,3 +741,48 @@ retries in the numerator. The denominator excludes unresolved cleanup or
 effects, changed conditions and excessive cumulative calls. Reconcile
 `excessCalls` before retrying. A null ratio means unknown cost or no clean
 completion. Missing trials are never zero-cost successes.
+
+### Paired evidence and selection bias
+
+The same three files accept optional fields. Freeze the plan before
+collecting evidence. Decide the question, condition and target independently
+of what the browser will return. Keep the documented results separate from
+the observations used to grade them.
+
+```json
+{
+  "schema":1,"arms":["compact","targeted"],"rounds":1,"currency":"EUR","costBasis":"estimated",
+  "followUp":{"arm":"targeted","triggers":["missing-unit","branch-conflict"]},
+  "tasks":[{"id":"q15a","condition":"single-store","family":"shops","target":"SKU42",
+    "result":"285 CZK","facts":{"seller":"B","available":4,"transfer":false},"writes":0}]
+}
+```
+
+- **Independent observations.** On the check row, use the same fact names
+  with independently observed values. Up to 24 nonblank strings, safe
+  integers or booleans are compared by exact type and value. IDs follow
+  the ticket syntax. Null or omitted facts mean unknown. Undeclared names
+  invalidate the input. A mismatch fails even with a matching headline.
+  Proof mode also checks the fact map. Attribute values are omitted from
+  the summary. Use public or synthetic data only.
+- **Reading strategy.** On the selected arm record a predeclared `trigger`
+  or `"none"`, plus boolean `followedUp` in the run. Record `bytesRead`
+  for every attempt separately from tokens. Count all reads, including
+  recovery. Compare each arm against the same key. Run a second plan for
+  a full read reference. A gain or loss on a pair with a follow-up is
+  `rescued` or `spoiled`. `missed` means the selected arm failed with no
+  trigger. It does not show that a further read would have helped.
+  Missing evidence and deviations from the trigger rule stay separate.
+- **Coverage.** `sensitivity.allRunners` uses first attempts with two
+  decided runners in the planned condition. `commonReview` also requires
+  both reviews. Compare runner passes on each population, inspect
+  `excludedReviewPairs`, and report a strict reversal only when both
+  orderings exist. An empty slice has null rates. Review agreement can
+  hide shared errors. Inspect `sharedFalseAccept` and `sharedFalseReject`
+  against the independent outcomes. `excludingFamily` removes one named
+  task family at a time from the first-attempt plan. Compare its passes
+  and remaining uncertainty. These checks do not infer causation.
+- **Retries.** `completedIncludingRetries` preserves an earlier success.
+  A clean completion also requires a passing final attempt. Inspect
+  `unconfirmedAfterPass` for the final tickets of lost or uncertain
+  outcomes. A passing first attempt still counts in the first-pass table.

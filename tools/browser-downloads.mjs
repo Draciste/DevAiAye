@@ -7,6 +7,56 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const warning='Page download events are deprecated/experimental. Completion is browser-reported, not a file-byte verification; no final path, pause/resume or detailed interruption reason is provided.';
 const stateOf=items=>!items.length?'waiting':items.some(x=>!['completed','canceled'].includes(x.state))?'inProgress':items.every(x=>x.state==='completed')?'completed':'canceledOrInterrupted';
 const validate=h=>{if(h?.kind!=='page-download'||!h.subscription||!Number.isSafeInteger(h.tabId))throw new Error('Original Page download observation handle required');};
+// A GUID identifies a browser transfer, not a local file or an operation.
+// Count repeated notices without multiplying the number of transfers. Once
+// signals disagree a later sample cannot silently restore a terminal result.
+function recordEvent(handle,event){
+ const p=event?.params;
+ const begin=event?.method==='Page.downloadWillBegin';
+ if(!begin&&event?.method!=='Page.downloadProgress')return;
+ if(typeof p?.guid!=='string'||!p.guid||p.guid.length>256){handle.observationLost=true;return;}
+ const guid=p.guid;
+ let item=Object.hasOwn(handle.items,guid)?handle.items[guid]:undefined;
+ const lost=reason=>{
+  handle.observationLost=true;
+  if(item){item.state='unknown';item.reason=reason;}
+ };
+ if(begin){
+  if(typeof p.url!=='string'||!p.url)return lost('missing-download-url');
+  const hash=fingerprint(p.url);
+  if(handle.urlHash&&hash!==handle.urlHash){
+   if(item)lost('conflicting-download-url');
+   return;
+  }
+  if(!item){
+   if(Object.keys(handle.items).length>=128)return lost('item-limit');
+   item={guid,suggestedFilename:p.suggestedFilename,receivedBytes:0,totalBytes:0,state:'inProgress',
+    lastProgress:null,beginEvents:1,terminalEvents:0,sourceHash:hash};
+   Object.defineProperty(handle.items,guid,{value:item,writable:true,configurable:true,enumerable:true});
+   const op=handle.activeOperation;
+   if(op&&event.seq>op.baseline&&!op.knownGuids.includes(guid)&&!op.candidateGuids.includes(guid))op.candidateGuids.push(guid);
+  }else{
+   if(item.beginEvents!=null)item.beginEvents++;
+   if((item.sourceHash&&item.sourceHash!==hash)||item.suggestedFilename!==p.suggestedFilename)lost('conflicting-download-begin');
+  }
+  return;
+ }
+ // Progress can also belong to a transfer outside the URL filter or one
+ // which began before the watch. It must not create a post-action candidate.
+ if(!item||item.state==='unknown')return;
+ if(!['inProgress','completed','canceled'].includes(p.state)||
+    ![p.receivedBytes,p.totalBytes].every(n=>Number.isFinite(n)&&n>=0))return lost('invalid-download-progress');
+ if(p.state!=='inProgress'&&item.terminalEvents!=null)item.terminalEvents++;
+ if(['completed','canceled'].includes(item.state)){
+  if(p.state!==item.state||item.receivedBytes!==p.receivedBytes||item.totalBytes!==p.totalBytes)
+   lost('conflicting-download-progress');
+  return;
+ }
+ if(p.receivedBytes>item.receivedBytes)item.lastProgress=event.at;
+ item.receivedBytes=p.receivedBytes;item.totalBytes=p.totalBytes;item.state=p.state;
+ if(p.state==='canceled')item.reason='canceled or interrupted; protocol does not distinguish the cause';
+}
+
 export const downloadMethods={
  async prepareDownload(tabId,{url,ttlMs=900000,capacity=512,maxBytes=1048576}={}){
   if(url){const u=new URL(url);if(!['http:','https:','blob:'].includes(u.protocol)||u.username||u.password)throw new Error('Unsupported download URL');}
@@ -29,20 +79,9 @@ export const downloadMethods={
     if(batch.closed===true)handle.closed=true;
     delete handle.closeUnconfirmed;
    }
-   for(const event of batch.tabId===handle.tabId?(batch.entries||[]):[]){
-    const p=event.params||{};if(typeof p.guid!=='string')continue;
-    if(event.method==='Page.downloadWillBegin'){
-     if(handle.urlHash&&fingerprint(p.url||'')!==handle.urlHash)continue;
-     if(Object.keys(handle.items).length>=128&&!handle.items[p.guid]){handle.observationLost=true;continue;}
-     handle.items[p.guid]??={guid:p.guid,suggestedFilename:p.suggestedFilename,receivedBytes:0,totalBytes:0,state:'inProgress',lastProgress:null};
-     const op=handle.activeOperation;
-     if(op&&event.seq>op.baseline&&!op.knownGuids.includes(p.guid)&&!op.candidateGuids.includes(p.guid))op.candidateGuids.push(p.guid);
-    }else if(event.method==='Page.downloadProgress'&&handle.items[p.guid]){
-     const item=handle.items[p.guid];if(p.receivedBytes>item.receivedBytes)item.lastProgress=event.at;
-     item.receivedBytes=p.receivedBytes;item.totalBytes=p.totalBytes;
-     if(!['completed','canceled'].includes(item.state))item.state=p.state;
-     if(p.state==='canceled')item.reason='canceled or interrupted; protocol does not distinguish the cause';
-    }
+   if(batch.rejected||!Array.isArray(batch.entries))handle.observationLost=true;
+   if(batch.tabId===handle.tabId&&Array.isArray(batch.entries)){
+    for(const event of batch.entries)recordEvent(handle,event);
    }
    handle.cursor=batch.cursor??handle.cursor;
    backlog=!!batch.next;
@@ -50,8 +89,9 @@ export const downloadMethods={
   const items=Object.values(handle.items);
   const state=handle.observationLost?'unknown':backlog?'partial':stateOf(items);
   const op=handle.activeOperation;
-  const operationObservation=op?{id:op.id,baseline:op.baseline,candidates:op.candidateGuids.map(g=>handle.items[g]).filter(Boolean),attribution:'Candidates appeared after the baseline; timing and matching URL do not establish causation.',state:handle.observationLost?'unknown':backlog?'partial':op.candidateGuids.length?'ambiguous':'waiting',candidateState:stateOf(op.candidateGuids.map(g=>handle.items[g]).filter(Boolean))}:undefined;
-  return {state,items,...(operationObservation?{operationObservation}:{}),observation:{lost:handle.observationLost,closed:!!batch.closed||!!handle.closed,...(handle.closeUnconfirmed?{closeState:'unconfirmed'}:{}),reset:!!batch.reset,cursor:handle.cursor,expiresAt:handle.expiresAt,backlog,batches},warnings:handle.warnings,meaning:state==='unknown'?'Observation unavailable or incomplete; reconcile actual effects before retry.':state==='partial'?'Observation has unread backlog; continue reading before drawing conclusions.':warning};
+  const candidates=op?.candidateGuids.flatMap(g=>Object.hasOwn(handle.items,g)?[handle.items[g]]:[])??[];
+  const operationObservation=op?{id:op.id,baseline:op.baseline,candidates,attribution:'Candidates appeared after the baseline; timing and matching URL do not establish causation.',state:handle.observationLost?'unknown':backlog?'partial':op.candidateGuids.length?'ambiguous':'waiting',candidateState:handle.observationLost?'unknown':backlog?'partial':stateOf(candidates)}:undefined;
+  return {state,items,...(operationObservation?{operationObservation}:{}),observation:{distinctGuids:items.length,fileDelivery:'unverified',lost:handle.observationLost,closed:!!batch.closed||!!handle.closed,...(handle.closeUnconfirmed?{closeState:'unconfirmed'}:{}),reset:!!batch.reset,cursor:handle.cursor,expiresAt:handle.expiresAt,backlog,batches},warnings:handle.warnings,meaning:state==='unknown'?'Observation unavailable or incomplete; reconcile actual effects before retry.':state==='partial'?'Observation has unread backlog; continue reading before drawing conclusions.':warning};
  },
  async waitDownload(handle,{timeoutMs=30000,intervalMs=750,maxBatches=32}={}){
   if(!Number.isSafeInteger(timeoutMs)||timeoutMs<0||timeoutMs>3600000||!Number.isSafeInteger(intervalMs)||intervalMs<100||intervalMs>10000)throw new Error('Invalid observation budget');

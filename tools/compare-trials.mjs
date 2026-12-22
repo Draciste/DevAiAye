@@ -1,5 +1,6 @@
 // Offline comparison of two predeclared conditions. No browser actions or remote judges.
-import { assessTrial, extendedSummary, evaluationSummary } from './trial-analysis.mjs';
+import { isDeepStrictEqual } from 'node:util';
+import { assessTrial, extendedSummary, evaluationSummary, pairedSensitivity, followUpSummary } from './trial-analysis.mjs';
 import { createHash } from 'node:crypto';
 import { readFileSync, statSync, lstatSync, openSync, fstatSync, readSync, closeSync, constants } from 'node:fs';
 import { resolve } from 'node:path';
@@ -15,6 +16,18 @@ function fields(row, names) {
   requireThat(row && typeof row === 'object' && !Array.isArray(row) &&
     Object.keys(row).every(key => names.includes(key)), 'Unexpected record or field');
 }
+function validateFacts(facts,expected){
+  if(facts===undefined)return;
+  requireThat(facts && typeof facts==='object' && !Array.isArray(facts),'Expected a fact map');
+  const keys=Object.keys(facts);
+  requireThat(keys.length<=24 && (keys.length>0 || expected!==undefined),'Invalid number of facts');
+  for(const key of keys){
+    const value=facts[key];
+    requireThat(id(key) && (expected===undefined || Object.hasOwn(expected,key)) &&
+      (typeof value==='boolean'||Number.isSafeInteger(value)||text(value)||expected!==undefined&&value===null),
+      'Invalid or undeclared fact');
+  }
+}
 function unique(set, value, label) {
   requireThat(!set.has(value), 'Duplicate '+label);
   set.add(value);
@@ -24,16 +37,25 @@ const key = row => pairKey(row)+'/'+row.attempt;
 
 export function prepare(raw) {
   const plan = parseUniqueJson(raw);
-  fields(plan,['schema','arms','rounds','tasks','currency','costBasis']);
+  fields(plan,['schema','arms','rounds','tasks','currency','costBasis','followUp']);
   requireThat(plan.schema===1 && Array.isArray(plan.arms) && plan.arms.length===2 &&
     plan.arms.every(id) && new Set(plan.arms).size===2, 'Expected two distinct build or configuration IDs');
   requireThat(positive(plan.rounds) && Array.isArray(plan.tasks) && plan.tasks.length &&
     plan.tasks.length*plan.rounds <= 10000, 'Invalid trial count');
   requireThat(typeof plan.currency==='string' && /^[A-Z]{3}$/.test(plan.currency) &&
     ['estimated','billed'].includes(plan.costBasis), 'Declare one currency and cost basis');
+  if(plan.followUp!==undefined){
+    const rule=plan.followUp;
+    fields(rule,['arm','triggers']);
+    requireThat(plan.arms.includes(rule.arm) && Array.isArray(rule.triggers) &&
+      rule.triggers.length>0 && rule.triggers.length<=16 && rule.triggers.every(k=>id(k)&&k!=='none') &&
+      new Set(rule.triggers).size===rule.triggers.length,'Invalid follow-up arm or trigger list');
+  }
   const tasks=new Set();
   for (const task of plan.tasks) {
-    fields(task,['id','condition','target','result','route','allowedRoutes','writes','dependentCalls','maxEvidenceAgeMs','requireReplyEvidence']);
+    fields(task,['id','condition','target','result','route','allowedRoutes','writes','dependentCalls','maxEvidenceAgeMs','requireReplyEvidence','family','facts']);
+    requireThat(task.family===undefined||id(task.family),'Invalid task family');
+    validateFacts(task.facts);
     requireThat(id(task.id) && [task.condition,task.target,task.result].every(text) &&
       (task.route===undefined || text(task.route)), 'Invalid task, condition, target, result or route');
     if (task.allowedRoutes !== undefined)
@@ -81,7 +103,7 @@ function proofReader(directory,planSha256){
   requireThat(record.planSha256===planSha256&&text(record.evidence),'Missing evidence or wrong proof plan');
   const keys=Object.keys(row).filter(k=>k!=='proof');
   fields(record.observation,keys);
-  requireThat(keys.every(k=>Object.hasOwn(record.observation,k)&&row[k]===record.observation[k]),'Proof does not match observation');
+  requireThat(keys.every(k=>Object.hasOwn(record.observation,k)&&isDeepStrictEqual(row[k],record.observation[k])),'Proof does not match observation');
  };
 }
 
@@ -110,7 +132,8 @@ export function compare(raw, runs, observations, options) {
     }
   }
   for(const row of observations.rows) {
-    fields(row,[...identity,'proof','target','result','route','effects','cleanup','supportedAtReply','writes','dependentCalls','evidenceAgeMs']);
+    fields(row,[...identity,'proof','target','result','route','effects','cleanup','supportedAtReply','writes','dependentCalls','evidenceAgeMs','facts']);
+    validateFacts(row.facts,tasks.get(row.task).facts??{});
     for (const field of ['writes','dependentCalls','evidenceAgeMs'])
       requireThat(row[field]===undefined || metric(row[field]),'Invalid '+field);
     requireThat(row.supportedAtReply==null || typeof row.supportedAtReply==='boolean','Invalid reply evidence');
@@ -122,7 +145,13 @@ export function compare(raw, runs, observations, options) {
     checks.set(key(row),row);
   }
   for(const row of runs.rows) {
-    fields(row,[...identity,'condition','claim','elapsedMs','humanMs','actions','costMicros','runner','review','tokens']);
+    fields(row,[...identity,'condition','claim','elapsedMs','humanMs','actions','costMicros','runner','review','tokens','bytesRead','trigger','followedUp']);
+    if(row.trigger!==undefined||row.followedUp!==undefined){
+      requireThat(plan.followUp?.arm===row.arm &&
+        (row.trigger==null||row.trigger==='none'||plan.followUp.triggers.includes(row.trigger)) &&
+        (row.followedUp==null||typeof row.followedUp==='boolean'),'Unexpected follow-up evidence');
+    }
+    requireThat(row.bytesRead===undefined||metric(row.bytesRead),'Invalid bytes read');
     requireThat((row.tokens===undefined || metric(row.tokens)) &&
       [undefined,null,'passed','failed','blocked'].includes(row.runner) &&
       [undefined,null,'passed','failed','pending','error'].includes(row.review),'Invalid runner, review or tokens');
@@ -179,7 +208,8 @@ export function compare(raw, runs, observations, options) {
     return {...r,first:[a,b],trials};
   });
   return {schema:1,planSha256,proofScope:verify?'bytes-and-observation':'references-only',verifiedProofs:verify?evidence.size:0,currency:plan.currency,costBasis:plan.costBasis,assignedPerArm:rounds.length,
-    arms,transitions,evaluation:evaluationSummary(pairs),pairs};
+    arms,transitions,evaluation:evaluationSummary(pairs),sensitivity:pairedSensitivity(plan,pairs),
+    ...(plan.followUp?{followUp:followUpSummary(plan,pairs)}:{}),pairs};
 }
 
 function read(path) {

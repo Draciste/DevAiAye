@@ -91,6 +91,13 @@ Compact DOM mode summarizes that same acquisition. Capture receipts say when
 the byte limit applies. For trace recordings and ZIP validation, see
 [trace workflows](docs/PARITY045_WORKFLOWS.md#implemented-scope).
 
+For timed events use `local.selectEventWindow` through the CLI or
+`devaiaye_artifact`. See [elapsed event windows](docs/WORKFLOWS056.md#elapsed-event-windows).
+For offers see the [selection and seller checks](docs/FIELD100.md#repeated-selections-and-stock-ownership).
+For downloads distinguish [transfer notices and file checks](docs/ACCESS_WORKFLOWS.md#transfer-notices-and-delivery).
+To evaluate a batch of experiments offline, use the separate
+[paired trial utility](docs/REPOSITORY_CHECKS.md#paired-evidence-and-selection-bias).
+
 Start with queries such as `archive`, `map`, `GIS`, `media`, `network`, or `batch`. The selected operation describes whether it reads existing evidence, repeats a request, or changes browser state. Use the compact path when it preserves what the task needs and ask for fuller evidence when required.
 
 Versioned guides describe their original scope. Historical receipts marked as local archive material belong to the managed archive. See [repository checks](docs/REPOSITORY_CHECKS.md) for the standalone suite.

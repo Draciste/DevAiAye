@@ -386,3 +386,89 @@ test('ordered exports validate the reference sequence, overlap and the full set 
  assert.ok(changed.orderCheck.windowDisagreements>0);
  assert.equal(changed.complete,false);
 });
+
+test('A B A binds the generation to both price and stock, including a late first response',disposable,async t=>{
+ const {check}=await watch(t);
+ const args=spec();
+ args.verifyOffer.priceReference={attribute:'data-quote',expected:'p1'};
+ args.verifyOffer.generationReference={attribute:'data-turn',expected:'A2'};
+ const html=(price,stock)=>render('Skladem').replace('data-quote','data-turn="'+price+'" data-quote')
+  .replace('class=stock','class=stock data-turn="'+stock+'"');
+ for(const [price,stock,pass] of [['A1','A1',false],['B','B',false],['A2','A2',true],['A1','A2',false],['A2','A1',false]]){
+  const r=await check(html(price,stock),args,pass,price+'/'+stock);
+  assert.equal(r.decisionScope.generationBinding,pass?'matched':'conflict');
+ }
+ const missing=await check(render(),args,false,'no receipt');
+ assert.equal(missing.decisionScope.generationBinding,'missing');
+ assert.throws(()=>validateProductOffer({...args,verifyOffer:{...args.verifyOffer,generationReference:{attribute:'data-turn',expected:'\u200b'}}}));
+});
+
+test('one seller and one branch must independently cover the requested quantity',disposable,async t=>{
+ const {check}=await watch(t);
+ const args=spec();
+ args.verifyOffer.expected.seller='Shop A';
+ args.fields.push({kind:'seller',selector:'.seller'},{kind:'stock-seller',selector:'.stock .merchant'});
+ const item=(n,seller)=>render('<span class=merchant>'+seller+'</span>',undefined,'',n,'<span class=seller>Shop A</span>');
+ for(const [n,seller,pass] of [[2,'Shop A',false],[4,'Shop B',false],[4,'Shop A',true]]){
+  const r=await check(item(n,seller),args,pass,seller+n);
+  assert.equal(r.verification.checks.find(c=>c.kind==='minimum-stock').sellerBinding,seller==='Shop A'?'matched':'conflict');
+ }
+ await check(item(4,'Shop A').replace('class=merchant','class=other'),args,false,'missing stock seller');
+ const invalid=structuredClone(args);delete invalid.verifyOffer.expected.seller;
+ assert.throws(()=>validateProductOffer(invalid));
+});
+
+test('a seller taken from another stock row cannot qualify the selected row even under a shared article',disposable,async t=>{
+ const {check}=await watch(t);
+ const args=spec();
+ args.verifyOffer.expected.seller='Seller A';
+ args.fields.push({kind:'seller',selector:'.seller'});
+ const other='<div class=stock><span class=seller>Seller A</span> 2 ks</div>';
+ await check(render('Seller B',undefined,'',4,other),args,false,'seller from adjacent stock');
+ await check(render('<span class=seller>Seller A</span>'),args,true,'seller within selected row');
+ delete args.verifyOffer.expected.seller;
+ const info=await check(render('<span class=seller>Seller A</span>'),args,true,'informational seller');
+ assert.equal(info.verification.checks.find(c=>c.kind==='minimum-stock').sellerBinding,'not-checked');
+});
+
+import {extensionPageProvider092,extensionPageTarget092} from '../tools/extension-page-provider092.mjs';
+import {runInNewContext} from 'node:vm';
+test('listing equal URLs after external closure never transfers the draft to the next page',disposable,async t=>{
+ const {page:control}=await watch(t);
+ const ctx=await control.context().browser().newContext();
+ const page=await ctx.newPage(),binding='a'.repeat(64);
+ const call=action=>extensionPageProvider092(page,{action,binding});
+ const act=id=>runInNewContext(extensionPageTarget092(binding,id,
+  'return target.locator("textarea").fill("changed");'))(page);
+ assert.equal((await call('bind')).ok,true);
+ const blank=async draft=>{
+  const tab=await ctx.newPage();
+  await tab.setContent('<title>same</title><textarea></textarea>');
+  await tab.locator('textarea').fill(draft);
+  return tab;
+ };
+ const twin=await blank('český soused');
+ for(const list of [false,true]){
+  const original=await blank('A');
+  const id=(await call('info')).result.tabIds.at(-1);
+  assert.equal(original.url(),twin.url());
+  await twin.bringToFront();
+  await act(id);
+  assert.equal(await original.locator('textarea').inputValue(),'changed');
+  await original.close();
+  const replacement=await blank('東京');
+  if(list){
+   const {tabs,tabCoverage}=(await call('tabs')).result;
+   assert.equal(tabs.some(t=>t.id===id),false);
+   assert.equal(tabCoverage.nativeAbsence,'unverified');
+  }
+  await assert.rejects(act(id),/Stale or released/);
+  assert.equal(await replacement.locator('textarea').inputValue(),'東京');
+  assert.equal(await twin.locator('textarea').inputValue(),'český soused');
+  const next=(await call('info')).result.tabIds.at(-1);
+  assert.notEqual(next,id);
+  await act(next);
+  assert.equal(await replacement.locator('textarea').inputValue(),'changed');
+  await replacement.close();
+ }
+});

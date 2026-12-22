@@ -36,11 +36,16 @@ counts, per-unit rates and conditional prices before comparing. Set
 `verifyOffer.expectedOrigin` for a known destination. Check the actual
 document after navigation. Use `verifyOffer.expectedProductUrls` for exact
 product destinations and `priceReference` for a known public quote on the
-price itself. For fresh dependent work set `verifyOffer.resumePolicy` to
+price itself. For repeated selections use an independent public
+`generationReference` on the price and stock row where available.
+Bind `stock-seller` to the same seller. Do not pool unrelated stock.
+For fresh dependent work set `verifyOffer.resumePolicy` to
 `revalidate`. An empty or truncated scope cannot prove absence.
 Try a narrower selector, `composed:true` or a scoped frame read.
 Recheck a shorter path against the same unique node. For missing controls
 inspect `coverage.next` and consider `includeFormFields` and `includeOpenShadow`.
+Treat duplicate download notices as observations. Check the delivered bytes
+separately. For time ranges use `local.selectEventWindow` with explicit offsets.
 After closing, check `cleanupSummary` before claiming native cleanup.
 Use `ownerSelector` and `maxFrames` for frameSummary, `maxRows` for
 `controlCandidates`. It requires a unique explicit scope unless you choose

@@ -197,6 +197,17 @@ test('export keys distinguish 500 correct rows from 500 rows with a substitution
   assert.ok(valid.windows>1);
   assert.deepEqual(Array.from(valid.rows,row=>row.id),expectedIds);
   assert.equal(valid.keyCheck.state,'matched');
+  const expectedRows=expectedIds.map((id,i)=>({id,text:id,value:String(i*2)}));
+  const ranked={expectedRows,requireOrder:true,valueAttribute:'data-value'};
+  await page.locator('#grid > div').evaluateAll(rows=>rows.forEach((row,i)=>row.dataset.value=String(i*2)));
+  assert.equal((await run(ranked)).complete,true);
+  await page.locator('#grid > div').evaluateAll(rows=>{
+   [rows[181].dataset.value,rows[310].dataset.value]=[rows[310].dataset.value,rows[181].dataset.value];
+  });
+  const shifted=await run(ranked);
+  assert.equal(shifted.contentCheck.mismatches,2);
+  assert.equal(shifted.orderCheck.state,'matched');
+  assert.equal(shifted.complete,false);
   await page.locator('#grid > div').last().evaluate(node=>node.dataset.id='ř-replacement');
   assert.equal((await run({})).complete,true);
   const other=await run({expectedIds});

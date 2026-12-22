@@ -387,7 +387,11 @@
       "0 accessible names do not prove keyboard reachability or activation",
       "0 late PNG bytes and late native price snapshots cannot authorize publication or comparison",
       "0 allocatable units stay distinct from totals and zero reservations in the dependent workflow",
-      "0 ordered exports validate the reference sequence, overlap and the full set independently"
+      "0 ordered exports validate the reference sequence, overlap and the full set independently",
+      "0 A B A binds the generation to both price and stock, including a late first response",
+      "0 one seller and one branch must independently cover the requested quantity",
+      "0 a seller taken from another stock row cannot qualify the selected row even under a shared article",
+      "0 listing equal URLs after external closure never transfers the draft to the next page"
     ],
     "tests/screenshot-publication.test.mjs": [
       "0 captureVisual leaves the final path absent during successful and refused captures",
@@ -428,6 +432,20 @@
     "tests/test-runner.test.mjs": [
       "0 test runner distinguishes package smoke, incomplete source and required full coverage",
       "0 full reporter requires exact, unique completed cases and excludes file summaries"
+    ],
+    "tests/trial-evidence.test.mjs": [
+      "0 a later reversal or inconclusive observation cannot be billed as a clean completion",
+      "0 withheld judgments reverse apparent ranking without changing first outcomes or the plan",
+      "0 matching reviewers can share an error and a missing run is distinct from pending",
+      "0 independent typed facts distinguish object, confirmation, delivery and missing proof",
+      "0 local proof verification binds typed facts even if field order differs",
+      "0 targeted reads separate recovered and spoiled pairs from missed and unknown follow-ups",
+      "0 duplicate download notices, two GUIDs and a resumed transfer are counted separately",
+      "0 contradictory terminal events and invalid progress make uncertainty sticky across waits",
+      "0 rejected download observations preclude completion even with an apparently valid candidate",
+      "0 elapsed event windows separate start, overlap, endpoint and repeated play identities",
+      "0 both clock transitions use elapsed time and preserve conflicts across equivalent offsets",
+      "0 a late clean receipt cannot restore a lost download observation or validate file size"
     ],
     "tests/verification107.test.mjs": [
       "0 original Page loss retains its HTTP event and distinct browser cleanup scope",

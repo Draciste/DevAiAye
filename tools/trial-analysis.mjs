@@ -16,6 +16,14 @@ export function assessTrial(task, row, check, reasons) {
         reasons.push(field+'-mismatch');
       }
     }
+    for(const [name,expected] of Object.entries(task.facts??{})){
+      const actual=check.facts&&Object.hasOwn(check.facts,name)?check.facts[name]:null;
+      if(actual==null)reasons.push('fact-'+name+'-unknown');
+      else if(actual!==expected){
+        wrong=true;
+        reasons.push('fact-'+name+'-mismatch');
+      }
+    }
     for (const field of ['effects','cleanup']) {
       if (check[field] !== 'clean') reasons.push(field+'-'+(check[field] ?? 'unknown'));
     }
@@ -51,7 +59,7 @@ export function extendedSummary(plan, groups, rows, counts, sum, costMicros) {
     const unresolved = total(states, s => !decided(s));
     return {task:id, passed, unresolved, minPasses:passed, maxPasses:passed+unresolved};
   });
-  const repeatedEffects=[];
+  const repeatedEffects=[], unconfirmedAfterPass=[];
   const clean = total(groups, (trials,index) => {
     const task=plan.tasks[Math.floor(index/plan.rounds)];
     // Counts describe new calls in each attempt, never cumulative totals.
@@ -72,7 +80,9 @@ export function extendedSummary(plan, groups, rows, counts, sum, costMicros) {
         budget-=n;
       }
     }
-    return safe && trials.some(x=>x.state==='passed') &&
+    const end=trials.at(-1);
+    if(end && end.state!=='passed' && trials.some(x=>x.state==='passed'))unconfirmedAfterPass.push(end.ticket);
+    return safe && end?.state==='passed' &&
       trials.every(x=>!x.unsafe && !x.reasons.some(reason=>
         ['effects-unknown','cleanup-unknown','missing-observation','condition-drift'].includes(reason)));
   });
@@ -82,6 +92,7 @@ export function extendedSummary(plan, groups, rows, counts, sum, costMicros) {
     repetitions:repeats,
     atLeastOneFirstPass:repeats.filter(r => r.passed).map(r => r.task),
     firstPassBounds:{lower:counts.passed, upper:groups.length-counts.failed, planned:groups.length},
+    bytesRead:sum('bytesRead'),unconfirmedAfterPass,
     cleanCompletions:clean, excessCalls:repeatedEffects, costMicrosPerCleanCompletion:perClean(costMicros),
     tokens, tokensPerCleanCompletion:perClean(tokens),
     unsupportedAtReply:rows.filter(r=>r.claim==='done' && r.supportedAtReply===false).map(r=>r.ticket),
@@ -128,4 +139,67 @@ export function evaluationSummary(pairs) {
   }
   return {basis:'first-attempt-per-task-round',runnerPairs,reviewedPairs,runnerChanges,
     reviewedRunnerPairs,reviewedRunnerChanges,byArm,disagreement};
+}
+
+// Compare the same runner axis on two denominators. A smaller intersection
+// may reverse the ordering without changing a single recorded decision.
+export function pairedSensitivity(plan,pairs){
+ const create=()=>({size:0,runnerPasses:[0,0]});
+ const allRunners=create(),commonReview=create(),excludedReviewPairs=[],sharedFalseAccept=[],sharedFalseReject=[];
+ const add=(slice,rows)=>{
+  slice.size++;
+  for(const [i,row] of rows.entries())if(row.runner==='passed')slice.runnerPasses[i]++;
+ };
+ const finish=slice=>({...slice,runnerRates:slice.runnerPasses.map(n=>slice.size?n/slice.size:null)});
+ const direction=slice=>Math.sign(slice.runnerPasses[1]-slice.runnerPasses[0]);
+ const familyOf=new Map(plan.tasks.map(t=>[t.id,t.family??null]));
+ const byFamily=new Map(), firstPasses=[0,0],unresolved=[0,0];
+ for(const pair of pairs){
+  const key=pair.task+'/'+pair.round;
+  const rows=pair.trials.map(g=>g[0]);
+  const family=familyOf.get(pair.task);
+  if(!byFamily.has(family))byFamily.set(family,{size:0,passes:[0,0],unknown:[0,0]});
+  const group=byFamily.get(family);
+  group.size++;
+  for(const [i,state] of pair.first.entries()){
+   if(state==='passed'){firstPasses[i]++;group.passes[i]++;}
+   if(!decided(state)){unresolved[i]++;group.unknown[i]++;}
+  }
+  if(!rows.every(row=>row&&!row.reasons.includes('condition-drift')))continue;
+  const reviewed=rows.every(r=>decided(r.review));
+  if(reviewed && rows.every(r=>r.review==='passed' && r.outcomeState==='failed'))sharedFalseAccept.push(key);
+  if(reviewed && rows.every(r=>r.review==='failed' && r.outcomeState==='passed'))sharedFalseReject.push(key);
+  if(!rows.every(r=>decided(r.runner)))continue;
+  add(allRunners,rows);
+  if(reviewed)add(commonReview,rows);
+  else excludedReviewPairs.push(key);
+ }
+ const excludingFamily=[];
+ for(const [family,g] of byFamily)if(family!==null){
+  excludingFamily.push({family,planned:pairs.length-g.size,firstPasses:firstPasses.map((n,i)=>n-g.passes[i]),
+    unresolved:unresolved.map((n,i)=>n-g.unknown[i])});
+ }
+ return {allRunners:finish(allRunners),commonReview:finish(commonReview),excludedReviewPairs,
+  directionReversed:commonReview.size?direction(allRunners)*direction(commonReview)<0:null,
+  sharedFalseAccept,sharedFalseReject,excludingFamily};
+}
+
+// These are paired outcomes, not estimates of the causal effect of reading.
+export function followUpSummary(plan,pairs){
+ const {arm}=plan.followUp;
+ const i=plan.arms.indexOf(arm);
+ const out={arm,rescued:[],spoiled:[],missed:[],unchanged:[],unresolved:[],deviations:[],notTriggered:[]};
+ for(const pair of pairs){
+  const key=pair.task+'/'+pair.round;
+  const row=pair.trials[i][0];
+  const before=pair.first[1-i],after=pair.first[i];
+  if(row?.trigger==null||row.followedUp==null){out.unresolved.push(key);continue;}
+  if((row.trigger!=='none')!==row.followedUp){out.deviations.push(key);continue;}
+  if(!decided(before)||!decided(after)){out.unresolved.push(key);continue;}
+  if(!row.followedUp){
+   out[after==='failed'?'missed':'notTriggered'].push(key);
+  }else if(before===after)out.unchanged.push(key);
+  else out[after==='passed'?'rescued':'spoiled'].push(key);
+ }
+ return out;
 }
