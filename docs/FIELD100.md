@@ -639,7 +639,10 @@ a contiguous range. A position change within a revision deserves review.
 
 Inspect the complete phrase, its owner, and its role. `0 Kč 99 hal` means
 0.99 CZK. A contradictory unit, clipped digit, conflicting label or crossed
-out stock count can block comparison. For superscript digits inspect
+out stock count can block comparison. A visible count of four conflicts
+with a label of one on that count. When a generation is requested, the
+stock row needs its own matching marker and the count must not contradict it.
+For superscript digits inspect
 `price-parts` and the visible currency on the same offer. Decimal padding may
 differ between equivalent labels. A basket, voucher, historic low or price
 per 100 g needs its own context. Recognized labels are examples, not an

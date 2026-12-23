@@ -114,7 +114,17 @@ export function subtreeRuntime(request, suppliedRoot, createControlEvidence) {
   }return null;
  };
  const context=n=>{
-  let visible=null;try{const s=getComputedStyle(n),r=n.getBoundingClientRect();visible=!n.hidden&&s.display!=='none'&&s.visibility!=='hidden'&&s.visibility!=='collapse'&&r.width>0&&r.height>0;if(typeof n.checkVisibility==='function')visible=visible&&n.checkVisibility({checkVisibilityCSS:true,opacityProperty:true,checkOpacity:true,contentVisibilityAuto:true});}catch{}
+  let visible=null;
+  try{
+   const s=getComputedStyle(n),r=n.getBoundingClientRect();
+   visible=!n.hidden&&s.display!=='none'&&s.visibility!=='hidden'&&s.visibility!=='collapse'&&r.width>0&&r.height>0;
+   if(typeof n.checkVisibility==='function')visible=visible&&n.checkVisibility({checkVisibilityCSS:true,contentVisibilityAuto:true});
+   for(let el=n,depth=0;visible&&el;el=el.assignedSlot??el.parentElement??el.getRootNode()?.host){
+    if(++depth>256){visible=null;break;}
+    const css=getComputedStyle(el);
+    if(css.display!=='contents'&&css.opacity==='0')visible=false;
+   }
+  }catch{visible=null;}
   return {placeholder:bounded(attr(n,'placeholder'),256),inputType:n.tagName==='INPUT'?bounded(n.type||attr(n,'type')||'text',64):null,visible,locatorPath:locatorPath(n),locatorLifetime:'point-in-time; revalidate uniqueness and actionability after DOM changes'};
  };
  const identity=()=>({document:String(performance.timeOrigin),url:location.href});

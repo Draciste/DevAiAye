@@ -32,6 +32,10 @@ for (const kind of ['fulfilment','pickup'])for(const [id,where,turn] of [['valid
  }
 }
 for(const [id,note,repl] of [
+ ['label-conflict','',['class=count','class=count aria-label="1 ks"']],
+ ['title-conflict','',['class=count','class=count title="1 ks"']],
+ ['child-conflict','',['class=count','class=count data-turn="A1"']],
+ ['label-match','',['class=count','class=count data-turn="A2" aria-label="4 ks" title="4 ks"']],
  ['valid',''],['only-one','Poslední kus'],['not-pickup','Vyzvednutí není možné'],['pickup-slovak','Nedá sa vyzdvihnúť'],['pickup-fr','Retrait impossible'],['pickup-en','Delivery only'],['negative','Není skladem'],['aria','<span role=img aria-label="Není skladem">✕</span>'],['aria-yes','<span role=img aria-label="Skladem">✓</span>'],['aria-id','<span role=img aria-labelledby=ref>✕</span><span id=ref hidden>Není skladem</span>'],['svg','<svg width=30 height=30 role=img><title>Není skladem</title><text x=1 y=22>✕</text></svg>'],['aria-hidden','<span role=img hidden aria-label="Není skladem">✕</span>'],['short','',['4 ks','2 ks']],['sku-square','',['A42','A4²']],['sku-circle','',['A42','A④②']],['sku-wrong','',['A42','A43']],['other-size','',['>L<','>XL<']],['other-variant','',['>L<','>ℒ<']],['seller','',['>Shop A<','>Shop B<']],['total','',['1 290 Kč','Součet položek (3) 1 290 Kč']],['final','',['1 290 Kč','K úhradě za objednávku 1 290 Kč']],['unit','',['1 290 Kč','1 290 Kč za 100 gramů']],['unit-ctl','',['1 290 Kč','1 290 Kč / 100 ml']],['stock-clip','',['id=prg','id=prg style="clip-path:inset(100%)"']],['stock-clip-off','',['id=prg','id=prg style="clip-path:circle(3px at 2000px 900px)"']],['stock-other','',['id=prg','id=prg style="clip-path:polygon(0 0,0 0,0 0)"']],['stock-opacity','',['id=prg','id=prg style="opacity:0"']]]){
  let html=base.replace('$',note).replace('AA','').replace('BB','');if(repl)html=html.replace(...repl);await one('combined',id,html,doc,'minimum');
 }
@@ -42,7 +46,7 @@ async function one(group,id,html,opts,mode){
 }
 
  for(const row of logs){
-  const valid=['valid','aria-yes','aria-hidden'].includes(row.id)&&row.group!=='F13-pickup'&&row.mode!=='raw-literal';
+  const valid=['valid','aria-yes','aria-hidden','label-match'].includes(row.id)&&row.group!=='F13-pickup'&&row.mode!=='raw-literal';
   const invalid=row.group==='F13-pickup'||row.mode==='raw-literal';
   if(invalid)assert.equal(row.directError,'INVALID_ARGUMENT');
   else {assert.ifError(row.directError);assert.equal(row.verified,valid,row.id);}
@@ -168,6 +172,11 @@ test('compact and detailed controls name safe buttons without projecting typed v
   assert.ok(controls.some(x=>x.label==='Košík'&&x.labelSource==='child-image-alt'));
   assert.ok(controls.some(x=>x.label==='Home'&&x.labelSource==='alt'));
   assert.ok(controls.every(x=>!x.label.includes('PRIVATE_')));
+ }
+ for(const [css,shown] of [['display:contents;opacity:0',true],['opacity:0',false]]){
+  await set('<div style="'+css+'"><button>Submit</button></div>');
+  const r=await c.controlCandidates(1,{selector:'body',includeContext:true});
+  assert.equal(r.subtrees[0].controls[0].context.visible,shown,css);
  }
 });
 test('Slovak and Polish challenges require visible context and exclude quotations',disposable,async t=>{

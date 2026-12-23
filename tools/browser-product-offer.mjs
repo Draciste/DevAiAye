@@ -323,7 +323,9 @@ function sampleOffer(request,inspectSource,paintRisk){
     catch{node=null;}
    }
    const value=node&&card.node.contains(node)?node.getAttribute(turn.attribute):null;
-   descriptor.generationState=value===null?'missing':value===turn.expected?'matched':'conflict';
+   // The row must carry its own revision. A stale child can refute it.
+   const own=field.node.getAttribute(turn.attribute);
+   descriptor.generationState=value===null?'missing':value===turn.expected&&(own===null||own===value)?'matched':'conflict';
   }
   const reference=request.verifyOffer?.priceReference;
   if(kind==='current-price'&&reference){
@@ -403,6 +405,8 @@ function sampleOffer(request,inspectSource,paintRisk){
      // A total is not an allocatable quantity. Capture an independent
      // available count even when the record also contains the same total.
      const units=String.raw`(?:ks|kus(?:y|ov|ů)?|szt(?:uk[ai]?|\.)?|stück|units?|items?|pcs?\.?|pièces?)`;
+     const bareCount=new RegExp(String.raw`^\s*(\p{Nd}+)\s*`+units+String.raw`\s*$`,'iu').exec(text);
+     if(bareCount)counts.add(bareCount[1]);
      const available=String.raw`(?:vo[lľ]n(?:[áéýí]|ých)(?: (?:kusov|kusů|kusy|ks))?|dostupn(?:[áéýí]|ých)(?: (?:kusov|kusů|kusy|ks))?|k dispoz[ií]ci[i]?|k odberu|k odběru|na vyzdvihnutie|available(?: for (?:pickup|collection))?|ready for pickup|frei verfügbar|verfügbar|do odbioru|dostępn(?:e|ych|a|y)|disponibles?)`;
      const quantity=String.raw`(\p{Nd}+)(?![\p{L}\p{N}]|[.,]\p{Nd})`;
      if(/(?<!\p{L})(?:poslední kus|posledný kus|last (?:unit|item)|letztes stück|ostatnia sztuka)(?!\p{L})/iu.test(text))counts.add('1');
