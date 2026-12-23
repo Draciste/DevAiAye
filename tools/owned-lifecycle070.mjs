@@ -28,11 +28,12 @@ export function closureEvidence070(raw,{tabId,creationId,scoped=false,pairedNati
  const closeDispatch=Object.hasOwn(labels,result.closeRequest)?labels[result.closeRequest]:'unknown';
  const resolution=nativeTab==='absent-observed'?'native-tab-absent':nativeTab==='present-observed'?'native-tab-present':
   providerPage==='closure-observed'?'provider-page-closed-native-unverified':'closure-unverified';
- const next=paired&&w.state==='present'?'The paired native tab is still open. Inspect the original tab without replaying the close.':
-  paired&&['replaced','conflict'].includes(w.state)?'Reconcile the original and any successor independently. No authority transfers to a replacement.':result.next??(closeDispatch==='skipped'?'The original provider page disappeared. No close was sent. Check the exact native tab independently, especially after a PDF handoff. Do not retry by title or URL.':
-  'Verify the original native tab independently. A PDF viewer can replace the provider Page. Keep a possible successor open unless its ownership and continuity are established.');
- return {...result,resolution,cleanupSummary:{providerPage,nativeTab,group:'unverified',
-  next:nativeTab==='absent-observed'?'Verify the original group separately.':'Check the original native tab and group independently. Do not retry by title or URL.'},...(paired?{nativeTabClosure:nativeTab,providerNativeTabClosure:'unverified'}:{}),providerPageClosed:providerPage==='unverified'?null:providerPage==='closure-observed',
+ const skipNote=closeDispatch==='skipped'?'No close was sent because the provider Page had already disappeared. ':'';
+ const next=skipNote+(paired&&w.state==='present'?'The paired native tab is still open. Inspect the original tab without replaying the close.':
+  paired&&['replaced','conflict'].includes(w.state)?'Reconcile the original and any successor independently. No authority transfers to a replacement.':closeDispatch==='skipped'?'Check the exact native tab independently, especially after a PDF handoff. Do not retry by title or URL.':
+   result.next??'Verify the original native tab independently. A PDF viewer can replace the provider Page. Keep a possible successor open unless its ownership and continuity are established.');
+ return {...result,resolution,cleanupSummary:{providerPage,nativeTab,closeDispatch,group:'unverified',
+  next:nativeTab==='absent-observed'?'Verify the original group separately.':next},...(paired?{nativeTabClosure:nativeTab,providerNativeTabClosure:'unverified'}:{}),providerPageClosed:providerPage==='unverified'?null:providerPage==='closure-observed',
   closeDispatch,closureAttribution:closeDispatch==='skipped'?'already-closed-before-dispatch':'causation-unverified',
   groupVerification:'Check the original group separately using a complete native inventory in the same profile. A closed Page does not establish group removal.',
   closedScope:scoped?'provider-page':'native-tab',nativeClosureVerified:nativeTab==='absent-observed',nativeTabState:nativeTab,groupState:'unverified',basis:paired?'paired-tab-witness':scoped?'provider-page':nativeTab==='unverified'?'unknown':'native-tab',

@@ -96,6 +96,7 @@ tools.push({name:'devaiaye_update_status',description:'Read cached product and d
 for(const tool of tools){tool.inputSchema.properties.delivery=resultDeliveryPolicySchema;tool.inputSchema.properties.conventions=conventionsSchema078;}
 const Ajv=req('ajv'),ajv=new Ajv({strict:false});const validators=new Map(tools.map(t=>[t.name,ajv.compile(t.inputSchema)]));
 server.setRequestHandler(ListToolsRequestSchema,async()=>({tools}));
+let refreshStarted=false;
 const activeRequests=new Set();
 const regularCapacity=4;
 server.setRequestHandler(CallToolRequestSchema,async({params},{signal})=>{
@@ -139,6 +140,11 @@ server.setRequestHandler(CallToolRequestSchema,async({params},{signal})=>{
   if((a.progressive!==undefined||a.readiness!==undefined||a.dispatchBudgetMs!==undefined||a.navigationTimeoutMs!==undefined)&&a.action!=='open')throw Object.assign(Error('Navigation/readiness options apply only to open'),{code:'INVALID_MCP_INPUT',dispatch:'not-attempted',effectUnknown:false});
   if(a.action==='open'&&((a.progressive===true&&(a.waitUntil!==undefined||a.navigationTimeoutMs!==undefined))||(a.progressive!==true&&(a.readiness!==undefined||a.dispatchBudgetMs!==undefined))))throw Object.assign(Error('Progressive native navigation uses readiness/dispatch budget; legacy open uses waitUntil/navigationTimeoutMs'),{code:'INVALID_MCP_INPUT',dispatch:'not-attempted',effectUnknown:false});
   try{validateResultDeliveryPolicy(deliveryPolicy);}catch(e){e.dispatch='not-attempted';e.effectUnknown=false;throw e;}
+  // Listing capabilities and reading cached update status have no network side effect.
+  if(!refreshStarted&&['devaiaye_browser','devaiaye_artifact'].includes(params.name)){
+    refreshStarted=true;
+    void startup({protocol:true}).catch(()=>{refreshStarted=false;});
+  }
   if(params.name==='devaiaye_result'&&a.mode==='stats'){
    const response=delivery.usage(),observations={entries:0,serializationBytes:0};
    for(const c of clients.values()){
@@ -259,7 +265,7 @@ const transport=new StdioServerTransport(guardedInput,boundedOutput,{maxBufferSi
 const send=transport.send.bind(transport);
 transport.send=async (message,...args)=>{
  if(message.result?.serverInfo?.name==='devaiaye' && message.result.protocolVersion){
-  updateNotice=await startup({protocol:true}).catch(()=>null);
+  updateNotice=await startup({protocol:true,cachedOnly:true}).catch(()=>null);
   if(updateNotice)message={...message,result:{...message.result,instructions:updateNotice.note}};
  }
  return send(message,...args);

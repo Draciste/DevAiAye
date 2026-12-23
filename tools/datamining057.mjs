@@ -4,7 +4,7 @@ import {domNative057} from './dom-native057.mjs';
 import {inspectMediaArtifact} from './media-artifacts.mjs';
 import {checkRawSyntax} from './workflow-local056.mjs';
 const obj=x=>x&&typeof x==='object'&&!Array.isArray(x);
-const name=x=>typeof x==='string'&&x.length>0&&withinCodePoints(x,512);
+const name=x=>typeof x==='string'&&x.length>0&&withinCodePoints(x,512)&&x.isWellFormed()&&/[^\s\p{Default_Ignorable_Code_Point}\p{Cc}]/u.test(x);
 const states=['login','paidPlan','membership','challenge','upsell'];
 export function assessAccessOutcome({operation,expectedEntity,observedEntity,representation,representationObserved=false,markers={}}={}){
  if(!name(operation)||!name(representation)||expectedEntity!==undefined&&!name(expectedEntity)||observedEntity!==undefined&&!name(observedEntity)||typeof representationObserved!=='boolean'||!obj(markers)||Object.keys(markers).some(k=>!states.includes(k)||typeof markers[k]!=='boolean'))throw Error('Explicit operation, representation and bounded evidence required');

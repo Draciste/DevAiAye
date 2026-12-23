@@ -476,3 +476,24 @@ lost stream cannot confirm size from a browser event. Even matching bytes
 need separate provenance for a particular request, account or edition.
 See [Playwright downloads](https://playwright.dev/docs/api/class-download)
 and the [Chrome Page events](https://chromedevtools.github.io/devtools-protocol/tot/Page/#event-downloadProgress).
+
+## Interpreting partial observations
+
+- A download GUID that begins at conflicting URLs stays uncertain in either
+  order, including across saved watch handles. Keep the updated handle.
+  More than 128 distinct excluded identities can exhaust the filter history.
+  A completed positive total must agree with the reported integral byte
+  count. A zero total can mean unknown length. Verify the file separately.
+- A readiness goal can match before selector coverage finishes.
+  `assessmentScope.targetSample` reports that observation separately.
+  Use a unique selector and read the intended content. A match in a partial
+  probe cannot establish uniqueness. A transparent ancestor also matters.
+- For a status use `rendered-equals`. A wait with `exact` tests a literal
+  substring. Inspect `matchKind` before interpreting it as confirmation.
+  A successful sample cannot rule out reversal after the observation period.
+- Use LF for a multiline text area when the field contract accepts LF.
+  Per-key entry can reject control characters. Confirm the stored value
+  before choosing another input method. Do not silently rewrite user data.
+- A virtual list starting away from the top reports `initialScrollTop`
+  and `coverageGap`. DOM order and visual CSS order can differ. If visible
+  order matters, check positions at each viewport and repeat from the top.

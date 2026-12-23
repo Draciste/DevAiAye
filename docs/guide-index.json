@@ -3,28 +3,28 @@
   "version": "0.5.63",
   "files": {
     "CATALOG.md": {
-      "bytes": 8569,
-      "sha256": "f3884bb7ac58a07f2689e972956ea1f46e4bcdf074f4b7990a7977b9f1f8d8ce"
+      "bytes": 8897,
+      "sha256": "3e8bb7d25143a940408e291186fea4090f290d7f5005c8fcfb2c7a658a8b8786"
     },
     "CHANGELOG.md": {
       "bytes": 30576,
       "sha256": "65cd26c6ea24dc9a1be58aa0abd7ccb82261526f5bc0fa592525e40c39a44075"
     },
     "DEVAIAYE_BATTLEGROUND.md": {
-      "bytes": 256097,
-      "sha256": "ca90b5bf0e44b70b7388ebe76c1f1f130dff254e55adbe1340a806697eb29db5"
+      "bytes": 258865,
+      "sha256": "27071d2fa2239c75e55a3412fce1999f84661ba78bd2a33a65ffb554e579f69c"
     },
     "README.md": {
-      "bytes": 24222,
-      "sha256": "988dac385828cddd3240448916968e60fd2fdd954f4626545d8ff8ec6af0753c"
+      "bytes": 24733,
+      "sha256": "35bd926a5f1d1b093c41c8a0f7ff3243bf48c14af6da312b93e8dce6dbbaf1d3"
     },
     "SKILL.md": {
-      "bytes": 7996,
-      "sha256": "7a9656e41f4040dece59b9c7e0ac7156159bb288f9d7dbfcef60409d2265a1a7"
+      "bytes": 8410,
+      "sha256": "10b9928ae0f638ed61e8fa05ea4e891f723d49298857238e122d7f200030deb3"
     },
     "docs/ACCESS_WORKFLOWS.md": {
-      "bytes": 30958,
-      "sha256": "20d0926cd111d68e7a63fd26e7436ee82cb9161c51c0e7bc7de4218c7ff56486"
+      "bytes": 32316,
+      "sha256": "2652410ab8dcfe0310816e11d31d499621fc22c5040f2d6b599b712aec1a059c"
     },
     "docs/ADOPTION061.md": {
       "bytes": 4653,
@@ -59,8 +59,8 @@
       "sha256": "11539a7a90a99baf400e9b92d984b5b8042ac534f66df4b73c7d53ebfc851ceb"
     },
     "docs/CONNECTION077.md": {
-      "bytes": 18068,
-      "sha256": "15997597f05911dcf1c8c8813fbb250d7ef7e20ffad602e9ca7405439e0fac7e"
+      "bytes": 19107,
+      "sha256": "de19dfff831629adb60ee768c26363a24d7914f5fca56fa481a70ae77053a11d"
     },
     "docs/CONTROL041_NOTES.md": {
       "bytes": 2787,
@@ -119,8 +119,8 @@
       "sha256": "17e6559fec2655e6158becec9839ecd69c2ef35817c4aca9b0c1f448d6a37f0b"
     },
     "docs/FIELD100.md": {
-      "bytes": 49704,
-      "sha256": "814bdf3d73f89365be58419b2a5fc09230312e4ce06191e2bf779a5ae64f317c"
+      "bytes": 50550,
+      "sha256": "9ed50c478cb991e67fc82192d2cde9a4019f6f7dae776c53b834a7eeaf6c351e"
     },
     "docs/FIELDWORK090.md": {
       "bytes": 4149,
@@ -211,8 +211,8 @@
       "sha256": "66068bb24963b3910e56886462d987b05755b88c8a0749bd757883c514c8e1dd"
     },
     "docs/PORTABILITY.md": {
-      "bytes": 11390,
-      "sha256": "161f12695000a7c027108f157303b3db07abc651e45b8e6542bd1cb52bfac039"
+      "bytes": 12294,
+      "sha256": "401893056bb648ff848ef90c5aa5b61abf6820d20b7f8462e0fab365188eada6"
     },
     "docs/READERS082.md": {
       "bytes": 8386,
@@ -239,8 +239,8 @@
       "sha256": "17bcd2514cfa1d1b9f854c904a5a2461e689df9f7924fd0531121229e3e51661"
     },
     "docs/RELEASES.md": {
-      "bytes": 7966,
-      "sha256": "bb09be1e34d24dc1b4e9f78d98c9d1bca47673fbbb2c817487131f83b0c26d01"
+      "bytes": 8485,
+      "sha256": "0aa73912b6ab396ad4a321ff34e9e081d27e805d079c725985f4d614690f71a4"
     },
     "docs/REPAIRS050.md": {
       "bytes": 9260,
@@ -251,8 +251,8 @@
       "sha256": "b4e996d0fbc011cd938df422bd453dc3544f3ae0e46a52c7491d051c965f20d0"
     },
     "docs/REPOSITORY_CHECKS.md": {
-      "bytes": 45659,
-      "sha256": "ad9851f73bfb0270689e04d219bfc1e607081d8f8c2ec4883f43ac9ac414c7ca"
+      "bytes": 46286,
+      "sha256": "91946f2b095fe50a770da3961c3f3910447e8a597935fad6ddf9724f0f8322a6"
     },
     "docs/RICH040_WORKFLOWS.md": {
       "bytes": 25564,
@@ -931,8 +931,8 @@
       ]
     },
     "docs/updates.md": {
-      "bytes": 18846,
-      "sha256": "6a6a172c30e1018b05d0a069d0c31b11727d0a2a4b59b13bae7d1e201d0cd08e"
+      "bytes": 20292,
+      "sha256": "067b8f7c90f0e36db3a0025a58b92dad7a79680a07f62612a264a1d4a77fac3a"
     }
   }
 }

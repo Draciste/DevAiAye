@@ -12,12 +12,16 @@ export const eventWindowSchema={
  }
 };
 
+const inputError=message=>Object.assign(Error(message),{code:'INVALID_ARGUMENT',dispatch:'not-attempted',effectUnknown:false});
 function instant(s){
  const m=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|[+-]\d\d:\d\d)$/.exec(s);
- const invalid=()=>{throw Error('Use a valid instant with a known UTC offset and at most millisecond precision');};
- if(!m||m[8]==='-00:00'||+m[4]>23||+m[5]>59||+m[6]>59)return invalid();
+ const invalid=(why='invalid date or time')=>{throw inputError('Use a valid instant with a known UTC offset and at most millisecond precision ('+why+')');};
+ if(typeof s!=='string')return invalid();
+ if(/\.\d{4}/.test(s))return invalid('excess fractional digits');
+ if(!/(?:Z|[+-]\d\d:\d\d)$/.test(s)||s.endsWith('-00:00'))return invalid('missing or unknown offset');
+ if(!m||+m[4]>23||+m[5]>59||+m[6]>59)return invalid();
  const zone=m[8];
- if(zone!=='Z'&&(+zone.slice(1,3)>23||+zone.slice(4)>59))return invalid();
+ if(zone!=='Z'&&(+zone.slice(1,3)>23||+zone.slice(4)>59))return invalid('invalid offset');
  const local=s.slice(0,19)+'.'+(m[7]??'').padEnd(3,'0');
  const date=new Date(local+'Z');
  if(!Number.isFinite(date.valueOf())||date.toISOString()!==local+'Z')return invalid();
@@ -29,9 +33,9 @@ export function selectEventWindow({until,elapsedMs,events}){
  const byId=new Map();
  let duplicateRows=0;
  for(const {id,start,end} of events){
-  if(!id.isWellFormed()||!id.replace(/[\s\p{Default_Ignorable_Code_Point}]/gu,''))throw Error('Expected a stable event identifier');
+  if(!id.isWellFormed()||!id.replace(/[\s\p{Default_Ignorable_Code_Point}]/gu,''))throw inputError('Expected a stable event identifier');
   const a=instant(start),b=end==null?null:instant(end);
-  if(b!==null&&b<=a)throw Error('An event must have positive duration');
+  if(b!==null&&b<=a)throw inputError('An event must have positive duration');
   const old=byId.get(id);
   const interval=JSON.stringify([a,b]);
   if(!old){byId.set(id,{a,b,seen:new Set([interval])});continue;}

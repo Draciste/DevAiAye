@@ -548,7 +548,8 @@ while(now()<end){
  if(!state&&m.loading)state='loading';
  const dataMatch=(!p.selector||last.selected)&&(!p.expectedURL||last.url===p.expectedURL)&&(!p.ready||m.ready);
  if(!state&&dataMatch&&(p.selector||p.expectedURL||p.ready))state='ready';
- if(state&&state!=='loading')return {kind:'state',state,observed:last,coverage};
+ if(state&&state!=='loading')return {kind:'state',state,...(last.matchKind?{matchKind:last.matchKind,
+  ...(last.matchKind==='substring'?{confirmationHint:'A substring can also occur in a negative status. Use equals or rendered-equals and require the intended transition.'}:{})}:{}),observed:last,coverage};
  const left=end-now();
  if(left>0)await pause(Math.min(p.pollMs,left));
 }

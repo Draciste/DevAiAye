@@ -1,7 +1,7 @@
 import path from 'node:path';
 import os from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
-import { lstat, open, mkdir, realpath, rename, rm, readFile } from 'node:fs/promises';
+import { lstat, open, mkdir, readdir, realpath, rename, rm, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { product } from './product.mjs';
 import { at, fault, windowsReplacementEvidence, withCleanup } from './diagnostics.mjs';
@@ -66,6 +66,28 @@ export async function atomicBytes(file, bytes) {
     'remove-temporary-file'
   );
 }
+// A passive check must never leave an installation lock behind when a
+// short-lived MCP client exits. BEGIN IMMEDIATE reserves a local writer
+// through the OS. There are no tables, user data or committed writes here.
+export async function withUpdateLease(dir, work) {
+  await mkdir(dir, {recursive:true, mode:0o700});
+  const file=path.join(dir, 'refresh.sqlite');
+  const st=await lstat(file).catch(e=>{ if(e.code!=='ENOENT')throw e; });
+  if(st&&(!st.isFile()||st.nlink!==1||st.size!==0))
+    throw fault('UNEXPECTED_FILE_TYPE','Expected a private empty refresh lease.',{file});
+  const {DatabaseSync}=await import('node:sqlite');
+  const db=new DatabaseSync(file);
+  try {
+    try { db.exec('BEGIN IMMEDIATE'); }
+    catch (e) {
+      if(e.errcode===5||e.errcode===6)
+        throw fault('UPDATE_LOCKED','Another update operation is active. Retry after it completes.',{phase:'acquire-refresh-lease'});
+      throw e;
+    }
+    return await work();
+  } finally { db.close(); }
+}
+
 export async function lock(dir, work, operation = "maintenance") {
   await at('acquire-maintenance-lock', () => mkdir(dir, { recursive: true, mode: 0o700 }));
   const file = path.join(dir, 'update.lock');
@@ -176,20 +198,34 @@ export async function recoverLock(ctx, token) {
   if (typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token)) throw refused();
   const record = await recoverable(ctx).catch(() => null);
   if (record?.token !== token) throw refused();
-  // Only one claimant can reserve this generation. Retain the original bytes
-  // under the claim directory. Never remove whatever later occupies update.lock.
-  const dir = path.join(ctx.stateDir, 'interrupted-' + token);
-  await at('reserve-lock-recovery', () => mkdir(dir, {mode:0o700}));
-  const current = await recoverable(ctx).catch(() => null);
-  if (current?.token !== token) throw refused();
-  const backup = path.join(dir, 'owner.json');
-  await at('archive-interrupted-lock', () => rename(record.file, backup));
-  const saved = await lstat(backup,{bigint:true});
-  if (!saved.isFile() || saved.dev !== record.st.dev || saved.ino !== record.st.ino ||
-      !(await readFile(backup)).equals(record.bytes))
-    throw fault('RECOVERY_CHANGED', 'Inspect the archived lock before any further updates.', {file:backup});
-  return {state:'lock-archived', backup, operation:record.owner.operation ?? 'legacy-unknown',
-    next:'Verify the selected installation, then check for updates. No operation was replayed.'};
+  return withUpdateLease(ctx.stateDir, async () => {
+    if ((await recoverable(ctx).catch(()=>null))?.token!==token) throw refused();
+    // Only one claimant can reserve this generation. Retain the original bytes
+    // under the claim directory. Never remove whatever later occupies update.lock.
+    let dir = path.join(ctx.stateDir, 'interrupted-' + token);
+    await at('reserve-lock-recovery', async () => {
+      try { await mkdir(dir, {mode:0o700}); }
+      catch (error) {
+        if(error.code!=='EEXIST')throw error;
+        // A killed recovery may have reserved the name before archiving.
+        // Never reuse, replace or remove an existing destination.
+        const prior=await lstat(dir);
+        if(!prior.isDirectory()||prior.isSymbolicLink()||(await readdir(dir)).length)throw refused();
+        dir+='-'+randomUUID();
+        await mkdir(dir,{mode:0o700});
+      }
+    });
+    const current = await recoverable(ctx).catch(() => null);
+    if (current?.token !== token) throw refused();
+    const backup = path.join(dir, 'owner.json');
+    await at('archive-interrupted-lock', () => rename(record.file, backup));
+    const saved = await lstat(backup,{bigint:true});
+    if (!saved.isFile() || saved.dev !== record.st.dev || saved.ino !== record.st.ino ||
+        !(await readFile(backup)).equals(record.bytes))
+      throw fault('RECOVERY_CHANGED', 'Inspect the archived lock before any further updates.', {file:backup});
+    return {state:'lock-archived', backup, operation:record.owner.operation ?? 'legacy-unknown',
+      next:'Verify the selected installation, then check for updates. No operation was replayed.'};
+  });
 }
 
 export function stateBase() {

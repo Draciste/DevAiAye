@@ -34,13 +34,21 @@ function options084(options) {
  return {scenario,engine,mode,timeoutMs,executablePath};
 }
 
+import {expectedBuild} from './portable-provider.mjs';
 export async function startDisposableScenario084(options, dependencies={}) {
  const selected=options084(options);
  const load=dependencies.load??(()=>import('../runtime/node_modules/playwright/index.mjs'));
  const WorkerType=dependencies.WorkerType??Worker;
  const playwright=await load();
- const server=await playwright[selected.engine].launchServer({headless:true,host:'127.0.0.1',
+ let server;
+ try{server=await playwright[selected.engine].launchServer({headless:true,host:'127.0.0.1',
   timeout:selected.timeoutMs,...(selected.executablePath?{executablePath:selected.executablePath}:{})});
+ }catch(error){
+  if(!/executable doesn't exist|executable not found|executable doesn’t exist/i.test(error?.message??''))throw error;
+  const build=selected.executablePath?'explicit executable':expectedBuild(playwright,selected.engine)??'unknown revision';
+  throw Object.assign(Error('Missing '+selected.engine+' executable ('+build+'). Check the browser cache and install the matching engine from this installation’s runtime. Other revisions are not interchangeable.'),
+   {code:'ENGINE_UNAVAILABLE',dispatch:'not-attempted',effectUnknown:false});
+ }
  const id=randomUUID(),startedAt=iso();
  let worker, timer, result, closing;
  let resolveDone;

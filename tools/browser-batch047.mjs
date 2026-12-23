@@ -123,7 +123,7 @@ export async function waitBatchProgress(client,tabId,method,args,ctx){
  while(!ctx.signal.aborted&&performance.now()-start<timeout){
   last=method==='waitDownloadProgress'?await client.downloadStatus(args.handle,{maxBatches:2}):await client.readBrowserJob(args.handle);
   if(ctx.signal.aborted||performance.now()-start>=timeout)return {state:ctx.signal.aborted?'cancelled':'timeout',observation:last,observationTiming:'after-cancellation-or-deadline'};
-  if(method==='waitDownloadProgress'){const bytes=(last.operationObservation?.candidates??last.items??[]).reduce((n,x)=>n+(Number.isFinite(x.receivedBytes)?Math.max(0,x.receivedBytes):0),0);if(bytes>lastBytes){ctx.progress();lastBytes=bytes;}}
+  if(method==='waitDownloadProgress'){if(last.observationLost||last.state==='unknown')return {state:'unknown',observation:last};const bytes=(last.operationObservation?.candidates??last.items??[]).reduce((n,x)=>n+(x.state!=='unknown'&&Number.isSafeInteger(x.receivedBytes)?Math.max(0,x.receivedBytes):0),0);if(bytes>lastBytes){ctx.progress();lastBytes=bytes;}}
   else for(const key of selected){const v=last.progress?.[key];if(typeof v==='number'&&Number.isFinite(v)&&v>(numeric[key]??0)){numeric[key]=v;ctx.progress();}else if(key==='stage'&&typeof v==='string'&&v.length<=128&&v!==lastStage){lastStage=v;ctx.progress();}}
   const op=method==='waitDownloadProgress'?last.operationObservation:null;
   const observedState=op?(op.state==='ambiguous'&&op.candidates?.length>0?op.candidateState:op.state):last.state;

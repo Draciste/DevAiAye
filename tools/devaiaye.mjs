@@ -64,6 +64,7 @@ for(let i=0;i<argv.length;i++){
  }
  flags[key]=value;
 }
+if(args[0]==='help'&&args.length===2&&!Object.hasOwn(flags,'help')){args.shift();flags.help=true;}
 try{validateCli082(args,flags,booleans);}catch(e){console.error(JSON.stringify({ok:false,...mcpErrorResult(e)}));process.exit(1);}
 if(flags.output!==undefined&&(flags.help||flags.version||args[0]==='version')){console.error(JSON.stringify({ok:false,error:'--output is not supported with help or version',code:'CLI_OUTPUT_UNSUPPORTED'}));process.exit(1);}
 const offline=['catalog','guide','schema','parity','ai','methods','advise','artifact','file','manifest','ocr','compare','doctor','structure','profile','source-map','styles','benchmark','asset','numeric','host','provider'].includes(args[0])||(args[0]==='trace'&&args[1]==='explain')||(args[0]==='network'&&args[1]==='compare')||(args[0]==='recipe'&&args[1]!=='run')||(args[0]==='session'&&['inspect','unlock'].includes(args[1]));

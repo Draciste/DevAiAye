@@ -786,3 +786,14 @@ the observations used to grade them.
   A clean completion also requires a passing final attempt. Inspect
   `unconfirmedAfterPass` for the final tickets of lost or uncertain
   outcomes. A passing first attempt still counts in the first-pass table.
+
+## Recovery and comparison groups
+
+`cleanCompletions` counts eligible final successes subject to the safety
+and evidence checks. An interrupted success can qualify again. For a pass,
+failure, pass sequence, inspect `interruptedAfterPass` and `recoveredAfterPass`.
+`uninterruptedCleanCompletions` excludes recoveries after a lost pass.
+A failure before the first pass does not interrupt an earlier success.
+Keep `plannedGroups` and the first-attempt table. Report the size of
+`allRunners` and `commonReview` separately and examine `excludedReviewPairs`
+before comparing rankings. The same outcomes can change rank on a subset.

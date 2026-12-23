@@ -201,3 +201,27 @@ A concurrent administrator, shared filesystem or container with a different
 PID namespace rules out this procedure. Managed installations, unknown hosts,
 unreadable records, linked locks, live PIDs and known modifying operations
 do not qualify. Review those manually with the installation owner.
+
+## Short-lived clients and interrupted refresh
+
+MCP initialization reads cached notices. Listing tools or reading cached
+status does not launch a refresh. Browser or artifact use can start one.
+Long-running servers also check periodically. A manual policy suppresses
+passive checks. For an immediate check, run `node bin/devaiaye.mjs update check --fresh`.
+
+On a local filesystem with working SQLite locks, an empty `refresh.sqlite`
+coordinates passive readers that refresh a cache and explicit maintenance
+writers. The operating system releases the lock on process exit. The empty
+file can remain. Do not remove it to unlock a running process. Use a Node
+runtime with its built-in SQLite module enabled. On an unsupported runtime
+or filesystem, resolve the diagnostic before retrying.
+
+Explicit maintenance and automatic installation still use durable
+`update.lock` receipts. A previous client may also have left a `tick`
+receipt. Check `update status`, the installation and the interrupted operation.
+Only after reviewing a stale local owner on an eligible external checkout,
+use `update recover-lock --observed TOKEN` with the current token. The
+command archives the exact receipt without replaying the interrupted work.
+If a stopped recovery reserved an empty folder, a retry uses a separate
+destination. Existing archives and unverifiable owners require inspection.
+Recheck the product and dependency timestamps separately after a refresh.

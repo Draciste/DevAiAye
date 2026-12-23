@@ -9,6 +9,7 @@ import {
   day,
   json,
   lock,
+  withUpdateLease,
   marker,
   modes,
   readRelease,
@@ -300,6 +301,8 @@ export function announcement(s, rows = s.notifications?.filter(row => row.state 
     if (s.settingsDiagnostic) notes.push(s.settingsDiagnostic);
     if(s.maintenanceOwner?.state==='pid-absent')
       notes.push('Update refresh is blocked by a maintenance lock whose local PID is absent. Inspect update status and interrupted maintenance before recovering the lock.');
+    if(s.maintenanceOwner?.state==='unverified')
+      notes.push('Update refresh is blocked by an unreadable or unverifiable maintenance lock. Inspect update status and its owner before any change.');
     if (s.lastInstallation?.state === 'switch-pending' || s.lastInstallation?.state === 'preparing') {
       if (!s.maintenanceLock)
         notes.push('Installation has no final receipt. Use update verify for fresh evidence.');
@@ -320,7 +323,7 @@ export function announcement(s, rows = s.notifications?.filter(row => row.state 
   if (!notes.length) return null;
   if (rows.some(row => row.kind === 'product' || row.kind === 'dependency'))
     notes.push('Tell the user. To skip or snooze only this version, see update help.');
-  return notes.join(' ') + ' Use update plan for the installation route.';
+  return notes.join(' ') + (s.maintenanceLock ? '' : ' Use update plan for the installation route.');
 }
 const commands = {
   status: [],
@@ -410,7 +413,14 @@ export async function execute(argv, root = source, managed = null) {
   if (cmd === 'status') return status(ctx);
   if (cmd === 'recover-lock') return recoverLock(ctx, opts.observed);
   if (cmd === 'schedule') return (await import('./schedule.mjs')).schedule(ctx);
-  return lock(ctx.stateDir, async () => {
+  return withUpdateLease(ctx.stateDir, async () => {
+    if(cmd!=='tick')return lock(ctx.stateDir, run, cmd);
+    // Respect locks from older clients and interrupted installations.
+    if((await status(ctx)).maintenanceLock)
+      throw fault('UPDATE_LOCKED','Inspect update status before refreshing.');
+    return run();
+  });
+  async function run() {
     const { config: cfg, settingsDiagnostic } = await policy(ctx),
       state = ctx.managed ? await marker(ctx.managed) : null;
     if (choices.includes(cmd))
@@ -462,7 +472,8 @@ export async function execute(argv, root = source, managed = null) {
       scope: cmd === 'apply' ? 'product' : (opts.only ?? 'all'),
       force: !!opts.fresh || cmd === 'apply'
     });
-    const s = await status(ctx, cache, ctx.local, true);
+    const s = await status(ctx, cache, ctx.local, cmd!=='tick');
+    if(cmd==='tick'&&s.maintenanceLock)throw fault('UPDATE_LOCKED','Inspect update status before activation.');
     if (cmd === 'check') return s;
     if (cmd === 'plan') {
       const { autoEligible } = await import('./managed.mjs');
@@ -512,8 +523,10 @@ export async function execute(argv, root = source, managed = null) {
     if (compare(chosen, s.latest) > 0)
       throw Error('Requested version is newer than the latest stable release');
     if (cmd === 'tick' && compare(chosen, ctx.local) <= 0) return s;
-    return (await import('./managed.mjs')).activate(ctx.managed, chosen, { auto: cmd === 'tick' });
-  }, cmd);
+    const activate=async()=> (await import('./managed.mjs')).activate(ctx.managed, chosen, { auto: cmd === 'tick' });
+    // The mutating phase still needs the durable receipt and installation lock.
+    return cmd==='tick' ? lock(ctx.stateDir,activate,'apply') : activate();
+  }
 }
 export async function cli(argv, root, managed) {
   try {

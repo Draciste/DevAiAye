@@ -1378,7 +1378,9 @@ export class BrowserAccess {
  }
  async detach({historicalOnly=false}={}){
   const groupCleanup={openGroup:'not-observed',savedGroup:'not-observed',removal:'not-requested',meaning:'Tab closure does not establish Chrome group state. A saved group may remain available after its tabs close.'};
-  const incomplete=(reason,daemon='unverified')=>({kind:'connection-recovery077',complete:false,dispatch:'not-attempted',bridgeCleanup:'not-run',welcome:'unverified',daemon,reason,groupCleanup,meaning:'Recover through the original connection or normal Chrome extension controls. No detach was sent by session name.'});
+  const incomplete=(reason,daemon='unverified')=>({kind:'connection-recovery077',complete:false,dispatch:'not-attempted',bridgeCleanup:'not-run',welcome:'unverified',daemon,reason,groupCleanup,
+   ...(reason==='original-provider-registration-unverified'?{connectionOutcome:'unverified',automaticReplay:false,
+    next:'Inspect the original connection page, extension permission and session status before retrying. Missing registration does not establish a refusal or a closed tab. Do not close a page by URL or session name.'}:{}),meaning:'Recover through the original connection or normal Chrome extension controls. No detach was sent by session name.'});
   const historical=attempt=>({kind:'connection-recovery077',complete:attempt.detachment?.complete??false,
    result:{session:this.session,status:'not-attached'},historical:true,daemon:'not-checked',welcome:'unverified',
    groupCleanup,nativeCleanupState:attempt.detachment?.nativeCleanup?.state??'not-observed',
@@ -1538,7 +1540,7 @@ export class BrowserAccess {
    const detachment={provider:daemon,originalAttachmentReady:attempt.state==='ready',bootstrap,bridgeCleanup:cleanup.bridgeCleanup??null,claimPersistence:claimPersistence.state,ownedTabs,groupCleanup,nativeCleanup,componentCleanup:cleanup.componentCleanup??[],
     complete:!cleanup.componentCleanup?.length&&attempt.state==='ready'&&claimPersistence.state!=='unavailable'&&!bridgeUnresolved&&!welcomeUnresolved&&!['close-pending','cleanup-unverified','initial-page-unverified','ownership-unverified'].includes(bootstrap?.state)};
    try{await this.#recordAttachment({...attempt,state:'disconnected',phase:'transport-detach',detachment});}catch{attachmentPersistence={state:'unavailable'};}
-   return {resolution:nativeUnverified?'native-reconciliation-required':'inspect-detachment',sessionDetached:result?.status==='detached'||result?.status==='not-attached',nativeCleanupState:nativeCleanup.state,nativeReconciliationRequired:nativeUnverified>0,
+   return {...(skippedProviderCloses?{skippedProviderCloses,attention:'No close was sent for missing provider Pages. Inspect the original native tabs independently. Do not retry by title or URL.'}:{}),resolution:nativeUnverified?'native-reconciliation-required':'inspect-detachment',sessionDetached:result?.status==='detached'||result?.status==='not-attached',nativeCleanupState:nativeCleanup.state,nativeReconciliationRequired:nativeUnverified>0,
      ...(nativeUnverified?{next:nativeCleanup.next}:{}),...cleanup,result,claimPersistence,attachmentPersistence,ownedTabs,groupCleanup,nativeCleanup,detachment,kind:'connection-recovery077',complete:detachment.complete&&attachmentPersistence.state==='saved',daemon};
    } finally { await flight.release().catch(e=>this.warn('Tab lifecycle single-flight cleanup failed: '+e.code)); }
   });

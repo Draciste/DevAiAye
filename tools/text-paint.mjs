@@ -12,6 +12,48 @@ export function paintRisk(owner,rect,obscured,parent,strict){
   if(++depth>256)return 'paint-depth';
   const css=getComputedStyle(el);
   if(css.display==='contents')continue;
+  // Compare the text fragment with its actual clipping ancestor. A nonempty
+  // shape can expose only padding. Never accept unknown geometry as proof.
+  if(css.clipPath&&css.clipPath!=='none'){
+   const clip=css.clipPath;
+   if(clip.length>1024||el.getClientRects().length!==1)return 'clip-path-unverified';
+   const b=el.getBoundingClientRect(),w=b.width,h=b.height;
+   if(!w||!h||!Number.isFinite(el.offsetWidth)||Math.abs(w-el.offsetWidth)>1||
+      Math.abs(h-el.offsetHeight)>1)return 'clip-path-unverified';
+   const corners=[[rect.left,rect.top],[rect.right,rect.top],[rect.left,rect.bottom],[rect.right,rect.bottom]]
+    .map(([x,y])=>[x-b.left,y-b.top]);
+   const len=(v,basis)=>/^-?(?:\d+(?:\.\d+)?|\.\d+)(?:px|%)$/u.test(v)?
+    parseFloat(v)*(v.endsWith('%')?basis/100:1):NaN;
+   const shape=/^(circle|ellipse|inset|polygon)\(([^()]+)\)$/u.exec(clip);
+   if(!shape)return 'clip-path-unverified';
+   const [,name,body]=shape;
+   if(name==='circle'||name==='ellipse'){
+    const [size,position='50% 50%']=body.split(' at ');
+    const [a,c]=position.split(' '),[rx,ry]=size.split(' ');
+    const x=len(a,w),y=len(c,h);
+    const u=len(rx,name==='circle'?Math.hypot(w,h)/Math.SQRT2:w),v=name==='circle'?u:len(ry,h);
+    if(!(u>0&&v>0&&corners.every(([i,j])=>((i-x)/u)**2+((j-y)/v)**2<=1)))return 'clip-path-unverified';
+   }else if(name==='inset'){
+    const [t,r=t,d=t,l=r,...rest]=body.split(' ');
+    if(rest.length||!corners.every(([i,j])=>i>=len(l,w)&&i<=w-len(r,w)&&j>=len(t,h)&&j<=h-len(d,h)))
+     return 'clip-path-unverified';
+   }else{
+    const points=body.split(',').map(p=>p.trim().split(' ')).map(([i,j])=>[len(i,w),len(j,h)]);
+    // Prove convexity as well as containment. A concave notch or crossing
+    // may cut between corners. Bound the work on page-supplied shapes.
+    if(points.length<3||points.length>32)return 'clip-path-unverified';
+    let sign=0;
+    for(const [index,[a,c]] of points.entries()){
+     const [u,v]=points[(index+1)%points.length];
+     for(const [i,j] of [...points,...corners]){
+      const cross=(u-a)*(j-c)-(v-c)*(i-a);
+      if(!Number.isFinite(cross)||sign*cross<0)return 'clip-path-unverified';
+      if(cross)sign=Math.sign(cross);
+     }
+    }
+    if(!sign)return 'clip-path-unverified';
+   }
+  }
   opacity*=Number(css.opacity||1);
   for(const m of (css.filter||'').matchAll(/opacity\(([\d.]+)(%)?\)/gu))opacity*=Number(m[1])/(m[2]?100:1);
   if(opacity<.01)return 'negligible-opacity';

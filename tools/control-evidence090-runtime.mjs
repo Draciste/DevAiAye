@@ -96,6 +96,13 @@ export function controlEvidenceRuntime({tick,clip,bounded,locatorPath}) {
    const contents=text(node);
    if(contents.text)return {...contents,partial:partial||contents.partial,source:'dom-text'};
    partial ||= contents.partial;
+   const image=node.firstElementChild;
+   if(['button','a'].includes(tag(node))&&node.childElementCount===1&&image&&tag(image)==='img'&&
+     attr(image,'aria-hidden')!=='true'&&!image.hidden&&tick()){
+    const alt=sample(attr(image,'alt'));
+    if(alt.text)return {...alt,partial:partial||alt.partial,source:'child-image-alt'};
+    partial ||= alt.partial;
+   }
   }
   const title=sample(attr(node,'title'));
   if(title.text)return {...title,partial:partial||title.partial,source:'title'};
@@ -274,7 +281,7 @@ export function controlEvidenceRuntime({tick,clip,bounded,locatorPath}) {
   const id=clip(attr(node,'id'),128);
   const style=getComputedStyle(node),rect=node.getBoundingClientRect();
   const visible=intersectsClip(node,rect)&&style.display!=='none'&&!/^(hidden|collapse)$/.test(style.visibility)&&rect.width>0&&rect.height>0&&
-   (typeof node.checkVisibility!=='function'||node.checkVisibility({visibilityProperty:true,contentVisibilityAuto:true}));
+   (typeof node.checkVisibility!=='function'||node.checkVisibility({visibilityProperty:true,opacityProperty:true,checkOpacity:true,contentVisibilityAuto:true}));
   const vw=globalThis.innerWidth,vh=globalThis.innerHeight;
   const inViewport=visible&&rect.left<vw&&rect.top<vh&&rect.right>0&&rect.bottom>0;
   const x=rect.left+rect.width/2,y=rect.top+rect.height/2;

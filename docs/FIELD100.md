@@ -727,3 +727,18 @@ in the minimum-stock check. A card-level label alone leaves that binding
 unchecked. Compare offers only after checking pickup, delivery, transfer
 permission, quantity, eligibility and all mandatory fees. Do not add two
 branches together for a single-store request.
+
+## Verify the selected row on every read
+
+For minimum pickup quantity, require `fulfilment` in the branch record
+with the stock source, count and any required seller and variant. A second
+row with the same count cannot supply the missing pickup method. Check the
+same evidence again on resume, including when a stale quote has the same
+amount as a fresh one. SKU and EAN use exact identity. Human labels can use
+canonical Unicode equivalents, without folding superscripts into digits.
+
+A visible icon with an accessible name, a contradictory quantity, an order
+total or a unit price can invalidate a comparison. These checks cover known
+patterns in the selected scope. They cannot establish real-time inventory
+or detect every language, layout, occlusion or clipping path. When evidence
+is uncertain, inspect the actual offer before proceeding.

@@ -38,7 +38,9 @@ document after navigation. Use `verifyOffer.expectedProductUrls` for exact
 product destinations and `priceReference` for a known public quote on the
 price itself. For repeated selections use an independent public
 `generationReference` on the price and stock row where available.
-Bind `stock-seller` to the same seller. Do not pool unrelated stock.
+Bind `stock-seller` and required `fulfilment` to the selected stock row.
+Keep issuer keys exact. A visible stock icon can contradict a quantity.
+Do not pool unrelated stock.
 For fresh dependent work set `verifyOffer.resumePolicy` to
 `revalidate`. An empty or truncated scope cannot prove absence.
 Try a narrower selector, `composed:true` or a scoped frame read.
@@ -67,6 +69,10 @@ replaces a PDF tab, confirm native ownership independently before cleanup.
 
 For offline maintenance diagnostics, set `DEVAIAYE_UPDATE_MODE=manual` for the process. Quieting an upstream tool has a separate effect. For update notices and the connected MCP process's version, use the read-only `devaiaye_update_status` tool. After a managed switch, `node launch.mjs update verify --expect X.Y.Z` tests fresh CLI and MCP clients and checks the Playwright registry. Compatible earlier and later Playwright builds can attach when their session registry uses the supported protocol. See [maintenance and recovery](docs/updates.md) for partial installs, dependencies and update policies.
 
+If native cleanup matters, pair Tab Witness before navigating a new tab.
+Check `closeDispatch`, `nativeTabState` and group status separately. A skipped
+close sends no command. Verify a missing connection receipt before retrying.
+MCP discovery reads cached notices. Use `update check` for an explicit refresh.
 When receiving a new update notice, briefly tell the user the component and the available version. Check the current offer and owner with `update status` before acting. On a clear decline use `update skip --version X.Y.Z` for just that offer. For a requested delay use `update snooze --version X.Y.Z --hours N` (1–8760), or `update remind --version X.Y.Z` to re-arm it. Add `--dependency NAME` for a component. Use exact values from `notifications`. Silence is not a decision. Only disable all passive checks on explicit request. Use the installation owner's normal update route for an approved install. MCP status is read-only.
 
 Use the configured `devaiaye` MCP server or run `node bin/devaiaye.mjs` from the checkout. Start with `catalog --query TEXT` or `devaiaye_catalog({query: TEXT})`, then inspect the exact method's schema. Request fuller diagnostics or original artifacts when scoped reads lack the required coverage.

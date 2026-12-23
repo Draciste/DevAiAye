@@ -61,7 +61,7 @@ try {
       process.env.DEVAIAYE_PREVIOUS_INSTALLATION = home;
       process.env.DEVAIAYE_MANAGED_RELEASES_ROOT = path.join(home, 'releases');
     }
-    if (manager === boot) await (await moduleAt(boot, 'notice.mjs')).startup({ root, managed: home });
+    if (manager === boot && command !== 'mcp') await (await moduleAt(boot, 'notice.mjs')).startup({ root, managed: home });
     const child = spawn(process.execPath, [path.join(root, product[command]), ...args], {
       stdio: 'inherit',
       windowsHide: true

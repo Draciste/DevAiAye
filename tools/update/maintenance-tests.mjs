@@ -1287,6 +1287,8 @@ test('only a reviewed local lock generation can be archived once without replayi
   await writeFile(file,JSON.stringify({...JSON.parse(original),since:new Date(2).toISOString()}));
   await assert.rejects(recoverLock(ctx,first),{code:'LOCK_NOT_RECOVERABLE'});
   const next=(await status(ctx)).lockRecovery.token;
+  const reservation=path.join(dir,'interrupted-'+next);
+  await mkdir(reservation);
   const results=await Promise.allSettled([recoverLock(ctx,next),recoverLock(ctx,next)]);
   const successes=results.filter(x=>x.status==='fulfilled');
   assert.equal(successes.length,1);
@@ -1297,7 +1299,9 @@ test('only a reviewed local lock generation can be archived once without replayi
     assert.equal((await json(file)).operation,'check');
     await assert.rejects(recoverLock(ctx,next),{code:'LOCK_NOT_RECOVERABLE'});
   },'check');
-  assert.equal((await readdir(dir)).length,1);
+  assert.deepEqual(await readdir(reservation),[]);
+  assert.notEqual(path.dirname(successes[0].value.backup),reservation);
+  assert.deepEqual((await readdir(dir)).sort(),['interrupted-'+next,path.basename(path.dirname(successes[0].value.backup)),'refresh.sqlite']);
 });
 
 test('release of a writer never removes a substituted lock and reports uncertain cleanup',async t=>{
@@ -1308,4 +1312,22 @@ test('release of a writer never removes a substituted lock and reports uncertain
     return {state:'completed'};
   },'tick'),e=>e.code==='LOCK_CHANGED'&&e.completed.state==='completed');
   assert.equal(await readFile(file,'utf8'),replacement);
+});
+
+test('passive lease excludes peers and releases after abrupt exit without a stale receipt',async t=>{
+  const dir=await temp(t);
+  const {withUpdateLease}=await import('./core.mjs');
+  const src=new URL('./core.mjs',import.meta.url).href;
+  const child=spawnSync(process.execPath,['--input-type=module','-e',
+   'import {withUpdateLease} from '+JSON.stringify(src)+'; await withUpdateLease(process.argv[1],()=>process.exit(19));',dir],
+   {encoding:'utf8',timeout:15000,windowsHide:true});
+  assert.equal(child.status,19,child.stderr);
+  await withUpdateLease(dir,async()=>{
+    await assert.rejects(withUpdateLease(dir,()=>assert.fail()),{code:'UPDATE_LOCKED'});
+  });
+  assert.deepEqual(await readdir(dir),['refresh.sqlite']);
+  const lease=path.join(dir,'refresh.sqlite');
+  await writeFile(lease,'foreign');
+  await assert.rejects(withUpdateLease(dir,()=>assert.fail()),{code:'UNEXPECTED_FILE_TYPE'});
+  assert.equal(await readFile(lease,'utf8'),'foreign');
 });

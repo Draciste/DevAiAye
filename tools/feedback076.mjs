@@ -378,7 +378,9 @@ export function errorFeedback076(raw,sanitize=s=>s){
     const response=get(receipt,'response'),status=get(response,'status');
     out.readFailure.initialResponse=originalResponseHint({status,representation:get(response,'contentType')==='application/pdf'?'pdf':null});
    }
-   out.readFailure.next=recoveryFor('browser.navigationStatus072');
+   out.readFailure.next=category==='claim-unavailable'&&!navigationAttempt
+     ?'Check the original session, tab claim and extension permission first. A missing claim is not a navigation failure.'
+     :recoveryFor('browser.navigationStatus072');
   }
   if(['execution-context-lost','source-changed','source-unverified'].includes(category)){
    out.readFailure.layer='browser-context';

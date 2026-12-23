@@ -59,7 +59,7 @@ export function extendedSummary(plan, groups, rows, counts, sum, costMicros) {
     const unresolved = total(states, s => !decided(s));
     return {task:id, passed, unresolved, minPasses:passed, maxPasses:passed+unresolved};
   });
-  const repeatedEffects=[], unconfirmedAfterPass=[];
+  const repeatedEffects=[], unconfirmedAfterPass=[], interruptedAfterPass=[], recoveredAfterPass=[];
   const clean = total(groups, (trials,index) => {
     const task=plan.tasks[Math.floor(index/plan.rounds)];
     // Counts describe new calls in each attempt, never cumulative totals.
@@ -82,9 +82,14 @@ export function extendedSummary(plan, groups, rows, counts, sum, costMicros) {
     }
     const end=trials.at(-1);
     if(end && end.state!=='passed' && trials.some(x=>x.state==='passed'))unconfirmedAfterPass.push(end.ticket);
-    return safe && end?.state==='passed' &&
+    const pass=trials.findIndex(x=>x.state==='passed');
+    const interrupted=pass>=0&&trials.slice(pass+1).some(x=>x.state!=='passed');
+    if(interrupted)interruptedAfterPass.push(end.ticket);
+    const eligible=safe && end?.state==='passed' &&
       trials.every(x=>!x.unsafe && !x.reasons.some(reason=>
         ['effects-unknown','cleanup-unknown','missing-observation','condition-drift'].includes(reason)));
+    if(eligible&&interrupted)recoveredAfterPass.push(end.ticket);
+    return eligible;
   });
   const perClean = value => value === null || !clean ? null : value/clean;
   const tokens = sum('tokens');
@@ -92,7 +97,8 @@ export function extendedSummary(plan, groups, rows, counts, sum, costMicros) {
     repetitions:repeats,
     atLeastOneFirstPass:repeats.filter(r => r.passed).map(r => r.task),
     firstPassBounds:{lower:counts.passed, upper:groups.length-counts.failed, planned:groups.length},
-    bytesRead:sum('bytesRead'),unconfirmedAfterPass,
+    bytesRead:sum('bytesRead'),unconfirmedAfterPass, interruptedAfterPass, recoveredAfterPass,
+    uninterruptedCleanCompletions:clean-recoveredAfterPass.length, plannedGroups:groups.length,
     cleanCompletions:clean, excessCalls:repeatedEffects, costMicrosPerCleanCompletion:perClean(costMicros),
     tokens, tokensPerCleanCompletion:perClean(tokens),
     unsupportedAtReply:rows.filter(r=>r.claim==='done' && r.supportedAtReply===false).map(r=>r.ticket),

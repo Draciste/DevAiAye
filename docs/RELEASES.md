@@ -84,3 +84,13 @@ If GitHub reports that it could not assign a macOS runner and the job has no
 executed steps, the artifact still needs verification on Apple Silicon. Re-run
 the affected job for the same tag. When a job reached setup or tests, inspect
 the first failed step before retrying. [GitHub job reruns](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
+
+## Reproducing guide packs
+
+The packaging job records Python, zlib and the host platform in its job
+summary. Use the same toolchain when comparing compressed bytes. A different
+compressor can produce a different ZIP for the same entries. For a local
+rebuild, compare sorted entry names, decoded lengths and SHA-256 of every
+uncompressed entry against the published pack and check the guide index.
+For installation, always verify the exact published asset and digest.
+Matching extracted text cannot replace that check.

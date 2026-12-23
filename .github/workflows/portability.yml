@@ -47,6 +47,7 @@ jobs:
         shell: bash
         run: |
           python tools/release-integrity.py
+          python -c 'import platform, zlib; print("Guide pack built on", platform.platform(), "using Python", platform.python_version(), "and zlib", zlib.ZLIB_RUNTIME_VERSION)' >> "$GITHUB_STEP_SUMMARY"
           args=()
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then args=(--tag "$GITHUB_REF_NAME"); fi
           python tools/build-release.py "$RUNNER_TEMP/release-assets" "${args[@]}"

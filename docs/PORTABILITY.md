@@ -173,3 +173,22 @@ Terminal observation and later registry absence are distinct receipts: require
 positive stop/root-detach evidence first, and keep a later unavailable close/reset
 labelled as a limitation. Disposing an owned test profile does not demonstrate
 exact restoration of an unrelated shared profile.
+
+## Disposable browser revisions
+
+Check the runtime that actually launches the scenario. The MCP and
+`runDisposableScenario084` use the Playwright package in `runtime`.
+A separate library may load `playwright-core` at another revision.
+Check the engine and build in the diagnostic. To install optional engines
+for these two paths, run the corresponding command from the installation
+root after setup. Run only the line for the consumer you intend to use.
+
+```text
+node runtime/node_modules/playwright/cli.js install firefox webkit
+node runtime/node_modules/playwright-core/cli.js install firefox webkit
+```
+
+Preserve the same OS account and browser cache when testing. Launch the
+engine and check a normal and a deceptive scenario. An executable on disk
+does not establish that the system libraries work. WebKit is distinct from
+Apple Safari. Do not substitute a different build by renaming directories.

@@ -85,7 +85,7 @@ export async function monitor(deliver, initial = null) {
   stop.refresh = observe;
   return stop;
 }
-export async function startup({ root, managed, protocol = false } = {}) {
+export async function startup({ root, managed, protocol = false, cachedOnly = false } = {}) {
   if (passiveDisabled()) return null;
   try {
     const ctx = await context(root, managed);
@@ -93,7 +93,7 @@ export async function startup({ root, managed, protocol = false } = {}) {
     const state = await status(ctx, cache),
       note = announcement(state);
     if (state.effectiveMode === 'manual' && !state.settingsDiagnostic) return null;
-    if (state.passiveRefreshEligible) {
+    if (!cachedOnly && state.passiveRefreshEligible) {
       // The worker serializes check/apply and rechecks freshness after acquiring the lock.
       const env = Object.fromEntries(
         Object.entries(process.env).filter(([k]) =>

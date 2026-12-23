@@ -8,7 +8,11 @@ capture according to the task. `Přepni kartu` suggests listing or claiming
 targets. It never switches focus automatically. Try `odkaz`, `tooltip`,
 `výběr varianty`, `ověření účinku`, `cena`, `skladem`, `našeptávač`, `snímek obrazovky` or `stránkování`.
 `matchedBy` identifies direct, text or intent matches. Suggestions never
-dispatch an operation. `help` alone is an alias for `--help`.
+dispatch an operation. `help` alone is an alias for `--help`. Try `help doctor` or `help catalog`.
+For Czech queries try `cena a dostupnost`, `přečti PDF`, `počkat na výsledek`,
+`virtuální seznam`, `rámeček` or `karta`. Choose `browser.frameSummary`
+before `browser.readFrame050`. For PDF, inspect the authorized original.
+A PDF printed from a viewer captures a different document.
 
 Inspect `item.preparation` in exact method details. A template can omit
 required fields. `missingRequiredKeys` covers unconditional top-level input

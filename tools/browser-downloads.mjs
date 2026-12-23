@@ -25,7 +25,13 @@ function recordEvent(handle,event){
   if(typeof p.url!=='string'||!p.url)return lost('missing-download-url');
   const hash=fingerprint(p.url);
   if(handle.urlHash&&hash!==handle.urlHash){
-   if(item)lost('conflicting-download-url');
+   if(item)return lost('conflicting-download-url');
+   // Remember excluded identities across batches without retaining their URLs.
+   const excluded=handle.excludedGuidHashes??=[],key=fingerprint(guid);
+   if(!excluded.includes(key)){
+    if(excluded.length>=128)return lost('excluded-item-limit');
+    excluded.push(key);
+   }
    return;
   }
   if(!item){
@@ -33,6 +39,7 @@ function recordEvent(handle,event){
    item={guid,suggestedFilename:p.suggestedFilename,receivedBytes:0,totalBytes:0,state:'inProgress',
     lastProgress:null,beginEvents:1,terminalEvents:0,sourceHash:hash};
    Object.defineProperty(handle.items,guid,{value:item,writable:true,configurable:true,enumerable:true});
+   if(handle.excludedGuidHashes?.includes(fingerprint(guid)))lost('conflicting-download-url');
    const op=handle.activeOperation;
    if(op&&event.seq>op.baseline&&!op.knownGuids.includes(guid)&&!op.candidateGuids.includes(guid))op.candidateGuids.push(guid);
   }else{
@@ -45,7 +52,11 @@ function recordEvent(handle,event){
  // which began before the watch. It must not create a post-action candidate.
  if(!item||item.state==='unknown')return;
  if(!['inProgress','completed','canceled'].includes(p.state)||
-    ![p.receivedBytes,p.totalBytes].every(n=>Number.isFinite(n)&&n>=0))return lost('invalid-download-progress');
+    ![p.receivedBytes,p.totalBytes].every(n=>Number.isSafeInteger(n)&&n>=0))return lost('invalid-download-progress');
+ if(p.totalBytes>0&&(p.receivedBytes>p.totalBytes||p.state==='completed'&&p.receivedBytes!==p.totalBytes)){
+  item.reportedState=p.state;
+  return lost('inconsistent-download-bytes');
+ }
  if(p.state!=='inProgress'&&item.terminalEvents!=null)item.terminalEvents++;
  if(['completed','canceled'].includes(item.state)){
   if(p.state!==item.state||item.receivedBytes!==p.receivedBytes||item.totalBytes!==p.totalBytes)

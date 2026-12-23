@@ -249,3 +249,18 @@ test('catalogue retrieves offer bindings, download counters and time windows by 
   assert.ok(item.invoke.mcp,id);
  }
 });
+
+test('filtered GUID conflicts survive batch boundaries and contradictory counts never certify completion',async()=>{
+ for(const [a,b] of [[start(),start('a','/b')],[start('a','/b'),start()]]){
+  const o=await observer({entries:[a]},{entries:[b,progress()]});
+  await o.read();
+  const r=await o.client.downloadStatus(JSON.parse(JSON.stringify(o.handle)));
+  assert.equal(r.state,'unknown');assert.equal(r.operationObservation.candidateState,'unknown');
+  assert.equal(r.items[0].reason,'conflicting-download-url');
+ }
+ for(const [n,total,ok] of [[2,3,false],[4,3,false],[1.5,3,false],[3,3,true],[3,0,true],[0,0,true],[3,3.5,false]]){
+  const event=progress('completed','a',n);event.params.totalBytes=total;
+  const o=await observer({entries:[start('b','/other'),start(),event]});
+  assert.equal((await o.read()).state,ok?'completed':'unknown');
+ }
+});

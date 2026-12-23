@@ -280,3 +280,22 @@ exist outside the visible Page set. Check the paired witness or browser UI.
 For a provider network error, `commandObservation.networkDiagnostic` can
 suggest a check. Compare DNS and policy for the browser binary actually
 running. A timeout does not identify a firewall rule.
+
+## When a page disappears before cleanup
+
+A provider may report a closed Page while Chrome still displays the tab.
+Check `cleanupSummary.closeDispatch`, `nativeTabState` and `groupState`.
+A skipped close issued no browser command. At disconnect, `complete`
+describes the provider session. `skippedProviderCloses` counts skipped
+requests, including those for pages that might already have gone away.
+It cannot tell you how many native tabs remain open.
+
+For independent evidence, use the authorized Tab Witness on creation,
+before navigation. Inspect the paired tab in the same profile. A replacement
+or an unknown tab requires fresh evidence of ownership and any unsaved
+changes. A URL, title or position is insufficient. Leave unrelated tabs alone.
+
+If an interactive connection loses its reply, review the original Connect
+page, extension permission and registration before starting a new connection.
+Pending consent, a lost reply and refusal have different recovery paths.
+A missing registration does not establish which one occurred.

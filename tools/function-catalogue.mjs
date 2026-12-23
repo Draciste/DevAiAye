@@ -374,6 +374,22 @@ function matchesQuery(query,value){
  return terms.length>0&&terms.every(term=>term.length<=3?words.has(term):normalized.includes(term));
 }
 const intentHints=[
+ {prefer:true,all:[/^\s*(?:cena a dostupnost|kolik (?:to )?stoji|spatna cena)\s*[?.]?\s*$/],ids:['browser.readProductOffer'],recipe:'compare-product-offers'},
+ {prefer:true,all:[/^\s*(?:precti pdf|dokumenty)\s*$/],ids:['local.inspectBrowserArtifact','browser.navigationStatus072']},
+ {prefer:true,all:[/^\s*stahnout original\s*$/],ids:['browser.activateFieldDownload069','browser.verifyDownloadArtifact']},
+ {prefer:true,all:[/^\s*(?:karta|karty)\s*$/],ids:['browser.tabs','browser.claim']},
+ {prefer:true,all:[/^\s*(?:pockat(?: na vysledek)?|pozdni nacteni)\s*$/],ids:['browser.waitForState','browser.pageReadiness']},
+ {prefer:true,all:[/^\s*(?:ramecek|ramce)\s*$/],ids:['browser.frameSummary','browser.readFrame050']},
+ {prefer:true,all:[/^\s*presmerovani\s*$/],ids:['browser.navigationStatus072']},
+ {prefer:true,all:[/^\s*(?:webove tabulky|pocet vysledku)\s*$/],ids:['browser.readPage','browser.traverse']},
+ {prefer:true,all:[/^\s*virtualni seznam\s*$/],ids:['browser.traverseVirtualList']},
+ {prefer:true,all:[/^\s*posunout\s*$/],ids:['browser.scrollPage','browser.findScrollContainers078']},
+ {prefer:true,all:[/^\s*(?:stav formulare|rozeviraci nabidka)\s*$/],ids:['browser.controlCandidates','browser.inspectNode']},
+ {prefer:true,all:[/^\s*psat po znacich\s*$/],ids:['browser.actOn']},
+ {prefer:true,all:[/^\s*mapy\s*$/],ids:['browser.map053State','browser.richAppSnapshot']},
+ {prefer:true,all:[/^\s*mistni cas\s*$/],ids:['local.selectEventWindow','browser.environmentScenario']},
+ {prefer:true,all:[/^\s*rtl\s*$/],ids:['browser.environmentScenario','browser.inspectNode']},
+ {prefer:true,all:[/^\s*katalog\s*$/],ids:['cli.catalog']},
  {prefer:true,all:[/^\s*(?:odkaz[y]?|odkazu|linky|najdi odkaz|links?)\s*$/],ids:['browser.readPage']},
  {prefer:true,all:[/^\s*(?:tooltip|napoveda prvku|popisek prvku)\s*$/],ids:['browser.controlCandidates','browser.inspectNode']},
  {prefer:true,all:[/^\s*(?:(?:prepni|prepnout)(?: na)? kartu|switch tabs?)\s*$/],ids:['browser.tabs','browser.claim']},
