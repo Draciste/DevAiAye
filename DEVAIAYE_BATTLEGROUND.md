@@ -623,8 +623,8 @@ Battleground fixture checks unnamed links and site-path postconditions against
 an unrelated origin and a similar, different item ID. In live replays, compare
 the exact same SKU, market, display currency and observed stock record before
 admitting dependent work.
-[Offer workflow](https://github.com/Draciste/DevAiAye/blob/v0.5.63/tests/offer-workflow.test.mjs)
-[Browser fixture](https://github.com/Draciste/DevAiAye/blob/v0.5.63/tests/battleground096.test.mjs)
+[Offer workflow](https://github.com/Draciste/DevAiAye/blob/v0.5.64/tests/offer-workflow.test.mjs)
+[Browser fixture](https://github.com/Draciste/DevAiAye/blob/v0.5.64/tests/battleground096.test.mjs)
 
 - **Rohlík rendered price fragments.** A banana card painted approximately
   3.77 CZK, struck 7.58 CZK and separately labelled 19.90 CZK/kg. The grouped
@@ -1287,14 +1287,14 @@ stand-in for a clock, browser event or native API, including in disposable runs.
   `$96` plus explicitly marked cents `49`, the genuine whole amount
   `$9649`, and `$96` followed by an unlabelled superscript footnote
   `49`. A heuristic fragment alone cannot qualify an offer.
-  [Product-offer fixtures](https://github.com/Draciste/DevAiAye/blob/v0.5.63/tests/product-offer.test.mjs)
+  [Product-offer fixtures](https://github.com/Draciste/DevAiAye/blob/v0.5.64/tests/product-offer.test.mjs)
 - **One offer across successive reads.** Change a selected price field
   between native ARIA reads while keeping the URL and SKU fixed. Require
   `source-changed` with the combined fields withheld. Use an unchanged
   card as the positive control. In a saved workflow, a failed offer
   verification must leave a dependent step skipped.
-  [Product-offer fixtures](https://github.com/Draciste/DevAiAye/blob/v0.5.63/tests/product-offer.test.mjs)
-  [Workflow fixtures](https://github.com/Draciste/DevAiAye/blob/v0.5.63/tests/workflow-recovery0514.test.mjs)
+  [Product-offer fixtures](https://github.com/Draciste/DevAiAye/blob/v0.5.64/tests/product-offer.test.mjs)
+  [Workflow fixtures](https://github.com/Draciste/DevAiAye/blob/v0.5.64/tests/workflow-recovery0514.test.mjs)
 - **Price conditions that change comparability.** Hold amount, currency and
   offer identity fixed. Compare one-time amounts with day, night, hour, and
   person rates, conflicting local VAT notation, two conflicting quantity
@@ -1316,7 +1316,7 @@ stand-in for a clock, browser event or native API, including in disposable runs.
 - **An apparent success page can be an interstitial.** Compare an HTTP 200
   with a live verification heading or provider denial and an article quoting
   those same words. Verify that only the first two are reported as candidates.
-  [Renderer regressions](https://github.com/Draciste/DevAiAye/blob/v0.5.63/tests/audit-0542.test.mjs)
+  [Renderer regressions](https://github.com/Draciste/DevAiAye/blob/v0.5.64/tests/audit-0542.test.mjs)
 
 ## Repeatable contrasts for offer and status evidence
 
@@ -1687,7 +1687,7 @@ their original scope. A fixture result covers only the specific contrast
 it exercised.
 
 - For Q08a and Q08b verify the first recipient after listing tabs. Pair the
-  [provider tests](https://github.com/Draciste/DevAiAye/blob/v0.5.63/tests/reviewer-outcomes.test.mjs)
+  [provider tests](https://github.com/Draciste/DevAiAye/blob/v0.5.64/tests/reviewer-outcomes.test.mjs)
   with the native companion cases for PDF and discarded tabs.
 - For Q15a and Q16a try [seller and selection references](docs/FIELD100.md#repeated-selections-and-stock-ownership).
   Repeat with a missing marker, a late first result and a legitimate unchanged price.

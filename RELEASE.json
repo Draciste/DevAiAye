@@ -1,12 +1,12 @@
 {
   "name": "DevAiAye",
-  "version": "0.5.63",
+  "version": "0.5.64",
   "state": "qualified-scoped",
-  "date": "2026-12-22",
+  "date": "2026-12-23",
   "entry": "tools/devaiaye.mjs",
   "library": "tools/browser-access.mjs",
   "vendorPins": "runtime/package-lock.json",
-  "scope": "Seller and selection evidence, download reconciliation, elapsed event windows and paired trial sensitivity",
+  "scope": "Offer and rendering evidence, native cleanup diagnostics, interruption-safe background checks and portable qualification",
   "verification": "docs/REPOSITORY_CHECKS.md",
   "sessionOriginsVersion": 1,
   "changes": "docs/releases/0.5.md",
@@ -18,5 +18,5 @@
     "ffmpeg": "n9.1-55-g7b14643730",
     "qualification": "Windows checkout regression suite and local runtime checks"
   },
-  "changesAnchor": "v0-5-63"
+  "changesAnchor": "v0-5-64"
 }

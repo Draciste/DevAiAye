@@ -31,7 +31,7 @@ extraction. Local packaging uses working files, including uncommitted changes
 and local line endings. Check the packed files against the release inventory
 and run the smoke tests from the unpacked package.
 
-The [qualification inventory](https://github.com/Draciste/DevAiAye/blob/v0.5.63/tests/qualification.json) lists required
+The [qualification inventory](https://github.com/Draciste/DevAiAye/blob/v0.5.64/tests/qualification.json) lists required
 suites, source modules, names and nesting depths in preorder. List a parent
 before its children. The reporter checks each completed child against the
 following parent event in that file. Siblings may finish in either order.
