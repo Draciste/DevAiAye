@@ -5,8 +5,7 @@ description: Use DevAiAye for authorized browser control, web research, data ext
 
 # DevAiAye
 
-Before a consequential action, confirm that the evidence belongs to the
-current object. For offers, check stock conflicts, conditional prices and
+Before acting, bind evidence to the current object. For offers, check stock conflicts, conditional prices and
 delivery separately. Use `verifyOffer.requirePriceReference` with an
 independent quote ID after a variant switch and `validTodayIn` for daily
 labels. For virtual exports prefer `expectedRows` when a reference exists.
@@ -16,15 +15,14 @@ exactly one server write. Reconcile the operation by ID before any retry.
 
 In long sessions check `discover` for `creationCapacity`. The scoped provider
 tracks up to 128 creation IDs per connection, including closed tabs.
-Reconcile work before reconnecting. A missing Page can be a discarded tab.
-Use the paired native witness when available. Never infer ownership by URL.
+Reconcile work before reconnecting. Never infer ownership by URL.
 
-For a complete status use `textMode:"equals"` with a unique selector.
+For a full status use `textMode:"equals"` on a unique target.
 `rendered-equals` compares the full rendered text after supported whitespace
 and case transformations. A CSS match cannot prove visible pixels or
 application acceptance. Check `coverage.paintOmissions` and compare a
 visual sample when the distinction matters. `actOn` uses full equality by default and for
-`exact`. In `waitForState`, `exact` still finds substrings. For a transient
+`exact`. In `waitForState`, `exact` matches Saved in Not Saved. For a transient
 status use `actOn.stabilityMs` within the postcondition budget. On an
 uncertain result inspect the affected record before any repeat. Bind clicks in recycled rows with
 `recordBinding` in `semanticAction`. Verify the resulting state separately.
@@ -60,8 +58,7 @@ completed command can lack an observed result. Check selection separately
 after fill. On an empty field that needs key events, choose `actOn.keyDelayMs`
 before typing and verify the suggestion list. Inspect `fieldState` and the
 selected record. Some characters have no keyup event. If focus moves, check
-both controls without replaying the input. For a status such as Saved, use
-`textMode:"rendered-equals"`. A standalone wait using `exact` can match Not Saved. For a passive follow-up, preserve
+both controls without replay. For a passive follow-up, preserve
 the same selector, text and effective comparison mode from `sameTabRead`.
 A lost provider Page can leave a native tab open even on an HTML site.
 See [reading and recovery](docs/CONNECTION077.md#reading-and-recovery). If a viewer
@@ -73,9 +70,9 @@ If native cleanup matters, pair Tab Witness before navigating a new tab.
 Check `closeDispatch`, `nativeTabState` and group status separately. A skipped
 close sends no command. Verify a missing connection receipt before retrying.
 MCP discovery reads cached notices. Use `update check` for an explicit refresh.
-When receiving a new update notice, briefly tell the user the component and the available version. Check the current offer and owner with `update status` before acting. On a clear decline use `update skip --version X.Y.Z` for just that offer. For a requested delay use `update snooze --version X.Y.Z --hours N` (1–8760), or `update remind --version X.Y.Z` to re-arm it. Add `--dependency NAME` for a component. Use exact values from `notifications`. Silence is not a decision. Only disable all passive checks on explicit request. Use the installation owner's normal update route for an approved install. MCP status is read-only.
+Report new notices with the component and available version. Check offer and owner via `update status`. On a clear decline use `update skip --version X.Y.Z` for just that offer. For a requested delay use `update snooze --version X.Y.Z --hours N` (1–8760), or `update remind --version X.Y.Z` to re-arm it. Add `--dependency NAME` for a component. Use exact values from `notifications`. Silence is not a decision. Only disable all passive checks on explicit request. Use the installation owner's normal update route for an approved install. MCP status is read-only.
 
-Use the configured `devaiaye` MCP server or run `node bin/devaiaye.mjs` from the checkout. Start with `catalog --query TEXT` or `devaiaye_catalog({query: TEXT})`, then inspect the exact method's schema. Request fuller diagnostics or original artifacts when scoped reads lack the required coverage.
+Use `devaiaye` MCP or run `node bin/devaiaye.mjs` from the checkout. Start with `catalog --query TEXT` or `devaiaye_catalog({query: TEXT})`, then inspect the exact method's schema. Request fuller diagnostics or original artifacts when scoped reads lack the required coverage.
 
 For browser work, follow [docs/CONNECTION077.md](docs/CONNECTION077.md). Use the existing authorized profile and connection where appropriate. Keep session IDs and tab ownership explicit. Distinguish observed state, dispatched actions, and verified effects. Reconcile an uncertain effect on the original target before trying it again. Close task-owned tabs and detach the task's session when finished.
 
