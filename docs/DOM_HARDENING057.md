@@ -66,7 +66,7 @@ computed accessible name. Escape-style previews are for diagnosis only.
 These are supported by the [HTML ID contract](https://html.spec.whatwg.org/multipage/dom.html#the-id-attribute),
 [native label algorithm](https://html.spec.whatwg.org/multipage/forms.html#the-label-element),
 [form association](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#association-of-controls-and-forms),
-[ARIA reference processing](https://www.w3.org/TR/wai-aria-1.2/#id-reference-error-processing),
+[WAI-ARIA 1.2, section 8.6.1 on ID reference errors](https://www.w3.org/TR/wai-aria-1.2/#mapping_additional_relations_error_processing),
 [accessible name computation](https://www.w3.org/TR/accname-1.2/),
 [Unicode normalization](https://www.unicode.org/reports/tr15/) and
 [Unicode security mechanisms](https://www.unicode.org/reports/tr39/).
