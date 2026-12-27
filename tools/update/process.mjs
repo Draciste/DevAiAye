@@ -5,7 +5,7 @@ import { access, lstat, open, realpath, readFile, mkdir, copyFile, rename, mkdte
 import { constants } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { product } from './product.mjs';
-import { compare, digest, isCurrentVerifier, marker, source } from './core.mjs';
+import { compare, digest, isCurrentVerifier, marker } from './core.mjs';
 import { at, diagnostic, fault, withCleanup } from './diagnostics.mjs';
 export const codeDir = fileURLToPath(new URL('.', import.meta.url));
 export function cleanEnv() {
@@ -230,7 +230,6 @@ function identity(name, version, expectedName, expectedVersion, component) {
     });
   return observed;
 }
-const fromBootstrap = path.basename(codeDir) === 'bootstrap';
 function compileToolSchema(schema, compilers, runtime) {
   if (!schema || typeof schema !== 'object' || Array.isArray(schema) || schema.type !== 'object') return null;
   const dialect = schema.$schema;
@@ -392,10 +391,10 @@ export async function probeEntries(dir, version, { launcher = false, timeout = 2
     return identity(data.name, data.version, product.name, version, 'cli');
   });
   const mcp = await observe('mcp', async () => {
-    // The launcher falls back to bootstrap when using a release with no updater.
-    // That copy has no application runtime of its own.
-    const root = !fromBootstrap ? source
-      : launcher ? path.join(dir, 'releases', (await marker(dir)).active ?? version) : dir;
+    // Resolve the schema validator against the same candidate as the MCP.
+    // A clean checkout can bootstrap a release before its own runtime exists.
+    // An already working installer must not mask a missing candidate module.
+    const root = launcher ? path.join(dir, 'releases', (await marker(dir)).active ?? version) : dir;
     return checkMcp(entry('mcp'), launcher ? ['mcp'] : [], version, options, path.join(root, product.runtime));
   });
   const runtime = await observe('runtime', async () => {

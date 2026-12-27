@@ -1,14 +1,17 @@
+import {browserReadResultShape} from './workflow-result-contract.mjs';
 import {validateBatchEnvelope,validateExtractOptions} from './browser-extraction.mjs';
+import {verifyGuardSpec,observeGuard,requireValidation,sameGuard,guardHash,validationReceipt} from './workflow-guard.mjs';
 import {scriptValue} from './script-data.mjs';
 import {acquisitionIdentityConflicts087,resultAcquisitionIdentities087,resultIncompleteness086} from './result-completeness086.mjs';
 import {inspectData066,stringifyData066} from './data-boundary066.mjs';
 import {createHash,randomUUID} from 'node:crypto';
 import {controlBudgetRecovery,partialScopeRecovery,validateWaitForState} from './browser-workflow.mjs';
-import {mkdir,open,lstat,unlink,writeFile} from 'node:fs/promises';
+import {ownBatchFile} from './batch-coordinator.mjs';
+import {mkdir,unlink,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import {setTimeout as delay} from 'node:timers/promises';
-import {storedBatchResultArtifact,compileBatchPlan,runBatch,inspectBatch,requestBatchControl,reconcileBatch,invalidateBatch} from './batch-runner047.mjs';
+import {batchRetryable,storedBatchResultArtifact,compileBatchPlan,runBatch,inspectBatch,requestBatchControl,reconcileBatch,invalidateBatch} from './batch-runner047.mjs';
 import {createAdaptiveCache,createCircuitBreaker,fingerprint,summarizeDelta,estimatePlan,parseRetryAfter,waitRetryInterval} from './batch-adaptation047.mjs';
 import {inspectBatchLock,recoverBatchLock} from './batch-lock-recovery047.mjs';
 import {userStateDirectory} from './platform-paths.mjs';
@@ -17,7 +20,7 @@ import {atomicReplace} from './atomic-replace.mjs';
 import {windowsSnapshot,linuxSnapshot} from './host-diagnostics.mjs';
 import {checkpointReadiness089} from './cli-readiness084.mjs';
 import {formCleanupReceipt058,formFailureReason058} from './browser-routine.mjs';
-import {errorFeedback076,findTimedFailure076,workflowActionFailure076,workflowCleanupHistory076,workflowReadRecovery076,workflowReconciliationReceipt076} from './feedback076.mjs';
+import {offerDiagnostic076,errorFeedback076,findTimedFailure076,workflowActionFailure076,workflowCleanupHistory076,workflowReadRecovery076,workflowReconciliationReceipt076} from './feedback076.mjs';
 import {projectDiagnosticsCleanup,projectFocusWatchCleanup,unverifiedFocusRelease} from './browser-diagnostics.mjs';
 import {redactError} from './error-redaction.mjs';
 import {comparableOfferSnapshot,validateProductOffer} from './browser-product-offer.mjs';
@@ -70,8 +73,8 @@ function readinessDiagnostic(result,partialAccepted){
 const object=x=>x&&typeof x==='object'&&!Array.isArray(x);
 function fields(o,keys){if(!object(o)||Object.keys(o).some(k=>!keys.includes(k)))throw Error('Invalid batch options');}
 function integer(n,min,max){if(!Number.isSafeInteger(n)||n<min||n>max)throw Error('Invalid batch numeric bound');}
-function options(o){fields(o,['runId','plan','persist','resume','full','queueTimeoutMs','sourcePolicy','focusSteps','auth','resources','minIntervalMs','environmentRevision','acceptPartialSteps','adaptiveTiming','resetAdaptive']);if(!idOK(o.runId))throw Error('Safe runId required');for(const k of ['persist','resume','full','adaptiveTiming','resetAdaptive'])if(o[k]!==undefined&&typeof o[k]!=='boolean')throw Error('Invalid batch boolean');if(o.sourcePolicy!==undefined&&!['document','same-origin'].includes(o.sourcePolicy))throw Error('Invalid source policy');integer(o.queueTimeoutMs??0,0,300000);integer(o.minIntervalMs??0,0,60000);if(o.environmentRevision!==undefined&&(typeof o.environmentRevision!=='string'||o.environmentRevision.length>128))throw Error('Invalid environment revision');if(o.focusSteps!==undefined&&(!Array.isArray(o.focusSteps)||o.focusSteps.length>200||o.focusSteps.some(x=>typeof x!=='string')))throw Error('Invalid focus steps');if(o.acceptPartialSteps!==undefined&&(!Array.isArray(o.acceptPartialSteps)||o.acceptPartialSteps.length>200||o.acceptPartialSteps.some(x=>typeof x!=='string')))throw Error('Invalid partial-result policy');if(o.auth){fields(o.auth,['selectors','expected']);if(!object(o.auth.selectors)||!['logged-in-indicator','login-possible-indicator','expired-indicator'].includes(o.auth.expected))throw Error('Invalid auth guard');}if(o.resources){fields(o.resources,['minFreeBytes','minCommitHeadroomBytes','maxProcessBytes']);for(const n of Object.values(o.resources))integer(n,0,Number.MAX_SAFE_INTEGER);}return o;}
-const boundSource=(i,tab,o)=>hash([stableSource(i,tab,o.sourcePolicy??'document'),{focus:o.focusSteps??[],auth:o.auth??null,partial:o.acceptPartialSteps??[]}]);
+function options(o){fields(o,['runId','plan','persist','resume','full','queueTimeoutMs','sourcePolicy','focusSteps','auth','resources','minIntervalMs','environmentRevision','validationGuard','acceptPartialSteps','adaptiveTiming','resetAdaptive']);if(!idOK(o.runId))throw Error('Safe runId required');for(const k of ['persist','resume','full','adaptiveTiming','resetAdaptive'])if(o[k]!==undefined&&typeof o[k]!=='boolean')throw Error('Invalid batch boolean');if(o.sourcePolicy!==undefined&&!['document','same-origin'].includes(o.sourcePolicy))throw Error('Invalid source policy');integer(o.queueTimeoutMs??0,0,300000);integer(o.minIntervalMs??0,0,60000);if(o.environmentRevision!==undefined&&(typeof o.environmentRevision!=='string'||o.environmentRevision.length>128))throw Error('Invalid environment revision');if(o.focusSteps!==undefined&&(!Array.isArray(o.focusSteps)||o.focusSteps.length>200||o.focusSteps.some(x=>typeof x!=='string')))throw Error('Invalid focus steps');if(o.acceptPartialSteps!==undefined&&(!Array.isArray(o.acceptPartialSteps)||o.acceptPartialSteps.length>200||o.acceptPartialSteps.some(x=>typeof x!=='string')))throw Error('Invalid partial-result policy');if(o.auth){fields(o.auth,['selectors','expected']);if(!object(o.auth.selectors)||!['logged-in-indicator','login-possible-indicator','expired-indicator'].includes(o.auth.expected))throw Error('Invalid auth guard');}if(o.validationGuard!==undefined){verifyGuardSpec(o.validationGuard,o.auth);if(o.persist!==true&&o.plan?.preset!=='durable')throw Error('validationGuard requires persistence');}if(o.resources){fields(o.resources,['minFreeBytes','minCommitHeadroomBytes','maxProcessBytes']);for(const n of Object.values(o.resources))integer(n,0,Number.MAX_SAFE_INTEGER);}return o;}
+const boundSource=(i,tab,o)=>hash([stableSource(i,tab,o.sourcePolicy??'document'),{focus:o.focusSteps??[],auth:o.auth??null,partial:o.acceptPartialSteps??[],...(o.validationGuard?{validation:guardHash(o.validationGuard)}:{})}]);
 const fail=(code,message)=>Object.assign(Error(message),{code});
 const stableSource=(i,tab,policy)=>hash({tab,origin:new URL(i.url).origin,...(policy==='same-origin'?{}:{url:i.url,document:i.document})});
 function waitSourceMatches(observation,after,tabId,options,expectedSource,pinned){
@@ -112,10 +115,11 @@ function planCheck(p,c){const r=compileBatchPlan(p);for(const s of r.plan.steps)
 // Deliberately serializes batch controllers in this local user's shared state.
 // Normal non-batch tools do not participate; this is cooperative coordination.
 export async function acquireBatchProfile({directory,owner,queueTimeoutMs=0,signal}={}){
- await mkdir(directory,{recursive:true,mode:0o700});const file=path.join(directory,'existing-chrome-batch.lock'),start=performance.now();let f;
- while(!f){if(signal?.aborted)throw fail('BATCH_CANCELLED','Queue wait cancelled');try{f=await open(file,'wx',0o600);}catch(e){if(e.code!=='EEXIST')throw e;if(performance.now()-start>=queueTimeoutMs)throw fail('BATCH_PROFILE_BUSY','Another local batch owns the browser coordinator; no lock stealing');await delay(Math.min(100,Math.max(1,queueTimeoutMs-(performance.now()-start))));}}
- const stat=await f.stat();try{await f.writeFile(JSON.stringify({owner,pid:process.pid,token:randomUUID(),at:new Date().toISOString()}));}catch(e){await f.close();await unlink(file);throw e;}
- return {queueMs:performance.now()-start,async release(){await f.close();const current=await lstat(file);if(current.dev!==stat.dev||current.ino!==stat.ino)throw fail('BATCH_LOCK_CHANGED','Replacement coordinator lock preserved');await unlink(file);}};
+ await mkdir(directory,{recursive:true,mode:0o700});
+ const start=performance.now();
+ const lock=await ownBatchFile(path.join(directory,'existing-chrome-batch.lock'),
+  ()=>({owner,pid:process.pid,at:new Date().toISOString()}),{queueTimeoutMs,signal});
+ return {queueMs:performance.now()-start,release:lock.release};
 }
 async function saveJSON(file,data){const temp=file+'.'+randomUUID()+'.tmp';try{await writeFile(temp,JSON.stringify(data),{flag:'wx',mode:0o600});await atomicReplace(temp,file);}finally{await unlink(temp).catch(()=>{});}}
 export async function waitBatchProgress(client,tabId,method,args,ctx){
@@ -180,6 +184,9 @@ function compact(state){
    }
   }
   if(storedBatchResultArtifact(s))row.resultArtifact=s.result;
+  if(!row.readRecovery&&s.kind==='read'&&s.status==='partial'&&gaps[0]?.reason==='unexpected-browser-result'){
+   row.readRecovery={reason:'unexpected-browser-result',next:'Check the method, source and returned fields. Repeat only the affected read before continuing.'};
+  }
   if(!row.readRecovery&&s.kind==='read'&&s.status==='partial'){
    row.readRecovery={reason:'partial-evidence',
     next:'Inspect the retained result or checkpoint for the limiting observation. Verify the original claim and current document before a new targeted read. Resume preserves the checkpoint and does not by itself refresh this result.'};
@@ -231,8 +238,17 @@ export const batch047Methods={
     const current=saved&&await client.readProductOffer(tabId,freshOffers.get(id));
     checkClaim();
     if(signal?.aborted)throw fail('BATCH_CANCELLED','Cancelled while rechecking an offer');
-    if(!saved||saved!==snapshot(current))
-     throw fail('BATCH_OFFER_INVALIDATION_REQUIRED',`Offer step ${id} needs explicit batchInvalidate before use. Current and saved evidence do not agree.`);
+    const measured=snapshot(current);
+    if(!saved||saved!==measured){
+     const reason=!saved?'stored-unverified':!measured?'current-unverified':'offer-changed';
+     const detail=reason==='current-unverified'?
+      'The current offer could not be verified. No change was established. Restore the evidence and recheck before use.':
+      reason==='stored-unverified'?'Saved offer evidence is unavailable. Use batchInvalidate for a new read.':
+      'The current offer differs from the saved evidence. Use batchInvalidate before relying on it.';
+     throw Object.assign(fail('BATCH_OFFER_INVALIDATION_REQUIRED',`Offer step ${id}. ${detail}`),{
+      offerRecheck:{reason,...offerDiagnostic076(current)}
+     });
+    }
    };
    for(const step of pre.plan.steps){
     const inherited=(step.dependsOn??[]).flatMap(id=>readinessSteps.has(id)?[id]:readinessByStep.get(id)??[]);
@@ -256,17 +272,41 @@ export const batch047Methods={
     }
     return sources.length?identity:null;
    };
-   let validatedActionReturned=false;
-   const adapter={methods:{...methods},async validateResume(state,readResult){
+   let validatedActionReturned=false,capturedGuard;
+  const checkWorkflowScope=async()=>{
+    if(!capturedGuard&&!checkValidatedPlan)return;
+    const afterAction=validatedActionReturned;
+    checkClaim();
+    if(checkValidatedPlan)await checkValidatedPlan({afterAction});
+    else sameGuard(await observeGuard(client,tabId,o.validationGuard,{checkCondition:!afterAction}),capturedGuard,{afterAction});
+    checkClaim();
+  };
+   const adapter={methods:{...methods},resultPolicy:'browser-v1',
+   async prepareValidation(state,resuming){
+    if(!o.validationGuard){
+      if(state.validation)throw fail('WORKFLOW_VALIDATION_MISSING','Original validationGuard required');
+      return;
+    }
+    validatedActionReturned=resuming&&state.steps.some(s=>s.kind==='action'&&['effect-confirmed','state-observed'].includes(s.status));
+    checkClaim();
+    const actual=await observeGuard(client,tabId,o.validationGuard,{checkCondition:!validatedActionReturned});
+    checkClaim();
+    if(resuming)requireValidation(state,o.validationGuard,actual,{afterAction:validatedActionReturned});
+    else state.validation=validationReceipt(state,o.validationGuard,actual);
+    capturedGuard=state.validation.observed;
+    await checkWorkflowScope();
+   },
+   needsStoredResult:record=>freshOffers.has(record.id)||record.method==='waitForState'||readinessMethods.has(record.method),
+   async validateResume(state,readResult){
     const pendingDependencies=new Set();
     for(let i=state.steps.length-1;i>=0;i--){
      const record=state.steps[i];
-     if(['not-started','paused','stopped-by-budget'].includes(record.status)||pendingDependencies.has(record.id)){
+     if(batchRetryable(record)||pendingDependencies.has(record.id)){
       for(const id of record.dependsOn)pendingDependencies.add(id);
      }
     }
     for(const [i,record] of state.steps.entries()){
-     if(record.status!=='completed')continue;
+     if(record.status!=='completed'||record.delivery==='unavailable'||record.dependencyUnavailable)continue;
      const args=pre.plan.steps[i].args??{};
      if(freshOffers.has(record.id)&&pendingDependencies.has(record.id)){
       const saved=await readResult(record);
@@ -340,7 +380,7 @@ export const batch047Methods={
      if(step.kind==='read'){readIdentity=await client.identity(tabId);if(boundSource(readIdentity,tabId,o)!==pre.source)throw fail('BATCH_SOURCE_CHANGED','Source changed before read');}
      if(focusRequired)focusHandle=await client.acquireFocusLease(tabId,{ttlMs:Math.min(3600000,Math.max(1000,step.timeoutMs??60000))});
      if(focusHandle)await client.checkFocusLease(focusHandle);
-     if(checkValidatedPlan&&step.kind!=='wait')await checkValidatedPlan({afterAction:validatedActionReturned});
+     await checkWorkflowScope();
      const usesReadiness=sameOrigin&&(readinessByStep.get(step.id)?.length??0)>0&&!(readinessMethods.has(step.method)&&args.allowNavigation===true);
      const expected=usesReadiness?pinnedReadiness(step,await client.identity(tabId)):null;
      if(expected){
@@ -348,7 +388,7 @@ export const batch047Methods={
       if(step.kind==='read')readIdentity=expected;
      }
      checkClaim();if(ctx.signal.aborted)throw fail('BATCH_CANCELLED','Cancelled during action admission');
-     const actionSourcePolicy=checkValidatedPlan||expected?'document':o.sourcePolicy??'document';
+     const actionSourcePolicy=checkValidatedPlan||capturedGuard||expected?'document':o.sourcePolicy??'document';
      const executor=step.kind==='action'&&step.method!=='addonOperation'?batchEffectProxy(client,actionIdentity,actionSourcePolicy,focusHandle,{signal:ctx.signal,checkClaim}):client;lastDispatch=performance.now();methodStart=lastDispatch;sent=true;
      if(step.method==='waitDelay'){fields(args,['delayMs']);integer(args.delayMs,0,3600000);await delay(args.delayMs,undefined,{signal:ctx.signal});outcome={state:'ready',waitedMs:performance.now()-methodStart,requestedDelayMs:args.delayMs,meaning:'Explicit host delay; no page-readiness conclusion'};}
      else if(step.method==='waitRetryAfter'){fields(args,['value','maxDelayMs']);const retry=parseRetryAfter(args.value,{maxDelayMs:args.maxDelayMs??60000});if(retry.state==='above-budget'||retry.capped)throw fail('BATCH_BACKOFF_EXCEEDS_BUDGET','Retry-After exceeds permitted wait; do not retry early');if(retry.state!=='valid')throw fail('BATCH_INVALID_RETRY_AFTER','Invalid Retry-After');await waitRetryInterval(retry.delayMs,{signal:ctx.signal});outcome={state:'ready',backoff:retry};}
@@ -387,7 +427,7 @@ export const batch047Methods={
       if(step.kind==='wait'&&outcome.state!=='ready')throw Object.assign(fail('BATCH_WAIT_NOT_READY','Requested application state not ready'),{waitState:outcome.state,...(outcome.observationTiming?{failureReceipt:outcome}:{}),...(step.method==='waitForState'&&waitReasons.has(outcome.reason)?{waitReason:outcome.reason}:{})});
      if(expected&&step.kind==='wait')pinnedReadiness(step,await client.identity(tabId));
      checkClaim();if(ctx.signal.aborted)throw fail('BATCH_CANCELLED','Cancelled after method dispatch; reconcile effects');
-     if(checkValidatedPlan&&step.kind==='action')validatedActionReturned=true;
+     if((checkValidatedPlan||capturedGuard)&&step.kind==='action')validatedActionReturned=true;
       const qualifiedRead=()=>{cache.recordLatency(k,performance.now()-methodStart);cache.putCapability(k,step.method,'available');breaker.success(route,admission.probe);ctx.progress();};
       // Non-read command return is not a measured success of its application postcondition.
       if(step.kind!=='read'){cache.recordLatency(k,performance.now()-methodStart);breaker.success(route,admission.probe);ctx.progress();}
@@ -403,7 +443,8 @@ export const batch047Methods={
        const temporalEpochs=sameOrigin&&temporal&&outcome?.sourcePolicy==='same-tab';
        const readinessTransition=sameOrigin&&readiness&&args.allowNavigation!==false&&outcome?.source?.identityState==='current-coherent-sample';
        gaps=[...resultIncompleteness086(outcome),...readSourceGaps(outcome,readIdentity,after,{sameOrigin,temporalEpochs,readinessTransition})];
-       const items=outcome?.itemStatuses;
+       if(!browserReadResultShape(step.method,outcome,args))gaps.push({path:'result',reason:'unexpected-browser-result',blocking:true});
+      const items=outcome?.itemStatuses;
        if(Array.isArray(items)&&items.length&&!items.some(item=>{
         if(item?.status==='completed')return true;
         if(item?.status!=='partial')return false;
@@ -418,7 +459,7 @@ export const batch047Methods={
        if(step.method==='readProductOffer'){
         const comparable=outcome.verification?.comparable===true;
         diagnostic={phase:'offer',state:comparable?'qualified':'needs-evidence',
-         blockers:outcome.verification?.blockers};
+         ...offerDiagnostic076(outcome)};
         if(!comparable)gaps.push({path:'result.verification',reason:'product-offer-evidence-unverified',blocking:true});
        }
       }catch{gaps=[{path:'result',reason:'result-unsafe-or-over-budget',blocking:true}];}
@@ -472,6 +513,7 @@ export const batch047Methods={
        effectUnknown:e.effectUnknown===true||(!notAttempted&&step.kind==='action'&&!(actionReceipt||completed&&e.effectUnknown===false)),
        ...(dispatch?{dispatch}:{}),applicationVerification:actionReceipt?.applicationVerification??e.applicationVerification,
        ...(e.operationVerification?{operationVerification:e.operationVerification}:{}),
+       ...(!cancelled&&e.code==='BATCH_OFFER_INVALIDATION_REQUIRED'?{offerRecheck:e.offerRecheck}:{}),
        ...(pauseActions?{pauseActions:true}:{}),
        ...(readFailure?{readFailure}:{}),
        ...(actionFailure?{actionFailure}:{}),
@@ -500,6 +542,7 @@ export const batch047Methods={
    }};
    const execution=persist?{...adapter,execute:async(step,ctx)=>{
     const value=await adapter.execute(step,ctx);
+    await checkWorkflowScope();
     return readinessMethods.has(step.method)?checkpointReadiness089(client,value):value;
    }}:adapter;
    const state=await runBatch(pre.plan,{adapter:execution,directory:persist?dir:undefined,resume:o.resume??false,signal});
@@ -513,7 +556,7 @@ export const batch047Methods={
 const schemaObject=(properties,required=[])=>({type:'object',properties,required,additionalProperties:false});
 const stepSchema=schemaObject({id:{type:'string',pattern:'^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$'},kind:{enum:['read','action','wait']},method:{enum:Object.keys(methods)},args:{type:'object'},dependsOn:{type:'array',items:{type:'string'},uniqueItems:true},requiresEvidence:{type:'object',additionalProperties:{enum:['state','transition']},description:'Optional evidence strength by explicitly listed prerequisite step ID.'},precondition:{type:'object',description:'waitForState condition'},postcondition:{type:'object',description:'waitForState condition'},timeoutMs:{type:'integer',minimum:1,maximum:86400000},idleTimeoutMs:{type:'integer',minimum:1,maximum:86400000}},['id','kind','method']);
 const planSchema=schemaObject({preset:{enum:['read','guarded','durable']},source:{type:'string',description:'Bound source from batchPreflight; omitted only for a new current-source plan'},steps:{type:'array',minItems:1,maxItems:200,items:stepSchema},timeoutMs:{type:'integer',minimum:1,maximum:86400000},idleTimeoutMs:{type:'integer',minimum:1,maximum:86400000},maxArtifactBytes:{type:'integer',minimum:1,maximum:134217728}},['preset','steps']);
-const workflowSchema=schemaObject({runId:{type:'string',pattern:'^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$'},plan:planSchema,persist:{type:'boolean'},resume:{type:'boolean'},full:{type:'boolean'},queueTimeoutMs:{type:'integer',minimum:0,maximum:300000},minIntervalMs:{type:'integer',minimum:0,maximum:60000},sourcePolicy:{enum:['document','same-origin']},focusSteps:{type:'array',items:{type:'string'},maxItems:200},acceptPartialSteps:{type:'array',items:{type:'string'},maxItems:200},auth:schemaObject({selectors:{type:'object'},expected:{enum:['logged-in-indicator','login-possible-indicator','expired-indicator']}},['selectors','expected']),resources:schemaObject({minFreeBytes:{type:'integer',minimum:0},minCommitHeadroomBytes:{type:'integer',minimum:0},maxProcessBytes:{type:'integer',minimum:0}}),environmentRevision:{type:'string',maxLength:128},adaptiveTiming:{type:'boolean'},resetAdaptive:{type:'boolean'}},['runId','plan']);
+const workflowSchema=schemaObject({runId:{type:'string',pattern:'^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$'},plan:planSchema,validationGuard:{type:'object',description:'Original guard for saveValidatedPlan. Captured during this run and checked again at reuse. Requires auth and a durable checkpoint.',required:['auth','authRecordRecipe','recordRecipe','recordKey','recordValue','condition'],properties:{auth:{type:'object'},authRecordRecipe:{type:'object'},recordRecipe:{type:'object'},recordKey:{type:'string',minLength:1},recordValue:{type:['string','integer']},condition:{type:'object'}}},persist:{type:'boolean'},resume:{type:'boolean'},full:{type:'boolean'},queueTimeoutMs:{type:'integer',minimum:0,maximum:300000},minIntervalMs:{type:'integer',minimum:0,maximum:60000},sourcePolicy:{enum:['document','same-origin']},focusSteps:{type:'array',items:{type:'string'},maxItems:200},acceptPartialSteps:{type:'array',items:{type:'string'},maxItems:200},auth:schemaObject({selectors:{type:'object'},expected:{enum:['logged-in-indicator','login-possible-indicator','expired-indicator']}},['selectors','expected']),resources:schemaObject({minFreeBytes:{type:'integer',minimum:0},minCommitHeadroomBytes:{type:'integer',minimum:0},maxProcessBytes:{type:'integer',minimum:0}}),environmentRevision:{type:'string',maxLength:128},adaptiveTiming:{type:'boolean'},resetAdaptive:{type:'boolean'}},['runId','plan']);
 export const batch047Schemas={batchPreflight:workflowSchema,runWorkflow:workflowSchema};
 const directory={type:'string',minLength:1,maxLength:4096};
 export const batchOfflineSchemas={batchMethods:schemaObject({}),batchLockStatus:schemaObject({directory,kind:{enum:['run','profile']}},['directory','kind']),batchLockRecover:schemaObject({directory,kind:{enum:['run','profile']},expectedHash:{type:'string',pattern:'^[a-f0-9]{64}$'}},['directory','kind','expectedHash']),batchCompile:{...planSchema,required:[...planSchema.required,'source']},batchStatus:schemaObject({directory,full:{type:'boolean'}},['directory']),batchControl:schemaObject({directory,action:{enum:['pause','cancel','resume']}},['directory','action']),batchReconcile:schemaObject({directory,stepId:{type:'string'},outcome:{enum:['confirmed','not-applied','state-observed']},evidence:{type:'string',minLength:1,maxLength:4096}},['directory','stepId','outcome','evidence']),batchInvalidate:schemaObject({directory,stepIds:{type:'array',items:{type:'string'}},reason:{type:'string',minLength:1}},['directory','stepIds','reason']),batchEstimate:schemaObject({individualCalls:{type:'integer',minimum:0},plannedCalls:{type:'integer',minimum:0},roundtripLatencyMs:{type:'number',minimum:0},measuredTokens:{type:'number',minimum:0}},['individualCalls','plannedCalls'])};

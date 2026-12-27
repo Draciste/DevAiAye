@@ -43,7 +43,10 @@ export async function captureHeap061(page,o){
    if(bytes.length>maxBytes)throw fail('HEAP_LIMIT','Capture exceeded byte limit; browser-side cost already incurred');
    await writeAll(file,bytes);
    result={kind:'heap-capture061',bytes:bytes.length,provider:'caller-owned Playwright Chromium CDP session',limits:'Capture can pause the target and consume browser memory before the byte cap. A 60 s observation deadline bounds waiting for CDP. Detach has a separate 5 s deadline. Raw heap data may contain secrets.'};
-  }catch(e){failure=e;}
+  }catch(e){
+   if(e.phase==='heap-session'&&e.dispatch==='returned-late')c=e.lateResult;
+   failure=e;
+  }
   finally{attached=false;}
   let cleanup={state:c?'detached':'unverified-session'};
   if(c)try{await within073(deadline073(5000),'heap-detach',()=>c.detach());}catch{cleanup={state:'detach-unconfirmed'};}

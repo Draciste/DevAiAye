@@ -34,6 +34,28 @@ export const fieldResultHints069={
  'browser.prepareFieldDownload069':'Retain .downloadHandle and optional .popupHandle. Activate/inspect return an updated .downloadHandle; persist it across JSON calls.'
 };
 export const fieldRecipes069={
+ 'read-pdf-text':{purpose:'Read a selected page of an existing authorized PDF',guide:'docs/ARTIFACT059.md',
+ tags:'PDF embedded text read extract document přečti přečíst stránku OCR viewer',
+ steps:[
+ {method:'browser.navigationStatus072',when:'browser-viewer',why:'Identify the original URL and viewer separately. The visible viewer may not expose text.'},
+ {method:'browser.verifyDownloadArtifact',when:'authorized-download',why:'If the original file is not already local, use the download-file recipe for an authorized acquisition. Verify the selected file against the original.'},
+ {method:'local.inspectBrowserArtifact',options:{kind:'fingerprint'},why:'Select the exact local path and compare source.sha256 to independent evidence of the intended document. A header or digest alone does not read the file.'},
+ {method:'local.inspectBrowserArtifact',options:{kind:'pdf-text',page:1},requiredFields:['path','expectedSha256','page','kind'],why:'Pass path, the verified digest as expectedSha256, kind:pdf-text and a one-based page. Inspect analysis.state and analysis.text.'}
+ ],limits:'One page of embedded text in extraction order. On unread or partial, preserve the source, digest and page. Inspect the rendering and use authorized local OCR for scanned pages. An unavailable reader leaves content unread.'},
+ 'scan-growing-list':{purpose:'Distinguish appended items from recycled rows',guide:'docs/RICH040_WORKFLOWS.md',
+ tags:'infinite scroll growing list nekonečný seznam',
+ steps:[
+ {method:'browser.traverse',when:'items-appended',why:'Choose bounded pagination or scrolling. Check what new content was actually acquired.'},
+ {method:'browser.traverseVirtualList',when:'rows-recycled',why:'Choose this route instead for a measured virtual list. Compare stable keys, values and expected order.'}
+ ],limits:'A viewport, a repeated height and a quiet interval cannot prove completeness.'},
+ 'choose-tab':{purpose:'Distinguish a browser tab from a panel inside a page',guide:'docs/ACCESS_WORKFLOWS.md',
+ tags:'přepnutí záložky karta switch tab panel',
+ steps:[
+ {method:'browser.tabs',when:'browser-tab',why:'Read current candidates in the attached session. Match the intended tab before claiming it.'},
+ {method:'browser.claim',when:'browser-tab',why:'Claim the authorized target by its current identifier. This does not activate the tab in the foreground.'},
+ {method:'browser.controlCandidates',when:'in-page-tab',why:'Inspect the tab control, its selected state, and associated panel.'},
+ {method:'browser.semanticAction',when:'in-page-tab',why:'After identifying a unique authorized control, verify the selected panel after a single action.'}
+ ],limits:'An in-page tab, a browser tab and a saved bookmark are different. This recipe does not manage bookmarks.'},
  'ambiguous-elements':{purpose:'Diagnose repeated labels, malformed IDs and incorrect target associations',guide:'docs/DOM_HARDENING057.md',
   tags:'duplicate ID IDREF ambiguous locator label naming unicode confusable shadow DOM form ownership wrong target',
   steps:[

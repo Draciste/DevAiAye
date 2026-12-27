@@ -243,7 +243,10 @@ test('only the product price can authorize the dependent read', {skip:process.en
           if (expected) {
             const [observed]=observations;
             assert.equal(observed.verification.comparable,true,JSON.stringify({id,source,
-              blockers:observed.verification.blockers,fields:observed.fields.map(f=>[f.kind,f.state,f.reason])}));
+              state:observed.state, blockers:observed.verification.blockers, nativeComparison:observed.nativeComparison,
+              fields:observed.fields?.map(f=>[f.kind,f.state,f.reason,f.limitStage]),
+              limits:observed.nextStep?.limitedFields, dependent:dependent.status, calls:dispatched-before}));
+            assert.ok(Array.isArray(observed.fields),id);
             const prices=observed.fields.find(f=>f.kind==='current-price').candidates;
             assert.deepEqual(prices.map(p=>p.amount),['8.90'],id);
           }
@@ -386,5 +389,34 @@ test('only the product price can authorize the dependent read', {skip:process.en
         assert.equal(dispatched,before+1);
       }
     }
+
+    // Fail an actual downstream read once. Also exercise the other durable
+    // retry states using copies of that same checkpoint before recovery.
+    const {readFile,writeFile}=await import('node:fs/promises');
+    const outage=client.readPage;
+    const input=makePlan('resume-transient');
+    delete input.plan.steps[1].precondition;
+    let attempts=0;
+    client.readPage=async()=>{attempts++;throw Error('local induced outage');};
+    const failed=await client.runWorkflow(1,input);
+    assert.equal(failed.steps[0].status,'completed');
+    assert.equal(failed.steps[1].status,'failed');
+    assert.equal(attempts,1);
+    client.readPage=outage;
+    const journal=JSON.parse(await readFile(failed.checkpoint,'utf8'));
+    for(const state of ['failed','partial','cancelled','skipped-dependency','paused','stopped-by-budget']){
+      journal.steps[1].status=state;
+      await writeFile(failed.checkpoint,JSON.stringify(journal));
+      const before=dispatched;
+      const second=await client.runWorkflow(1,{...input,resume:true});
+      assert.equal(second.steps[1].status,'completed',state);
+      assert.equal(dispatched,before+1);
+    }
+    journal.steps[1].status='failed';
+    await writeFile(failed.checkpoint,JSON.stringify(journal));
+    await page.evaluate(()=>{document.querySelector('.value').textContent='9,00 € inkl. Versand';});
+    const before=dispatched;
+    await assert.rejects(client.runWorkflow(1,{...input,resume:true}),{code:'BATCH_OFFER_INVALIDATION_REQUIRED'});
+    assert.equal(dispatched,before);
   });
 });

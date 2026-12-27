@@ -147,10 +147,11 @@ test('identical missing acknowledgements can mask opposite save outcomes', dispo
 test('a change on a transitive offer blocks the action before dispatch',disposable,async t=>{
   const {client,set,page}=await setup(t);
   const read=client.readPage.bind(client);
-  let dispatched=0;
-  client.actOn=async()=>{
+  let dispatched=0,lastOperation;
+  client.actOn=async(_tab,{id})=>{
     dispatched++;
-    return {result:{dispatch:'completed',postcondition:'observed',observedTransition:true}};
+    lastOperation=id;
+    return {operation:{id,state:'confirmed'},result:{verified:true,dispatch:'completed',postcondition:'observed',observedTransition:true}};
   };
   for (const change of [false,true]) {
     await set(pageBody);
@@ -169,6 +170,13 @@ test('a change on a transitive offer blocks the action before dispatch',disposab
     if(change){
       assert.equal(run.steps[2].dispatch,'not-attempted');
       assert.equal(run.steps[2].errorCode,'BATCH_OFFER_INVALIDATION_REQUIRED');
+    }else{
+      assert.equal(run.steps[2].status,'effect-confirmed',JSON.stringify(run.steps[2]));
+      assert.equal(run.steps[2].dispatch,'completed');
+      assert.equal(run.steps[2].applicationVerification,'observed');
+      assert.equal(run.steps[2].actionEvidence.transitionObserved,true);
+      assert.ok(lastOperation);
+      assert.equal(run.steps[2].operationId,lastOperation);
     }
   }
 });

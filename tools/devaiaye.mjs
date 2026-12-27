@@ -86,13 +86,15 @@ try{
  if((!flags.session&&!offline)||flags.help)await printInfo(flags.full?help:{usage:help.usage,...describeCatalogue(),fullHelp:'--help --full'},flags.help?0:1);
 }catch(e){console.error(JSON.stringify({ok:false,...mcpErrorResult(e)}));process.exit(1);}
 let client,dir;
-const load=async file=>readBoundedJSON(file);
+const load=async file=>readBoundedJSON(file,{decimalRoundTrip:true});
 async function persist(file,value){const destination=path.resolve(file),temp=destination+'.'+randomUUID()+'.tmp';try{await writeFile(temp,stringifyData066(value,{maxBytes:16777216,phase:'output'}),{flag:'wx',mode:0o600});await rename(temp,destination);}finally{await unlink(temp).catch(()=>{});}}
 let sessionFlight,downloadHandle,result,completedResult,outputReservation,deliverWatch,recipeWriteReceipt,recipeLockCleanup,recipeUnlockReceipt,recipeRecoveryCleanup,failurePhase='pre-dispatch';
 try{
  client=new BrowserAccess(flags.session||'offline',{stateRoot:flags['state-root']});dir=client.dir;
  const [command,a,b,c]=args;
- const revisionDepth=command==='parity'&&['exchangeSnapshot074','reconstructSnapshot074'].includes(a)?{maxDepth:70}:command==='numeric'?{decimalRoundTrip:true}:{};const request=async()=>flags['request-file']?await readBoundedJSON(flags['request-file'],revisionDepth):{};
+ const requestLimits={decimalRoundTrip:true};
+ if(command==='parity'&&['exchangeSnapshot074','reconstructSnapshot074'].includes(a))requestLimits.maxDepth=70;
+ const request=async()=>flags['request-file']?await readBoundedJSON(flags['request-file'],requestLimits):{};
  const developerRequest=command==='dev'?await request():undefined;
  if(command==='observe'&&flags['retain-original']&&!flags.artifact)throw Object.assign(Error('CLI retention needs --artifact PATH. In-memory observations belong to a persistent library or MCP process.'),{code:'CLI_OBSERVATION_ARTIFACT_REQUIRED',dispatch:'not-attempted',effectUnknown:false});
  if(command==='dev'){
@@ -388,7 +390,7 @@ try{
  failurePhase='result-delivery';
  const singleReaderFailed=(command==='reader'||command==='work'&&workRequest.kind==='reader')&&
   !['completed','partial'].includes(completedResult?.itemStatuses?.[0]?.status);
- const stdout=stringifyData066({ok:!singleReaderFailed,result,executionMetrics:arrayExecutionMetrics,valueConventions:OUTPUT_CONVENTIONS066},{maxBytes:stdoutBudget,maxNodes:1000000,phase:'output',...revisionDepth});
+ const stdout=stringifyData066({ok:!singleReaderFailed,result,executionMetrics:arrayExecutionMetrics,valueConventions:OUTPUT_CONVENTIONS066},{maxBytes:stdoutBudget,maxNodes:1000000,phase:'output',...(requestLimits.maxDepth?{maxDepth:requestLimits.maxDepth}:{})});
  const write=()=>writeCliStdout086(stdout,process.stdout,stdoutBudget);
  if(deliverWatch)await deliverWatch(write,persist);
  else await write();

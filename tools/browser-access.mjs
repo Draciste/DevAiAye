@@ -1,3 +1,4 @@
+import {applicationObservation} from './operation-journal.mjs';
 import {scriptValue} from './script-data.mjs';
 import {readiness084Methods,cleanupReadiness084} from './browser-readiness084.mjs';
 import {temporal084Methods} from './browser-temporal084.mjs';
@@ -795,7 +796,7 @@ export class BrowserAccess {
       navigation:'completed',effectUnknown:false,navigationReceipt:receipt,navigationReceiptPersistence:saved,cause});
    }
    const nextStep=receipt.response?.contentType==='application/pdf'?{method:'local.inspectBrowserArtifact',
-    reason:'The response declared application/pdf. Use an authorized local copy for PDF metadata and a PDF text reader for content. Reading the viewer DOM cannot verify document text.'}:
+    reason:'The response declared application/pdf. Use kind:pdf for metadata and kind:pdf-text with page and expectedSha256 on the authorized local file. Reading the viewer DOM cannot verify document text.'}:
     receipt.targetAccess==='provider-page-lost'?{method:'browser.navigationStatus072',tabId:originalLease.tabId,options:{includePage:false},
     reason:'The provider lost the original Playwright Page. Inspect the saved attempt before another navigation. Native tab state and task success are unverified.'}:
     receipt.snapshotState==='unavailable'?{method:'browser.readPage',tabId:originalLease.tabId,reason:'Read the current document on the same tab. The navigation command completed but a subsequent document snapshot was unavailable.'}:null;
@@ -1088,10 +1089,10 @@ export class BrowserAccess {
     }
     error.effectDiagnostic=detail;throw error;
    }
-   const reported=result.applicationVerification??result.applicationPostcondition;
+   const reported=applicationObservation(result);
    verification={state:'observed',basis:'caller-returned-verified',operationId:id,tabId,dispatchDocument:i.document,observedAt:now(),
     dispatch:['not-attempted','not-dispatched'].includes(result.dispatch)?'not-attempted':'command-completed',
-    applicationVerification:['observed','not-checked','not-observed','transition-baseline-unknown'].includes(reported)?reported:'observed'};
+    applicationVerification:reported};
    op=await updateOperation(dir,id,{expectedRevision:op.revision,state:'confirmed'});return {operation:op,result,meaning:'Caller function completed; application success requires its explicit postcondition'};
   }catch(e){
    const notAttempted=!attempted||e.dispatch==='not-attempted'||e.dispatch==='not-dispatched';

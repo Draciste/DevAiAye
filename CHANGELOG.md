@@ -40,8 +40,12 @@ and [test improvements](docs/releases/0.5.md#v0-5-22) ship in 0.5.23.
 
 ## Tagged releases
 
-| Version | Published (UTC) | Main changes |
+This list includes local tags. See [GitHub Releases](https://github.com/Draciste/DevAiAye/releases)
+for public downloads.
+
+| Version | Release date (UTC) | Main changes |
 | --- | --- | --- |
+| [0.5.65](docs/releases/0.5.md#v0-5-65) | 2026-12-27 | Verify workflow evidence, prices and interactions, extract PDF text and restore checks across interfaces. [Notes](docs/releases/0.5.md#v0-5-65) |
 | [0.5.64](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.64) | 2026-12-23 | Bind stock and rendered evidence, report unconfirmed tab cleanup and recover interrupted background checks. [Notes](docs/releases/0.5.md#v0-5-64) |
 | [0.5.63](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.63) | 2026-12-22 | Check seller and selection identity, reconcile download events, filter event windows and expose trial selection bias. [Notes](docs/releases/0.5.md#v0-5-63) |
 | [0.5.62](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.62) | 2026-12-21 | Verify allocatable stock and ranked exports, separate trial evidence from reviewer scores and recover interrupted checks. [Notes](docs/releases/0.5.md#v0-5-62) |

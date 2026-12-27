@@ -29,9 +29,10 @@ dependencies and local files. When adding a new tool directory, check
 For a distributable npm package, run `npm pack` in a fresh, verified release
 extraction. Local packaging uses working files, including uncommitted changes
 and local line endings. Check the packed files against the release inventory
-and run the smoke tests from the unpacked package.
+and run the smoke tests from the unpacked package. Use the matching checkout or
+source ZIP for the [Battleground fixtures](#battleground-fixtures).
 
-The [qualification inventory](https://github.com/Draciste/DevAiAye/blob/v0.5.64/tests/qualification.json) lists required
+The qualification inventory in `tests/qualification.json` lists required
 suites, source modules, names and nesting depths in preorder. List a parent
 before its children. The reporter checks each completed child against the
 following parent event in that file. Siblings may finish in either order.
@@ -606,12 +607,51 @@ For prices, assert exact amounts, step outcomes and dependent call counts.
 
 ## Extra checks before release
 
+Review the owning test as well as the registration in `tests/qualification.json`.
+For a focused check, start from a clean copy of the exact source. In a separate
+copy per operation, make only the selected entry throw a distinct test error.
+Run the registered suite and require an assertion failure or an uncaught error
+that carries that marker. A syntax error, a skipped browser, or a failure
+before the call leaves this check unresolved. Repeat the original case without
+the substitution.
+
+| Test file under `tests/` | Methods exercised and decision to check |
+| --- | --- |
+| `workflow-adoption061.test.mjs` | `saveValidatedPlan`, `runValidatedPlan`, `exportWorkflow061`, `bindWorkflow061`, `saveSiteAdapter`, `listSiteAdapters`, `loadSiteAdapter` and `resolveQueue061`. Check the original account, object and evidence on use. |
+| `interaction073.test.mjs` | `compoundControls073`, `frameAccessibility073`, `waitForDOMQuiet073` and `targetDiagnostics073`. Check the intended target and sampled document. |
+| `data073.test.mjs` and `workflows073.test.mjs` | `validateOutputContract073` and `auditConformance073`. Include rejected inputs, exact values and scope. |
+| `peer-data074.test.mjs` | `evaluateOutcome074` and `guidanceProvenance074`. Check decision evidence and attribution separately. |
+| `retro-recovery.test.mjs` | `startupStatus`, `readArticle`, `observeFormOutcome`, `readiness073`, `recoveryInventory074` and `compareRecoveryInventory074`. Inspect the final claim, its scope and native capability independently. Reject a changed provider or a missing Page. Distinguish unknown outcomes from successes. |
+
+Use `retro-workflows.test.mjs` for the complementary check. Keep the operation
+ID and success label intact while changing the payload or deleting a result.
+Count actual dependent calls. Repeat after compaction, reopening, cancellation
+and explicit recovery. A valid empty inventory and a missing inventory must
+lead to different decisions. The other `retro-*.test.mjs` suites check data
+boundaries, browser fields, market evidence, media, scripts, trials, update
+notices and catalogue examples.
+
 The input, visibility, offer, list and recovery tests in
 `tests/repair-0557.test.mjs` use disposable Chrome. They check the neighboring
 field and count dependent calls across resumption. The HLS tests distinguish
 a terminal playlist observation from the time at which its final resource
 was acquired. Compare `coverage.terminalObservation` with `coverage.refresh`,
 resource counts and gaps before declaring capture complete.
+
+Keep renderer throughput separate from deadline correctness. The semantic
+fixtures allow time for a slow browser to return evidence. Check the observed
+selector, input count, provider diagnostic and next step. A timeout alone
+cannot prove that a status was hidden or an element was intercepted.
+`tests/retro-fields.test.mjs` also drives the original wait and confirmation
+deadlines with the sample one millisecond early, exactly on time and one
+millisecond late. Only the early sample can confirm an effect.
+`tests/retro-data.test.mjs` exercises native scroll events, synthetic events,
+a changed offset alone and a row rewritten during rendering.
+For readiness, either the DOM node limit or the time budget may end a scan.
+`tests/repair-0557.test.mjs` checks both limits in the renderer with a
+controlled clock, then compares the reported cause with the actual node
+count and elapsed time on the normal clock. A targeted read can still find
+the requested text after an incomplete scan.
 
 Test the unpacked npm package separately for working documentation links.
 Verify the release archive and try a fresh path with spaces and Unicode.
@@ -703,6 +743,11 @@ review retain the original plan digest separately and run
 node tools/compare-trials.mjs plan.json runs.json checks.json --verify-proofs DIR EXPECTED_PLAN_SHA256
 ```
 
+Check numeric fields in the original UTF-8 bytes of the plan, runs, checks
+and proofs. Use nonnegative safe integers for counts. Trailing zeroes in
+a decimal do not change its value. Precision loss or underflow makes a file
+unsuitable even when its byte digest is correct.
+
 Use a dedicated local directory. Each check's `proof` must be the lowercase
 SHA-256 of a regular UTF-8 file named `<digest>.json`. Its object has
 `planSha256`, `observation` (the complete check row without `proof`) and
@@ -728,8 +773,12 @@ For a lost acknowledgement, record the original write, the later independent
 receipt and whether the agent already had evidence at reply time. An effect
 can pass in `outcomeState` while a required unsupported claim stays unverified.
 The `evaluation` section separates first-attempt runner coverage from judge
-coverage. Compare `runnerChanges` over all comparable runs with
-`reviewedRunnerChanges` over the intersection. Inspect false acceptances and
+coverage. Use `evaluation.comparable` for both rates. Divide `runnerChanges`
+by `runnerPairs` and `reviewedRunnerChanges` by `reviewedRunnerPairs`
+within that object. With a zero denominator, leave the rate unknown.
+Inspect `exclusions` and `withoutBothReviews`. Top-level evaluation
+counts retain the raw population, including changed conditions.
+Inspect false acceptances and
 rejections only against decided independent outcomes. Pending reviews, errors
 and missing attempts are distinct. Proof verification binds check records.
 The runner and reviewer fields still need their own trustworthy logs.
@@ -797,3 +846,65 @@ A failure before the first pass does not interrupt an earlier success.
 Keep `plannedGroups` and the first-attempt table. Report the size of
 `allRunners` and `commonReview` separately and examine `excludedReviewPairs`
 before comparing rankings. The same outcomes can change rank on a subset.
+
+## Battleground fixtures
+
+Use the source ZIP or checkout matching the build under test. For a public
+version, find its [release assets](https://github.com/Draciste/DevAiAye/releases).
+The guide archive and npm package omit the full `tests/` directory.
+
+From the source root, install the runtime with `npm run setup`. Install
+Google Chrome and set `DEVAIAYE_TEST_DISPOSABLE_CHROME=1` in the test
+process environment to include browser fixtures. For example, run
+`node --test --test-concurrency=1 tests/battleground096.test.mjs`.
+Substitute the file below for another scenario. Check the skip count.
+Use [the full suite](#running-the-tests) for release qualification.
+
+### Offer workflow
+
+`tests/offer-workflow.test.mjs`
+
+Compare a product price with a shipping charge of the same amount.
+Check whether the follow-up read ran.
+
+### Browser fixture
+
+`tests/battleground096.test.mjs`
+
+Keep the item ID while changing the origin. Also check the distinction
+between a PDF representation and an original file.
+
+### Price and availability controls
+
+`tests/retro-market.test.mjs`
+
+Advance the clock between reading the main amount, minor digits and
+nearby conditions. Only a complete, eligible offer can authorize the next step.
+
+### Product-offer fixtures
+
+`tests/product-offer.test.mjs`
+
+Read localized prices, buyer conditions and contradictory stock records.
+Check the selected item and currency before comparing amounts.
+
+### Workflow fixtures
+
+`tests/workflow-recovery0514.test.mjs`
+
+Reopen the checkpoint after a lost observation. Even explicit partial
+acceptance cannot replace a missing result.
+
+### Renderer regressions
+
+`tests/audit-0542.test.mjs`
+
+Compare a quoted challenge with a real interstitial. Check that the
+rendered context supports the reported restriction.
+
+### Provider tests
+
+`tests/reviewer-outcomes.test.mjs`
+
+Distinguish a provider warning about a growing tab inventory from proof
+that a native tab is absent. Check the first recipient separately.

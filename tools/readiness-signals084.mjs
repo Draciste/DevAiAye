@@ -140,9 +140,15 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
   clientWarning&&clientWarningBrand?{kind:'client-warning-candidate',source:'visible-warning-heading-and-brand',provider:'bitdefender'}:
   marketSelection?{kind:'market-selection-candidate',source:'visible-country-or-region-heading'}:null;
  const visibleSignIn=loginHeading&&[...passwordForms].some(form=>identityForms.has(form));
- const truncated=!!node;if(truncated){if(goal)goal.incomplete=true;for(const m of Object.values(markers))if(m)m.incomplete=true;}
  const base=typeof document.baseURI==='string'?document.baseURI:before.url;
- return {before,after:identity(),readyState:document.readyState,visibilityState:document.visibilityState,navigationTiming,goal,markers,refresh,hints,refreshBase:base?.length<=8192?base:null,...(visibleSignIn?{visibleSignIn:true}:{}),...(checkingLanguage?{checkingLanguage}:{}),...(interstitial?{interstitial}:{}),coverage:{visited,reason,truncated,invalidSelector,elapsedMs:performance.now()-start,frame:'selected document only',tree:'light DOM; selected text predicate may traverse open shadow roots',refreshLimit:16,refreshOmitted,hintLimit:12,hintsMayBeOmitted:hints.length>=11||verificationLabelsTruncated>0,verificationLabelsTruncated,limits:'Frame owners and declarations only. No child-document content, network events, future timers, occlusion, render completion or server state observed.'}};
+ const after=identity(),readyState=document.readyState,visibilityState=document.visibilityState;
+ // Layout and label reads can exhaust the sample on the last element. There is
+ // no next iteration to catch that case. Use the same reading for both fields.
+ const elapsedMs=performance.now()-start;
+ if(reason==='end-of-document'&&elapsedMs>=p.budgetMs)reason='budgetMs';
+ const truncated=!!node||reason==='budgetMs';
+ if(truncated){if(goal)goal.incomplete=true;for(const m of Object.values(markers))if(m)m.incomplete=true;}
+ return {before,after,readyState,visibilityState,navigationTiming,goal,markers,refresh,hints,refreshBase:base?.length<=8192?base:null,...(visibleSignIn?{visibleSignIn:true}:{}),...(checkingLanguage?{checkingLanguage}:{}),...(interstitial?{interstitial}:{}),coverage:{visited,reason,truncated,invalidSelector,elapsedMs,frame:'selected document only',tree:'light DOM; selected text predicate may traverse open shadow roots',refreshLimit:16,refreshOmitted,hintLimit:12,hintsMayBeOmitted:truncated||hints.length>=11||verificationLabelsTruncated>0,verificationLabelsTruncated,limits:'Frame owners and declarations only. No child-document content, network events, future timers, occlusion, render completion or server state observed.'}};
 }
 
 export function parseRefresh084(item,base){

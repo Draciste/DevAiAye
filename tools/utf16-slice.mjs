@@ -38,3 +38,10 @@ export function requireCodePointText(value,field,limit){
   });
  }
 }
+
+// Require a real identity witness without changing a single code point.
+// Kept self-contained for serialization into page functions.
+export function hasIdentityText(value){
+ return typeof value==='string' && value.isWellFormed() &&
+   /[^\s\p{Default_Ignorable_Code_Point}\p{Cc}]/u.test(value);
+}

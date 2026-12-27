@@ -8,4 +8,4 @@
 
 - `semanticControls({includeContext:true})` adds up to three nearest ancestors (tag, id, role, aria-label, each bounded by `maxValueChars`) and `sameNameReturned`. That count compares exact strings of approximate names only within returned controls, including the control itself; null names have null count. Truncation can omit additional matches. No text traversal or computed accessible-name claim is added.
 
-Since 0.4.16, select actions accept explicit value/label/index selection with compatibility receipts; see selection057.md (local project material).
+Since 0.4.16, select actions accept explicit value/label/index selection with compatibility receipts; see [explicit selection](DATAMINING057.md#exact-interaction-and-render-state).

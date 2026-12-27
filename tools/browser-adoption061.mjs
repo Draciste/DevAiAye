@@ -166,7 +166,9 @@ export const adoption061Methods={
       try{guard.check();}catch{stop='lease-changed';break;}
       const code=`const events=[];const safe=s=>{try{const u=new URL(s);u.username='';u.password='';u.search='';u.hash='';return u.href;}catch{return '[unavailable]'}};const push=x=>{if(events.length<100)events.push(x)};const onConsole=m=>{if(['error','warning'].includes(m.type()))push({kind:'console',type:m.type()})};const onFail=r=>push({kind:'request-failed',url:safe(r.url())});const onResponse=r=>{if(r.status()>=400)push({kind:'http-error',status:r.status(),url:safe(r.url())})};target.on('console',onConsole);target.on('requestfailed',onFail);target.on('response',onResponse);try{const response=await target.goto(${scriptValue(u)},{waitUntil:'domcontentloaded',timeout:${timeoutMs}});const state=await target.evaluate(o=>{const splitsSurrogatePair=${splitsSurrogatePair.toString()};const clip=${sliceUTF16.toString()};const text=String(document.body?.innerText??'');const prefix=clip(text,0,o.maxChars);return {identity:{url:location.href,document:String(performance.timeOrigin)},title:document.title,text:prefix,textTruncated:prefix.length<text.length,viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio}};},${scriptValue({maxChars})});return {state,status:response?.status()??null,events,coverage:{eventLimit:100,eventsAtLimit:events.length===100,scope:'Events delivered to this Page through domcontentloaded and selected state read; later or other-target events may be absent'}};}finally{target.off('console',onConsole);target.off('requestfailed',onFail);target.off('response',onResponse);}`;
       try{const r=await this.run(await this.targetCode(tabId,code),{timeoutMs:timeoutMs+10000,admissionGuard:guard.check,sensitiveCode:true}),after=await this.identity(tabId);guard.check();if(!same(after,r?.state?.identity))throw Error('Audit document changed');
-        const text=r.state.text,title=sliceUTF16(r.state.title,0,512);if(!text.isWellFormed()||!title.isWellFormed())throw Error('Audit text contains an unpaired Unicode surrogate');const p={index,requestedURL:safeURL(u),observedURL:safeURL(after.url),state:'observed',status:r.status,title,titleTruncated:r.state.title.length>title.length,textSha256:hash(text),textChars:text.length,textTruncated:r.state.textTruncated,textPrefixBoundary:'unicode-code-point-in-utf16',viewport:r.state.viewport,events:r.events,coverage:r.coverage};
+        const text=r.state.text,title=sliceUTF16(r.state.title,0,512);if(!text.isWellFormed()||!title.isWellFormed())throw Error('Audit text contains an unpaired Unicode surrogate');const p={index,requestedURL:safeURL(u),observedURL:safeURL(after.url),
+   destination:{matchesRequest:u===after.url,requestedRedacted:safeURL(u)!==u,observedRedacted:safeURL(after.url)!==after.url},
+   state:'observed',status:r.status,title,titleTruncated:r.state.title.length>title.length,textSha256:hash(text),textChars:text.length,textTruncated:r.state.textTruncated,textPrefixBoundary:'unicode-code-point-in-utf16',viewport:r.state.viewport,events:r.events,coverage:r.coverage};
         if(capture){
           guard.check();
           const output=path.join(outputDirectory,`page-${index}.png`);
@@ -222,24 +224,84 @@ async function scopedCapture(capture,source,root){
   return resolved;
 }
 
-export async function compareSiteAudits({baseline,current,baselineArtifactRoot,currentArtifactRoot,visualOutputDirectory}={}){
-  const read=source=>typeof source==='string'?readBoundedJSON(source,{maxBytes:2*1024*1024}):
+function eventSummary(page) {
+ const counts=new Map();
+ if(!Array.isArray(page.events)||page.events.length>100)return null;
+ for(const e of page.events){
+  let key;
+  if(e?.kind==='console'&&['warning','error'].includes(e.type))key='console:'+e.type;
+  else if(e?.kind==='http-error'&&integer(e.status,400,599)&&typeof e.url==='string')key='http:'+e.status+' '+safeURL(e.url);
+  else if(e?.kind==='request-failed'&&typeof e.url==='string')key='request-failed '+safeURL(e.url);
+  else return null;
+  counts.set(key,(counts.get(key)??0)+1);
+ }
+ return counts;
+}
+function compareEvents(p,q) {
+ const a=eventSummary(p),b=eventSummary(q);
+ if(!a||!b)return {changed:null,complete:false,delta:[]};
+ const delta=[...new Set([...a.keys(),...b.keys()])].sort()
+  .filter(key=>a.get(key)!==b.get(key))
+  .map(key=>({key,baseline:a.get(key)??0,current:b.get(key)??0}));
+ const complete=[p,q].every(x=>x.coverage?.eventsAtLimit===false&&x.events.length<100);
+ return {changed:delta.length?true:complete?false:null,complete,delta};
+}
+function pairAudits(a,b,mapping) {
+ const pairs=new Map(),claimed=new Set();
+ if(mapping!==undefined){
+  if(!Array.isArray(mapping)||!mapping.length||mapping.length>20)throw Error('Explicit page pairs required');
+  for(const entry of mapping){
+   const q=b.pages.find(p=>p.index===entry?.currentIndex);
+   if(!q||!a.pages.some(p=>p.index===entry?.baselineIndex)||pairs.has(entry.baselineIndex)||claimed.has(q.index))
+    throw Error('Map each existing audit page at most once');
+   pairs.set(entry.baselineIndex,{q,matching:'caller-mapped'});claimed.add(q.index);
+  }
+  return pairs;
+ }
+ const clear=p=>p?.destination?.requestedRedacted===false&&typeof p.requestedURL==='string'&&
+   safeURL(p.requestedURL)!=='[unavailable]'&&safeURL(p.requestedURL)===p.requestedURL;
+ for(const p of a.pages){
+  if(!clear(p))continue;
+  const same=r=>clear(r)&&p.requestedURL===r.requestedURL;
+  const matches=b.pages.filter(same);
+  if(a.pages.filter(same).length!==1||matches.length!==1)continue;
+  const q=matches[0];
+  pairs.set(p.index,{q,matching:'unique-requested-url'});claimed.add(q.index);
+ }
+ for(const p of a.pages)if(!pairs.has(p.index)){
+  const q=b.pages.find(r=>r.index===p.index&&!claimed.has(r.index));
+  if(q)pairs.set(p.index,{q,matching:'index-only-unverified'});
+ }
+ return pairs;
+}
+
+export async function compareSiteAudits({baseline,current,baselineArtifactRoot,currentArtifactRoot,visualOutputDirectory,pagePairs}={}){
+ const read=source=>typeof source==='string'?readBoundedJSON(source,{maxBytes:2*1024*1024}):
     JSON.parse(stringifyData066(source,{maxBytes:2*1024*1024,phase:'input'}));
   const a=await read(baseline),b=await read(current);
   if(!a||!b||a.kind!=='site-audit061'||b.kind!=='site-audit061'||!Array.isArray(a.pages)||!Array.isArray(b.pages)||a.pages.length>20||b.pages.length>20)throw Error('Bounded site audit reports required');
   checkAuditPageIndices(a);checkAuditPageIndices(b);
   if(visualOutputDirectory){if(!path.isAbsolute(visualOutputDirectory))throw Error('Absolute fresh visual directory required');await mkdir(visualOutputDirectory,{mode:0o700});}
-  const pages=[];
+  const pages=[],pairs=pairAudits(a,b,pagePairs);
   for(const p of a.pages){
-    const q=b.pages.find(x=>x.index===p.index);
+    const {q,matching}=pairs.get(p.index)??{};
     if(!q){pages.push({index:p.index,state:'missing',textChanged:null,titleChanged:null,statusChanged:null});continue;}
     const observed=p.state==='observed'&&q.state==='observed';
     const prefixOnly=p.textTruncated===true||q.textTruncated===true;
     const comparableText=observed&&typeof p.textSha256==='string'&&typeof q.textSha256==='string'&&
       (prefixOnly?p.textPrefixBoundary==='unicode-code-point-in-utf16'&&q.textPrefixBoundary===p.textPrefixBoundary&&Number.isSafeInteger(p.textChars)&&p.textChars===q.textChars:p.textTruncated===false&&q.textTruncated===false);
     const measuredTitle=page=>typeof page.title==='string'&&(page.titleTruncated===false||page.titleTruncated===undefined&&page.title.length<512);
-    const pair={index:p.index,state:observed?'compared':'unverified',baselineURL:p.requestedURL,currentURL:q.requestedURL,
-      matching:'Explicit list index; caller must align equivalent pages',
+    const matched=x=>x.destination?.matchesRequest===true&&typeof x.requestedURL==='string'&&
+      safeURL(x.requestedURL)===x.requestedURL&&x.observedURL===x.requestedURL;
+    const targetVerified=observed&&matching!=='index-only-unverified'&&matched(p)&&matched(q);
+    const eventDelta=observed?compareEvents(p,q):{changed:null,complete:false,delta:[]};
+    const pair={index:p.index,currentIndex:q.index,state:!observed?'unverified':targetVerified?'compared':'destination-unverified',
+      baselineURL:safeURL(p.requestedURL),currentURL:safeURL(q.requestedURL),matching,targetVerified,
+      baselineDestination:safeURL(p.observedURL),currentDestination:safeURL(q.observedURL),
+      destinationChanged:observed&&p.observedURL&&q.observedURL&&
+        (p.destination?.matchesRequest!==q.destination?.matchesRequest||safeURL(p.observedURL)!==safeURL(q.observedURL))?
+        true:targetVerified&&matching==='unique-requested-url'?false:null,
+      eventsChanged:eventDelta.changed,events:eventDelta,
       textChanged:comparableText?p.textSha256!==q.textSha256:null,
       textScope:comparableText?(prefixOnly?'equal-length-observed-prefixes':'complete-captured-text'):'unavailable-or-incompatible',
       titleChanged:observed&&measuredTitle(p)&&measuredTitle(q)?p.title!==q.title:null,
@@ -251,10 +313,12 @@ export async function compareSiteAudits({baseline,current,baselineArtifactRoot,c
     }
     pages.push(pair);
   }
-  const addedIndices=b.pages.filter(x=>!a.pages.some(y=>y.index===x.index)).map(x=>x.index);
-  const partial=!!a.coverage?.truncated||!!b.coverage?.truncated||addedIndices.length>0||
-    pages.some(x=>x.state!=='compared'||x.prefixOnly||x.textChanged===null||x.titleChanged===null||x.statusChanged===null||visualOutputDirectory&&x.visual?.state!=='compared');
-  return {kind:'site-audit-comparison061',pages,addedIndices,partial,limits:'Caller pairs selected pages by index. Null marks missing or incompatible observations. A comparison of equal-length text prefixes or captured pixels does not establish equivalence of complete pages.'};
+  const addedIndices=b.pages.filter(x=>!pages.some(y=>y.currentIndex===x.index)).map(x=>x.index);
+  const complete=report=>report.pages.length>0&&report.coverage?.observed===report.pages.length&&
+    report.coverage?.requested===report.pages.length&&report.coverage?.truncated===false;
+  const partial=!complete(a)||!complete(b)||addedIndices.length>0||
+    pages.some(x=>x.state!=='compared'||!x.events?.complete||x.prefixOnly||x.textChanged===null||x.titleChanged===null||x.statusChanged===null||visualOutputDirectory&&x.visual?.state!=='compared');
+  return {kind:'site-audit-comparison061',pages,addedIndices,partial,limits:'Unique unredacted requests or explicit pagePairs determine counterparts. Index alone is unverified. Event deltas cover only observations in the bounded window and use redacted URLs. Null marks missing or incompatible observations. A comparison of equal-length text prefixes or captured pixels does not establish equivalence of complete pages.'};
 }
 
 const i=(minimum,maximum)=>({type:'integer',minimum,maximum}),s={type:'string',minLength:1};
@@ -277,5 +341,5 @@ export const adoption061Schemas={
   startupStatus:{type:'object',additionalProperties:false,properties:{verifyConnection:{type:'boolean'}}},
   auditPages:{type:'object',additionalProperties:false,required:['acknowledgeNavigation'],properties:{urls:{type:'array',maxItems:20,items:s},sitemap:{type:'object',additionalProperties:false,required:['url'],properties:{url:s}},outputDirectory:s,capture:{type:'boolean'},maxPages:i(1,20),maxChars:i(1,10000),timeoutMs:i(1000,60000),acknowledgeNavigation:{const:true}}}
 };
-export const adoption061OfflineSchemas={browserQuickStart:{type:'object',additionalProperties:false,properties:{task:{enum:['read','interact','extract','diagnose']},failureCode:s}},compareSiteAudits:{type:'object',additionalProperties:false,required:['baseline','current'],properties:{baseline:{anyOf:[s,{type:'object'}]},current:{anyOf:[s,{type:'object'}]},visualOutputDirectory:s,baselineArtifactRoot:s,currentArtifactRoot:s}}};
+export const adoption061OfflineSchemas={browserQuickStart:{type:'object',additionalProperties:false,properties:{task:{enum:['read','interact','extract','diagnose']},failureCode:s}},compareSiteAudits:{type:'object',additionalProperties:false,required:['baseline','current'],properties:{baseline:{anyOf:[s,{type:'object'}]},current:{anyOf:[s,{type:'object'}]},visualOutputDirectory:s,baselineArtifactRoot:s,currentArtifactRoot:s,pagePairs:{type:'array',minItems:1,maxItems:20,items:{type:'object',additionalProperties:false,required:['baselineIndex','currentIndex'],properties:{baselineIndex:i(0,20),currentIndex:i(0,20)}}}}}};
 export const adoption061OfflineDispatch={browserQuickStart,compareSiteAudits};

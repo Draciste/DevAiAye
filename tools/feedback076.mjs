@@ -138,14 +138,38 @@ export function projectReadinessStatusText(value){
  if(dataProperty066(value,'strength')!=='uncorroborated'||typeof language!=='string'||!/^[a-z]{2,3}$/u.test(language))return {};
  return {verificationStatusText:{strength:'uncorroborated',language,followUp:'sample the same tab again if the requested content is missing'}};
 }
-export function projectOfferBlockers(value){
- if(!Array.isArray(value))return {};
- const blockers=[];
- for(let i=0;i<Math.min(value.length,16);i++){
-  const code=dataProperty066(value,i);
-  if(typeof code==='string'&&/^[a-z][a-z0-9-]{0,95}$/u.test(code))blockers.push(code);
+// A recheck can lose a readable field while the amount stays unchanged.
+// Only retain bounded category names across the journal and feedback boundary.
+const offerLimits=new Set(['time','nodes','icons','former-values','attributes','code-units','text','generated-content','adjacent-length',
+ 'aria-read-budget','aria-text-limit','aria-source-limit','field-source-limit','field-text-limit']);
+export function projectOfferBlockers(value,limits){
+ const result={};
+ if(Array.isArray(value)){
+  result.blockers=[];
+  for(let i=0;i<Math.min(dataProperty066(value,'length'),16);i++){
+   const code=dataProperty066(value,i);
+   if(typeof code==='string'&&/^[a-z][a-z0-9-]{0,95}$/u.test(code))result.blockers.push(code);
+  }
  }
- return {blockers};
+ if(Array.isArray(limits)){
+  const names=new Set();
+  for(let i=0;i<Math.min(dataProperty066(limits,'length'),64);i++){
+   const name=dataProperty066(limits,i);
+   if(offerLimits.has(name))names.add(name);
+  }
+  if(names.size)result.sourceLimits=[...names];
+ }
+ return result;
+}
+export function offerDiagnostic076(observation){
+ const get=dataProperty066,limits=get(get(observation,'nextStep'),'limitedFields'),reasons=[];
+ if(Array.isArray(limits)){
+  for(let i=0;i<Math.min(get(limits,'length'),64);i++){
+   const row=get(limits,i),reason=get(row,'reason');
+   reasons.push(offerLimits.has(reason)?reason:get(row,'state'));
+  }
+ }
+ return projectOfferBlockers(get(get(observation,'verification'),'blockers'),reasons);
 }
 
 export function workflowObservationReceipt076(value){
@@ -159,7 +183,7 @@ export function workflowObservationReceipt076(value){
   out.stepDiagnostic={phase,state,...(identifier(reason)?{reason}:{}),
    ...(phase==='readiness'?{...projectReadinessAccessCandidate(get(diagnostic,'accessCandidate')),
     ...projectReadinessStatusText(get(diagnostic,'verificationStatusText'))}:{}),
-   ...(phase==='offer'?projectOfferBlockers(get(diagnostic,'blockers')):{})};
+   ...(phase==='offer'?projectOfferBlockers(get(diagnostic,'blockers'),get(diagnostic,'sourceLimits')):{})};
   const timing=get(diagnostic,'observationTiming');
   if(['within-call-deadline','received-after-call-deadline','received-after-total-deadline'].includes(timing))out.stepDiagnostic.observationTiming=timing;
  }
@@ -314,6 +338,11 @@ export function actionRecovery076(raw){
 
 export function errorFeedback076(raw,sanitize=s=>s){
  const get=(v,k)=>dataProperty066(v,k,{inherit:true}),out={},code=get(raw,'code'),d=get(raw,'diagnostic');
+ if(code==='BATCH_OFFER_INVALIDATION_REQUIRED'){
+  const check=dataProperty066(raw,'offerRecheck'),reason=dataProperty066(check,'reason');
+  if(['stored-unverified','current-unverified','offer-changed'].includes(reason))
+   out.offerRecheck={reason,...projectOfferBlockers(dataProperty066(check,'blockers'),dataProperty066(check,'sourceLimits'))};
+ }
  if(['PAGE_OBSERVATION_SOURCE_UNAVAILABLE','PAGE_OBSERVATION_SOURCE_CHANGED'].includes(code))
   out.observationSource={state:code==='PAGE_OBSERVATION_SOURCE_CHANGED'?'source-changed':'source-unavailable',bodyWithheld:true,
    next:'Verify the currently claimed tab and its document before requesting another passive observation.'};
@@ -340,7 +369,7 @@ export function errorFeedback076(raw,sanitize=s=>s){
  }
  if(['CAPTURE_PIXEL_LIMIT','CAPTURE_BYTE_LIMIT','OBSERVATION_BYTE_LIMIT','CAPTURE_INVALID_PNG',
      'CAPTURE_GEOMETRY_UNAVAILABLE','CAPTURE_SOURCE_CHANGED','CAPTURE_INVALID_ARGUMENT','CAPTURE_DEADLINE',
-     'CAPTURE_CANCELLED','CAPTURE_OUTPUT_UNAVAILABLE'].includes(code)&&get(d,'kind')==='capture-result'){
+'CAPTURE_CANCELLED','CAPTURE_OUTPUT_UNAVAILABLE','CAPTURE_FRAME_UNAVAILABLE'].includes(code)&&get(d,'kind')==='capture-result'){
   out.diagnostic=pick(d,['kind','phase','output','reason','field','matches','width','height','measuredBytes','limit','unit','browserEffects','next']);
   for(const key of ['initialVisibility','visibility'])if(['visible','hidden','prerender'].includes(get(d,key)))out.diagnostic[key]=get(d,key);
   for(const key of ['focusTarget','initialFocus','hasFocus','focusRequestCompleted'])if(typeof get(d,key)==='boolean')out.diagnostic[key]=get(d,key);

@@ -133,6 +133,52 @@ explicit `allowNavigation: true` and depend on that step for later actions.
 An unavailable artifact blocks steps that need it. Independent work
 can proceed when it fits the remaining or inline budget.
 
+### Check the result before continuing
+
+Persistent runs bind each inline result or file to the plan, run, step, method,
+operation and attempt. The completion record also binds the decision that
+allowed a dependent step. A missing, unreadable, mismatched or older unbound
+result can leave the original step marked `completed` with delivery
+`unavailable`. Inspect `BATCH_RESULT_UNVERIFIED` or `BATCH_ARTIFACT_UNVERIFIED`.
+The affected chain waits. Unrelated work can still run.
+
+Each registered browser step has its own minimum result requirements. For
+example, a page read needs page text, coverage and a document identity. An
+empty string from that read can be valid. A different method's response
+with a `text` field cannot substitute for it. Even `acceptPartialSteps` cannot
+waive a missing result or an incompatible response. When a partial result
+is explicitly accepted, the recorded limitation travels with the step and
+prevents an unqualified replay comparison.
+
+If a growing checkpoint moves a result to a separate file, the writer
+checks the inline evidence before binding the new location. A missing or
+inconsistent command receipt leaves an action uncertain. Reconcile it
+against independent evidence for that attempt before resuming. A passing
+postcondition alone cannot replace the receipt or justify another click.
+
+The browser runner checks the returned operation ID before accepting a new
+action result and checks it again when reading stored evidence. A valid
+receipt from another attempt cannot authorize a dependent step. For a form,
+each requested stage and field must match the recorded order, field operation
+ID and requested value verification. While a command remains uncertain,
+inspect its original journal and the application before choosing a recovery.
+
+Keep the original checkpoint, plan and files together. Restore the exact
+result or use `batchInvalidate` on the affected read and resume explicitly.
+A partial, cancelled or skipped dependent read can run again. A verified
+offer is sampled again before it admits that read. A changed offer needs
+invalidation and review. Incomplete evidence at the time of rechecking
+produces `current-unverified`. Check the listed blockers before resuming.
+When a field read hit a limit, `stepDiagnostic.sourceLimits` or the resume
+error's `offerRecheck.sourceLimits` can distinguish `time` from `nodes` or
+`text`. These categories describe the observation. They do not prove that
+the product, amount or stock changed.
+See [offer diagnostics](FIELD100.md). Never repeat an action to reconstruct
+a missing file.
+See [validated plans and replay](WORKFLOW061.md) for recording account and
+object evidence before the first run. These local integrity checks assume a
+trusted workspace. They do not authenticate an edited journal.
+
 The compact result preserves `dispatch: 'completed'` and the verification
 from the action method when observed. An action with its own verified predicate
 can still leave a distinct step condition `stepPostcondition: 'not-observed'`
@@ -178,9 +224,14 @@ recorded handle cleanup counts when available.
 
 The route breaker is scoped to connection and method; capability/latency entries additionally bind environment, source and operation inputs. Durable runs share adaptation within the local coordinator; nonpersistent runs keep it only for that run. Cache TTL is five minutes; explicit environmentRevision can invalidate changed external configuration; `adaptiveTiming:true` opts into bounded timing suggestions based on observations. `resetAdaptive:true` resets adaptation state for the run. `minIntervalMs` spaces workflow dispatches, not every internal browser/network request; optional `resources` checks local host memory/headroom without killing processes. Unavailable resource telemetry pauses admission. Clock/suspend discontinuities detectable at step boundaries pause affected steps; wall/monotonic disagreement over five seconds or a gap over five minutes is conservative evidence, not identification of its cause. These are local cooperative controls: other browser tools and humans do not participate in the batch profile lock, and local host memory is not a remote guest measurement.
 
+A positive queue budget lets a waiting controller retry exclusive creation of the profile lock. On Windows this includes brief access denials during handover. Persistent access errors stay errors. With a zero budget the first conflict returns immediately. The retry never repeats work or deletes a competing lock. Release checks the file identity and the ownership record. If either changed, inspect the lock before proceeding.
+
 Locks are never stolen automatically. `batchLockStatus` accepts `{directory,kind:"run"|"profile"}` and returns the lock hash and owner PID when available. Run locks live in the returned checkpoint directory; the profile coordinator lock lives in the local user-state `batch-coordination` directory. With all controllers quiescent, `batchLockRecover` takes the same directory/kind and `expectedHash` from inspection. It removes only a matching unchanged lock whose owner PID is demonstrably dead; live or unknown PID, changed lock or hash blocks removal. A residual check-to-unlink race remains, so ensure no controller starts during recovery. Lock recovery is housekeeping and does not reconcile browser effects.
 
-See BATCH047_RUNNER.md (local project material) for the adapter contract, locking and detailed persistence semantics. Capability registration, local tests, live-browser observations and server truth are separate evidence classes.
+For the adapter contract see [the batch runner](../tools/batch-runner047.mjs).
+Use the reviewed method allowlist and supply a condition checker when the
+plan includes a precondition or postcondition. Use one writer per run.
+See [result validation](#check-the-result-before-continuing). Capability registration, local tests, live-browser observations and server truth are separate evidence classes.
 
 Job and download waits check their own deadline again after the provider returns. A late sample stays available in the failed step receipt. It cannot release dependent steps. Step and workflow idle budgets span admission, preconditions, execution and postconditions. Progress after an expired deadline cannot revive the step.
 
@@ -194,3 +245,8 @@ includes `stepDiagnostic.reason: "observation-after-deadline"`. `actOn` retains
 its completed dispatch when a postcondition check returns late and reports
 `postconditionCheck.reason: "observation-after-deadline"`. Dependent work
 requires an observation accepted within its deadline.
+
+For `readBatch`, inspect each requested item and its status before using the
+aggregate. `reconcileOperation` checks the identified operation against the
+selected tab using a trusted check. Preserve the journal and distinguish
+reconciliation of one operation from invalidation of workflow dependencies.

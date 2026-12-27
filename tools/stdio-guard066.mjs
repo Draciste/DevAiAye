@@ -34,7 +34,7 @@ export function createStdioGuard066({maxBytes=10485760,maxDepth=64,maxNodes=2000
   const data=Buffer.concat(chunks,bytes);
   let text;
   try{text=decoder.decode(data);}catch{throw dataError066('invalid-utf8',{phase:'transport'});}
-  const value=parseJSON066(text,{maxBytes,maxDepth,maxNodes,phase:'transport'});
+  const value=parseJSON066(text,{maxBytes,maxDepth,maxNodes,decimalRoundTrip:true,phase:'transport'});
   if(validateMessage)try{
    const result=validateMessage(value);
    if(types.isPromise(result))Promise.prototype.then.call(result,undefined,()=>{});

@@ -1,3 +1,4 @@
+import {hasIdentityText} from './utf16-slice.mjs';
 import {scriptValue} from './script-data.mjs';
 import {jsonSnapshot086,equalJSONSnapshots086} from './json-equality086.mjs';
 import {richAppRuntime,traverseVirtualRuntime,richObserverRuntime} from './rich-app-runtime.mjs';
@@ -149,7 +150,7 @@ export const richAppMethods={
    expected=new Set();
    let bytes=0;
    for(const id of ids){
-    if(!validText(id,256)||!id.isWellFormed()||!id.trim()||expected.has(id)||(bytes+=Buffer.byteLength(id))>65536)
+    if(!validText(id,256)||!hasIdentityText(id)||expected.has(id)||(bytes+=Buffer.byteLength(id))>65536)
      throw Error('expectedIds must be unique nonblank keys within the byte limit');
     expected.add(id);
    }
@@ -193,7 +194,7 @@ export const richAppMethods={
   }else if(result.contentChanges||expected){
    run.result={...result,contentCheck:{state:result.contentChanges?'changed':'not-checked',changed:result.contentChanges??0,reference:'none'}};
   }
-  if(!q.output)return run;const b=Buffer.from(J(run));if(b.length>q.maxBytes){const e=Error('Traversal completed but artifact exceeds maxBytes; reconcile operation before retry');e.operationId=run.operation.id;e.failurePhase='artifact-publication';e.diagnostic={phase:'artifact-publication',traversal:'observed',reason:'output-byte-budget',bytes:b.length};throw e;}let artifact;try{artifact=await withArtifact(q.output,async f=>{await writeAll(f,b);return {bytes:b.length,sha256:createHash('sha256').update(b).digest('hex')};});}catch(e){e.operationId=run.operation.id;e.failurePhase='artifact-publication';e.diagnostic={...e.diagnostic,phase:'artifact-publication',traversal:'observed',reason:e.code??'output-unavailable'};throw e;}return {operation:run.operation,artifact,stop:run.result.stop,complete:run.result.complete,...(expected?{keyCheck:run.result.keyCheck}:{}),...(run.result.orderCheck?{orderCheck:run.result.orderCheck}:{}),...(run.result.contentCheck?{contentCheck:run.result.contentCheck}:{}),restoration:run.result.restoration,rows:run.result.rows.length,windows:run.result.windows,textFidelity:run.result.textFidelity,rowMode:run.result.rowMode};
+  if(!q.output)return run;const b=Buffer.from(J(run));if(b.length>q.maxBytes){const e=Error('Traversal completed but artifact exceeds maxBytes; reconcile operation before retry');e.operationId=run.operation.id;e.failurePhase='artifact-publication';e.diagnostic={phase:'artifact-publication',traversal:'observed',reason:'output-byte-budget',bytes:b.length};throw e;}let artifact;try{artifact=await withArtifact(q.output,async f=>{await writeAll(f,b);return {bytes:b.length,sha256:createHash('sha256').update(b).digest('hex')};});}catch(e){e.operationId=run.operation.id;e.failurePhase='artifact-publication';e.diagnostic={...e.diagnostic,phase:'artifact-publication',traversal:'observed',reason:e.code??'output-unavailable'};throw e;}return {operation:run.operation,artifact,stop:run.result.stop,complete:run.result.complete,...(expected?{keyCheck:run.result.keyCheck}:{}),...(run.result.orderCheck?{orderCheck:run.result.orderCheck}:{}),...(run.result.contentCheck?{contentCheck:run.result.contentCheck}:{}),restoration:run.result.restoration,rows:run.result.rows.length,windows:run.result.windows,scrollEvidence:run.result.scrollEvidence,textFidelity:run.result.textFidelity,rowMode:run.result.rowMode};
  },
  async richAppAction(tabId,options={}){
   knownOptions(options,actionOptions);frameOptions(options);if((options.frameIndex??0)!==0)throw Error('richAppAction supports only the main frame; child-frame actions are unsupported');if(options.expectedFrameDocument!==undefined&&options.expectedFrameDocument!==options.expectedDocument)throw Error('Main-frame expectedFrameDocument must match expectedDocument');const o={...options,kind:'action',limit:100};validate(o);if(o.acknowledgeAction!==true)throw Error('acknowledgeAction:true required');if(!this.leases?.get(tabId)?.owned)throw Error('Owned target required');if(typeof o.expectedDocument!=='string'||!o.expectedDocument||!pathOK(o.conditionPath)||!pathOK(o.versionPath)||!Object.hasOwn(o,'expectedVersion')||!Object.hasOwn(o,'expectedBefore')||!Object.hasOwn(o,'expectedAfter')||typeof o.method!=='string'||!/^[$A-Z_a-z][$\w]*$/.test(o.method)||['__proto__','prototype','constructor'].includes(o.method)||!Array.isArray(o.args))throw Error('Explicit version, method, args, prior and postcondition required');if((await this.identity(tabId)).document!==o.expectedDocument)throw Error('Document changed');

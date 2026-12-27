@@ -1,6 +1,7 @@
+import {expectationSchema,expectationFields,evidenceFor,compareFields,workflowSourceRef} from './workflow-test-evidence.mjs';
 import {scriptValue} from './script-data.mjs';
 import {createHash,randomUUID} from 'node:crypto';
-import {validateWaitForState} from './browser-workflow.mjs';
+import {usableRecordKey,verifyGuardSpec,observeGuard as guard,requireValidation,sameGuard} from './workflow-guard.mjs';
 import {mkdir,writeFile,unlink} from 'node:fs/promises';
 import path from 'node:path';
 import {acquireBatchProfile} from './browser-batch047.mjs';
@@ -53,6 +54,10 @@ function validateQueue(q){
    if(hint?.origin!==item.adapter.sourceOrigin)throw Error('Corrupt item Retry-After evidence');
    item.retryAfter=hint;
   }
+  if(item.provisional!==undefined&&(item.provisional!==true||item.state!=='partial'||
+      item.reason!=='unstable-record-key'||item.duplicates!==0||!Array.isArray(item.result)||
+      item.result.length>500||!item.result.some(r=>!usableRecordKey(r?.[item.adapter.recordKey]))))
+    throw Error('Corrupt provisional result');
   if(item.recordBinding!==undefined&&(item.state!=='completed'||q.recordBinding!==queueRecordBinding||item.recordBinding!==queueRecordBinding))
    throw Error('Corrupt completed result binding');
  }
@@ -75,7 +80,7 @@ function upgradeQueue(q){
   for(const item of q.items){
    if(item.state!=='completed'||item.recordBinding!==queueRecordBinding)continue;
    for(const row of item.result){
-    if(!row||typeof row!=='object'||!Object.hasOwn(row,item.adapter.recordKey))continue;
+    if(!row||typeof row!=='object'||!Object.hasOwn(row,item.adapter.recordKey)||!usableRecordKey(row[item.adapter.recordKey]))continue;
     const key=queueRecordKey(item,row);
     if(q.records[key]!==undefined&&q.records[key]===hash(row))records[key]=q.records[key];
    }
@@ -126,9 +131,8 @@ function queueAdapterIssue(item){
  return {};
 }
 function rowsFrom(r){const b=r?.result;return b?.results?.[0]?.result;}
-async function guard(client,tabId,g,{checkCondition=true}={}){if(!g||!g.auth||!g.authRecordRecipe||!g.recordRecipe||!g.recordKey||g.recordValue===undefined||!g.condition)throw Error('Source, auth, record and condition guards required');validateWaitForState(g.condition);const before=await client.identity(tabId);const auth=await client.sessionAuth(tabId,{selectors:g.auth.selectors});if(auth.state!=='logged-in-indicator')throw fail('WORKFLOW_AUTH_CHANGED','Authentication unavailable or expired');const account=await client.extract(tabId,g.authRecordRecipe), av=account?.results?.[0]?.result;if(account?.coverage?.truncated||av?.coverage?.truncated||av?.error||av?.rows?.length!==1)throw fail('WORKFLOW_ACCOUNT_UNVERIFIED','One complete account identity record required');const x=await client.extract(tabId,g.recordRecipe),v=x?.results?.[0]?.result;if(x?.coverage?.truncated||v?.coverage?.truncated||v?.error||!Array.isArray(v?.rows))throw fail('WORKFLOW_RECORD_INCOMPLETE','Record observation incomplete');const matches=v.rows.filter(r=>r[g.recordKey]===g.recordValue);if(matches.length!==1)throw fail('WORKFLOW_RECORD_AMBIGUOUS','Expected one matching record');const c=checkCondition?await client.waitForState(tabId,g.condition):null;const after=await client.identity(tabId);if((checkCondition&&c.state!=='ready')||before.url!==after.url||before.document!==after.document)throw fail('WORKFLOW_GUARD_CHANGED','Condition or source changed');return {source:hash([before.url,before.document]),auth:hash([auth.state,auth.selectorKey,auth.indicators,av.rows[0]]),record:hash(matches[0]),condition:hash(g.condition)};}
 const canonical=x=>JSON.stringify(x,(_k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b))):v);
-async function verifiedCheckpoint(state,compiled,directory){const plan=compiled.plan;if(state?.version!==1||state.status!=='completed'||state.digest!==compiled.digest||state.source!==plan.source||!Array.isArray(state.steps)||state.steps.length!==plan.steps.length)throw Error('Completed matching workflow checkpoint required');for(let i=0;i<plan.steps.length;i++){const a=state.steps[i],b=plan.steps[i];if(!a||a.id!==b.id||a.kind!==b.kind||a.method!==b.method||canonical(a.dependsOn)!==canonical(b.dependsOn??[])||!(b.kind==='action'?['effect-confirmed','state-observed'].includes(a.status):a.status==='completed')||a.evidenceInvalidated||a.delivery==='unavailable'||(a.delivery===undefined&&(a.result?.truncated===true||a.result?.unserializable===true)))throw Error('Checkpoint step mismatch or unavailable evidence');}await validateBatchStoredArtifacts(directory,state.steps);return state;}
+async function verifiedCheckpoint(state,compiled,directory,retain=[]){const plan=compiled.plan;if(state?.version!==1||state.status!=='completed'||state.digest!==compiled.digest||state.source!==plan.source||!Array.isArray(state.steps)||state.steps.length!==plan.steps.length)throw Error('Completed matching workflow checkpoint required');for(let i=0;i<plan.steps.length;i++){const a=state.steps[i],b=plan.steps[i];if(!a||a.id!==b.id||a.kind!==b.kind||a.method!==b.method||canonical(a.dependsOn)!==canonical(b.dependsOn??[])||!(b.kind==='action'?['effect-confirmed','state-observed'].includes(a.status):a.status==='completed')||a.evidenceInvalidated||a.delivery==='unavailable'||(a.delivery===undefined&&(a.result?.truncated===true||a.result?.unserializable===true)))throw Error('Checkpoint step mismatch or unavailable evidence');}return validateBatchStoredArtifacts(directory,state,{retain});}
 function workflowOptionsCheck(o,guard,plan){const allowed=['persist','full','queueTimeoutMs','sourcePolicy','focusSteps','auth','resources','minIntervalMs','environmentRevision','acceptPartialSteps','adaptiveTiming','resetAdaptive'];if(!o||typeof o!=='object'||Array.isArray(o)||Object.keys(o).some(x=>!allowed.includes(x)))throw Error('Explicit workflowOptions required without plan, runId or resume');if(!o.auth||canonical(o.auth)!==canonical(guard?.auth)||o.auth.expected!=='logged-in-indicator'||!o.auth.selectors||typeof o.auth.selectors!=='object')throw Error('Workflow auth must match the guard and require logged-in indicator');if(o.persist!==true&&plan.preset!=='durable')throw Error('Cached workflow requires durable journal');return bounded(o);}
 function validateQueueStructure(q){const obj=x=>x&&typeof x==='object'&&!Array.isArray(x);const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);if(!obj(q)||!Array.isArray(q.items)||q.items.length>200||!obj(q.origins)||Object.keys(q.origins).length>200||!obj(q.records)||Object.keys(q.records).length>50000)throw Error('Corrupt queue state');for(const [k,v] of Object.entries(q.origins)){if(origin(k)!==k||!obj(v)||!Number.isSafeInteger(v.nextAt)||v.nextAt<0||!Number.isSafeInteger(v.delayMs)||v.delayMs<0||v.delayMs>300000)throw Error('Corrupt origin pacing state');}for(const [k,v] of Object.entries(q.records))if(!hex(k)||!hex(v))throw Error('Corrupt record fingerprints');const seen=new Set();for(const x of q.items){if(!obj(x)||!id(x.queueId)||!id(x.id)||!hex(x.digest)||!obj(x.request)||hash(x.request)!==x.digest||x.request.id!==x.id||canonical(x.adapter)!==canonical(x.request.adapter)||!['pending','dispatched','completed','partial','unknown','blocked','abandoned'].includes(x.state))throw Error('Corrupt queue item');adapterCheck(x.adapter,{stored:true});if(x.request.shareRecords!==undefined&&typeof x.request.shareRecords!=='boolean')throw Error('Corrupt record-sharing setting');if(x.request.url!==undefined){if(typeof x.request.url!=='string'||x.request.url.length>4096||origin(x.request.url)!==x.adapter.sourceOrigin||new URL(x.request.url).hash||x.request.acknowledgeNavigation!==true||!['normal','strict'].includes(x.request.navigationMode??'normal'))throw Error('Corrupt navigation request');}else if(x.request.acknowledgeNavigation!==undefined||x.request.navigationMode!==undefined)throw Error('Corrupt navigation options');if(x.url!==x.request.url||x.acknowledgeNavigation!==x.request.acknowledgeNavigation||(x.navigationMode??'normal')!==(x.request.navigationMode??'normal')||x.shareRecords!==(x.request.shareRecords??false))throw Error('Queue request mismatch');const key=x.queueId+':'+x.id;if(seen.has(key))throw Error('Duplicate queue item');seen.add(key);if(x.dispatchedAt!==undefined&&(!Number.isSafeInteger(x.dispatchedAt)||x.dispatchedAt<0))throw Error('Corrupt dispatch time');if(x.state==='completed'&&(!Array.isArray(x.result)||x.result.length>500||!Number.isSafeInteger(x.duplicates)||x.duplicates<0||x.duplicates>500))throw Error('Corrupt completed result');if(x.reason!==undefined&&(typeof x.reason!=='string'||x.reason.length>128))throw Error('Corrupt reason');if(x.reconciliation!==undefined&&(!obj(x.reconciliation)||!['retry-read','abandon'].includes(x.reconciliation.outcome)||typeof x.reconciliation.evidence!=='string'||!x.reconciliation.evidence.trim()||x.reconciliation.evidence.length>1000||typeof x.reconciliation.at!=='string'||!Number.isFinite(Date.parse(x.reconciliation.at))))throw Error('Corrupt reconciliation');if(x.reconciliation?.prior!==undefined&&!obj(x.reconciliation.prior))throw Error('Corrupt prior attempt');if(x.navigation!==undefined&&(!obj(x.navigation)||typeof x.navigation.url!=='string'||x.navigation.url.length>4096||(x.navigation.document!==undefined&&(typeof x.navigation.document!=='string'||!x.navigation.document||x.navigation.document.length>128))||!['normal','strict'].includes(x.navigation.mode)||(x.navigation.status!==null&&(!Number.isInteger(x.navigation.status)||x.navigation.status<100||x.navigation.status>599))||(x.navigation.redirectCount!==null&&(!Number.isSafeInteger(x.navigation.redirectCount)||x.navigation.redirectCount<0||x.navigation.redirectCount>100))||![true,false,null].includes(x.navigation.serviceWorker)||x.navigation.cache!=='not-observed'||(x.navigation.redirectOrigins!==undefined&&(!Array.isArray(x.navigation.redirectOrigins)||x.navigation.redirectOrigins.length>101||x.navigation.redirectOrigins.some(a=>typeof a!=='string'||a.length>2048)))))throw Error('Corrupt navigation receipt');}return q;}
 async function navigateQueue(client,tabId,item){
@@ -192,19 +196,39 @@ export const workflow061Methods={
    if(!row||typeof row!=='object'||Array.isArray(row)){issues.push('invalid-row');continue;}
    for(const [k,t] of Object.entries(adapter.fields))if(typeof row[k]!==t)issues.push('field:'+k);
    const key=row[adapter.recordKey];
-   if(key==null||seen.has(String(key)))issues.push('duplicate-or-missing-record-key');
+   if(!usableRecordKey(key)){issues.push('unstable-record-key');continue;}
+    if(seen.has(String(key)))issues.push('duplicate-or-missing-record-key');
    seen.add(String(key));
   }
   return {kind:'site-adapter061',id:adapter.id,revision:adapter.revision,state:issues.length?'drift':'verified-sample',issues:[...new Set(issues)],result:r,coverage:'Current bounded page only; pagination is explicit and not automatically followed.'};
  },
- async saveValidatedPlan(tabId,{plan,checkpointDirectory,guard:guards,workflowOptions}){const state=await inspectBatch(checkpointDirectory),compiled=compileBatchPlan(plan);await verifiedCheckpoint(state,compiled,checkpointDirectory);if(plan.steps.some(s=>s.kind==='action'&&!s.postcondition))throw Error('Every action requires a postcondition');const options=workflowOptionsCheck(workflowOptions,guards,plan);const pre=await this.batchPreflight(tabId,{...options,runId:'cache-validation',plan});if(pre.digest!==compiled.digest)throw Error('Workflow options do not match recorded source');const observed=await guard(this,tabId,guards);return {kind:'validated-plan061',version:1,plan:bounded(plan),guard:bounded(guards),workflowOptions:options,optionsDigest:hash(canonical(options)),observed,checkpointDigest:state.digest,createdAt:new Date().toISOString(),meaning:'Recipe cache, never cached replies; local checkpoint is caller evidence, not authenticated server proof.'};},
- async runValidatedPlan(tabId,{cache,runId}){
+ async saveValidatedPlan(tabId,{plan,checkpointDirectory,guard:guards,workflowOptions}){
+  const state=await inspectBatch(checkpointDirectory),compiled=compileBatchPlan(plan);
+  await verifiedCheckpoint(state,compiled,checkpointDirectory);
+  if(plan.steps.some(s=>s.kind==='action'&&!s.postcondition))throw Error('Every action requires a postcondition');
+  const options=workflowOptionsCheck(workflowOptions,guards,plan);
+  verifyGuardSpec(guards,options.auth);
+  if(!state.validation)throw fail('WORKFLOW_VALIDATION_MISSING','Capture validationGuard during the original run or use a portable template.');
+  const checkClaim=this.leases?originalClaimGuard083(this,tabId).check:()=>{};
+  const pre=await this.batchPreflight(tabId,{...options,validationGuard:guards,runId:'cache-validation',plan});
+  if(pre.digest!==compiled.digest)throw Error('Workflow options do not match recorded source');
+  checkClaim();
+  const observed=await guard(this,tabId,guards);
+  checkClaim();
+  requireValidation(state,guards,observed);
+  return {kind:'validated-plan061',version:1,plan:bounded(plan),guard:bounded(guards),workflowOptions:options,
+    optionsDigest:hash(canonical(options)),observed,validation:state.validation,checkpointDigest:state.digest,
+    createdAt:new Date().toISOString(),meaning:'Local evidence at the recorded checks. A recipe cannot authenticate the server or prove continuous identity.'};
+ },
+  async runValidatedPlan(tabId,{cache,runId}){
   if(cache?.kind!=='validated-plan061'||cache.version!==1||!id(runId))throw Error('Invalid cache or runId');
   const compiled=compileBatchPlan(cache.plan);
   if(compiled.digest!==cache.checkpointDigest)throw Error('Cache plan changed');
   const guards=bounded(cache.guard), observed=bounded(cache.observed??null);
   const options=workflowOptionsCheck(cache.workflowOptions,guards,compiled.plan);
   if(hash(canonical(options))!==cache.optionsDigest)throw Error('Cached workflow options changed');
+  verifyGuardSpec(guards,options.auth);
+  requireValidation({validation:cache.validation,runId:cache.validation?.runId,digest:compiled.digest},guards,observed);
   const checkClaim=this.leases?originalClaimGuard083(this,tabId).check:()=>{};
   const checkValidatedPlan=async({afterAction=false}={})=>{
    checkClaim();
@@ -212,11 +236,10 @@ export const workflow061Methods={
    checkClaim();
    // A planned action may change the original row or initial predicate. The
    // original document, account and unique record key must still agree.
-   if(actual.source!==observed?.source||actual.auth!==observed?.auth||(!afterAction&&canonical(actual)!==canonical(observed)))
-    throw fail('WORKFLOW_CACHE_STALE','Source, authentication, record or precondition changed');
+   sameGuard(actual,observed,{afterAction});
   };
   await checkValidatedPlan();
-  return this.runWorkflow(tabId,{...options,runId,plan:compiled.plan,resume:false},{checkValidatedPlan});
+  return this.runWorkflow(tabId,{...options,validationGuard:guards,runId,plan:compiled.plan,resume:false},{checkValidatedPlan});
  },
  async processAcquisitionQueue(tabId,{directory,queueId,items=[],limit=1,minIntervalMs=1000},{onlySubmittedItem=false}={}){
   if(!id(queueId)||typeof directory!=='string'||!Array.isArray(items)||items.length>200||
@@ -301,23 +324,29 @@ export const workflow061Methods={
       checkClaim=navigation.checkClaim;
      }
      const result=await this.runSiteAdapter(tabId,{adapter:item.adapter},{expectedSource,checkClaim});
-     if(result.state!=='verified-sample'){
+     const keyOnly=result.issues?.length===1&&result.issues[0]==='unstable-record-key';
+     if(result.state!=='verified-sample'&&!keyOnly){
       item.state='partial';
       item.diagnostic=queueIssues(result.issues);
      }else{
       const rows=rowsFrom(result.result).rows;
       if(rows.length>500||rows.some(row=>Buffer.byteLength(JSON.stringify([row]))>queuePageBytes))
        throw fail('QUEUE_RESULT_PAGE_BUDGET','A queue result cannot be represented within the result page bounds');
+      const provisional=keyOnly||rows.some(r=>!usableRecordKey(r?.[item.adapter.recordKey]));
       const index=q.records;
       const unique=[],updates={};
       for(const row of rows){
+       // A provisional page never reads or advances the shared record index.
+       if(provisional){unique.push(row);continue;}
        const key=queueRecordKey(item,row);
        const value=hash(row);
        if(index[key]!==value){updates[key]=value;unique.push(row);}
       }
       if(Object.keys(index).length+Object.keys(updates).filter(k=>!Object.hasOwn(index,k)).length>50000)
        throw fail('QUEUE_RECORD_CAPACITY','Record fingerprint capacity exceeded');
-      const completed={...item,state:'completed',recordBinding:queueRecordBinding,result:unique,duplicates:rows.length-unique.length};
+      const completed={...item,result:unique,duplicates:rows.length-unique.length,...(provisional?
+        {state:'partial',provisional:true,diagnostic:['unstable-record-key'],reason:'unstable-record-key'}:
+        {state:'completed',recordBinding:queueRecordBinding})};
       const records={...index,...updates};
       // Check the entire reader contract before committing either rows or fingerprint updates.
       try{serializeState({...q,items:q.items.map(x=>x===item?completed:x),recordBinding:queueRecordBinding,recordIndexVersion,records});}
@@ -356,6 +385,7 @@ export const workflow061Methods={
     }
     await save(file,q);
     output.push({id:item.id,state:item.state,rows:item.result??[],issues:item.diagnostic??[],
+     ...(item.provisional?{provisional:true}:{}),
      ...(item.recordBinding?{recordBinding:item.recordBinding}:{}),
      ...(item.reason?{reason:item.reason,...originBackoff(p)}:{}),...(item.navigation?{navigation:item.navigation}:{})});
    }
@@ -368,8 +398,62 @@ export const workflow061Methods={
 };
 
 // Export templates contain no recorded argument, condition, URL, value or evidence text.
-export async function exportWorkflow061({plan,checkpointDirectory}){const c=compileBatchPlan(plan),s=await inspectBatch(checkpointDirectory);await verifiedCheckpoint(s,c,checkpointDirectory);if(plan.steps.some(x=>x.kind==='action'&&!x.postcondition))throw Error('Action postconditions required');const slots={};let n=0;const slot=(v,label)=>{const name='value'+(++n);slots[name]={label,type:valueType(v)};return {$placeholder:name};};const template=bounded(plan);template.source=slot(plan.source,'Current source from batchPreflight');for(const step of template.steps)for(const k of ['args','precondition','postcondition'])if(step[k]!==undefined)step[k]=slot(step[k],step.id+'.'+k);return {kind:'workflow-export061',version:1,template,slots,sourceDigest:c.digest,prerequisites:['Claim the intended source and authenticate separately','Supply reviewed placeholders including source and postconditions','Use a new run ID; a successful old run does not prove this run will pass'],evidence:'Original checkpoint was verified locally; path and contents omitted',redaction:'All argument objects, conditions and source are placeholders; inspect step IDs and method names before sharing.'};}
-export function bindWorkflow061({recipe,values}){if(recipe?.kind!=='workflow-export061'||recipe.version!==1||!recipe.template||!recipe.slots||!values||typeof values!=='object')throw Error('Invalid export or values');const names=Object.keys(recipe.slots);if(names.some(n=>!Object.hasOwn(values,n))||Object.keys(values).some(n=>!names.includes(n)))throw Error('Exact placeholder values required');function replace(x){if(x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===1&&typeof x.$placeholder==='string'){const v=values[x.$placeholder];if(!Object.hasOwn(recipe.slots,x.$placeholder)||valueType(v)!==recipe.slots[x.$placeholder].type||(typeof v==='number'&&!Number.isFinite(v)))throw Error('Invalid placeholder');return bounded(v);}if(Array.isArray(x))return x.map(replace);if(x&&typeof x==='object')return Object.fromEntries(Object.entries(x).map(([k,v])=>[k,replace(v)]));return x;}return compileBatchPlan(replace(recipe.template));}
+function portablePlan(plan){
+ const slots={};let n=0;
+ const slot=(v,label)=>{const name='value'+(++n);slots[name]={label,type:valueType(v)};return {$placeholder:name};};
+ const template=bounded(plan);
+ template.source=slot(plan.source,'Current source from batchPreflight');
+ for(const step of template.steps)
+  for(const key of ['args','precondition','postcondition'])
+   if(step[key]!==undefined)step[key]=slot(step[key],step.id+'.'+key);
+ return {template,slots};
+}
+export async function exportWorkflow061({plan,checkpointDirectory,expectations}){
+ const compiled=compileBatchPlan(plan),state=await inspectBatch(checkpointDirectory);
+ if(compiled.plan.steps.some(x=>x.kind==='action'&&!x.postcondition))throw Error('Action postconditions required');
+ const fields=expectationFields(compiled.plan,expectations);
+ const values=await verifiedCheckpoint(state,compiled,checkpointDirectory,fields.map(x=>x.stepId));
+ return {kind:'workflow-export061',version:2,...portablePlan(compiled.plan),sourceDigest:compiled.digest,
+   test:evidenceFor(state,values,fields),
+   prerequisites:['Claim the intended source and authenticate separately','Supply reviewed placeholders including source and postconditions',
+    'Use a new run ID. Compare against the original local checkpoint.'],
+   evidence:'The reference binds local results and selected paths. No directory, raw result or expected literal is exported.',
+   redaction:'Inspect step IDs, field paths and method names before sharing. All argument objects, conditions and source are placeholders.'};
+}
+export function bindWorkflow061({recipe,values,approveChangedValues=false}){if(recipe?.kind!=='workflow-export061'||![1,2].includes(recipe.version)||!recipe.template||!recipe.slots||!values||typeof values!=='object')throw Error('Invalid export or values');const names=Object.keys(recipe.slots);if(names.some(n=>!Object.hasOwn(values,n))||Object.keys(values).some(n=>!names.includes(n)))throw Error('Exact placeholder values required');function replace(x){if(x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===1&&typeof x.$placeholder==='string'){const v=values[x.$placeholder];if(!Object.hasOwn(recipe.slots,x.$placeholder)||valueType(v)!==recipe.slots[x.$placeholder].type||(typeof v==='number'&&!Number.isFinite(v)))throw Error('Invalid placeholder');return bounded(v);}if(Array.isArray(x))return x.map(replace);if(x&&typeof x==='object')return Object.fromEntries(Object.entries(x).map(([k,v])=>[k,replace(v)]));return x;}const compiled=compileBatchPlan(replace(recipe.template));
+ const changed=compiled.digest!==recipe.sourceDigest;
+ if(changed&&approveChangedValues!==true)
+  throw fail('WORKFLOW_VALUES_REVIEW_REQUIRED','Review changed placeholders before binding and set approveChangedValues only after approval.');
+ const expectations=recipe.version===2&&recipe.test?.mode==='compare-local-results'&&Array.isArray(recipe.test.expectations)
+  ?recipe.test.expectations.length:0;
+ return {...compiled,review:{changed:recipe.sourceDigest?changed:null,expectations,
+  state:'not-run',next:expectations?'Compare an independent completed run with compareWorkflow061':'No result expectation. This is a template only.'}};
+}
+
+export async function compareWorkflow061({recipe,baselinePlan,baselineDirectory,currentPlan,currentDirectory,approveChangedValues=false}){
+ if(recipe?.version!==2||recipe.kind!=='workflow-export061'||recipe.test?.mode!=='compare-local-results')
+   throw fail('WORKFLOW_EXPECTATIONS_REQUIRED','Export a test with explicit result paths or readPage text.');
+ const a=compileBatchPlan(baselinePlan),b=compileBatchPlan(currentPlan);
+ const fields=expectationFields(a.plan,recipe.test.expectations);
+ const ids=fields.map(f=>f.stepId);
+ const expected=canonical({template:recipe.template,slots:recipe.slots});
+ if(a.digest!==recipe.sourceDigest||canonical(portablePlan(a.plan))!==expected||canonical(portablePlan(b.plan))!==expected)
+   throw fail('WORKFLOW_TEST_PLAN_MISMATCH','Use the source plan and an equivalent bound plan.');
+ if(a.digest!==b.digest&&approveChangedValues!==true)
+   throw fail('WORKFLOW_VALUES_REVIEW_REQUIRED','Review changed placeholders before comparing.');
+ const original=await inspectBatch(baselineDirectory),current=await inspectBatch(currentDirectory);
+ if(original.runId===current.runId)
+   throw fail('WORKFLOW_RERUN_REQUIRED','Use an independent run. Copying a journal is not a replay.');
+ const first=await verifiedCheckpoint(original,a,baselineDirectory,ids);
+ const baseline=evidenceFor(original,first,fields);
+ if(canonical(baseline)!==canonical(recipe.test))throw fail('WORKFLOW_TEST_SOURCE_MISMATCH','Different original test evidence.');
+ const second=await verifiedCheckpoint(current,b,currentDirectory,ids);
+ const checks=compareFields(fields,first,second);
+ const partial=[original,current].some(s=>s.steps.some(x=>ids.includes(x.id)&&x.resultCompleteness?.state==='partial-accepted'));
+ return {kind:'workflow-comparison061',baseline:baseline.sourceRef,current:workflowSourceRef(current,baseline.expectations),
+  state:checks.some(c=>c.comparison==='different')?'different':partial||checks.some(c=>c.comparison==='missing')?'unverified':'matched',
+  changedValues:a.digest!==b.digest,partial,checks,limits:'Only selected values in local evidence. No dispatch or server attestation.'};
+}
 export async function resolveQueue061({directory,queueId,itemId,outcome,evidence,retryAfterResolution}){
  if(!id(queueId)||!id(itemId)||!['retry-read','abandon'].includes(outcome)||typeof evidence!=='string'||!evidence.trim()||evidence.length>1000||
     retryAfterResolution!==undefined&&retryAfterResolution!=='use-backoff')
@@ -399,7 +483,7 @@ export async function resolveQueue061({directory,queueId,itemId,outcome,evidence
   }
   const prior={state:item.state,...(item.dispatchedAt!==undefined?{dispatchedAt:item.dispatchedAt}:{}),
    ...(item.reason?{reason:item.reason}:{}),...(navigation?{navigation}:{}),...(item.retryAfter?{retryAfter:item.retryAfter}:{})};
-  for(const key of ['reason','diagnostic','navigation','dispatchedAt','result','duplicates','retryAfter'])delete item[key];
+  for(const key of ['reason','diagnostic','navigation','dispatchedAt','result','provisional','duplicates','retryAfter'])delete item[key];
   item.state=outcome==='retry-read'?'pending':'abandoned';
   item.reconciliation={outcome,evidence,at:new Date().toISOString(),prior,...(retryAfterResolution?{retryAfterResolution}:{})};
   await save(file,upgradeQueue(q));
@@ -408,9 +492,12 @@ export async function resolveQueue061({directory,queueId,itemId,outcome,evidence
 }
 const obj={type:'object'};
 export const workflow061Schemas={runSiteAdapter:{type:'object',properties:{adapter:obj},required:['adapter'],additionalProperties:false},saveValidatedPlan:{type:'object',properties:{plan:obj,checkpointDirectory:{type:'string'},guard:obj,workflowOptions:obj},required:['plan','checkpointDirectory','guard','workflowOptions'],additionalProperties:false},runValidatedPlan:{type:'object',properties:{cache:obj,runId:{type:'string'}},required:['cache','runId'],additionalProperties:false},processAcquisitionQueue:{type:'object',properties:{directory:{type:'string'},queueId:{type:'string'},items:{type:'array',items:{type:'object',properties:{id:{type:'string'},adapter:obj,url:{type:'string'},acknowledgeNavigation:{type:'boolean'},navigationMode:{enum:['normal','strict']},shareRecords:{type:'boolean'}},required:['id','adapter'],additionalProperties:false},maxItems:200},limit:{type:'integer',minimum:1,maximum:20},minIntervalMs:{type:'integer',minimum:0,maximum:300000}},required:['directory','queueId'],additionalProperties:false}};
-export const workflow061OfflineSchemas={exportWorkflow061:{type:'object',properties:{plan:obj,checkpointDirectory:{type:'string'}},required:['plan','checkpointDirectory'],additionalProperties:false},bindWorkflow061:{type:'object',properties:{recipe:obj,values:obj},required:['recipe','values'],additionalProperties:false},resolveQueue061:{type:'object',properties:{directory:{type:'string'},queueId:{type:'string'},itemId:{type:'string'},outcome:{enum:['retry-read','abandon']},evidence:{type:'string'},retryAfterResolution:{enum:['use-backoff']}},required:['directory','queueId','itemId','outcome','evidence'],additionalProperties:false}};
-export const workflow061OfflineDispatch={exportWorkflow061,bindWorkflow061,resolveQueue061};
-export async function readQueue061({directory,queueId,itemId,offset=0,limit=50}){if(!id(queueId)||!id(itemId)||!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>100)throw Error('Invalid result cursor');return locked(directory,async()=>{const q=validateQueue(await readBoundedJSON(path.join(directory,'acquisition-coordination061.json'),stateBudget)),item=q.items.find(x=>x.queueId===queueId&&x.id===itemId);if(!item)throw Error('Unknown queue item');const adapterIssue=queueAdapterIssue(item);if(item.state!=='completed')return {id:itemId,state:item.state,rows:[],nextOffset:null,...adapterIssue,...(item.reason?{reason:item.reason}:{}),...(item.diagnostic?{issues:queueIssues(item.diagnostic)}:{}),...(item.navigation?{navigation:item.navigation}:{}),...(item.retryAfter?{retryAfter:item.retryAfter}:{})};const rows=[];for(const row of item.result.slice(offset,offset+limit)){if(Buffer.byteLength(JSON.stringify([...rows,row]))>queuePageBytes){if(!rows.length)return {id:itemId,state:'partial',reason:'QUEUE_RESULT_PAGE_BUDGET',rows:[],omittedOffset:offset,nextOffset:offset+1<item.result.length?offset+1:null};break;}rows.push(row);}const next=offset+rows.length;return {id:itemId,state:item.state,rows,nextOffset:next<item.result.length?next:null,total:item.result.length,duplicates:item.duplicates,recordBinding:item.recordBinding??'historical-unverified',...adapterIssue,...(item.navigation?{navigation:item.navigation}:{})};});}
+export const workflow061OfflineSchemas={exportWorkflow061:{type:'object',properties:{plan:obj,checkpointDirectory:{type:'string'},expectations:expectationSchema},required:['plan','checkpointDirectory'],additionalProperties:false},bindWorkflow061:{type:'object',properties:{recipe:obj,values:obj,approveChangedValues:{type:'boolean'}},required:['recipe','values'],additionalProperties:false},resolveQueue061:{type:'object',properties:{directory:{type:'string'},queueId:{type:'string'},itemId:{type:'string'},outcome:{enum:['retry-read','abandon']},evidence:{type:'string'},retryAfterResolution:{enum:['use-backoff']}},required:['directory','queueId','itemId','outcome','evidence'],additionalProperties:false}};
+workflow061OfflineSchemas.compareWorkflow061={type:'object',additionalProperties:false,
+ properties:{recipe:obj,baselinePlan:obj,baselineDirectory:{type:'string'},currentPlan:obj,currentDirectory:{type:'string'},approveChangedValues:{type:'boolean'}},
+ required:['recipe','baselinePlan','baselineDirectory','currentPlan','currentDirectory']};
+export const workflow061OfflineDispatch={exportWorkflow061,bindWorkflow061,compareWorkflow061,resolveQueue061};
+export async function readQueue061({directory,queueId,itemId,offset=0,limit=50}){if(!id(queueId)||!id(itemId)||!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>100)throw Error('Invalid result cursor');return locked(directory,async()=>{const q=validateQueue(await readBoundedJSON(path.join(directory,'acquisition-coordination061.json'),stateBudget)),item=q.items.find(x=>x.queueId===queueId&&x.id===itemId);if(!item)throw Error('Unknown queue item');const adapterIssue=queueAdapterIssue(item);if(item.state!=='completed'&&!item.provisional)return {id:itemId,state:item.state,rows:[],nextOffset:null,...adapterIssue,...(item.reason?{reason:item.reason}:{}),...(item.diagnostic?{issues:queueIssues(item.diagnostic)}:{}),...(item.navigation?{navigation:item.navigation}:{}),...(item.retryAfter?{retryAfter:item.retryAfter}:{})};const rows=[];for(const row of item.result.slice(offset,offset+limit)){if(Buffer.byteLength(JSON.stringify([...rows,row]))>queuePageBytes){if(!rows.length)return {id:itemId,state:'partial',reason:'QUEUE_RESULT_PAGE_BUDGET',rows:[],omittedOffset:offset,nextOffset:offset+1<item.result.length?offset+1:null};break;}rows.push(row);}const next=offset+rows.length;return {id:itemId,state:item.state,rows,nextOffset:next<item.result.length?next:null,total:item.result.length,duplicates:item.duplicates,...(item.provisional?{provisional:true,reason:'unstable-record-key',issues:['unstable-record-key']}:{recordBinding:item.recordBinding??'historical-unverified'}),...adapterIssue,...(item.navigation?{navigation:item.navigation}:{})};});}
 workflow061OfflineSchemas.readQueue061={type:'object',properties:{directory:{type:'string'},queueId:{type:'string'},itemId:{type:'string'},offset:{type:'integer',minimum:0},limit:{type:'integer',minimum:1,maximum:100}},required:['directory','queueId','itemId'],additionalProperties:false};
 workflow061OfflineDispatch.readQueue061=readQueue061;
 

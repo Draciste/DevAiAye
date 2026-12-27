@@ -319,7 +319,7 @@ explicit. Current receipts: SCOPE022_VERIFICATION.json. No automatic hooks.
 
 ## Prior audit repairs and diagnostics
 
-See AUDIT021_REPAIRS.md for F01-F10 and docs/DIAGNOSTICS_AND_DISCOVERY.md for
+The historical F01–F10 review is local project material. See [diagnostic steps](DIAGNOSTICS_AND_DISCOVERY.md) for
 AI-invoked environment/configuration/version checks, passive route discovery and
 filtered/drained network observation. No automatic diagnostic hooks were added.
 
@@ -350,7 +350,7 @@ recorded in COMMUNITY030_VERIFICATION.json (local archive material); previous pl
 
 ## DevAiAye 0.2.3 additions
 
-On-demand scoped DOM changes, optional target description, local JSON structure,
-source-bound trace explanations and optional PSL/cache/diagnostic timings:
-UBLOCK_INSPIRED_WORKFLOWS.md (local project material). Existing full routes
-and prior qualification remain; current acceptance: UBO023_VERIFICATION.json.
+See [scoped DOM observation](ACCESS_WORKFLOWS.md) for change tracking.
+Keep source-bound trace explanations separate from local JSON structure and
+optional domain, cache or timing diagnostics. The original uBlock-inspired
+workflow notes and UBO023_VERIFICATION.json are historical local material.

@@ -4,6 +4,11 @@ A maintained set of challenging websites and services for exploratory and
 regression testing. AnArcheolog assembled the initial list from field runs by
 AnArcheolog, Axiom, and Inquisitor and from sources used in regular work.
 
+Test links below lead to [fixture instructions](docs/REPOSITORY_CHECKS.md#battleground-fixtures).
+Use the matching source ZIP or checkout to run them. The npm package
+includes only smoke tests. In the guide reader, open `REPOSITORY_CHECKS.md`
+and look up the heading shown on the link.
+
 Choose scenarios that exercise the change. A short general pass can use
 Inyerface, delayed loading, nested frames, AG Grid, a canvas, IPR 3D, and one
 archive. For access diagnostics, compare a normal document, a client warning,
@@ -57,6 +62,29 @@ See [worked variants](#worked-variants) for concrete inputs, valid alternatives 
   and text split across nodes after 2,049 supplementary characters.
 - For a PDF viewer compare the original browser creation and any successor.
   Leave an unproven successor alone even when a title or URL matches.
+
+### Distinguish a reported result from a verified effect
+
+Use isolated documents, owned runs and local fixture data. Preserve the plan
+and original raw reply. Change one value without changing its label and count
+actual downstream calls. Repeat the control after restoring the input.
+
+| Trial | Change one condition | Required observation |
+| --- | --- | --- |
+| [Workflow recovery](docs/WORKFLOW061.md) | Remove a result or replace the step's transition evidence without changing the completion label. Also try a missing external file. | The dependent read stays blocked. Unrelated work runs. A restored matching result admits only the intended work. |
+| [Command receipt](docs/BATCH047_WORKFLOWS.md) | Keep the expected page state. Substitute another attempt's receipt before it is saved, omit a form field or exchange two confirmations. Then resume. | Exactly one dispatch, no dependent work or automatic repeat. Only the complete matching control may release the next step. |
+| Account before save | Switch the account or the record under the same ID before saving, then repeat after saving. | No cached call for the other object. An unguarded run can only provide a general template. |
+| [Virtual rows](docs/RICH040_WORKFLOWS.md) | Keep the row key. Change the text in the first frame after a scroll. Compare a stable row, a delayed tail, an offset without a matching event and a scripted event. | Count moves, native events and frame pairs separately. Accept the stable and completed delayed cases. A changed row or an unverified update prevents a stable export. |
+| [Portable templates](docs/WORKFLOW061.md) | Change the selector, omit the original digest or mark the recipe as a legacy export. | Require review for a changed or unverifiable plan. Only a test with selected fields and separate run evidence can establish a match. |
+| Result comparison | Read Approved, Rejected, Cancelled, then Approved under distinct run IDs. | All four reads succeed. Compare the selected field with the first. Only the last repetition matches. |
+| [Offer](docs/FIELD100.md) | Keep the price unchanged. Vary only a nested revision, busy flag, slotted refusal, membership condition or pickup time. | Count the dependent calls on first read and resume. Check the delivery-tomorrow control separately. |
+| [Stock context](docs/FIELD100.md) | Keep the quantity and price fixed. Compare an unrelated busy sibling, a visible denial, a row that exceeded its scan budget and the same row after recovery. | Capture each read and the actual dependent call. Distinguish a limit from a stock conflict in the first step, recheck and resume feedback. |
+| [Form state](docs/FIELD100.md) | Reuse the same row for A, then B, then A during dispatch, or show a denial through a generated list marker. | At most one action. No unqualified confirmation or automatic retry. |
+| Rich text | Keep two identical paragraphs. Move the caret to the other paragraph at the same local offset. | No text event at the wrong node. A fresh selection writes to the intended paragraph. |
+| [Delivery faults](docs/AI044_WORKFLOWS.md) | Run one fresh click per scenario. Compare normal, lost reply and duplicate delivery. | Observe request attempts and committed writes independently of button text. Require one, one and two commits respectively. |
+| [Lighthouse](docs/LIGHTHOUSE064.md) | Replay a capture and then acquire another with an equal measured value. | One vote per independent capture of the same step. Preserve missing provenance as uncertainty. |
+| [Reading PDFs](docs/ARTIFACT059.md) | Use two local files with the same page count and different sentences. Add a page without a text layer. | Compare actual text and file digest. The unread page cannot count as a successful read. |
+| [Conformance](docs/OPENCLI073.md) | Change JSON `1` to `1.00000000000000001` before parsing. Next, remove the sample. | Reject numeric information loss. An empty rule set does not establish a match. An explicit count of zero can be checked against an empty array. |
 
 ## Maintaining the list
 
@@ -623,8 +651,8 @@ Battleground fixture checks unnamed links and site-path postconditions against
 an unrelated origin and a similar, different item ID. In live replays, compare
 the exact same SKU, market, display currency and observed stock record before
 admitting dependent work.
-[Offer workflow](https://github.com/Draciste/DevAiAye/blob/v0.5.64/tests/offer-workflow.test.mjs)
-[Browser fixture](https://github.com/Draciste/DevAiAye/blob/v0.5.64/tests/battleground096.test.mjs)
+[Offer workflow](docs/REPOSITORY_CHECKS.md#offer-workflow)
+[Browser fixture](docs/REPOSITORY_CHECKS.md#browser-fixture)
 
 - **Rohlík rendered price fragments.** A banana card painted approximately
   3.77 CZK, struck 7.58 CZK and separately labelled 19.90 CZK/kg. The grouped
@@ -1287,14 +1315,18 @@ stand-in for a clock, browser event or native API, including in disposable runs.
   `$96` plus explicitly marked cents `49`, the genuine whole amount
   `$9649`, and `$96` followed by an unlabelled superscript footnote
   `49`. A heuristic fragment alone cannot qualify an offer.
-  [Product-offer fixtures](https://github.com/Draciste/DevAiAye/blob/v0.5.64/tests/product-offer.test.mjs)
+  Advance the page clock during each part of a split price. A timed-out
+  120 plus a superscript 00 must never yield a 12000 candidate. Check
+  the limit stage, then allow the complete read and compare 120.00.
+  [Price and availability controls](docs/REPOSITORY_CHECKS.md#price-and-availability-controls)
+  [Product-offer fixtures](docs/REPOSITORY_CHECKS.md#product-offer-fixtures)
 - **One offer across successive reads.** Change a selected price field
   between native ARIA reads while keeping the URL and SKU fixed. Require
   `source-changed` with the combined fields withheld. Use an unchanged
   card as the positive control. In a saved workflow, a failed offer
   verification must leave a dependent step skipped.
-  [Product-offer fixtures](https://github.com/Draciste/DevAiAye/blob/v0.5.64/tests/product-offer.test.mjs)
-  [Workflow fixtures](https://github.com/Draciste/DevAiAye/blob/v0.5.64/tests/workflow-recovery0514.test.mjs)
+  [Product-offer fixtures](docs/REPOSITORY_CHECKS.md#product-offer-fixtures)
+  [Workflow fixtures](docs/REPOSITORY_CHECKS.md#workflow-fixtures)
 - **Price conditions that change comparability.** Hold amount, currency and
   offer identity fixed. Compare one-time amounts with day, night, hour, and
   person rates, conflicting local VAT notation, two conflicting quantity
@@ -1316,7 +1348,7 @@ stand-in for a clock, browser event or native API, including in disposable runs.
 - **An apparent success page can be an interstitial.** Compare an HTTP 200
   with a live verification heading or provider denial and an article quoting
   those same words. Verify that only the first two are reported as candidates.
-  [Renderer regressions](https://github.com/Draciste/DevAiAye/blob/v0.5.64/tests/audit-0542.test.mjs)
+  [Renderer regressions](docs/REPOSITORY_CHECKS.md#renderer-regressions)
 
 ## Repeatable contrasts for offer and status evidence
 
@@ -1687,7 +1719,7 @@ their original scope. A fixture result covers only the specific contrast
 it exercised.
 
 - For Q08a and Q08b verify the first recipient after listing tabs. Pair the
-  [provider tests](https://github.com/Draciste/DevAiAye/blob/v0.5.64/tests/reviewer-outcomes.test.mjs)
+  [provider tests](docs/REPOSITORY_CHECKS.md#provider-tests)
   with the native companion cases for PDF and discarded tabs.
 - For Q15a and Q16a try [seller and selection references](docs/FIELD100.md#repeated-selections-and-stock-ownership).
   Repeat with a missing marker, a late first result and a legitimate unchanged price.
@@ -1786,6 +1818,14 @@ The public runs linked in Q02 provide larger examples of incomplete coverage.
 Use a disposable session for these checks. Record the observed scope, time,
 browser build, first decision and effect of the next step separately.
 
+For an extension Page, use [W3C automatic tabs](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/examples/tabs-automatic/).
+Check `readiness073` on your own Page. Confirm the Page claim even when
+native `tabs.get` is unavailable. Read the visible panel, select another
+panel, then return to the first. Compare three separate saved workflows
+in the same document. Expect a difference and then a match. Presenting
+the initial run as its own replay must fail. Close only the test Page
+and report native tab closure separately.
+
 | Surface | Fault to reproduce | Counterexample and decisive check |
 | --- | --- | --- |
 | [UK legislation](https://www.legislation.gov.uk/ukpga/2018/12/contents) | Lose the provider Page during a controlled handoff after pairing a new tab. | Compare the paired native ID with a normal close and a replacement. Distinguish skipped dispatch, actual absence and an unrelated tab at the same URL. |
@@ -1796,5 +1836,7 @@ browser build, first decision and effect of the next step separately.
 | Two branches | Put four units in each store and move pickup to the other row before resuming. | Move it back. Count the dependent calls. Repeat with a conflicting icon name and an issuer key containing a superscript. |
 | Paint and acknowledgment | Keep the status in the DOM but expose only padding through a clip path. | Compare a visible status with a complete clip, a displaced ellipse and a negative status. Independently check rendered pixels and action receipts. |
 | Transfer and replay | Reverse conflicting starts for one GUID across serialized batches. | Try two distinct GUIDs, zero unknown length and inconsistent or fractional counts. Independently verify the delivered file. |
+| Native offer readings | Keep the SKU, amount and DOM constant. Exhaust the field budget before or after a native snapshot, then on both reads of an adjacent membership condition. | Change the SKU itself. Compare a hidden label and a visible waiver. Check the phase and the next call for visible text, ARIA and split prices. |
+| Clean managed install | Start from an unpacked release with no source runtime. Try the inverse with the validator missing only from the candidate. | Require MCP validation from the candidate. Check the fresh launcher, interrupt staging with a changed guide, restore the previous release, then check both clients again. |
 | Maintenance | Terminate the refresh owner during a check and interrupt recovery after reserving a directory. | Compare a live competitor, passive restart, a stale receipt and a changed owner token. Require fresh product and dependency results. |
 | Reviewer scoring | Alternate pass, failure and pass. Remove reviewed pairs asymmetrically. | Compare first, final and uninterrupted results, shared errors and each denominator. Keep genuine failures in the report. |

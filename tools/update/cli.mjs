@@ -25,7 +25,8 @@ import { product } from './product.mjs';
 import { randomUUID } from 'node:crypto';
 import { copyFile, realpath } from 'node:fs/promises';
 import { at, diagnostic, fault } from './diagnostics.mjs';
-import { dependencies } from './inventory.mjs';
+import { dependencies, hostObservation, hostTimestamp, versionRelation, versionText } from './inventory.mjs';
+import { configuredDevtools, devtoolsHelp } from './devtools-package.mjs';
 const productTTL = day,
   dependencyTTL = 7 * day;
 const cacheFile = (c) => path.join(c.stateDir, 'cache.json');
@@ -44,8 +45,6 @@ export function needsRefresh(cache, now = Date.now()) {
 }
 const isRecord = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const sectionNames = ['release', 'dependencies'];
-const validCachedVersion = value => typeof value === 'string' &&
-  /^\d{1,8}(?:\.\d{1,8}){1,3}(?:(?:a|b|rc|\.post|\.dev)\d+)?$/.test(value);
 const validRelease = release => isRecord(release) && validVersion(release.version) &&
   release.tag === 'v' + release.version && Number.isSafeInteger(release.id) && release.id > 0 &&
   release.url === 'https://github.com/' + product.repo + '/releases/tag/' + release.tag &&
@@ -57,9 +56,53 @@ const mediaVersion = value => typeof value === 'string' &&
 const mediaRow = row => ['ffmpeg', 'ffprobe'].includes(row.name) && row.owner === 'release media toolchain';
 const mediaUpdate = row => mediaRow(row) && row.newer === true && mediaVersion(row.latest) &&
   mediaVersion(row.installedBuild) && row.latest !== row.installedBuild;
-const validDependency = row => isRecord(row) && typeof row.name === 'string' && row.name.length > 0 &&
-  (row.latest == null || validCachedVersion(row.latest) || mediaRow(row) && mediaVersion(row.latest)) &&
-  (row.host == null || isRecord(row.host) && (row.host.latest == null || validCachedVersion(row.host.latest)));
+const validDependency = row => isRecord(row) && typeof row.name === 'string' &&
+  row.name.trim().length > 0 && !/[\x00-\x1f\x7f]/.test(row.name) &&
+  (row.latest == null || versionText(row.latest) || mediaRow(row) && mediaVersion(row.latest));
+
+async function restoreObservations(section, issues, root) {
+  const prior=section.value;
+  const rows=prior.filter(validDependency);
+  if (rows.length!==prior.length) {
+    if (!rows.length) return false;
+    issues.add('dependencies');
+    section.at=0;
+  }
+  for(const row of rows) {
+    if (row.host!=null) {
+      const h=row.host;
+      if (!isRecord(h)) {
+        issues.add('dependencies');
+        section.at=0;
+        delete row.host;
+      } else {
+        const restored=hostObservation(h,h.observedAt);
+        row.host=restored;
+        if (typeof h.diagnostic==='string' && !/[\x00-\x1f\x7f]/.test(h.diagnostic))
+          restored.diagnostic=h.diagnostic.slice(0,200);
+      }
+    }
+    if (row.name==='chrome-devtools-mcp' && (row.binding || row.presence)) {
+      // A host can replace its entry between checks. Do not retain a notice
+      // for an unrelated direct copy while waiting for the background refresh.
+      const current=await configuredDevtools(process.env,root);
+      if (current ? (current.binding!==row.binding || current.source!==row.source ||
+          current.installed!==row.installed && Boolean(row.source)) :
+          ['codex-config','package-directory'].includes(row.binding)) {
+        for(const key of ['source','latest','newer','relativeToLatest','lastKnownAt',
+          'lastKnownLatest','upstreamObservedAt','diagnostic','availability']) delete row[key];
+        Object.assign(row,{installed:null, latest:null, binding:'unresolved',
+          presence:'host-managed / unknown', owner:'configured MCP host or npm installation',
+          availability:devtoolsHelp},current);
+        if (row.installed) delete row.availability;
+        row.diagnostic='DevTools MCP selection changed. Refresh dependencies.';
+        section.at=0;
+      }
+    }
+  }
+  section.value=rows;
+  return true;
+}
 
 export async function cacheOf(ctx) {
   try {
@@ -71,7 +114,7 @@ export async function cacheOf(ctx) {
         const row = cache[key];
         const damaged = !isRecord(row) || (!Object.hasOwn(row, 'value') && typeof row.error !== 'string') ||
           (Object.hasOwn(row, 'value') && (key === 'release' ? !validRelease(row.value)
-            : !Array.isArray(row.value) || !row.value.every(validDependency))) ||
+            : !Array.isArray(row.value) || !await restoreObservations(row,issues,ctx.root))) ||
           (key === 'dependencies' && Object.hasOwn(row, 'sources') && !isRecord(row.sources));
         if (damaged) {
           issues.add(key);
@@ -99,13 +142,7 @@ async function policy(ctx) {
   }
 }
 function newerCached(latest, installed) {
-  if (!validCachedVersion(latest) || !validCachedVersion(installed)) return false;
-  const toNumeric = value => /^\d+(?:\.\d+)+$/.test(value) ? value.split('.').map(Number) : null;
-  const a = toNumeric(latest), b = toNumeric(installed);
-  if (!a || !b) return false;
-  for (let i = 0; i < Math.max(a.length, b.length); i++)
-    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
-  return false;
+  return versionRelation(installed,latest).startsWith('older-');
 }
 async function workerStatus(ctx) {
   try { return await json(path.join(ctx.stateDir, 'last-worker-error.json'), null); }
@@ -278,14 +315,29 @@ export async function status(ctx, cache, loadedVersion = ctx.local, insideWriter
         ? 'This checkout follows its Git remote, branch and local changes. Use update install --to for a separate managed installation.'
         : 'Update this copy through its original installer, or use update install --to for an independent managed installation.'
   };
-  return Object.assign(result, await notificationStatus(ctx, offers(result), specified ?? latest, now));
+  return Object.assign(result, await notificationStatus(ctx, offers(result,now), specified ?? latest, now));
 }
 
-function offers(s) {
-  const dependencies = (s.dependencies ?? [])
-    .flatMap(row => (newerCached(row.latest, row.installed) || mediaUpdate(row)) ? [{kind:'dependency', name:row.name, version:row.latest}]
-      : newerCached(row.host?.latest, row.host?.installed) ? [{kind:'dependency', name:row.name, version:row.host.latest}] : [])
-    .sort((a,b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+function offers(s, now=Date.now()) {
+  const offers=new Map();
+  function add(row, origin, installed, version, timestamp) {
+    const key=JSON.stringify([row.name,version]);
+    const entry=offers.get(key) ?? {kind:'dependency',name:row.name,version,origins:[]};
+    const observed=Number.isSafeInteger(timestamp) && Math.abs(timestamp)<=8640000000000000;
+    entry.origins.push({channel:origin,installed,owner:origin==='host'?'host inventory':row.owner??null,
+      observedAt:observed?new Date(timestamp).toISOString():null,ageMs:observed?Math.max(0,now-timestamp):null});
+    offers.set(key,entry);
+  }
+  for (const row of s.dependencies ?? []) {
+    if (newerCached(row.latest,row.installed) || mediaUpdate(row))
+      add(row,'direct',mediaUpdate(row)?row.installedBuild:row.installed,row.latest,
+        row.upstreamObservedAt ?? s.dependenciesCheckedAt);
+    const h=row.host;
+    if (h?.present===true && newerCached(h.latest,h.installed) && hostTimestamp(h.observedAt,now)!==null)
+      add(row,'host',h.installed,h.latest,hostTimestamp(h.observedAt,now));
+  }
+  const dependencies = [...offers.values()].sort((a,b) => a.name < b.name ? -1 : a.name > b.name ? 1 :
+    a.version < b.version ? -1 : a.version > b.version ? 1 : 0);
   const current = s.active ?? s.installed;
   if (s.available !== 'identity-conflict' && validVersion(s.latest) && validVersion(current) &&
       compare(s.latest, current) > 0) dependencies.unshift(productOffer(s.latest));
@@ -318,7 +370,8 @@ export function announcement(s, rows = s.notifications?.filter(row => row.state 
   }
   if (rows.some(row => row.kind === 'product'))
     notes.push(product.name + ' ' + s.latest + ' is available (installed ' + (s.active ?? s.installed) + ').');
-  const changed = rows.filter(row => row.kind === 'dependency').map(row => row.name + ' ' + row.version);
+  const changed = rows.filter(row => row.kind === 'dependency').map(row => row.name + ' ' + row.version +
+    (row.origins?.some(o=>o.channel==='host') ? ' (' + row.origins.map(o=>o.channel).join(' + ') + ')' : ''));
   if (changed.length) notes.push('Newer dependency versions: ' + changed.join(', ') + '.');
   if (!notes.length) return null;
   if (rows.some(row => row.kind === 'product' || row.kind === 'dependency'))

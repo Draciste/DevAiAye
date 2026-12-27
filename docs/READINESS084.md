@@ -24,7 +24,7 @@ When CDP frame discovery is unavailable, try `frameSummary` with
 a dialog is absent. Browser permissions are separate from beforeunload.
 A provider Page closure does not establish native tab or group removal.
 
-Current merged improvements: MERGED086.md (local project material). Optional `detail:'compact'` retains the same acquired full original via `readObservation082`. Sensor observation intervals/phase costs and nonnegative effective budgets distinguish transport costs from idle expiry; source rechecks remain intact.
+Optional `detail:'compact'` retains the same acquired full original via `readObservation082`. Sensor observation intervals/phase costs and nonnegative effective budgets distinguish transport costs from idle expiry; source rechecks remain intact.
 
 
 `pageReadiness(tabId, options)` takes one bounded current assessment. It does not
@@ -114,6 +114,11 @@ confirmed local marker. If the requested content is missing, a second passive
 sample of the same claim can establish whether it has since appeared.
 `pageReadiness` accepts `pollMs` for compatibility. Use `observeContent` for
 waiting, polling or native events.
+
+The probe checks elapsed time again after inspecting the last element. If
+layout or a label read reaches the deadline, `assessment.coverage.truncated`
+is true and `assessmentScope.probeLimit` reports `budgetMs`. An earlier match
+can remain visible as evidence. It cannot certify readiness or an empty result.
 
 For an incomplete probe, inspect `assessment.coverage.reason`. When the probe
 exhausts its time or node allowance, a suggestion can raise that specific limit
@@ -395,9 +400,11 @@ matching title or visible heading. A `maintenance-candidate` needs
 corroborating signals. Either can occur on HTTP 200. Check the actual goal
 in the original document, respect access refusals and leave required human
 interaction to the user. An article quoting a prompt can be ordinary content.
-For recycled rows, supply `semanticAction.recordBinding`. A key change during
-the click invalidates confirmation even though the click can already have
-run. These checks are not atomic with the site's event handlers.
+For recycled rows, supply `semanticAction.recordBinding`. An observed key
+change or removal during the trial, click or immediate postcheck invalidates
+confirmation, even if the row is restored. The click may have run. Page
+observations cannot establish which business record a handler updated.
+Check a separate receipt for that record before considering a retry.
 
 A generated prefix, contradictory accessible label or clipped status can
 make a success unverified. `actOn.stabilityMs` requires a postcondition and

@@ -1,6 +1,6 @@
 # Temporal observations (0.4.43)
 
-Current integration: underlying truncated/partial data propagates to temporal status and workflow incompleteness. Explicit partial acceptance retains the original metadata and cannot accept recognized source/claim drift. Timing remains scheduled, not realtime. See MERGED086.md (local project material).
+Current integration: underlying truncated/partial data propagates to temporal status and workflow incompleteness. Explicit partial acceptance retains the original metadata and cannot accept recognized source/claim drift. Timing remains scheduled, not realtime. See [partial acceptance](BATCH047_WORKFLOWS.md).
 
 
 ## AI-selected timing

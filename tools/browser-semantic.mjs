@@ -7,6 +7,38 @@ import {randomUUID} from 'node:crypto';
 import {actionRecovery076} from './feedback076.mjs';
 import {runTargetRead} from './browser-read-failure.mjs';
 
+// Held by a JSHandle for one action. Child moves and transient key changes
+// are sticky even if the original DOM is restored before the postcheck.
+function watchRecordBinding(node,binding){
+ const row=Element.prototype.closest.call(node,binding.ancestor),route=location.href;
+ const matches=()=>node.isConnected&&node.ownerDocument===document&&location.href===route&&row!==null&&
+  Element.prototype.closest.call(node,binding.ancestor)===row&&
+  Element.prototype.getAttribute.call(row,binding.attribute)===binding.value;
+ if(!matches())return null;
+ const chain=new Set();
+ let changed=false,closed=false;
+ const inspect=records=>{
+  for(const record of records){
+   if(record.type==='attributes'&&record.oldValue!==binding.value)changed=true;
+   if(record.type==='childList')for(const removed of record.removedNodes)if(chain.has(removed))changed=true;
+  }
+ };
+ const observer=new MutationObserver(inspect);
+ observer.observe(row,{attributes:true,attributeFilter:[binding.attribute,binding.attribute.toLowerCase()],attributeOldValue:true});
+ for(let part=node;part;part=part.parentNode||part.host){
+  chain.add(part);
+  if(part.parentNode)observer.observe(part.parentNode,part.parentNode===row?
+    {childList:true,attributes:true,attributeFilter:[binding.attribute,binding.attribute.toLowerCase()],attributeOldValue:true}:{childList:true});
+ }
+ function close(){closed=true;observer.disconnect();clearTimeout(timer);}
+ const timer=setTimeout(close,binding.lifetime);
+ return {close,check(){
+  inspect(observer.takeRecords());
+  if(!matches())changed=true;
+  return !closed&&!changed;
+ }};
+}
+
 // Point-in-time evidence from the original element after a failed command.
 export function semanticActionSample(element) {
  if(!element.isConnected||element.ownerDocument!==document)return {reason:'detached-or-different-document'};
@@ -197,6 +229,7 @@ validateSemanticOptions065(arguments[1],semanticSchemas['semanticAction']);  if(
   const nonce=randomUUID();
   const code=`async target=>{const failure=(actionStarted,sample)=>({verified:false,semanticFailure:${scriptValue(nonce)},actionStarted,sample});
 const h=await target.evaluateHandle(reference=>{const r=globalThis.__devAiAyeSemantic010?.refs?.get(reference);if(!r||r.expires<=Date.now()||!Object.getOwnPropertyDescriptor(Node.prototype,'isConnected').get.call(r.el)||Object.getOwnPropertyDescriptor(Node.prototype,'ownerDocument').get.call(r.el)!==document)return null;return r.el;},${scriptValue(reference)});
+let watch;
 try{const el=h.asElement();if(!el)return failure(false,{reason:'stale-reference'});
 const valid=await el.evaluate((node,reference)=>{const r=globalThis.__devAiAyeSemantic010?.refs?.get(reference);return !!r&&r.el===node&&r.expires>Date.now()&&Object.getOwnPropertyDescriptor(Node.prototype,'isConnected').get.call(node)&&Object.getOwnPropertyDescriptor(Node.prototype,'ownerDocument').get.call(node)===document;},${scriptValue(reference)});
 if(!valid)return failure(false,{reason:'stale-reference'});
@@ -228,13 +261,11 @@ const enabled=()=>el.evaluate(node=>{
 if(${kind!=='scroll'}&&!await enabled())return failure(false,{reason:'disabled-or-inert'});
 let current;
 if(binding){
- current=()=>el.evaluate((node,b)=>{
-  try{
-   const row=Element.prototype.closest.call(node,b.ancestor);
-   return node.isConnected&&row!==null&&Element.prototype.getAttribute.call(row,b.attribute)===b.value;
-  }catch{return false;}
- },binding).catch(()=>false);
- if(!await current())return failure(false,{reason:'record-binding-mismatch'});
+ try{
+ watch=await el.evaluateHandle(${watchRecordBinding.toString()},{...binding,lifetime:actionTimeout+5000});
+}catch{return failure(false,{reason:'record-binding-mismatch'});}
+current=()=>watch.evaluate(guard=>guard?.check()===true).catch(()=>false);
+if(!await current())return failure(false,{reason:'record-binding-mismatch'});
  try{await el.click({trial:true,timeout:${timeoutMs}});}catch{
   return failure(false,{reason:'record-binding-trial-unconfirmed'});
  }
@@ -267,10 +298,17 @@ if(binding&&!await current())return failure(true,{reason:'record-binding-changed
 ${kind==='fill'?`const mismatch=await el.evaluate(${checkFieldValue.toString()},${scriptValue({value,after:true})}).catch(()=>'field-detached');if(mismatch)return failure(true,{reason:mismatch});`:''}
 ${kind==='check'?`if(!await el.isChecked().catch(()=>false))return failure(true,{reason:'field-value-mismatch'});`:''}
 const after=change?await statusMatches('after'):null;
+if(binding&&change&&!await current())return failure(true,{reason:'record-binding-changed'});
 return {${selection?'selection,':''}verified:true,dispatch:'completed',
  applicationPostcondition:!change?'not-checked':after===true?'text-transition-observed':after===false?'text-transition-not-observed':'unverified',
- ...(change?{postconditionScope:'Immediate DOM text only. No causal or server effect established. Reconcile before any retry.'}:{}),target:'retained semantic element',targetIntegrity:{registry:'page-main-world',originalNodeBinding:'unverified',businessRecordBinding:'unverified',...(expected?{controlPrecondition:'unique-role-and-name',atomicWithDispatch:false}:{}),...(binding?{recordPostcondition:'same-key-observed',recordPrecondition:'matched-after-actionability-trial',atomicWithDispatch:false}:{})},coverage:'Current page-maintained reference, document membership and Playwright actionability'};
-}finally{await h.dispose().catch(()=>{});}}`;
+ ...(change?{postconditionScope:'Immediate DOM text only. No causal or server effect established. Reconcile before any retry.'}:{}),target:'retained semantic element',targetIntegrity:{registry:'page-main-world',originalNodeBinding:'unverified',businessRecordBinding:'unverified',...(expected?{controlPrecondition:'unique-role-and-name',atomicWithDispatch:false}:{}),...(binding?{recordPostcondition:'same-key-observed',recordMutationCheck:'no-change-detected-through-postcheck',recordPrecondition:'matched-after-actionability-trial',atomicWithDispatch:false}:{})},coverage:'Current page-maintained reference, document membership and Playwright actionability'};
+}finally{
+ if(watch){
+  await watch.evaluate(guard=>guard?.close()).catch(()=>{});
+  await watch.dispose().catch(()=>{});
+ }
+ await h.dispose().catch(()=>{});
+}}`;
   try{return await this.effect(tabId,{...(id===undefined?{}:{id}),summary:kind+' on semantic reference',code,...(kind==='fill'?{sensitiveCode:true}:{})},undefined,undefined,{checkActionResult:result=>{
    if(result?.semanticFailure!==nonce)return;
    const allowed=['option-not-unique','field-detached','field-max-length','field-value-invalid','field-value-mismatch','record-binding-changed','prior-state-mismatch','control-mismatch','stale-reference','record-binding-mismatch','record-binding-trial-unconfirmed','detached-or-different-document','no-visible-box','disabled-or-inert','field-not-editable','center-outside-viewport','other-element-at-center','no-blocker-in-sample','sample-unavailable'];

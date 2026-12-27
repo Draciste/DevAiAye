@@ -159,12 +159,19 @@ test('live renderer separates textual, price, stock and verification evidence',{
   document.body.insertAdjacentHTML('beforeend','<footer><p>Geschützt durch <a>Anubis</a> von Techaro.</p></footer>');
  });
  assert.equal((await assess()).verification.candidateEvidence?.presentation,'access-denial');
- await page.evaluate(()=>{
+ await page.evaluate(async()=>{
   document.title='Oh noes!';
   document.querySelector('main').innerHTML='<p>Access Denied: error code 1234abcd</p>';
   document.querySelector('footer').innerHTML='<p>Protected by <a>Anubis</a> from <a>Techaro</a>. Made with ❤️ in 🇨🇦.</p>';
+  // Lay out the new script and emoji before timing the semantic observation.
+  // Deadline crossings during layout are tested independently in retro-fields.
+  document.querySelector('footer').getBoundingClientRect();
+  await document.fonts.ready;
  });
- assert.equal((await assess()).verification.candidateEvidence?.provider,'anubis');
+ const englishDenial=await assess();
+ assert.equal(englishDenial.assessment.coverage.reason,'end-of-document',JSON.stringify(englishDenial));
+ assert.equal(englishDenial.verification.candidateEvidence?.provider,'anubis',JSON.stringify(englishDenial));
+ assert.equal(englishDenial.verification.candidateEvidence?.presentation,'access-denial');
  await page.evaluate(()=>{document.querySelector('footer').remove();document.title='Verifying your browser | textbook';});
  await page.locator('main').evaluate(main=>main.innerHTML='<article><h1>Verifying your browser</h1><p>How a verification interstitial works.</p></article>');
  assert.equal((await assess()).verification.candidateObserved,false);

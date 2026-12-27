@@ -1,3 +1,4 @@
+import {hasIdentityText} from './utf16-slice.mjs';
 // Offline qualifications of caller-supplied observations. No browser attestation.
 import {isDeepStrictEqual} from 'node:util';
 const note = 'Caller-supplied evidence; no browser attestation, causal proof or server-wide completeness.';
@@ -16,7 +17,7 @@ function validate(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) throw Error('Expected input object');
   walk(v, 0);
 }
-const text = x => typeof x === 'string' && x.trim().length > 0;
+const text = hasIdentityText;
 const obj = x => x && typeof x === 'object' && !Array.isArray(x);
 const identityOK = x => obj(x) && ['source','document','query'].every(k => text(x[k]));
 const intervalOK = x => obj(x) && Number.isFinite(x.start) && Number.isFinite(x.end) && x.start <= x.end;

@@ -49,9 +49,13 @@ and reuse the existing browser permissions and ownership records.
 For a click on a recycled row, `browser.semanticAction` accepts an optional
 `recordBinding` with `ancestor`, `attribute` and `value`, such as
 `{"ancestor":"[data-sku]","attribute":"data-sku","value":"SKU-A"}`.
-It checks the closest matching ancestor before and after Playwright's trial
-click. The trial can scroll. The check is point-in-time and is not atomic with
-dispatch. Verify the affected record with a separate application postcondition.
+The trial click can scroll. The retained target and closest row are checked
+before and after the trial and after the command. During this interval the
+page observer remembers key transitions, including A → B → A, and removals
+of the target or its ancestors. A detected change blocks further dispatch or
+leaves an attempted command unconfirmed. These DOM checks cannot attribute a
+business write to a record. Verify important changes against a record-specific
+receipt before considering a retry.
 Controls with an observed explicit `inert` ancestor are identified separately
 from their native disabled state.
 
@@ -299,9 +303,25 @@ also reads the offer again before each dependent read or action in fresh and
 resumed runs, including indirect dependencies after waits. Budget time for
 these extra reads. A changed or unresolved offer stops the dependent step
 with `BATCH_OFFER_INVALIDATION_REQUIRED`, either at resume or in the step
-error code. This check is a sample, not an atomic purchase guarantee.
-Reconcile the current offer and any prior action. Use the original run and step
-with explicit invalidation before continuing. The default `"historical"`
+error code. A check samples the offer at one moment. Reconcile any prior
+action separately before proceeding.
+
+Read the reason in `stepDiagnostic` or the resume error's `offerRecheck`.
+For `current-unverified`, check the blockers and restore a readable source.
+In a workflow, `sourceLimits` lists observed limit categories such as `time`,
+`nodes` or `text` without retaining the field text. Check the affected
+step. A limit on the first read prevents qualification. A limit during
+revalidation blocks the dependent call even if an earlier read succeeded.
+Use `nextStep.limitedFields` on a direct read for field-specific detail.
+For example, `stock-context` identifies an incomplete scan of the stock
+row or its labels. `stock-markup` identifies a limit while checking the
+quantity itself for struck-out values. In either case the number alone
+cannot establish availability. A busy sibling that supplies no evidence
+does not invalidate a complete reading.
+A new check can confirm the original offer. For `offer-changed`, review the
+difference and explicitly invalidate the original offer step. For
+`stored-unverified`, restore the exact evidence or invalidate that read.
+The default `"historical"`
 retains the original snapshot for workflows that need it.
 For a selected amount without a printed currency, such as `99,-`, a field
 can take an explicit ISO `currencyHint`. The output labels this as
@@ -553,7 +573,7 @@ async function saveDraft(client, tabId, reference) {
     expectedControl: {role: 'button', name: 'Save'},
     expectedChange: {selector: '#status', before: 'Draft', after: 'Saved'}
   })
-  return receipt.applicationPostcondition
+  return receipt.result.applicationPostcondition
 }
 ```
 
@@ -652,6 +672,28 @@ exhaustive multilingual classifier.
 not imply four packs available or a minimum order of four. Keep order
 requirements, currency, selected branch, variant and pickup timing separate.
 When resuming a workflow, revalidate the offer before a dependent action.
+
+If a field exceeds the scan budget, inspect `nextStep.limitedFields`.
+For prices, `limitStage` can identify a label, context, whole amount,
+fraction, crossed-out price, adjacent label or explicitly selected part
+that could not be read. An adjacent price label over 160 characters or a
+limit while reading it leaves the comparison open. A timeout
+while inspecting the fraction must not turn `120` plus superscript `00`
+into 12000. Repeat the bounded read of the settled offer before comparing.
+For a native ARIA price, DevAiAye takes a DOM reading on each side of the
+accessibility snapshot. If the readings differ, inspect `nativeComparison`
+for the two scope states, an indication of a location change and changed
+field indices. A limit on either reading yields `source-unverified` with
+the affected phase in `nextStep.limitedFields`. A difference between complete
+observations yields `source-changed`. Neither result supplies reusable prices.
+A repeated omission on both readings also blocks a comparison that needs the
+missing price label. Recheck the intended card before another read.
+
+A bounded read cannot establish that the product ID or stock is absent.
+A required field remains unverified. For a time limit, wait for the relevant
+update to settle and read the same field again. For a size limit, narrow
+the selected source without dropping any applicable terms. Check the
+new evidence before proceeding.
 
 ## Evidence after changing an offer
 

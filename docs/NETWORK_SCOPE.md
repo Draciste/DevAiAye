@@ -164,7 +164,12 @@ its manifests and declared features are not our cross-browser runtime evidence.
 
 ## DevAiAye 0.2.3 additions
 
-On-demand scoped DOM changes, optional target description, local JSON structure,
-source-bound trace explanations and optional PSL/cache/diagnostic timings:
-UBLOCK_INSPIRED_WORKFLOWS.md (local project material). Existing full routes
-and prior qualification remain; current acceptance: UBO023_VERIFICATION.json.
+See [scoped DOM observation](ACCESS_WORKFLOWS.md) for change tracking.
+Keep source-bound trace explanations separate from local JSON structure and
+optional domain, cache or timing diagnostics. The original uBlock-inspired
+workflow notes and UBO023_VERIFICATION.json are historical local material.
+
+Use `openRealtime` for a bounded event window, `readRealtime` with the
+original handle and cursor, then `closeRealtime` for that handle. Check loss
+and expiration before relying on an empty window. `parityTraceDetachStatus`
+is an internal diagnostic for detachment, separate from request completion.

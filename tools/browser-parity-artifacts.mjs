@@ -8,7 +8,7 @@ import path from 'node:path';
 import {withArtifact,writeAll,captureBudget} from './browser-exports.mjs';
 import {openLocalRegularFile,readableLocalOutputPath,sameLocalFileVersion} from './read061-diagnostic.mjs';
 import {playwrightSelectorSyntaxError} from './feedback076.mjs';
-import {captureRefusal,checkCaptureCancellation,preflightScreenshotOutput,publishScreenshot,screenshotByteLimit,screenshotPNG} from './screenshot-output.mjs';
+import {captureRefusal,checkCaptureCancellation,preflightScreenshotOutput,publishScreenshot,screenshotByteLimit,screenshotPNG,missingScreenshotFrame,frameUnavailable} from './screenshot-output.mjs';
 import {schemaFailure082} from './schema-feedback082.mjs';
 import {accessibilityOptions,accessibilityResult,axeAccessibilitySchema,collectAxeAccessibility,readAxeSource} from './axe-accessibility.mjs';
 import {createRequire} from 'node:module';
@@ -18,7 +18,7 @@ const str=x=>typeof x==='string'&&x.length>0&&withinCodePoints(x,512);
 
 // Runs in Playwright. Return anticipated refusals over the successful transport;
 // thrown command errors cannot carry application-specific structured metadata.
-async function capturePNG(target,o,document,measure,invalidSelector){
+async function capturePNG(target,o,document,measure,invalidSelector,missingFrame){
  const now=()=>globalThis.performance?.now()??Date.now();
  const until=now()+o.captureTimeoutMs;
  const remaining=()=>Math.max(1,Math.floor(until-now()));
@@ -32,8 +32,9 @@ async function capturePNG(target,o,document,measure,invalidSelector){
  if(environment.document!==document)return {refused:'document-changed'};
  if(environment.invalidFont!==undefined)return {refused:'argument',field:'fonts/'+environment.invalidFont};
  const initialVisibility=environment.visibility,initialFocus=environment.hasFocus;
- const deadline=phase=>({refused:'deadline',phase,initialVisibility,initialFocus,visibility:environment.visibility,
+const captureState=()=>({initialVisibility,initialFocus,visibility:environment.visibility,
   hasFocus:environment.hasFocus,focusTarget:o.focusTarget,focusRequestCompleted:o.focusTarget===true});
+const deadline=phase=>({refused:'deadline',phase,...captureState()});
  if(o.focusTarget){
   await target.bringToFront();
   environment=await target.evaluate(measure,{fonts:o.fonts,mode:o.mode});
@@ -71,7 +72,11 @@ async function capturePNG(target,o,document,measure,invalidSelector){
  if(o.mode==='clip')options.clip=o.clip;
  let bytes;
  try{bytes=await subject.screenshot(options);}
- catch(error){if(timedOut(error))return deadline('during-capture');throw error;}
+catch(error){
+if(timedOut(error))return deadline('during-capture');
+if(missingFrame(error))return expired()?deadline('during-capture'):{refused:'empty-frame',...captureState()};
+throw error;
+}
  if(expired())return deadline('during-capture');
  if(bytes.length>o.maxBytes)return {refused:'transfer-budget',measuredBytes:bytes.length};
  const later=await target.evaluate(measure,null);
@@ -110,11 +115,12 @@ export const parityBrowserMethods={
     ...(input?{userAgent:navigator.userAgent,fonts,mode:input.mode,
      scroll:{width:Math.max(innerWidth,document.documentElement.scrollWidth,document.body?.scrollWidth||0),
       height:Math.max(innerHeight,document.documentElement.scrollHeight,document.body?.scrollHeight||0)}}:{})};}`;
-   const body=`return (${capturePNG.toString()})(target,${scriptValue(params)},${scriptValue(before.document)},${measure},(${playwrightSelectorSyntaxError.toString()}));`;
+   const body=`return (${capturePNG.toString()})(target,${scriptValue(params)},${scriptValue(before.document)},${measure},(${playwrightSelectorSyntaxError.toString()}),(${missingScreenshotFrame.toString()}));`;
    const command=await this.targetCode(tabId,body);
    checkCaptureCancellation(signal,'preflight');
    const r=await this.run(command,{timeoutMs:captureTimeoutMs+8000});
    checkCaptureCancellation(signal,'after-capture');
+if(r?.refused==='empty-frame')throw frameUnavailable(r);
    if(r?.refused==='argument')throw captureRefusal('CAPTURE_INVALID_ARGUMENT','Invalid screenshot selector or font','preflight',
     {field:r.field,next:'Correct the indicated selector or font before requesting another capture.'});
    if(r?.refused==='deadline')throw captureRefusal('CAPTURE_DEADLINE','Screenshot ran out of capture time',r.phase,

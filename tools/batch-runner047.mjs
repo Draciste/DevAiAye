@@ -1,3 +1,5 @@
+import {ownBatchFile} from './batch-coordinator.mjs';
+import {browserReadResultShape,browserWaitResultShape,browserActionResultShape} from './workflow-result-contract.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, open, lstat, readdir, unlink, writeFile, link, constants } from 'node:fs/promises';
 import path from 'node:path';
@@ -47,11 +49,11 @@ export function compileBatchPlan(input) {
 const checkpoint = d => path.join(d, 'batch-checkpoint.json');
 const lockfile = d => path.join(d, 'batch.lock');
 const checkpointReadLimit=8*1024*1024, checkpointWriteLimit=7*1024*1024;
-const checkpointBounds={maxBytes:checkpointReadLimit,maxNodes:2000000,maxDepth:64};
+const checkpointBounds={maxBytes:checkpointReadLimit,maxNodes:2000000,maxDepth:64,decimalRoundTrip:true};
 const attemptMetadata=['operationId','dispatchedAt','completedAt','error','errorCode','dispatch',
   'applicationVerification','stepPostcondition','stepDiagnostic','conditionObservations','readFailure','readRecovery','actionFailure',
   'resultCompleteness','limitFailure','timedFailure','bodyWithheld','diagnosticsCleanup','actionEvidence','focusCleanup','pauseScope','pauseReason','reconciliation','operationVerification'];
-const attemptResult=['result','resultStorage','delivery'];
+const attemptResult=['result','resultStorage','delivery','resultProof','completionProof','dependencyUnavailable'];
 const attemptFields=[...attemptMetadata,...attemptResult];
 function clearAttempt(step) {
   for(const key of attemptFields)delete step[key];
@@ -103,9 +105,16 @@ async function save(d, state) {
       if(Buffer.byteLength(serialized)<=checkpointWriteLimit) break;
       const bytes=Buffer.byteLength(raw),limit=state.artifactLimit??16*1024*1024;
       if(bytes<=4*1024*1024 && state.artifactBytes+bytes<=limit) {
+        // A relocation changes the storage descriptor, not the observation.
+        // Transfer each proof only if its previous input still verifies. In
+        // particular a maintenance write must never bless altered user data.
+        const verified=s.resultStorage==='inline'&&s.resultProof===bindResult(state,s,raw);
+        const completed=verified&&successful.has(s.status)&&s.completionProof===bindCompletion(state,s);
         const name=`result-${s.id}-${s.attempt??1}-${randomUUID()}.json`;
         await writeFile(path.join(d,name),raw,{flag:'wx',mode:0o600});
         s.result={artifact:name,bytes,sha256:createHash('sha256').update(raw).digest('hex')}; s.resultStorage='artifact'; state.artifactBytes+=bytes;
+        if(verified)s.resultProof=bindResult(state,s,raw);
+        if(completed)s.completionProof=bindCompletion(state,s);
       } else {
         s.result={truncated:true,bytes,reason:bytes>4*1024*1024?'artifact-size-limit':'total-artifact-budget'};s.delivery='unavailable';s.resultStorage='unavailable';
         if(s.kind!=='action' && s.status==='completed') {s.status='partial';s.error='result unavailable';}
@@ -118,15 +127,21 @@ async function save(d, state) {
   parseJSON066(serialized,{...checkpointBounds,phase:'artifact'});
   const tmp = path.join(d, `.batch-${randomUUID()}.tmp`); try { await writeFile(tmp,serialized,{flag:'wx',mode:0o600}); await atomicReplace(tmp, checkpoint(d)); } finally { await unlink(tmp).catch(() => {}); }
 }
-async function acquire(d) { await mkdir(d, {recursive:true,mode:0o700}); let h; try { h = await open(lockfile(d), 'wx', 0o600); await h.writeFile(JSON.stringify({pid:process.pid, createdAt:new Date().toISOString()})); return h; } catch (e) { if (h) { await h.close().catch(()=>{}); await unlink(lockfile(d)).catch(()=>{}); } if (e.code === 'EEXIST') throw new Error('batch directory is locked; ownership is never stolen automatically'); throw e; } }
-async function release(d,h) { if (!h) return; const original=await h.stat(); try { const current=await lstat(lockfile(d)); if(current.dev!==original.dev || current.ino!==original.ino) throw new Error('batch lock ownership changed'); await unlink(lockfile(d)); } finally { await h.close(); } }
+async function acquire(d){
+ await mkdir(d,{recursive:true,mode:0o700});
+ try{return await ownBatchFile(lockfile(d),()=>({pid:process.pid,createdAt:new Date().toISOString()}));}
+ catch(e){
+  if(e.code==='BATCH_PROFILE_BUSY')throw new Error('batch directory is locked; ownership is never stolen automatically');
+  throw e;
+ }
+}
 async function withBatchLock(directory,phase,work){
   if(!directory)return work();
   const handle=await acquire(directory);
   let result, primary, failed=false;
   try{result=await work();}
   catch(error){primary=error;failed=true;}
-  try{await release(directory,handle);}
+  try{await handle.release();}
   catch(error){
     const observed=result??await readState(directory).catch(()=>null);
     const receipt={kind:'batch-lock-cleanup',state:'unconfirmed',phase,
@@ -189,7 +204,9 @@ export async function reconcileBatch(directory, {stepId,outcome,evidence}) {
     }else{
       s.reconciliation=reconciliation;
     }
-    s.status = outcome === 'confirmed' ? 'effect-confirmed' : outcome==='state-observed'?'state-observed':'not-started'; s.evidenceInvalidated=false; await save(directory,state); return state;
+    s.status = outcome === 'confirmed' ? 'effect-confirmed' : outcome==='state-observed'?'state-observed':'not-started'; s.evidenceInvalidated=false;
+    if(outcome!=='not-applied')s.completionProof=bindCompletion(state,s);
+    await save(directory,state); return state;
   });
 }
 export async function invalidateBatch(directory,{stepIds,reason}) {
@@ -228,6 +245,11 @@ async function retainStepResult(record,value,state,plan,directory){
   const raw=encodeResult(value),bytes=raw===null?null:Buffer.byteLength(raw);
   record.delivery='available';record.resultStorage='inline';
   if(raw===null){record.result={unserializable:true};record.delivery='unavailable';}
+  else if(record.kind!=='action' && state.resultPolicy==='browser-v1' &&
+          value?.batchIncomplete!==true && !resultShape(record,JSON.parse(raw),state.resultPolicy)){
+    record.result={unverified:true,reason:'unexpected-browser-result'};
+    record.delivery='unavailable';record.errorCode='BATCH_RESULT_UNVERIFIED';
+  }
   else if((!directory&&bytes<=16384)||fitsInline(raw))record.result=JSON.parse(raw);
   else if(bytes>4*1024*1024){record.result={truncated:true,bytes,reason:'artifact-size-limit'};record.delivery='unavailable';}
   else if(state.artifactBytes+bytes>(plan.maxArtifactBytes??16*1024*1024)){record.result={truncated:true,bytes,reason:'total-artifact-budget'};record.delivery='unavailable';}
@@ -237,9 +259,10 @@ async function retainStepResult(record,value,state,plan,directory){
     catch{record.result={truncated:true,bytes,reason:'artifact-write-unavailable'};record.delivery='unavailable';}
   }else{record.result=JSON.parse(raw);state.artifactBytes+=bytes;}
   if(record.delivery==='unavailable')record.resultStorage='unavailable';
+  else if(directory)record.resultProof=bindResult(state,record,raw);
 }
 function satisfiesDependency(record,required){
-  if(!successful.has(record.status)||record.evidenceInvalidated||unavailableResult(record))return false;
+  if(record.dependencyUnavailable||!successful.has(record.status)||record.evidenceInvalidated||unavailableResult(record))return false;
   if(required==='transition')return record.actionEvidence?.transitionObserved===true;
   if(required==='state')return record.actionEvidence?.stateObserved===true;
   return true;
@@ -279,17 +302,106 @@ async function verifyResultArtifact(directory,reference,{decode=false}={}){
     if(tail.size!==head.size||tail.mtimeMs!==head.mtimeMs||tail.ctimeMs!==head.ctimeMs||hash.digest('hex')!==reference.sha256)return null;
     if(!raw)return {};
     return {value:parseJSON066(new TextDecoder('utf-8',{fatal:true}).decode(raw),{
-      maxBytes:4*1024*1024,phase:'artifact'
+      maxBytes:4*1024*1024,decimalRoundTrip:true,phase:'artifact'
     })};
   }catch{return null;}
   finally{await file?.close();}
 }
-export async function validateBatchStoredArtifacts(directory,steps){
- for(const step of steps){
+// Bind the actual payload to the run, plan and attempt. This detects a
+// misplaced or damaged result. A local journal is not a trusted signature.
+function bindResult(state,step,raw){
+  const payload=createHash('sha256').update(raw).digest('hex');
+  return digest(['result-v1',state.runId,state.digest,step.id,step.kind,step.method,step.attempt,step.operationId,
+    state.resultPolicy??null,step.resultStorage,step.resultStorage==='artifact'?step.result:null,payload]);
+}
+// Preserve what actually authorized a dependency. A result returned before
+// checking the postcondition must not be promoted by just changing its status.
+function bindCompletion(state,step){
+  return digest(['completion-v1',state.runId,state.digest,step.id,step.attempt,step.operationId,
+    step.status,step.resultProof??null,step.actionEvidence??null,step.stepPostcondition??null,
+    step.reconciliation??null,step.resultCompleteness??null,step.invalidation??null]);
+}
+function resultShape(step,raw,policy){
+  if(policy!=='browser-v1')return true;
+  const v=step.kind==='read'&&raw?.partialAcceptance==='explicit acceptPartialSteps'&&raw.batchIncomplete===false?raw.result:raw;
+  if(!plain(v)&&!Array.isArray(v))return false;
+  if(step.kind==='wait')return browserWaitResultShape(step.method,v);
+  if(step.kind==='read')return browserReadResultShape(step.method,v);
+  // An operator may have independently confirmed an uncertain command.
+  // In that case the stored body can be the original failure receipt.
+  return browserActionResultShape(step.method,v,undefined,step.operationId)||
+   (step.reconciliation?.outcome==='confirmed'&&step.reconciliation.operationId===step.operationId&&
+    typeof step.reconciliation.evidence==='string'&&step.reconciliation.evidence.trim().length>0);
+}
+export function batchRetryable(step){
+  if(step.kind==='action'&&['dispatched','command-returned','uncertain'].includes(step.status))return false;
+  return ['not-started','stopped-by-budget','cancelled','skipped-dependency','paused'].includes(step.status)
+    ||(step.kind!=='action'&&['partial','failed','dispatched','command-returned'].includes(step.status))
+    ||(step.status==='failed'&&!step.dispatchedAt);
+}
+async function resultInspection(directory,state,step){
+  const failure=code=>({ok:false,code});
   const ref=storedBatchResultArtifact(step);
-  if((step.resultStorage==='artifact'||ref)&&(!ref||!await verifyResultArtifact(directory,ref)))
-   throw Object.assign(Error('Checkpoint result artifact is unavailable or changed'),{code:'BATCH_RESULT_ARTIFACT_UNAVAILABLE',stepId:step.id});
- }
+  const external=step.resultStorage==='artifact'||Boolean(ref);
+  const code=external?'BATCH_ARTIFACT_UNVERIFIED':'BATCH_RESULT_UNVERIFIED';
+  if(!Number.isSafeInteger(step.attempt)||step.attempt<1||
+     step.operationId!=='batch-'+digest([state.runId,step.id,step.attempt]).slice(0,48)||
+     step.completionProof!==bindCompletion(state,step))return failure(code);
+  if(step.kind==='action' && !Object.hasOwn(step,'result') && !step.resultProof &&
+      ['confirmed','state-observed'].includes(step.reconciliation?.outcome) &&
+      typeof step.reconciliation.evidence==='string' && step.reconciliation.evidence.trim() &&
+      step.operationId && step.operationId===step.reconciliation.operationId)
+    return {ok:true,reconciled:true};
+  if((step.delivery!=='available' && !(step.delivery==='unavailable' && step.errorCode===code)) ||
+    !['inline','artifact'].includes(step.resultStorage)||!Object.hasOwn(step,'result')||
+    typeof step.resultProof!=='string')return failure(code);
+  let value=step.result;
+  if(external){
+    if(!ref||!ref.artifact.startsWith('result-'+step.id+'-'+step.attempt+'-'))return failure(code);
+    const decoded=await verifyResultArtifact(directory,ref,{decode:true});
+    if(!decoded)return failure(code);
+    value=decoded.value;
+  }
+  const raw=encodeResult(value);
+  if(raw===null || !resultShape(step,value,state.resultPolicy) ||
+      bindResult(state,step,raw)!==step.resultProof)return failure(code);
+  return {ok:true,value};
+}
+
+export async function validateBatchStoredArtifacts(directory,state,{retain=[]}={}){
+  const values=new Map();
+  for(const step of state.steps){
+    const checked=await resultInspection(directory,state,step);
+    if(!checked.ok) throw Object.assign(Error('Checkpoint result unavailable, changed or not bound to this attempt. Read the source again.'),{
+      code:checked.code==='BATCH_ARTIFACT_UNVERIFIED'?'BATCH_RESULT_ARTIFACT_UNAVAILABLE':checked.code,stepId:step.id});
+    if(retain.includes(step.id))values.set(step.id,checked.value);
+  }
+  return values;
+}
+
+async function validateResumedResults(directory,state,adapter){
+  const unavailable=new Set();
+  const values=new Map();
+  for(const step of state.steps){
+    if(!successful.has(step.status))continue;
+    const checked=await resultInspection(directory,state,step);
+    if(!checked.ok){
+      step.delivery='unavailable';
+      step.error='Checkpoint result missing, changed or unbound. Invalidate the affected read and reobserve. Do not retry an uncertain action.';
+      step.errorCode=checked.code;
+    }else{
+      if(['BATCH_ARTIFACT_UNVERIFIED','BATCH_RESULT_UNVERIFIED'].includes(step.errorCode)){
+        step.delivery='available';delete step.error;delete step.errorCode;
+      }
+      if(adapter.validateResume && (!adapter.needsStoredResult||adapter.needsStoredResult(step)))
+        values.set(step,checked.value);
+    }
+    const blocked=step.dependsOn.filter(id=>unavailable.has(id));
+    if(blocked.length)step.dependencyUnavailable=blocked;
+    else delete step.dependencyUnavailable;
+    if(!checked.ok||blocked.length||step.evidenceInvalidated)unavailable.add(step.id);
+  }
+  await adapter.validateResume?.(state,async step=>values.get(step));
 }
 function message(e) { return String(e?.message ?? e).slice(0,2000); }
 const identifier=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,96}$/.test(value);
@@ -380,37 +492,18 @@ export async function runBatch(input, {adapter,directory,resume=false,signal} = 
     let state;
     if (resume) {
       state=await readState(directory); if(state.version!==1 || typeof state.runId!=='string' || !/^[a-f0-9-]{36}$/.test(state.runId) || state.digest!==compiled.digest || state.source!==plan.source || !Array.isArray(state.steps) || state.steps.length!==plan.steps.length || state.steps.some((s,i)=>!s || s.id!==plan.steps[i].id || s.kind!==plan.steps[i].kind || s.method!==plan.steps[i].method || stable(s.dependsOn)!==stable(plan.steps[i].dependsOn||[]) || !['not-started','dispatched','command-returned','effect-confirmed','state-observed','completed','partial','failed','uncertain','skipped-dependency','cancelled','stopped-by-budget','paused'].includes(s.status) || (s.kind==='action' && ['completed','partial'].includes(s.status)) || (s.kind!=='action' && ['effect-confirmed','state-observed'].includes(s.status)) || (s.attempt!==undefined && (!Number.isSafeInteger(s.attempt) || s.attempt<1)))) throw new Error('checkpoint or plan identity mismatch');
-      const verifiedArtifacts=new Set();
-      await adapter.validateResume?.(state,async step=>{
-        const reference=storedBatchResultArtifact(step);
-        if(!reference)return step.resultStorage==='artifact'||unavailableResult(step)?undefined:step.result;
-        const verified=await verifyResultArtifact(directory,reference,{decode:true});
-        if(verified)verifiedArtifacts.add(step);
-        return verified?.value;
-      });
-      for(const step of state.steps){
-        if(!successful.has(step.status))continue;
-        const reference=storedBatchResultArtifact(step);
-        if(step.resultStorage!=='artifact'&&!reference)continue;
-        if(!reference||(!verifiedArtifacts.has(step)&&!await verifyResultArtifact(directory,reference))){
-          step.delivery='unavailable';
-          step.error='checkpoint result artifact unavailable or changed';
-          step.errorCode='BATCH_ARTIFACT_UNVERIFIED';
-        }else if(step.errorCode==='BATCH_ARTIFACT_UNVERIFIED'){
-          step.delivery='available';
-          delete step.error;
-          delete step.errorCode;
-        }
-      }
-      for(const s of state.steps) {
+      if(adapter.resultPolicy&&state.resultPolicy&&state.resultPolicy!==adapter.resultPolicy)
+        throw Error('Incompatible checkpoint result policy');
+      if(adapter.resultPolicy)state.resultPolicy=adapter.resultPolicy;
+      await adapter.prepareValidation?.(state,true);
+      await validateResumedResults(directory,state,adapter);
+    for(const s of state.steps) {
         if(s.kind==='action' && ['dispatched','command-returned'].includes(s.status)){
           s.status='uncertain';
           continue;
         }
-        const retryable=['stopped-by-budget','cancelled','skipped-dependency','paused'].includes(s.status)
-          ||(s.kind!=='action'&&['partial','failed','dispatched','command-returned'].includes(s.status))
-          ||(s.status==='failed'&&!s.dispatchedAt);
-        if(!retryable)continue;
+        const retryable=batchRetryable(s)&&s.status!=='not-started';
+      if(!retryable)continue;
         if(hasUnresolvedWorkflowCleanup(s)){
           const previous={status:s.status};
           for(const key of ['attempt',...attemptMetadata])if(Object.hasOwn(s,key))previous[key]=s[key];
@@ -422,6 +515,10 @@ export async function runBatch(input, {adapter,directory,resume=false,signal} = 
     } else {
       if(directory) { try { await readState(directory); throw new Error('batch checkpoint already exists; use resume or a new directory'); } catch(e) { if(e.code!=='ENOENT') throw e; } }
       state={version:1,runId:randomUUID(),digest:compiled.digest,source:plan.source,preset:plan.preset,createdAt:new Date().toISOString(),status:'running',steps:plan.steps.map(s=>({id:s.id,kind:s.kind,method:s.method,dependsOn:s.dependsOn||[],status:'not-started'}))};
+    }
+    if(!resume){
+      if(adapter.resultPolicy)state.resultPolicy=adapter.resultPolicy;
+      await adapter.prepareValidation?.(state,false);
     }
     state.artifactLimit=plan.maxArtifactBytes??16*1024*1024;
     state.artifactBytes??=0;
@@ -535,6 +632,14 @@ export async function runBatch(input, {adapter,directory,resume=false,signal} = 
       record.attempt=(record.attempt || 0)+1; const operationId='batch-'+digest([state.runId,step.id,record.attempt]).slice(0,48);
       record.operationId=operationId; record.status='dispatched'; record.dispatchedAt=new Date().toISOString(); if(step.kind==='action') await save(directory,state);
       const r=await runCall(ctx=>adapter.execute(step,{...ctx,attempt:record.attempt,runId:state.runId,operationId}));
+      if(!r.reason&&!r.error&&state.resultPolicy==='browser-v1'&&step.kind==='action'){
+        const bytes=encodeResult(r.value);
+        if(bytes===null||!browserActionResultShape(step.method,JSON.parse(bytes),step.args,operationId)){
+          delete r.value;
+          r.error=Object.assign(Error('Missing or inconsistent command receipt. Reconcile this action before continuing.'),{
+            code:'BATCH_RESULT_UNVERIFIED',effectUnknown:true});
+        }
+      }
       if(adapter.releaseStepFocus){
         try{
           const receipt=await adapter.releaseStepFocus();
@@ -564,6 +669,13 @@ export async function runBatch(input, {adapter,directory,resume=false,signal} = 
         }
         record.error=r.reason || message(r.error);
         if(typeof r.error?.code==='string'&&/^[A-Z0-9_]{1,96}$/.test(r.error.code))record.errorCode=r.error.code;
+        if(record.errorCode==='BATCH_OFFER_INVALIDATION_REQUIRED'){
+          const observation=dataProperty066(r.error,'offerRecheck'),reason=dataProperty066(observation,'reason');
+          if(['stored-unverified','current-unverified','offer-changed'].includes(reason)){
+            stepDiagnostic(record,'offer',reason==='offer-changed'?'changed':'needs-evidence',reason);
+            Object.assign(record.stepDiagnostic,projectOfferBlockers(dataProperty066(observation,'blockers'),dataProperty066(observation,'sourceLimits')));
+          }
+        }
         if(step.kind==='read'&&record.errorCode==='READ_OPERATION_FAILED'){
           const failure=dataProperty066(r.error,'readFailure');
           try{
@@ -601,7 +713,7 @@ export async function runBatch(input, {adapter,directory,resume=false,signal} = 
       }
       if(step.kind==='read'&&step.method==='readProductOffer'&&dataProperty066(diagnostic,'phase')==='offer'){
         stepDiagnostic(record,'offer',dataProperty066(diagnostic,'state'),dataProperty066(diagnostic,'reason'));
-        if(record.stepDiagnostic)Object.assign(record.stepDiagnostic,projectOfferBlockers(dataProperty066(diagnostic,'blockers')));
+        if(record.stepDiagnostic)Object.assign(record.stepDiagnostic,projectOfferBlockers(dataProperty066(diagnostic,'blockers'),dataProperty066(diagnostic,'sourceLimits')));
       }
       const bodyWithheld=dataProperty066(r.value,'bodyWithheld')==='source-not-verified';
       if(step.kind==='read'&&bodyWithheld)record.bodyWithheld='source-not-verified';
@@ -642,6 +754,7 @@ export async function runBatch(input, {adapter,directory,resume=false,signal} = 
       else if(step.kind==='action' && r.value?.effectConfirmed !== true && !record.actionEvidence?.stateObserved) { record.status='uncertain'; record.error='action returned without effect or state confirmation'; await save(directory,state); continue; }
       if(step.kind==='action'&&step.postcondition)record.actionEvidence={...record.actionEvidence,stateObserved:true};
       record.status=step.kind!=='action'?'completed':record.actionEvidence?.stateObserved&&!record.actionEvidence?.transitionObserved?'state-observed':'effect-confirmed';
+      if(directory)record.completionProof=bindCompletion(state,record);
       record.completedAt=new Date().toISOString(); lastProgress=performance.now(); await save(directory,state);
     }
     state.status=stop==='pause'?'paused':stop==='cancel'?'cancelled':stop==='budget'?'stopped-by-budget':state.steps.some(s=>s.status==='uncertain' || s.evidenceInvalidated)?'uncertain':state.steps.some(s=>s.status==='paused')?'paused':state.steps.some(s=>!successful.has(s.status) || unavailableResult(s))?'partial':'completed';

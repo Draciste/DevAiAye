@@ -85,7 +85,9 @@ export function browserMcpInvocation085(action,{method,kind,inputSchema,schemaAr
    'request.handle':'Replace the entire placeholder with the exact '+handleSource+' in this same session. Use its tabId as the wrapper tabId.'
   }}:{}),
   meaning:action==='dev'
-   ? 'Place method inputs inside request.options, beside request.method. Fill required options from inputSchema and include tabId for a tab or handle method.'
+   ? 'Place options inside request.options, beside request.method. '+
+    (inputSchema&&schemaArgument==='options'?'Fill required options from inputSchema. ':inputSchema&&schemaArgument==='handle'?'Apply inputSchema to request.handle only. See the guide for options. ':'Check the method guide for the inputs before calling. ')+
+    (needsHandle?'Bind the original request.handle and the matching tabId.':kind==='global'?'Use the attached session without tabId.':'Include the claimed tabId.')
    : 'Supply these fields directly in the MCP arguments object. Use an authorized session and real target values.'
  };
 }

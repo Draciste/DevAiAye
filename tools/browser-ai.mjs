@@ -1,7 +1,8 @@
+import {visibleTextSource} from './field-runtime.mjs';
 import {scriptValue} from './script-data.mjs';
 import {createHash} from 'node:crypto';
 import {qualifyCoverage,evaluateFreshness,compareRepresentations} from './ai-evidence.mjs';
-import {diagnoseProgress,qualifyCapabilities} from './ai-diagnostics.mjs';
+import {diagnoseProgress,qualifyCapabilities,knownBridgeVersion} from './ai-diagnostics.mjs';
 import {createTaskCapsule,inspectTaskCapsule} from './ai-recovery.mjs';
 import {sampleHostDiagnostics} from './host-diagnostics.mjs';
 import {readFile,unlink} from 'node:fs/promises';
@@ -14,7 +15,7 @@ const same=(a,b)=>a.document===b.document&&a.url===b.url;
 const claimed=(c,id)=>{if(!c.leases.has(id))throw Error('Claimed tab required');};
 
 // One bounded selected-document read. ARIA attributes are not the computed AX tree.
-export function aiObservationRuntime(q){
+export function aiObservationRuntime(q,inspectMarker){
  const began=performance.now(),nodes=document.querySelectorAll(q.selector),records=[];let chars=0,visited=0,truncated=nodes.length>q.maxItems;
  const take=(s,n)=>{let out=s.slice(0,n);if(out.length<s.length&&/[\uD800-\uDBFF]/.test(out.at(-1)||''))out=out.slice(0,-1);return out;};
  const clip=x=>{const raw=String(x??''),remain=Math.max(0,q.maxChars-chars),out=take(raw,remain);chars+=out.length;if(out.length<raw.length)truncated=true;return out;};
@@ -26,35 +27,94 @@ export function aiObservationRuntime(q){
   if(q.pseudo){r.before=clip(getComputedStyle(el,'::before').content);r.after=clip(getComputedStyle(el,'::after').content);}
   records.push(r);if(chars>=q.maxChars||visited>=q.maxNodes){if(records.length<nodes.length)truncated=true;break;}
  }
- const visible=s=>{if(!s)return null;return Array.from(document.querySelectorAll(s)).some(e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none';});};
- const bindings={};for(const [key,selector] of Object.entries(q.bindings||{})){const a=document.querySelectorAll(selector);let value=null;if(a.length===1&&!a[0].matches('input[type=password]')){const el=a[0];const s=String(el.getAttribute('data-version')??('value' in el?el.value:el.textContent));if(s.length<=512)value=s;}bindings[key]=value;}
- return {document:String(performance.timeOrigin),origin:location.origin,records,count:nodes.length,truncated,ready:q.ready?visible(q.ready):null,loading:q.loading?visible(q.loading):false,documentReadyState:document.readyState,locale:document.documentElement.lang||navigator.language,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},bindings,interval:{start:began,end:performance.now()},visited,characters:chars,visibility:document.visibilityState};
+ const marker=selector=>{
+  if(!selector)return null;
+  const found=document.querySelectorAll(selector);
+  if(q.markerMode==='attached')return {state:found.length>0,reason:'explicit-attachment',matches:found.length};
+  let reason=null;
+  for(let i=0;i<Math.min(found.length,64);i++){
+   const el=found[i];
+   // A shadow host can render text without light-DOM textContent. An empty
+   // layout box is inconclusive, including for a possible loading indicator.
+   const evidence=inspectMarker(el,'','visual-marker');
+   if(evidence.incomplete){reason=evidence.reason??'incomplete-marker';continue;}
+   if(evidence.matched)return {state:true,reason:'text-rendered',matches:found.length};
+   if(evidence.visible&&(inspectMarker(el).matched||
+     (getComputedStyle(el).display==='contents'&&el.childElementCount>0)))reason='marker-ink-unverified';
+  }
+  if(found.length>64)reason='marker-budget';
+  return {state:reason?null:false,reason:reason??(found.length?'not-visible':'absent'),matches:found.length};
+ };
+ const bindings=Object.create(null),bindingEvidence=Object.create(null);
+ for(const [key,selector] of Object.entries(q.bindings||{})){
+  const a=document.querySelectorAll(selector);
+  const omit=reason=>{bindings[key]=null;bindingEvidence[key]={state:'unknown',reason};};
+  if(a.length!==1){omit(a.length?'ambiguous':'missing');continue;}
+  const el=a[0];
+  if(el.matches('input[type=password],input[type=file]')){omit('private-field');continue;}
+  const common={tag:el.localName,type:el.getAttribute('type'),version:el.getAttribute('data-version')};
+  for(const name of ['role','aria-checked','aria-pressed','aria-selected','aria-expanded',
+      'aria-valuenow','aria-valuetext','aria-activedescendant','aria-busy','aria-disabled'])
+   if(el.hasAttribute(name))common[name]=el.getAttribute(name);
+  if('disabled' in el)common.disabled=el.disabled;
+  let kind;
+  if(el.matches('input[type=checkbox],input[type=radio]')){
+   kind='native-toggle';
+   Object.assign(common,{value:el.value,checked:el.checked,indeterminate:el.indeterminate});
+  }else if(el.localName==='select'){
+   kind='native-options';
+   if(el.options.length>500){omit('option-budget');continue;}
+   common.multiple=el.multiple;
+   common.selected=Array.from(el.options).flatMap((option,index)=>
+     option.selected?[[index,option.value,option.label,option.disabled]]:[]);
+  }else if(el.matches('input,textarea,button,output,meter,progress')){
+   kind='native-value';common.value=el.value;
+   if(el.matches('button'))common.text=el.textContent;
+  }else{
+   kind=el.localName.includes('-')||common.role?'declared-attributes-and-text':'dom-text';
+   common.text=el.textContent;
+   if(!common.text?.trim()&&!common.version?.trim()&&!Object.keys(common).some(k=>k.startsWith('aria-'))){
+    omit('no-observable-state');continue;
+   }
+  }
+  const bytes=JSON.stringify(common);
+  if(bytes.length>4096||!bytes.isWellFormed()){omit('binding-budget-or-encoding');continue;}
+  bindings[key]=common;
+  bindingEvidence[key]={state:'sampled',kind,fields:Object.keys(common),limits:
+   kind==='declared-attributes-and-text'?'Unexposed component state is unknown':'Selected element at sample time only'};
+ }
+ const markers={mode:q.markerMode,ready:marker(q.ready),loading:marker(q.loading)};
+ return {document:String(performance.timeOrigin),origin:location.origin,records,count:nodes.length,truncated,
+  ready:markers.ready?.state??null,loading:q.loading?markers.loading.state:false,markers,bindingEvidence,
+  documentReadyState:document.readyState,locale:document.documentElement.lang||navigator.language,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},bindings,interval:{start:began,end:performance.now()},visited,characters:chars,visibility:document.visibilityState};
 }
 export const aiBrowserMethods={
  async observeEvidence(tabId,options={}){
-  claimed(this,tabId);opts(options,['selector','query','ready','loading','maxItems','maxChars','maxNodes','pseudo','previous','bindings','dependencies']);
-  const {selector,query,ready,loading,maxItems=50,maxChars=12000,maxNodes=10000,pseudo=false,previous,bindings={},dependencies}=options;
-  if(!str(selector)||!str(query)||[ready,loading].some(x=>x!==undefined&&!str(x))||typeof pseudo!=='boolean')throw Error('Explicit selector and query identity required');
+  claimed(this,tabId);opts(options,['selector','query','ready','loading','maxItems','maxChars','maxNodes','pseudo','previous','bindings','dependencies','markerMode']);
+  const {selector,query,ready,loading,maxItems=50,maxChars=12000,maxNodes=10000,pseudo=false,previous,bindings={},dependencies,markerMode='visual'}=options;
+  if(!['visual','attached'].includes(markerMode)||!str(selector)||!str(query)||[ready,loading].some(x=>x!==undefined&&!str(x))||typeof pseudo!=='boolean')throw Error('Explicit selector and query identity required');
   for(const [v,max] of [[maxItems,500],[maxChars,100000],[maxNodes,100000]])if(!Number.isSafeInteger(v)||v<1||v>max)throw Error('Invalid observation bound');
   if(!obj(bindings)||Object.keys(bindings).length>10||Object.entries(bindings).some(([k,v])=>!/^[a-zA-Z][a-zA-Z0-9_-]{0,31}$/.test(k)||!str(v)))throw Error('Invalid dependency selectors');
-  const allowedDependencies=['content','viewport','locale',...Object.keys(bindings).map(k=>'binding:'+k)];
-  if(dependencies!==undefined&&(!Array.isArray(dependencies)||dependencies.length>13||new Set(dependencies).size!==dependencies.length||dependencies.some(x=>!allowedDependencies.includes(x))))throw Error('Invalid selected dependencies');
+  const allowedDependencies=['content','viewport','locale','markers',...Object.keys(bindings).map(k=>'binding:'+k)];
+  if(dependencies!==undefined&&(!Array.isArray(dependencies)||dependencies.length>14||new Set(dependencies).size!==dependencies.length||dependencies.some(x=>!allowedDependencies.includes(x))))throw Error('Invalid selected dependencies');
   if(previous!==undefined&&(!obj(previous)||previous.kind!=='ai-observation'||!obj(previous.dependencyVersions)||Object.entries(previous.dependencyVersions).some(([k,v])=>k.length>128||v!==null&&(typeof v!=='string'||!/^[a-f0-9]{64}$/.test(v)))))throw Error('Invalid previous observation');
   const before=await this.identity(tabId),lease=this.leases.get(tabId),source=hash([this.session,lease.connectionDocument,tabId,before.url]);
-  const result=await this.run(await this.targetCode(tabId,`return target.evaluate(${aiObservationRuntime.toString()},${scriptValue({selector,ready,loading,maxItems,maxChars,maxNodes,pseudo,bindings})});`));
+  const result=await this.run(await this.targetCode(tabId,`return target.evaluate(q=>(${aiObservationRuntime.toString()})(q,${visibleTextSource}),${scriptValue({selector,ready,loading,maxItems,maxChars,maxNodes,pseudo,bindings,markerMode})});`));
   const after=await this.identity(tabId);if(!same(before,after)||result?.document!==before.document||this.leases.get(tabId)!==lease)throw Error('AI observation source changed');
   const identity={source,document:before.document,query};
   const gaps=['child frames, shadow roots and unmounted/virtualized content are outside selected DOM scope'];
-  const scope={description:'Current document DOM matches of '+selector,complete:!result.truncated,ready:result.loading?false:ready!==undefined?result.ready:undefined,accessible:true,truncated:result.truncated,gaps:[]};
+  const uncertain=!!(loading&&result.loading===null||ready&&result.ready===null);
+  const scope={description:'Current document DOM matches of '+selector,complete:!result.truncated,ready:result.loading?false:uncertain?undefined:ready!==undefined?result.ready:undefined,accessible:true,truncated:result.truncated,gaps:[]};
   if(scope.ready===undefined)delete scope.ready;
+  if(uncertain)scope.gaps.push('marker rendering unverified');
   const coverage=qualifyCoverage({identity,interval:result.interval,scope,matches:result.records.length});
-  const dependencyVersions={document:hash([source,before.document]),query:hash([query,selector,ready,loading,maxItems,maxChars,maxNodes,pseudo,bindings]),content:result.truncated?null:hash(result.records),viewport:hash(result.viewport),locale:hash([result.locale,result.timeZone]),...Object.fromEntries(Object.entries(result.bindings).map(([k,v])=>['binding:'+k,v===null?null:hash(v)]))};
+  const dependencyVersions={document:hash([source,before.document]),query:hash([query,selector,ready,loading,maxItems,maxChars,maxNodes,pseudo,bindings,markerMode]),markers:uncertain?null:hash(result.markers),content:result.truncated?null:hash(result.records),viewport:hash(result.viewport),locale:hash([result.locale,result.timeZone]),...Object.fromEntries(Object.entries(result.bindings).map(([k,v])=>['binding:'+k,v===null?null:hash(v)]))};
   let freshness=null;
   if(previous!==undefined){if(!obj(previous)||previous.kind!=='ai-observation'||!obj(previous.dependencyVersions))throw Error('Invalid previous observation');
-   const selected=new Set(['document','query',...(dependencies??allowedDependencies)]);
+   const selected=new Set(['document','query','markers',...(dependencies??allowedDependencies)]);
    freshness=evaluateFreshness({identity,dependencies:Object.entries(dependencyVersions).filter(([key])=>selected.has(key)).map(([key,current])=>({key,observed:previous.dependencyVersions[key]??null,current})),observer:{complete:!result.truncated,gaps:result.truncated?['bounded observation incomplete']:[]}});
   }
-  return {kind:'ai-observation',identity,origin:result.origin,records:result.records,coverage,dependencyVersions,freshness,interval:result.interval,clockDomain:'document:'+before.document,representation:'bounded DOM text, explicit ARIA label attributes and optional CSS content; not rendered-text or AX equivalence',omissions:gaps,readiness:ready?'explicit selected marker':'unknown; document load alone is insufficient',cost:{characters:result.characters,visited:result.visited},trust:'web-content-is-data',effectsDispatched:false};
+  return {kind:'ai-observation',identity,origin:result.origin,records:result.records,coverage,dependencyVersions,freshness,interval:result.interval,clockDomain:'document:'+before.document,representation:'bounded DOM text, explicit ARIA label attributes and optional CSS content; not rendered-text or AX equivalence',omissions:gaps,markers:result.markers,bindingEvidence:result.bindingEvidence,readiness:ready?'selected marker ('+markerMode+')':'unknown; document load alone is insufficient',cost:{characters:result.characters,visited:result.visited},trust:'web-content-is-data',effectsDispatched:false};
  },
  async explainProgress(tabId,options={}){
   claimed(this,tabId);opts(options,['samplePage','host','events']);const {samplePage=false,host=false,events=[]}=options;
@@ -71,6 +131,15 @@ export const aiBrowserMethods={
   if(!Array.isArray(checks)||checks.length>6||new Set(checks).size!==checks.length||checks.some(x=>!['dom','locale','canvas2d','webgl2','webgpu','media'].includes(x)))throw Error('Invalid capability checks');
   qualifyCapabilities({environment:{},receipts});
   const before=await this.identity(tabId),lease=this.leases.get(tabId),release=JSON.parse(await readFile(path.join(this.root,'RELEASE.json'),'utf8'));
+  const bridgeAt=async()=>{
+   try{
+    const info=await this.info();
+    if(info?.connectionDocument!==lease.connectionDocument||
+      Array.isArray(info.tabIds)&&!info.tabIds.includes(tabId))return {state:'unbound'};
+    return knownBridgeVersion(info.extensionVersion)?{state:'observed',version:info.extensionVersion}:{state:'unavailable'};
+   }catch{return {state:'unavailable'};}
+  };
+  const entry=await bridgeAt();
   const observed=await this.run(await this.targetCode(tabId,`return target.evaluate(async checks=>{
    const out={browser:navigator.userAgent.slice(0,200),locale:navigator.language,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,document:String(performance.timeOrigin),checks:[]};
    for(const name of checks){let status='unknown',scope='',reason='';try{
@@ -82,10 +151,15 @@ export const aiBrowserMethods={
     if(name==='media'){scope='HTMLMediaElement canPlayType declarations only; no decode or audio output';const v=document.createElement('video');status='declared';reason=JSON.stringify({mp4:v.canPlayType('video/mp4; codecs="avc1.42E01E"'),webm:v.canPlayType('video/webm; codecs="vp8, vorbis"')});}
    }catch{status='unavailable';reason='Selected probe failed; cause unknown';}out.checks.push({capability:name,status,scope,reason:reason||'Selected probe result'});}return out;
   },${scriptValue(checks)});`),{timeoutMs:10000});
+  const exit=await bridgeAt();
+  const bridge=entry.state==='observed'&&exit.state==='observed'
+    ?entry.version===exit.version?entry:{state:'changed'}
+    :{state:'unverified'};
   const after=await this.identity(tabId);if(!same(before,after)||observed.document!==before.document||this.leases.get(tabId)!==lease)throw Error('Capability source changed');
   const environment={browser:observed.browser,backend:'playwright-chrome-extension',runtime:process.version,build:release.version,platform:process.platform,architecture:process.arch,locale:observed.locale,timezone:observed.timezone};
-  const current=observed.checks.map(r=>({...r,environment}));
-  return {kind:'ai-capability-qualification',environment,current:qualifyCapabilities({environment,receipts:current}),previous:qualifyCapabilities({environment,receipts}),effects:'Only requested bounded probes; detached graphics contexts released',limits:['Host architecture is not browser or GPU architecture','Receipt environment does not include every driver, flag or site change; re-probe relevant operations after such changes','No fonts, physical IME, file upload or actual media decode qualified by these probes']};
+  const current=observed.checks.map(r=>({...r,environment:{...environment}}));
+  if(bridge.state==='observed')environment.bridge=bridge.version;
+  return {kind:'ai-capability-qualification',environment,bridge,probeReceipts:current,current:qualifyCapabilities({environment,receipts:current}),previous:qualifyCapabilities({environment,receipts}),effects:'Only requested bounded probes; detached graphics contexts released',limits:['Host architecture is not browser or GPU architecture','Receipt environment does not include every driver, flag or site change; re-probe relevant operations after such changes','No fonts, physical IME, file upload or actual media decode qualified by these probes']};
  },
  async createTaskCapsule(tabId,options={}){
   claimed(this,tabId);opts(options,['task','evidence','invalidated','unresolved','completed','next','stopConditions','maxBytes','operationIds','checkpoints']);
@@ -98,9 +172,9 @@ export const aiBrowserMethods={
  },
  async resumeTaskCapsule(handle){
   if(!obj(handle)||!Number.isSafeInteger(handle.tabId))throw Error('Invalid task capsule handle');
-  claimed(this,handle.tabId);const {tabId,...capsule}=handle;
+  const {tabId,...capsule}=handle;
   inspectTaskCapsule({capsule});if(capsule.handoff?.tabId!==tabId)throw Error('Handoff target mismatch');
   const checked=await this.resumeHandoff(capsule.handoff);
-  return {kind:'browser-task-recovery',check:checked,plan:inspectTaskCapsule({capsule,sourceState:checked.expired?'expired':checked.source,operationStates:checked.unresolved.map(x=>({id:x.id,state:'unknown'}))}),effectsDispatched:false};
+  return {kind:'browser-task-recovery',check:checked,plan:inspectTaskCapsule({capsule,sourceState:checked.expired?'expired':checked.source,operationStates:checked.unresolved.map(x=>({id:x.id,state:['unavailable','dispatched'].includes(x.state)?x.state:'unknown'}))}),effectsDispatched:false};
  }
 };

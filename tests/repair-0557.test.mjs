@@ -102,7 +102,7 @@ test('split prices accept fractional padding without releasing contradictory lab
   await set('<article><span class=price aria-label="'+label+' Kč"><span aria-hidden="true">'+maj+'<span><sup>'+min+'</sup></span> Kč</span></span></article>');
   const x=await c.readProductOffer(1,{selector:'article',priceLocale:'cs-CZ',fields:[{kind:'current-price',selector:'.price'}]});
   const values=x.prices['current-price'].values;
-  assert.equal(values.length,Number(valid),label);
+  assert.equal(values.length,Number(valid),JSON.stringify({label,field:x.fields[0],limited:x.nextStep?.limitedFields}));
   if(valid)assert.equal(values[0].amount,maj+'.'+min);
  }
 });
@@ -224,19 +224,23 @@ const render=(price="1 290 Kč",qty="4 ks",more="",css="")=>'<style>.price{font:
 
 test('scroll position advances over repeated IDs and the tail gets one bounded recheck',disposable,async t=>{
  const {client:c,set,page}=await setup(t);
- for(const variant of ['buffer','delayed','unchanged','duplicate']){
+ for(const variant of ['buffer','delayed','tail-debounce','unchanged','duplicate']){
   await set('<div id=ls style="height:84px;overflow:auto"><div id=inner>'+Array.from({length:10},(_,i)=>'<div style="height:20px" class=line data-k="'+i+'">item '+i+'</div>').join('')+'</div></div>');
   await page.evaluate(variant=>{
    window.currentVersion=5;let added=false;
    ls.onscroll=()=>{
     if(added||ls.scrollTop<(variant==='buffer'?80:4)||variant==='unchanged')return;
+   if(variant==='tail-debounce'&&ls.scrollTop+ls.clientHeight<ls.scrollHeight-1)return;
     added=true;
     const add=()=>{const line=document.createElement('div');line.className='line';line.dataset.k=variant==='duplicate'?1:10;line.textContent='item 10';line.style.height='20px';inner.append(line)};
-    if(variant==='delayed')setTimeout(add,170);else add();
+    if(variant==='delayed')setTimeout(add,170);
+   else if(variant==='tail-debounce')setTimeout(add,335);
+   else add();
    };
   },variant);
   const {result:r}=await c.traverseVirtualList(1,{containerSelector:'#ls',rowSelector:'.line',idAttribute:'data-k',versionPath:['currentVersion'],expectedVersion:5,expectedDocument:(await c.identity()).document,acknowledgeScroll:true,expectedCount:11,rowMode:'visible',maxWindows:8,stepFraction:.8,settleMs:70,timeoutMs:3000});
-  assert.equal(r.complete,['buffer','delayed'].includes(variant),variant);
+  assert.equal(r.complete,['buffer','delayed','tail-debounce'].includes(variant),JSON.stringify({variant,stop:r.stop,log:r.windowLog}));
+  if(variant==='unchanged')assert.equal(r.windowLog.filter(w=>w.atScrollEnd).length,2);
   assert.ok(r.windows<=8);assert.equal(await page.evaluate(()=>ls.scrollTop),0);
   if(r.complete)assert.deepEqual(r.rows.map(x=>x.id),Array.from({length:11},(_,i)=>String(i)));
   if(variant==='duplicate')assert.equal(r.stop,'duplicate-id-in-window');
@@ -244,16 +248,49 @@ test('scroll position advances over repeated IDs and the tail gets one bounded r
 });
 
 test('readiness and a targeted read can disagree without proving absence',disposable,async t=>{
- const {client:c,set}=await setup(t);
+ const {client:c,set,page}=await setup(t);
  await set('<main id=goal>Result</main><section id=empty></section>'+'<span>.</span>'.repeat(250));
- const state=await c.pageReadiness(1,{detail:'full',maxNodes:100,budgetMs:500,goal:{selector:'#goal',text:'Result'}});
- assert.equal(state.assessmentScope.maxNodes,100);
- assert.equal(state.assessmentScope.probeLimit,'maxNodes');
- assert.ok(state.suggestions.some(x=>x.method==='extractSubtree'));
- const read=await c.readPage(1,{selector:'#goal',collectControls:false});
- assert.equal(read.text,'Result');
- const empty=await c.readPage(1,{selector:'#empty',collectControls:false});
- assert.match(empty.coverage.emptyTextMeaning,/unverified/);
+ // Check the two independent stopping conditions, even when the real renderer
+ // is preempted long enough to exhaust its time budget before the 100th node.
+ for(const ms of [null,499,500,501,null]){
+  if(ms!==null)await page.evaluate(ms=>{
+   let start=true;
+   Object.defineProperty(performance,'now',{configurable:true,value:()=>{
+    if(start){start=false;return 0;}
+    return ms;
+   }});
+  },ms);
+  let state;
+  try{
+   state=await c.pageReadiness(1,{detail:'full',maxNodes:100,budgetMs:500,goal:{selector:'#goal',text:'Result'}});
+  }finally{if(ms!==null)await page.evaluate(()=>delete performance.now);}
+  const {visited,elapsedMs,truncated,reason}=state.assessment.coverage;
+  assert.equal(state.assessmentScope.maxNodes,100);
+  assert.equal(state.assessmentScope.budgetMs,500);
+  assert.equal(state.assessmentScope.goal,'unknown');
+  assert.equal(truncated,true);
+  assert.ok(Number.isInteger(visited)&&visited>=0&&visited<=100);
+  assert.ok(Number.isFinite(elapsedMs)&&elapsedMs>=0);
+  if(ms!==null){
+   assert.equal(elapsedMs,ms);
+   assert.equal(visited,ms<500?100:0);
+  }
+  if(visited===100){
+   assert.equal(state.assessmentScope.probeLimit,'maxNodes');
+   assert.equal(state.assessmentScope.targetSample,'first-match-observed');
+   assert.ok(state.suggestions.some(x=>x.method==='pageReadiness'&&x.options?.maxNodes===200));
+  }else{
+   assert.ok(elapsedMs>=500);
+   assert.equal(state.assessmentScope.probeLimit,'budgetMs');
+   if(visited===0)assert.equal(state.assessmentScope.targetSample,'incomplete');
+  }
+  assert.equal(reason,state.assessmentScope.probeLimit);
+  assert.ok(state.suggestions.some(x=>x.method==='extractSubtree'));
+  const read=await c.readPage(1,{selector:'#goal',collectControls:false});
+  assert.equal(read.text,'Result');
+  const empty=await c.readPage(1,{selector:'#empty',collectControls:false});
+  assert.match(empty.coverage.emptyTextMeaning,/unverified/);
+ }
 });
 
 import {errorFeedback076} from '../tools/feedback076.mjs';

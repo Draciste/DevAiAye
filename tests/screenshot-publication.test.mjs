@@ -310,8 +310,58 @@ test('stdio MCP retains cancellation, validation, budget and latest direct captu
  }
 });
 
+test('a missing compositor frame never publishes or automatically repeats a capture',async t=>{
+const directory=await mkdtemp(join(tmpdir(),'devaiaye-empty-frame-'));
+t.after(()=>rm(directory,{recursive:true,force:true}));
+const protocol='Protocol error (Page.captureScreenshot): Unable to capture screenshot';
+const cases=[
+  ['captureVisual',{},'page.'],['captureParityVisual',{},'page.'],
+  ['captureParityVisual',{mode:'element',selector:'button'},'locator.']
+];
+for(const [method,options,prefix] of cases){
+  for(const [text,expected] of [
+    [prefix+'screenshot: '+protocol+'\nCall log:\n  - private-web-content','CAPTURE_FRAME_UNAVAILABLE'],
+    [protocol,'CAPTURE_FRAME_UNAVAILABLE'],
+    ['page.screenshot: '+protocol+' (target closed)',null],
+    ['unrelated\n'+protocol,null],
+    [protocol.replace('Page.captureScreenshot','Page.printToPDF'),null]
+  ]){
+    const calls=[],failure=Error(text);
+    const target={
+      evaluate:async()=>({document:'42',viewport,visibility:'visible',hasFocus:false,...viewport}),
+      locator:()=>({count:async()=>1,boundingBox:async()=>viewport,
+        screenshot:async()=>{calls.push('locator.');throw failure;}}),
+      screenshot:async()=>{calls.push('page.');throw failure;}
+    };
+    const client=fixture(async code=>runInNewContext('(async target=>{'+code+'})')(target));
+    client.targetCode=async(_tabId,code)=>code;
+    const output=join(directory,method+'.png');
+    await assert.rejects(routes[method].method.call(client,1,{...options,output}),err=>{
+      if(!expected){assert.equal(err,failure);return true;}
+      const result=mcpErrorResult(err);
+      assert.equal(result.code,expected);
+      assert.equal(result.dispatch,'completed');
+      assert.equal(result.diagnostic.phase,'during-capture');
+      assert.equal(result.diagnostic.output,'not-published');
+      assert.equal(result.diagnostic.reason,'empty-frame');
+      assert.equal(result.diagnostic.afterCapture,'unverified');
+      assert.equal(result.diagnostic.browserEffects,'capture-may-have-changed-scroll-or-animation');
+      if(method==='captureParityVisual'){
+        assert.equal(result.diagnostic.visibility,'visible');
+        assert.equal(result.diagnostic.hasFocus,false);
+      }
+      assert.match(result.diagnostic.next,/same target/);
+      assert.doesNotMatch(JSON.stringify(result),/private-web-content/);
+      return true;
+    });
+    assert.deepEqual(calls,[prefix]);
+    assert.deepEqual(await readdir(directory),[]);
+  }
+}
+});
+
 test('both capture methods publish decodable pixels from disposable Chrome',
- {skip:process.env.DEVAIAYE_TEST_DISPOSABLE_CHROME!=='1',timeout:15000},async t=>{
+ {skip:process.env.DEVAIAYE_TEST_DISPOSABLE_CHROME!=='1',timeout:60000},async t=>{
   const req=createRequire(new URL('../runtime/package.json',import.meta.url));
   const {chromium}=req('playwright-core');
   const sharp=req('sharp');
@@ -321,6 +371,12 @@ test('both capture methods publish decodable pixels from disposable Chrome',
   t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:160,height:90}});
   await page.setContent('<style>html { background: rgb(86, 120, 25); }</style>');
+// The source is intentionally blank. Wait for a rendering opportunity between
+// two frames, without retrying either capture. Pixels are still checked below.
+const visible=await page.evaluate(()=>new Promise(resolve=>{
+  requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(document.visibilityState)));
+}));
+assert.equal(visible,'visible');
   const client=new BrowserAccess('screenshot-normal-renderer');
   client.leases.set(1,{connectionDocument:'isolated-fixture'});
   client.identity=()=>page.evaluate(()=>({document:String(performance.timeOrigin),url:location.href}));

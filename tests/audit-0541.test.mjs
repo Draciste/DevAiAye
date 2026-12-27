@@ -183,11 +183,23 @@ test('actual Chrome guards a reused record, inert controls and an altered cache 
  const again=await client.readFrame050(1,{target:right,selector:'article'});
  assert.equal(again.read?.text,'Right',JSON.stringify(again));
  assert.equal(again.framePosition?.state,'changed-before-read');
+ // Prepare each document's layout before measuring the default probe. Deadline
+ // behavior during a read is covered separately with a controlled browser clock.
+ const layout=()=>page.evaluate(async()=>{
+  document.body.getBoundingClientRect();
+  await document.fonts.ready;
+ });
  await page.setContent('<title>Probíhá ověření přístupu</title><main><h1>Probíhá ověření přístupu…</h1><p>Ověřujeme, že jste člověk. Může to několik sekund trvat.</p></main>');
+ await layout();
  const gate=await client.pageReadiness(1,{detail:'compact'});
  assert.equal(gate.verification.state,'verification-candidate',JSON.stringify(gate));
+ assert.equal(gate.assessmentScope.budgetMs,50);
+ assert.equal(gate.assessment.coverage.reason,'end-of-document',JSON.stringify(gate));
  await page.setContent('<title>A guide</title><main><h1>Guide</h1><blockquote>Ověřujeme, že jste člověk.</blockquote><p id="entry">This is the result</p></main>');
+ await layout();
  const guide=await client.pageReadiness(1,{detail:'compact',goal:{selector:'#entry',text:'This is the result'}});
- assert.equal(guide.verification.state,'not-observed');
- assert.equal(guide.task.state,'matched-at-sample');
+ assert.equal(guide.verification.state,'not-observed',JSON.stringify(guide));
+ assert.equal(guide.task.state,'matched-at-sample',JSON.stringify(guide));
+ assert.equal(guide.assessmentScope.budgetMs,50);
+ assert.equal(guide.assessment.coverage.reason,'end-of-document',JSON.stringify(guide));
 });

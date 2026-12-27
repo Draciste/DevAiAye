@@ -63,6 +63,11 @@ the same selector, text and effective comparison mode from `sameTabRead`.
 A lost provider Page can leave a native tab open even on an HTML site.
 See [reading and recovery](docs/CONNECTION077.md#reading-and-recovery). If a viewer
 replaces a PDF tab, confirm native ownership independently before cleanup.
+Read a verified local PDF with `local.inspectBrowserArtifact` and
+`kind:"pdf-text"`. Check the returned text and page number.
+For cached reuse, observe the account and record with `validationGuard` in
+the first run. See [workflow evidence](docs/WORKFLOW061.md) before resuming,
+sharing or comparing results. Inspect uncertain actions before any retry.
 
 For offline maintenance diagnostics, set `DEVAIAYE_UPDATE_MODE=manual` for the process. Quieting an upstream tool has a separate effect. For update notices and the connected MCP process's version, use the read-only `devaiaye_update_status` tool. After a managed switch, `node launch.mjs update verify --expect X.Y.Z` tests fresh CLI and MCP clients and checks the Playwright registry. Compatible earlier and later Playwright builds can attach when their session registry uses the supported protocol. See [maintenance and recovery](docs/updates.md) for partial installs, dependencies and update policies.
 

@@ -81,7 +81,7 @@ test('harvest filters, ordered headers and continuation estimates remain distinc
  assert.equal(result.continuationDeclared,true);
 });
 
-test('Chrome checks complete text, scoped offers and detached collection history',{skip:process.env.DEVAIAYE_TEST_DISPOSABLE_CHROME!=='1',timeout:45000},async t=>{
+test('Chrome checks complete text, scoped offers and detached collection history',{skip:process.env.DEVAIAYE_TEST_DISPOSABLE_CHROME!=='1',timeout:120000},async t=>{
  const path=await mkdtemp(join(tmpdir(),'devaiaye-observation-'));
  let browser;
  t.after(async()=>{try{await browser?.close();}finally{await rm(path,{recursive:true,force:true});}});
@@ -101,7 +101,14 @@ test('Chrome checks complete text, scoped offers and detached collection history
  await page.goto(address);
 
  const set=html=>page.locator('main').evaluate((node,html)=>node.innerHTML=html,html);
- const wait=(text,textMode)=>client.waitForState(1,{selector:'main',text,textMode,timeoutMs:400,pollMs:25});
+ // These examples test the observed text, not the speed of a cross-process
+ // selector read. A timeout without a sample is not a valid negative.
+ const observed=async(selector,text,textMode)=>{
+  const reply=await client.waitForState(1,{selector,text,textMode,timeoutMs:2000,pollMs:25});
+  assert.equal(reply.observed?.selectedCount,1,JSON.stringify(reply));
+  return reply;
+ };
+ const wait=(text,textMode)=>observed('main',text,textMode);
  await set('<span style="color:rgb(0,0,0);text-transform:uppercase">Saved</span>');
  assert.equal((await wait('SAVED','rendered-equals')).state,'ready');
  for(const css of ['color:transparent','clip-path:inset(5% 0 96%)','text-decoration:line-through']){
@@ -110,12 +117,12 @@ test('Chrome checks complete text, scoped offers and detached collection history
  }
  await page.addStyleTag({content:'.negative::before{content:"Not "}.decimal::before{content:","}'});
  await set('<span id="ok" aria-label="Not Saved">Saved</span>');
- const status=text=>client.waitForState(1,{selector:'#ok',text,textMode:'equals',timeoutMs:400,pollMs:25});
+ const status=text=>observed('#ok',text,'equals');
  assert.notEqual((await status('Saved')).state,'ready');
  await set('<span id="ok" aria-label="Saved">Saved</span>');
  assert.equal((await status('Saved')).state,'ready');
  const action={kind:'click',selector:'button',postcondition:{selector:'#result',text:'Saved',textMode:'equals'},
-  postconditionMode:'transition',requireUnsatisfiedBaseline:true,timeoutMs:1500,postconditionTimeoutMs:650,stabilityMs:250};
+  postconditionMode:'transition',requireUnsatisfiedBaseline:true,timeoutMs:4000,postconditionTimeoutMs:2000,stabilityMs:250};
  for(const scenario of ['negative','transient','permanent']){
   await set('<button>Start</button><span id="result">Idle</span>');
   await page.evaluate(mode=>{

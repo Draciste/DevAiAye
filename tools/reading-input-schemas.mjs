@@ -1,6 +1,6 @@
 // Existing library operations exposed through the same typed developer route.
 const int=(minimum,maximum)=>({type:'integer',minimum,maximum});
-const selector={type:'string',minLength:1,maxLength:512,pattern:'^(?![\\s\\S]*:[hH][aA][sS](?:-[tT][eE][xX][tT])?\\s*\\()',description:'Native DOM CSS only. :has() and Playwright engines such as :has-text() are unsupported.'};
+const selector={type:'string',minLength:1,maxLength:512,description:'Native DOM CSS only. The runtime excludes functional :has() and :has-text() selectors. Quoted attribute literals and escaped identifiers are allowed.'};
 const object=(properties,required=[])=>({type:'object',additionalProperties:false,properties,required});
 const fieldSpec=object({kind:{enum:['text','value','attr','href','datetime'],default:'text'},selector,attribute:{type:'string',pattern:'^[A-Za-z_:][A-Za-z0-9_.:-]{0,127}$'}});
 fieldSpec.allOf=[{if:{required:['kind'],properties:{kind:{const:'attr'}}},then:{required:['attribute']}}];
@@ -22,7 +22,9 @@ export const advancedRead086Schemas={
 
 const str={type:'string',minLength:1};
 const write={id:{type:'string'},acknowledge:{const:true},expectedDocument:str};
-const selection={anyOf:[{type:'null'},object({start:{type:'integer'},end:{type:'integer'},direction:{type:['string','null']},anchorOffset:{type:'integer'},focusOffset:{type:'integer'},anchorText:{type:['string','null']},focusText:{type:['string','null']}})]};
+const editorPath={type:'array',maxItems:256,items:{type:'integer',minimum:0}};
+const endpointId={type:'string',pattern:'^[a-f0-9]{32}$'};
+const selection={description:'Pass the complete selection returned by editorText. Positional contenteditable input requires both bound DOM endpoints.',anyOf:[{type:'null'},object({start:{type:'integer'},end:{type:'integer'},direction:{type:['string','null']},anchorOffset:{type:'integer'},focusOffset:{type:'integer'},anchorText:{type:['string','null']},focusText:{type:['string','null']},anchorPath:editorPath,focusPath:editorPath,anchorId:endpointId,focusId:endpointId,rootId:endpointId})]};
 export const inputDiscovery087Schemas={
  editorText:{...object({selector:{type:'string',minLength:1,maxLength:2048},mode:{enum:['read','fill','type','insertText']},...write,text:{type:'string',maxLength:100000},expectedBefore:{type:'string'},expectedAfter:{type:'string'},expectedSelection:selection},['selector']),allOf:[{if:{required:['mode'],properties:{mode:{enum:['fill','type','insertText']}}},then:{required:['acknowledge','expectedDocument','text','expectedBefore','expectedAfter']}}]},
  uploadFiles:{...object({selector:{type:'string',minLength:1,maxLength:2048},...write,files:{type:'array',minItems:1,maxItems:20,items:str},directory:str,directoryTimeoutMs:int(100,15000),maxBytes:int(1,16777216)},['selector','acknowledge','expectedDocument']),oneOf:[{required:['files'],not:{required:['directory']}},{required:['directory'],not:{required:['files']}}]},

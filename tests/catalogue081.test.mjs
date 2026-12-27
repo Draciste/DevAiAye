@@ -336,7 +336,7 @@ test('full originals preserve their real library/handle routes rather than inven
 
 test('cancellation scopes use original job handles and global session cleanup honestly',async()=>{
  const r=recipe('cancel-owned-work'),cancel=r.steps.find(s=>s.method==='browser.cancelBrowserJob'),recovery=r.steps.find(s=>s.method==='browser.recoverySummary');
- assert.equal(cancel.typed,false);assert.ok(Object.hasOwn(cancel.invoke.request,'handle'));assert.ok(cancel.invoke.mcp.requiredWrapperFields.includes('tabId'));
+ assert.equal(cancel.typed,true);assert.equal(cancel.schemaArgument,'options');assert.deepEqual(cancel.inputFields,[]);assert.ok(cancel.invoke.mcp.requiredRequestFields.includes('handle'));assert.ok(Object.hasOwn(cancel.invoke.request,'handle'));assert.ok(cancel.invoke.mcp.requiredWrapperFields.includes('tabId'));
  assert.ok(!recovery.invoke.mcp.requiredWrapperFields.includes('tabId'));assert.match(recovery.invoke.cli,/^dev --request-file/);
  const h={id:'original',tabId:7},c={leases:new Map([[7,{}]])};let observed;
  c.cancelBrowserJob=async handle=>{observed=handle;return {cancelRequested:true,state:'running',effect:'unknown'};};

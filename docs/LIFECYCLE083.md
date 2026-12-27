@@ -183,3 +183,8 @@ this lifecycle task. Transport checks use trusted local Node stubs only. Portabl
 APIs are designed for Windows/Linux/macOS; Linux/macOS and live browser/provider
 behavior are not verified by these synthetic Windows results. Integration and
 live verification belong to the main task.
+
+For browser jobs use `closeOwnBrowserJobs` with bounded pagination or
+`closeAllOwnBrowserJobs` for the owned set. Inspect remaining jobs and failed
+cleanup before releasing the session. A returned list alone does not establish
+that every remote operation has stopped.

@@ -116,10 +116,10 @@ success, representation fidelity and actual saved-file verification.
 
 ## DevAiAye 0.2.3 additions
 
-On-demand scoped DOM changes, optional target description, local JSON structure,
-source-bound trace explanations and optional PSL/cache/diagnostic timings:
-UBLOCK_INSPIRED_WORKFLOWS.md (local project material). Existing full routes
-and prior qualification remain; 0.2.3 acceptance: UBO023_VERIFICATION.json.
+See [scoped DOM observation](ACCESS_WORKFLOWS.md) for change tracking.
+Keep source-bound trace explanations separate from local JSON structure and
+optional domain, cache or timing diagnostics. The original uBlock-inspired
+workflow notes and UBO023_VERIFICATION.json are historical local material.
 
 ## 0.3.0 developer routes
 
@@ -148,3 +148,12 @@ limits/headroom. Hidden parents, inaccessible counters and snapshots remain
 explicit limits. Do not infer available VM capacity from OS free RAM alone, or
 CPU quota from availableParallelism. Nothing automatically starts a VM, changes
 resource limits, installs drivers or weakens browser sandbox settings.
+
+## Reading a bounded diagnostic sample
+
+Use `pageHealth` for the current page and `performanceSnapshot` for the
+selected performance domain. Keep the diagnostics handle returned by
+`openDiagnostics` for `readDiagnostics(handle, {after,limit})`. Advance the
+cursor only through returned events and record any loss. For a CPU profile
+use `summarizeCPUProfile` on the selected capture. Check `closeOwnTestMocks`
+before attributing a diagnostic result to the original page.

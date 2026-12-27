@@ -51,7 +51,10 @@ A delta needs its base and is not independent complete evidence.
   document, bounded frames and explicitly supplied owned watch handles.
   `compareRecoveryInventory074({before,after})` explains changed/stale/unknown and
   needs-rearm. Matching labels are observations, not continuous identity or proof
-  that a previous action completed. No settings, watches, actions or permissions replay.
+  that a previous action completed. Include all intended observers on both
+  sides. Review omissions, new generations, unknown state and dropped events
+  separately. An absent handle does not prove that the watch stopped.
+  No settings, watches, actions or permissions replay.
 - `taskFaults074({action:'start',taskId,...})`, then `read`/`stop`, enables bounded
   task-correlated transport-error observations in this BrowserAccess instance.
   No global exception handler or background polling is installed. Library helper
@@ -178,3 +181,7 @@ unknown, and a supplied running version is not process attestation.
 results, fidelity, attempts, actual bytes and optionally measured tokens together.
 Bytes are never converted to invented model tokens. Caller-provided check quality
 is not independently certified. These helpers are optional, not a benchmark daemon.
+
+For an owned capture, check the per-target cleanup result of
+`closeOwnCaptures074(tabId)` before reacquiring. A missing capture in a
+partial inventory cannot establish that the previous capture is gone.

@@ -108,3 +108,7 @@ closure was seen. Its creation IDs identify DevAiAye receipts and the tab IDs
 can be provider-local. Use a native observation with its own identity when
 possible. A successful transport detach does not verify native tab or group
 cleanup.
+
+Use the library's `discover` entry to list connected tabs in the
+selected provider. A missing entry need not mean a native tab was closed. Confirm the selected provider and permissions
+before use. Discovery alone does not connect to a profile.

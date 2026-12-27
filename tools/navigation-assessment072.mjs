@@ -89,7 +89,7 @@ export function pdfHandoff072(attempt,receipt){
  return {state:'pdf-response-observed',source,scope:'original-attempt',requestUrlHash:receipt.requestedUrlHash,
   responseUrlHash:receipt.response.urlHash,contentType:'application/pdf',bytes:'unverified',
   method:'local.inspectBrowserArtifact',options:{kind:'pdf'},acquisition:'Prefer an authorized existing copy. For a permitted repeatable GET, downloadMediaAsset instead of opening the viewer. Check status, version, byte count and parser output.',automaticReplay:false,
-  next:'Use an authorized local copy of the exact document. Check the original response URL and revision, then verify the bytes and use a PDF reader for text. Viewer text, filename and MIME alone are insufficient.'};
+  next:'Use an authorized local copy of the exact document. Check the original response URL and revision. With its SHA-256 as expectedSha256, use kind:pdf-text and a one-based page for embedded text. An unread page can require separate authorized OCR. Viewer text, filename and MIME alone are insufficient.'};
 }
 export function projectNavigationSourceChange072(value){
  const stage=dataProperty066(value,'stage');

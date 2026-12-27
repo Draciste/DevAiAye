@@ -17,8 +17,14 @@ Each registered step receives the actual catalogue invocation surface. For typed
 steps, `schemaArgument`, `inputFields` and `requiredFields` are generated from
 the registered schema. Field lists describe only the top level; exact nested
 requirements, conditional requirements, accepted values, defaults and provider
-conditions still require `catalog --method EXACT_ID`. Untyped methods retain
-their honest untyped status and require their implementation/guide contract.
+conditions still require `catalog --method EXACT_ID`. For every `dev` operation use `devaiaye_schema` with the
+exact `browser.METHOD` ID. `options` means `request.options`. `handle` describes
+the separate `request.handle`. Retain the live handle and matching target even
+when the options shape is empty. A global method has no tab ID. Library-only and
+CLI operations without a schema point to their signature or guide. For the MCP
+attach wrapper request `mcp.browser.attach`, distinct from `browser.attach`.
+The library aliases `browser.discover` and `browser.developerFeature`
+resolve to the wrapper IDs `browser.tabs` and `browser.dev` respectively.
 Library-only entries keep `mcp:null`; a recipe does not create an MCP action.
 
 `inspectAccessSurface081` uses compact main-document inspection by default.

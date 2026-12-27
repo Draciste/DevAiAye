@@ -1051,6 +1051,29 @@ export function visibleTextPredicate(root,needle,mode,inspectInk=paintRisk){
   if(seen.has(node)){uncertain=true;continue;}seen.add(node);visited++;
   const skip=node.nodeType===1&&!unhidden(node,true)||node.nodeType===3&&node.parentElement?.tagName==='DETAILS'&&!node.parentElement.open,isBlock=node.nodeType===1&&block(node);
   if(!skip&&equals&&node.nodeType===1&&unhidden(node)){
+   const conflict=reason=>({matched:null,incomplete:true,visible:true,reason});
+   const style=getComputedStyle(node);
+   if(style.visibility!=='hidden'&&style.visibility!=='collapse'){
+    if(node.getAttribute?.('aria-busy')?.toLowerCase()==='true')return conflict('busy-indicator');
+    if(/\blist-item\b/u.test(style.display)){
+     const marker=getComputedStyle(node,'::marker'),value=marker?.content;
+     // Keep ordinary decorative bullets. Counters, custom list styles, images
+     // and words supplied solely by marker content can reverse the meaning.
+     if(value&&value!=='normal'&&value!=='none'){
+      if(!/^["'][\s•◦▪·‣◉●○]*["']$/u.test(value))return conflict('generated-marker-unverified');
+     }else if(value!=='none'&&(!['none','disc','circle','square','disclosure-open','disclosure-closed'].includes(style.listStyleType)||
+       style.listStyleImage&&style.listStyleImage!=='none'))return conflict('list-style-unverified');
+    }
+    const ids=node.getAttribute?.('aria-labelledby')?.trim().split(/\s+/u)??[];
+    if(ids.length>16)return conflict('label-budget');
+    const refs=ids.map(id=>node.getRootNode()?.getElementById?.(id));
+    const labels=[node.getAttribute?.('aria-label'),node.getAttribute?.('alt'),
+     ...(refs.length?[refs.map(el=>el?.textContent??'').join(' ')]:[])];
+    if(refs.some(el=>!el)||labels.some(label=>label?.trim()&&label.trim().replace(whitespace,' ')!==needle.trim().replace(whitespace,' ')))
+      return conflict('label-conflict');
+    if(node.matches?.('input:not([type="hidden"]),textarea,select')&&node.value)
+     return conflict('embedded-value-unverified');
+   }
    for(const pseudo of ['::before','::after']){
     const css=getComputedStyle(node,pseudo),value=css.content;
     if(value&&value!=='none'&&value!=='normal'&&css.display!=='none'&&css.visibility==='visible'&&Number(css.opacity)!==0&&/[\p{L}\p{N}+\-−!?⚠⛔❌✘]/u.test(value))
@@ -1085,7 +1108,7 @@ export function visibleTextPredicate(root,needle,mode,inspectInk=paintRisk){
     if(content)trimEnd=collapse;
     const joined=tail+(collapse&&tail.endsWith(' ')?content.replace(/^ /u,''):content);
     const sample=collapse&&preLine?joined.replace(/ *\n */gu,'\n'):joined;
-    if(!equals&&sample.includes(needle))return {matched:true,incomplete:false,visible:true};
+    if(!equals&&sample.includes(needle)&&(mode!=='visual-marker'||sample.replace(/\p{Default_Ignorable_Code_Point}/gu,'').trim()))return {matched:true,incomplete:false,visible:true};
     tail=equals?(boundary&&tail&&content?tail+'\n'+content:sample):sample.slice(-needle.length);
     boundary=false;
     if(equals&&tail.length>needle.length+(trimEnd?1:0))return {matched:false,incomplete:false,visible:true};
@@ -1102,14 +1125,5 @@ export function visibleTextPredicate(root,needle,mode,inspectInk=paintRisk){
  }
  const incomplete=stack.some(x=>!x.exit)||uncertain;
  if(equals&&trimEnd)tail=tail.replace(/ $/u,'');
- if(equals&&!incomplete&&tail===needle){
-  const declared=root.getAttribute?.('aria-label');
-  const ids=root.getAttribute?.('aria-labelledby')?.trim().split(/\s+/u)??[];
-  if(ids.length>16)return {matched:null,incomplete:true,visible:true,reason:'label-budget'};
-  const refs=ids.map(id=>root.getRootNode()?.getElementById?.(id));
-  const labels=[declared,...(refs.length?[refs.map(el=>el?.textContent??'').join(' ')]:[])];
-  if(refs.some(el=>!el)||labels.some(label=>label?.trim()&&label.trim().replace(whitespace,' ')!==needle.trim().replace(whitespace,' ')))
-   return {matched:null,incomplete:true,visible:true,reason:'label-conflict'};
- }
  return {matched:equals&&!incomplete&&tail===needle,incomplete,visible:!visibilityOnly};
 }

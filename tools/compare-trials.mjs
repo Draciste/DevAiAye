@@ -5,7 +5,19 @@ import { createHash } from 'node:crypto';
 import { readFileSync, statSync, lstatSync, openSync, fstatSync, readSync, closeSync, constants } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseUniqueJson } from './test-qualification.mjs';
+import { parseJSON066 } from './data-boundary066.mjs';
+
+// Plans, results, assessments and independent observations share a wire contract.
+// Comparing the numbers after a lossy parse would make different inputs equal.
+export function parseTrialJSON(raw) {
+  try {
+    return parseJSON066(raw,{decimalRoundTrip:true,maxDepth:128,maxNodes:2000000});
+  } catch (error) {
+    const reason=error.diagnostic?.reason;
+    if (!reason) throw error;
+    throw new Error('Rejected trial JSON ('+reason+'). '+error.diagnostic.next,{cause:error});
+  }
+}
 
 const requireThat = (ok, message) => { if (!ok) throw Error(message); };
 const text = s => typeof s === 'string' && s.trim().length && s.length <= 2048 && s.isWellFormed();
@@ -36,7 +48,7 @@ const pairKey = ({arm,task,round}) => [arm,task,round].join('/');
 const key = row => pairKey(row)+'/'+row.attempt;
 
 export function prepare(raw) {
-  const plan = parseUniqueJson(raw);
+  const plan = parseTrialJSON(raw);
   fields(plan,['schema','arms','rounds','tasks','currency','costBasis','followUp']);
   requireThat(plan.schema===1 && Array.isArray(plan.arms) && plan.arms.length===2 &&
     plan.arms.every(id) && new Set(plan.arms).size===2, 'Expected two distinct build or configuration IDs');
@@ -98,7 +110,7 @@ function proofReader(directory,planSha256){
   }finally{closeSync(fd);}
   remaining-=bytes.length;
   requireThat(createHash('sha256').update(bytes).digest('hex')===row.proof,'Proof digest mismatch');
-  const record=parseUniqueJson(new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes));
+  const record=parseTrialJSON(new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes));
   fields(record,['planSha256','observation','evidence']);
   requireThat(record.planSha256===planSha256&&text(record.evidence),'Missing evidence or wrong proof plan');
   const keys=Object.keys(row).filter(k=>k!=='proof');
@@ -224,7 +236,7 @@ if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url))
       'Usage: node tools/compare-trials.mjs PLAN [RUNS CHECKS [--verify-proofs DIRECTORY EXPECTED_PLAN_SHA256]]');
     const plan=read(files[0]);
     const result=files.length===1?{planSha256:prepare(plan).planSha256,rows:[]}:
-      compare(plan,parseUniqueJson(read(files[1])),parseUniqueJson(read(files[2])),
+      compare(plan,parseTrialJSON(read(files[1])),parseTrialJSON(read(files[2])),
         files.length===6?{proofDirectory:files[4],expectedPlanSha256:files[5]}:undefined);
     console.log(JSON.stringify(result,null,2));
   }catch(error){

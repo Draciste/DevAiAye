@@ -119,6 +119,30 @@ export async function traverseVirtualRuntime(q){
   return null;
  };
  const settle=()=>new Promise(resolve=>setTimeout(resolve,Math.min(q.settleMs,Math.max(0,deadline-performance.now()))));
+ // The scroll offset changes before the page receives its event. Timers
+ // alone can read old rows repeatedly while a renderer is throttled.
+ const scrollEvidence={requested:0,observed:0,rendered:0};
+ const waitForRender=()=>new Promise(resolve=>{
+  const target=c===document.scrollingElement?document:c;
+  let frame,timer,received=false;
+  const finish=ok=>{
+   target.removeEventListener('scroll',onScroll,true);
+   if(frame!==undefined)cancelAnimationFrame(frame);
+   clearTimeout(timer);
+   if(ok)scrollEvidence.rendered++;
+   resolve(ok);
+  };
+  const onScroll=event=>{
+   if(received||!event.isTrusted||event.target!==target||c.scrollTop!==ownScroll)return;
+   received=true;
+   scrollEvidence.observed++;
+   // Let other listeners schedule the frame in which they render new rows.
+   frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>finish(true));});
+  };
+  scrollEvidence.requested++;
+  target.addEventListener('scroll',onScroll,{capture:true,passive:true});
+  timer=setTimeout(()=>finish(false),Math.min(Math.max(2500,q.settleMs),Math.max(0,deadline-performance.now())));
+ });
  const readMarker=()=>{const matches=c.querySelectorAll(q.endSelector);let active=0;for(const node of matches)if(markerMode==='dom'||shown(node))active++;return {mode:markerMode,matches:matches.length,active};};
  try{
   for(let i=0;i<q.maxWindows;i++){
@@ -146,7 +170,8 @@ export async function traverseVirtualRuntime(q){
      if(rect.width>0&&rect.height>0&&rect.left<left+c.clientWidth&&rect.right>left&&rect.top<top+c.clientHeight&&rect.bottom>top)inViewport++;
     }
     const id=element.getAttribute(q.idAttribute);
-    if(!id?.trim()){missing++;continue;}
+    // Serialized into the page. Match hasIdentityText on the host.
+     if(!id||!id.isWellFormed()||!/[^\s\p{Default_Ignorable_Code_Point}\p{Cc}]/u.test(id)){missing++;continue;}
     if(ids.has(id)){duplicate=true;continue;}
     ids.add(id);
     const index=seen.get(id);
@@ -201,7 +226,9 @@ export async function traverseVirtualRuntime(q){
    // missing, sample it once more within the original time and window limits.
    if(end&&!resampled&&q.expectedCount!==undefined&&windows<q.maxWindows){
     resampled=true;
-    await new Promise(resolve=>setTimeout(resolve,Math.min(Math.max(200,q.settleMs),Math.max(0,deadline-performance.now()))));
+    // Include a debounced scroll handler and its deferred render. Do not
+    // restart the caller's deadline, scroll again or add a retry loop.
+    await new Promise(resolve=>setTimeout(resolve,Math.min(Math.max(500,q.settleMs),Math.max(0,deadline-performance.now()))));
     continue;
    }
    if(ids.size)prior=ids;
@@ -211,6 +238,12 @@ export async function traverseVirtualRuntime(q){
    const next=Math.min(c.scrollHeight-c.clientHeight,position+Math.max(1,Math.floor(c.clientHeight*q.stepFraction)));
    c.scrollTop=next;ownScroll=c.scrollTop;
    if(ownScroll<=position){stop='no-progress';break;}
+   if(!await waitForRender()){
+    const reason=observePosition();
+    stop=reason??'scroll-update-unverified';
+    stable=!reason||reason==='timeout';
+    break;
+   }
    await settle();
   }
  }finally{try{if(initial===ownScroll)restoration='not-needed';else if(stable&&c.isConnected&&doc()===q.expectedDocument&&version()===JSON.stringify(q.expectedVersion)&&c.scrollTop===ownScroll){c.scrollTop=initial;restoration=c.scrollTop===initial?'restored':'restore-unverified';}else restoration='skipped-source-or-position-changed';}catch{restoration='unavailable';}}
@@ -220,7 +253,7 @@ export async function traverseVirtualRuntime(q){
   if(changed||!c.isConnected||c.scrollTop!==initial){stop=changed??'restoration-unverified';stable=false;}
  }
  const complete=(stop==='end-marker'||stop==='expected-count')&&stable&&initial===0&&(q.expectedCount===undefined||rows.length>=q.expectedCount);
- return {verified:true,rows,windowLog,windows,stop,complete,initialScrollTop:initial,...(initial!==0?{coverageGap:"started-away-from-origin"}:{}),endMarker,rowMode,contentChanges,...(q.requireOrder?{orderChanges}:{}),textFidelity:q.includeText?{truncatedRows:rows.filter(r=>r.textTruncated).length,complete:rows.every(r=>!r.textTruncated),scope:'observed rows only; revisions of truncated text are compared using the returned prefix and original length'}:null,restoration,coverage:'Observed DOM IDs only. Visible counts use CSS box visibility; inViewport is geometric intersection with the scroll container. End marker/count is caller-provided evidence, not independent server completeness; missed rows remain possible.',sourceVersion:q.expectedVersion};
+ return {verified:true,rows,windowLog,windows,stop,complete,scrollEvidence,initialScrollTop:initial,...(initial!==0?{coverageGap:"started-away-from-origin"}:{}),endMarker,rowMode,contentChanges,...(q.requireOrder?{orderChanges}:{}),textFidelity:q.includeText?{truncatedRows:rows.filter(r=>r.textTruncated).length,complete:rows.every(r=>!r.textTruncated),scope:'observed rows only; revisions of truncated text are compared using the returned prefix and original length'}:null,restoration,coverage:'Observed DOM IDs only. Visible counts use CSS box visibility; inViewport is geometric intersection with the scroll container. End marker/count is caller-provided evidence, not independent server completeness; missed rows remain possible.',sourceVersion:q.expectedVersion};
 }
 // Explicit, short-lived event listener registry in the selected main-world document.
 export function richObserverRuntime(q){

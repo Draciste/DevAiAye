@@ -1,4 +1,5 @@
 import path from 'node:path';
+import {configuredDevtools, inspectDevtoolsPackage, devtoolsHelp} from './devtools-package.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { access, realpath } from 'node:fs/promises';
@@ -87,17 +88,36 @@ async function output(file, args, probeEnv = {}) {
 function semver(text) {
   return text?.match(/(?:^|[^0-9])v?(\d+\.\d+\.\d+)(?:$|[^.0-9])/i)?.[1] ?? null;
 }
-function versionText(value) {
+export function versionText(value) {
   return typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9.+_:-]{0,95}$/.test(value) ? value : null;
 }
-function hostNewer(latest, installed) {
-  const numeric = /^\d{1,8}(?:\.\d{1,8}){1,3}$/;
-  if (!numeric.test(latest) || !numeric.test(installed)) return null;
-  const a = latest.split('.').map(Number),
-    b = installed.split('.').map(Number);
-  for (let i = 0; i < Math.max(a.length, b.length); i++)
-    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
-  return false;
+// JavaScript's Date.parse silently normalizes e.g. 29 February in a non-leap year.
+export function hostTimestamp(value, now=Date.now()) {
+  const match=typeof value==='string' && /^(\d{4}-\d\d-\d\d)T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(?:Z|[+-](?:0\d|1[0-4]):[0-5]\d)$/.exec(value);
+  if (!match || /[+-]14:(?!00)/.test(value)) return null;
+  const stamp=Date.parse(value);
+  if (!Number.isFinite(stamp) || stamp>now+300000 ||
+      new Date(match[1]+'T00:00:00Z').toISOString().slice(0,10)!==match[1]) return null;
+  return stamp;
+}
+
+export function hostObservation(entry, observedAt, now=Date.now()) {
+  const present = entry.present;
+  if (typeof present !== 'boolean') return {present:null, observedAt:null, installed:null, latest:null,
+    diagnostic:'Expected a host presence boolean'};
+  if (hostTimestamp(observedAt,now)===null) return {present:null, observedAt:null, installed:null, latest:null,
+    diagnostic:'Host observation needs a valid, dated ISO timestamp with time zone'};
+  const installed=present ? versionText(entry.installed) : null;
+  const latest=present ? versionText(entry.latest) : null;
+  const result={present, observedAt, installed, latest};
+  if (present && ((entry.installed!=null && !installed) || (entry.latest!=null && !latest)))
+    result.diagnostic='Unsupported host version field';
+  if (installed && latest) {
+    const relation=versionRelation(installed,latest);
+    result.relativeToLatest=relation;
+    result.newer=relation==='unknown' ? null : relation.startsWith('older-');
+  }
+  return result;
 }
 // Version distance is context for choosing a check. It cannot grant capabilities,
 // change a lock, or turn the absence of an optional component into a failure.
@@ -133,6 +153,11 @@ async function npmTool(name, bin, extra = []) {
     candidates.push(path.join(dir, 'node_modules', name), path.join(dir, '../lib/node_modules', name));
   }
   for (const dir of candidates.filter((d) => d && path.isAbsolute(d))) {
+    if (name === 'chrome-devtools-mcp') {
+      const match = await inspectDevtoolsPackage(dir, null, extra.includes(dir) ? 'runtime' : 'PATH');
+      if (match) return match;
+      continue;
+    }
     const pkg = await json(path.join(dir, 'package.json'), null);
     if (pkg?.name === name)
       return {
@@ -278,13 +303,11 @@ export async function dependencies(ctx, {now = Date.now(), force = false, prior 
       host('uBlock', 'selected browser profile', false)
     );
     const native = host('chrome-devtools-mcp', 'configured MCP host or npm installation', true);
-    const candidates = [
-      process.env.CHROME_DEVTOOLS_MCP_PACKAGE_DIR,
-      path.join(runtime, 'node_modules', 'chrome-devtools-mcp')
-    ].filter((s) => s && path.isAbsolute(s));
-    const detected = await npmTool('chrome-devtools-mcp', 'chrome-devtools-mcp', candidates);
-    if (detected)
-      Object.assign(native, detected, await available(packageURL('chrome-devtools-mcp'), (v) => v.version));
+    const detected = await configuredDevtools(process.env,ctx.root) ??
+      await npmTool(native.name, native.name, [path.join(runtime, 'node_modules', native.name)]);
+    Object.assign(native, detected ?? {binding:'unresolved', availability:devtoolsHelp});
+    if (native.installed)
+      Object.assign(native, await available(packageURL(native.name), (v) => v.version));
     rows.push(native);
   }
   const npmNames = [
@@ -333,30 +356,18 @@ export async function dependencies(ctx, {now = Date.now(), force = false, prior 
   const supplied = (await settings(ctx)).inventory;
   if (supplied) {
     const snapshot = await json(supplied);
-    if (
-      !Array.isArray(snapshot.components) ||
-      snapshot.components.length > 128 ||
-      !Number.isFinite(Date.parse(snapshot.observedAt))
-    )
-      throw Error('Invalid host inventory; expected observedAt and components.');
+    if (!Array.isArray(snapshot?.components) || snapshot.components.length > 128)
+      throw Error('Invalid host inventory. Expected at most 128 components.');
     const seen = new Set();
     for (const entry of snapshot.components) {
-      if (!entry || typeof entry.name !== 'string' || seen.has(entry.name))
-        throw Error('Invalid or duplicate host inventory component');
-      seen.add(entry.name);
+      if (!entry || typeof entry.name !== 'string') continue;
       const row = rows.find((r) => r.name === entry.name);
       if (!row || row.owner === 'project lockfile' || row.name === 'Node.js') continue;
-      if (entry.present !== true && entry.present !== false)
-        throw Error('Host inventory needs an explicit present boolean');
-      // Keep direct observations; the host can use a different profile or installation.
-      row.host = {
-        observedAt: snapshot.observedAt,
-        present: entry.present,
-        installed: entry.present ? versionText(entry.installed) : null,
-        latest: entry.present ? versionText(entry.latest) : null
-      };
-      if (row.host.installed && row.host.latest)
-        row.host.newer = hostNewer(row.host.latest, row.host.installed);
+      // Preserve direct observations, including a different installation or profile.
+      row.host = seen.has(entry.name) ?
+        {present:null, observedAt:null, installed:null, latest:null, diagnostic:'Duplicate host observation'} :
+        hostObservation(entry, snapshot.observedAt, now);
+      seen.add(entry.name);
     }
   }
   for (const row of rows) {

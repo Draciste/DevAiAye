@@ -29,6 +29,13 @@ capture over the byte limit returns `CAPTURE_BYTE_LIMIT`. Neither case
 publishes a PNG. A transport interruption still carries uncertain outcome
 information and merits reconciliation before repeating.
 
+When Chromium reports an empty frame during `captureVisual` or
+`captureParityVisual`, DevAiAye returns `CAPTURE_FRAME_UNAVAILABLE`. No image
+was published. The cause is still unknown. Scrolling or animation may have
+changed, so the tool does not repeat the capture automatically. Recheck the
+same tab, document and geometry, look for dialogs, and allow the renderer to
+paint before requesting a fresh capture. Focus alone cannot prove readiness.
+
 ```json
 {"method":"captureParityVisual","options":{"output":"/new/viewport.png","mode":"viewport","scale":"css"}}
 ```

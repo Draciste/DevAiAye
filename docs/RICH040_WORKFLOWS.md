@@ -64,6 +64,11 @@ persisted are separate states; missing application job/export receipts stay
 unknown. Existing `targetGraph`, explicit child-session CDP and browser-job
 primitives remain available for actually exposed workers, not automatic attachment.
 
+A virtual row key must carry meaningful text. Whitespace, formatting marks
+and invisible joiners on their own do not identify a row. This applies to
+keys read on the page and supplied references, including count-only checks.
+Keep real keys unchanged. For example, a joiner inside a word can matter.
+
 Prefer supported complete export/paging APIs. `traverseVirtualList` is the bounded
 fallback for a specified scroll container, stable row IDs, document/version and
 expected count or end marker. At scroll end, endSelector requires one CSS-visible
@@ -76,6 +81,16 @@ ID count. The default `dom` includes matching DOM rows. Compact export
 returns `rowMode` and `textFidelity` separately from traversal completion.
 An artifact publication error can follow a recorded traversal. Check its
 operation receipt before starting another traversal.
+
+A changed offset alone does not establish that the application updated its
+rows. After each forward move, `scrollEvidence` counts the requested move,
+the browser's matching scroll event and two animation frames (`rendered`).
+These frames give the application time to update, without proving that it
+finished an asynchronous fetch. The configured settle time follows the frames.
+The event and frame wait uses up to 2.5 seconds or the longer configured
+settle time, always within the original time limit. A missing signal returns
+incomplete coverage with `scroll-update-unverified` or the limiting reason.
+For throttled background tabs, check visibility and the receipt before retrying.
 
 Each window reports DOM matches, scanned rows, CSS-visible rows, intersection
 with the scroll container, and observed stable IDs. The traversal collects DOM
@@ -405,3 +420,29 @@ within a sampled window yields `mismatch`. Partial agreement is
 matched but a later window disagreed. The default remains order-insensitive.
 Use an independent reference from the same revision. CSS layout, unseen
 rows and the server's sort criteria need separate evidence.
+
+## Checking a particular media stream
+
+`asset inspect` accepts `expected.duration` and `durationTolerance` in
+seconds. Both ends are inclusive. The default tolerance is 0.1 seconds.
+A container duration is only as precise as the probe data.
+
+`expected.audio` and `expected.video` describe the first track of each type.
+`expected.languages` searches all tracks, including subtitles. Those checks
+are independent. To require a Czech stereo audio track, use a single rule.
+
+```json
+{"expected":{"streams":[{"type":"audio","language":"ces","channels":2}]}}
+```
+
+An optional `index` is the absolute stream index returned by ffprobe.
+Use `requireDecoded:true` on the rule for evidence of a selected decode and
+configure decoding for that stream. Inspect `witnesses` and their `indices`.
+A matching subtitle or a different audio track cannot complete that rule.
+An unverified decode does not establish playback quality.
+
+Use `inspectAssetManifestFile` with `file` and the intended base `url` to
+interpret a stored manifest. `collectMediaAssets` takes an authorized URL,
+a fresh destination directory and `acknowledgeCost:true`. Check each local
+file. `compareNumericValues` compares supplied numeric evidence under the
+selected rules. A matching number cannot identify a stream.

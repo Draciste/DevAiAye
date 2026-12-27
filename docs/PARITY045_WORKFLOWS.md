@@ -127,7 +127,9 @@ tokens and state with an independently enforced access boundary.
 - P11 selected-origin/key storage and explicit text clipboard operations. Storage cleanup restores only the still-matching owned value; no user cookies/authentication exports or implicit account copies.
 - P12 private local package/launchers and an explicit disposable Playwright provider for supported Chromium/Firefox/WebKit installations. This is a smaller testing interface, not a full interchangeable BrowserAccess backend. WebKit is not Safari.
 
-Detailed contracts and limits: ROUTINE045.md (local project material), ARTIFACTS045.md (local project material), STATE045.md (local project material).
+For routine actions see [field checks](FIELD100.md). For files see
+[local artifact inspection](ARTIFACT059.md). For disposable state see the
+[controlled test operations](#controlled-test-operations) below.
 
 ## Welcome lifecycle
 
@@ -139,7 +141,7 @@ Use `detach` in a library `finally` block. A CLI command ending is not the end o
 
 This directory now has a private package manifest and `bin/` launchers. In a separately unpacked authorized local copy, run `npm run setup` to install lockfile-pinned runtime dependencies; create `bridge.config.json` from `bridge.example.json` only if absent, then configure the authorized existing extension using README. The package deliberately excludes local session state, credentials and installed node_modules. Selected public research/verification material is included; source-checkout-only history and tests are labeled accordingly. No publication or global installation was performed.
 
-The portable test provider is opt-in. See `node tools/portable-launch.mjs help` and STATE045.md. Installed executable paths alone do not prove usability; no managed browser is downloaded implicitly. Full captures, axe, action traces and heap snapshots can be expensive or contain private data. They require explicit selection/acknowledgement and are never a silent fallback. A byte bound is not a guarantee of bounded renderer peak memory.
+The portable test provider is opt-in. See `node tools/portable-launch.mjs help` and [portability](PORTABILITY.md). Installed executable paths alone do not prove usability; no managed browser is downloaded implicitly. Full captures, axe, action traces and heap snapshots can be expensive or contain private data. They require explicit selection/acknowledgement and are never a silent fallback. A byte bound is not a guarantee of bounded renderer peak memory.
 
 The present release adds Windows Chrome evidence only. Prior Linux/macOS receipts remain version-specific; new features are not retroactively qualified on those platforms. Clipboard permission behavior, beforeunload/popup races, broad site coverage, Firefox/WebKit and deep retained-object diagnosis retain their documented limits.
 
@@ -164,3 +166,22 @@ that a keyboard user can complete the task.
 A capture that returns PNG bytes after its capture deadline is refused
 before output publication. Check source, budget and viewport state before
 another capture.
+
+## Controlled test operations
+
+Use a disposable context for mutations. Check `testStateCapabilities`
+before a scoped `testStorage` or `testClipboard` operation. Bind the origin,
+operation and, for storage, the key. Restore only values still owned by the
+test. `startTestMock` changes network behavior. Check `listTestMocks`, remove
+the matching ID with `removeTestMock`, then repeat against the real response.
+
+Use `findTargets` to inspect candidates. `targetCode` is an internal library
+mechanism and requires trusted code. For dialog watches, inspect
+`dialogStatus(handle)`. Only use `resolveDialog` for an authorized decision
+with the matching sequence number and action. Preserve unsaved work. Release
+the watch via `closeDialogWatch`. Use `closePopupWatch` for the corresponding
+popup handle. Releasing a watch does not establish that the tab closed.
+
+Keep the handle from `startParityActionTrace` for `stopParityActionTrace`.
+Choose a fresh local output and acknowledge the cost. `captureParityHeap`
+is a separate recording. Protect both files as potentially sensitive.

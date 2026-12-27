@@ -218,10 +218,10 @@ test('same-origin dependencies retain readiness through waits and allow an expli
   client.identity=async()=>source;
   client.pageReadiness=async()=>({kind:'content-observation084',state:'usable',task:{state:'matched-at-sample'},
    source:{identityState:'current-coherent-sample',identity:source}});
-  client.actOn=async()=>{
+  client.actOn=async(_tab,{id})=>{
    effects++;
    source=newDocument;
-   return {result:{dispatch:'completed',postcondition:'observed',observedTransition:true}};
+   return {operation:{id,state:'confirmed'},result:{verified:true,dispatch:'completed',postcondition:'observed',observedTransition:true}};
   };
   const flow=route==='direct-wait'?[pin,action('move'),wait('target',['pin'])]
    :route==='transitive-wait'?[pin,wait('bridge',['pin']),action('move'),action('target',['bridge'])]

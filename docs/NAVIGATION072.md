@@ -170,3 +170,11 @@ crash/error recovery, not a filesystem-wide transaction, power-loss guarantee,
 unbounded retention or protection against a hostile local writer.
 
 Verification and exact platform limits: AUDIT072_VERIFICATION.json.
+
+## PDF handoff
+
+A `pdf-response-observed` receipt concerns the original request. Even after
+a successful navigation, the actual bytes and readable page remain unverified.
+Use `catalog --recipe read-pdf-text` and [the page reader](ARTIFACT059.md)
+with the authorized original. Preserve separate evidence for the viewer tab,
+the local file and any OCR step.

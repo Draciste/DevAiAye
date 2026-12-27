@@ -1,7 +1,8 @@
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
-import {inspectBatch, isBatchStepId, storedBatchResultArtifact} from './batch-runner047.mjs';
+import {resultField,pathSchema} from './workflow-test-evidence.mjs';
+import {validateBatchStoredArtifacts,inspectBatch, isBatchStepId, storedBatchResultArtifact} from './batch-runner047.mjs';
 import {exportEvidenceBundle} from './media-expansion062.mjs';
 import {workflowObservationReceipt076} from './feedback076.mjs';
 
@@ -28,9 +29,10 @@ async function readCheckpoint(directory) {
  return inspectBatch(directory);
 }
 
-async function snapshot(directory) {
+async function snapshot(directory, local) {
  if (typeof directory !== 'string' || directory.length > 4096 || !path.isAbsolute(directory)) throw new TypeError('Absolute checkpoint directory required.');
  const input = await readCheckpoint(directory);
+ if(local) local.checkpoint=input;
  if (input.version !== 1 || !id(input.runId) || !hex(input.digest) ||
      !Array.isArray(input.steps) || input.steps.length > 200 || !bounded(input.status) ||
      new Set(input.steps.map(step=>step?.id)).size !== input.steps.length ||
@@ -49,7 +51,7 @@ async function snapshot(directory) {
    artifact:artifact ? {name:artifact.artifact, bytes:artifact.bytes, sha256:artifact.sha256} : null};
  });
  const data = {version:1,runId:input.runId,planDigest:input.digest,state:input.status,updatedAt:iso(input.updatedAt),steps};
- return {...data,revision:createHash('sha256').update(JSON.stringify(data)).digest('hex')};
+ return {...data,revision:createHash('sha256').update(JSON.stringify(input)).digest('hex')};
 }
 
 export async function readWorkflowRun084(options={}) {
@@ -80,22 +82,42 @@ export async function exportWorkflowReplay084(options={}) {
  const {directory,outputDirectory,artifacts,expectedRevision}=options;
  if(!Array.isArray(artifacts)||artifacts.length<1||artifacts.length>30) throw new TypeError('Select 1–30 explicit artifacts.');
  if(expectedRevision!==undefined&&!hex(expectedRevision)) throw new TypeError('Invalid expected workflow revision.');
- const current=await snapshot(directory);
+ const local={};
+ const current=await snapshot(directory,local);
  if(expectedRevision!==undefined&&current.revision!==expectedRevision)
   throw Object.assign(new Error('Workflow checkpoint revision changed. Read the latest view before exporting.'),{code:'WORKFLOW_REVISION_CHANGED',dispatch:'not-attempted',effectUnknown:false});
  const links=artifacts.map(item=>{
-  objectKeys(item,['id','path','kind','stepId']);
+  objectKeys(item,['id','path','kind','stepId','resultPath']);
   if (!current.steps.some(step=>step.id===item.stepId)) throw new TypeError('Artifact must name an existing step in this revision.');
-  return {stepId:item.stepId,artifactId:item.id};
+  return {stepId:item.stepId,artifactId:item.id,...(item.resultPath!==undefined?{resultPath:item.resultPath,binding:'exact-utf8-result'}:{})};
  });
+ const bound=artifacts.filter(x=>x.resultPath!==undefined);
+ const expected=new Map();
+ if(bound.length){
+  const state=local.checkpoint;
+  if(state.status!=='completed'||state.steps.some(x=>x.evidenceInvalidated||x.dependencyUnavailable||
+      !['completed','effect-confirmed','state-observed'].includes(x.status)))
+   throw Error('A completed run is required for a result binding.');
+  const values=await validateBatchStoredArtifacts(directory,state,{retain:bound.map(x=>x.stepId)});
+  for(const item of bound){
+   const value=resultField(values.get(item.stepId),item.resultPath);
+   if(typeof value!=='string'||!value.isWellFormed())throw Error('Use an existing text result path.');
+   expected.set(item.id,createHash('sha256').update(value,'utf8').digest('hex'));
+  }
+ }
  const {steps,...run}=current;
  const timeline=steps.flatMap(step=>[
   ...(step.dispatchedAt?[{at:step.dispatchedAt,stepId:step.id,event:'dispatch-recorded'}]:[]),
   ...(step.completedAt?[{at:step.completedAt,stepId:step.id,event:'completion-recorded',state:step.status}]:[])
  ]).sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));
  return exportEvidenceBundle({directory:outputDirectory,
-  artifacts:artifacts.map(({stepId,...artifact})=>artifact),
-  metadata:{workflowReplay:{version:1,run,steps,timeline,links,association:'caller-selected evidence',limits}}});
+  artifacts:artifacts.map(({stepId,resultPath,...artifact})=>artifact),
+  metadata:{workflowReplay:{version:1,run,steps,timeline,links,association:'caller-selected evidence',limits,
+   resultBinding:'Only links labelled exact-utf8-result match a recorded result. Other files are caller selections.'}}},
+  {verifyBytes:(id,bytes)=>{
+   if(expected.has(id)&&expected.get(id)!==createHash('sha256').update(bytes).digest('hex'))
+    throw Object.assign(Error('Selected file differs from the recorded text result'),{code:'WORKFLOW_ARTIFACT_MISMATCH'});
+  }});
 }
 
 export const runEvidence084Schemas={
@@ -103,6 +125,6 @@ export const runEvidence084Schemas={
   offset:offsetSchema,limit:{type:'integer',minimum:1,maximum:40},waitMs:{type:'integer',minimum:0,maximum:15000}}},
  exportWorkflowReplay084:{type:'object',additionalProperties:false,required:['directory','outputDirectory','artifacts'],
   properties:{directory:text,outputDirectory:text,expectedRevision:token,artifacts:{type:'array',minItems:1,maxItems:30,items:{type:'object',
-   additionalProperties:false,required:['id','path','kind','stepId'],properties:{id:text,path:text,kind:text,stepId:text}}}}}
+   additionalProperties:false,required:['id','path','kind','stepId'],properties:{id:text,path:text,kind:text,stepId:text,resultPath:pathSchema}}}}}
 };
 export const runEvidence084Dispatch={readWorkflowRun084,exportWorkflowReplay084};

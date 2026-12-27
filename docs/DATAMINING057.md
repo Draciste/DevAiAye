@@ -8,7 +8,7 @@ These are tools to choose as useful, not a compulsory diagnostic sequence.
 
 ## Exact interaction and render state
 
-selection057.md (local project material): `semanticAction`, library/work `actOn`, and
+`semanticAction`, library/work `actOn`, and
 `fillForm` accept explicit `by:'value'|'label'|'index'`. Omitted `by` preserves
 legacy `valueOrLabel` semantics; receipts name the mode and observed selection.
 Use an application postcondition separately. `formSummary` optionally includes
@@ -16,7 +16,7 @@ geometry/labels; `semanticControls` optionally returns heuristic custom candidat
 Hidden responsive copies, off-viewport elements and absent accessibility roles
 are distinct conditions. Do not infer no controls from an empty semantic list.
 
-DIAGNOSTICS057.md (local project material): geometry distinguishes viewport intersection
+Geometry distinguishes viewport intersection
 from occlusion. Layered samples distinguish native activity, document visibility
 and delivered animation callbacks. Explicit task-owned focus emulation has a
 document-bound lease and a release route. Its previous state cannot be queried;
@@ -135,7 +135,7 @@ The historical parser dependency set required Node 20.19 or newer. The full
 DevAiAye runtime requires Node 22.19.0 or newer. Parser and decoder versions
 are pinned in runtime/package-lock.json for supported future updates.
 
-Research and design sources: RESEARCH057.md (local project material).
+The original research and design notes are historical local material.
 Current measured verification and platform limits: AUDIT057_VERIFICATION.json.
 
 ## Wider DOM pitfalls
@@ -159,3 +159,11 @@ The source hash and encoding lineage identify the input representation; source
 HTML, repaired DOM, visible content and server state remain distinct. Repeated
 IDs in separate template trees do not establish an in-document collision.
 Worker, input/output and traversal caps still apply; see REFINEMENTS058.md.
+
+## Focus during measurement
+
+Use `acquireFocusEmulation057` only for an authorized, owned test page.
+Supply `expectedDocument`, `acknowledge:true` and
+`acknowledgeUnknownPrior:true`. Keep the handle for `releaseFocusEmulation057`.
+If release is uncertain, reconcile before acquiring another lease. Emulated
+focus does not establish an active desktop window.

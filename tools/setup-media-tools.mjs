@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 import { loadLighthouse064 } from './lighthouse/plan.mjs';
 import { installedMediaDirectory, mediaBuild, mediaFileName, mediaRoot, mediaToolNames, resolveMediaTool } from './media-toolchain.mjs';
 import { createAtomicReplacer } from './atomic-replace.mjs';
+import { probeMediaBinary as checkTool } from './media-probe.mjs';
 import { openNodeAsset } from './asset-transfer.mjs';
 
 const exec = promisify(execFile);
@@ -38,19 +39,9 @@ async function download({ url, sha256 }, output) {
   if (hash.digest('hex') !== sha256) throw new Error(`SHA-256 mismatch for ${url}`);
 }
 
-async function checkTool(name, executable) {
-  if (!(await lstat(executable)).isFile()) throw new Error(`${name} must be a local regular executable`);
-  const { stdout } = await exec(executable, ['-version'], processOptions);
-  const firstLine = stdout.split(/\r?\n/, 1)[0];
-  if (!firstLine.startsWith(`${name} version `)) throw new Error(`Unexpected version output from ${name}`);
-  const { stdout: protocols } = await exec(executable, ['-protocols'], processOptions);
-  if (!/^\s*fd\s*$/m.test(protocols.split('Output:', 1)[0])) throw new Error(`${name} lacks the required fd input protocol`);
-  return firstLine;
-}
-
-async function checkPair(directory) {
+async function checkPair(directory, options) {
   // Both probes must finish before cleanup can remove a staged executable.
-  const checks = await Promise.allSettled(mediaToolNames.map(name => checkTool(name, path.join(directory, mediaFileName(name)))));
+  const checks = await Promise.allSettled(mediaToolNames.map(name => checkTool(name, path.join(directory, mediaFileName(name)), options)));
   const failed = checks.find(result => result.status === 'rejected');
   if (failed) throw failed.reason;
   return checks.map(result => result.value);
@@ -98,7 +89,8 @@ async function installPair(destination) {
       if (!(await lstat(destination).catch(() => null))?.isDirectory()) throw error;
       return await checkPair(destination);
     }
-    return await checkPair(destination);
+    // Only the verified pair we just started and moved has already run here.
+    return await checkPair(destination, { alreadyStarted: true });
   } finally {
     if (path.dirname(await realpath(staging)) === await realpath(toolchains)) await rm(staging, { recursive: true, force: true, maxRetries: 6, retryDelay: 250 });
   }

@@ -336,6 +336,14 @@ function fixtureStage(failure, failingVersion='0.3.2', schemas = {}) {
       await writeFile(f, b);
       hashes[n] = digest(b);
     }
+    // The test MCP is synthetic. Schema compilation uses the pinned Ajv at the
+    // candidate path, just as a real freshly staged runtime does.
+    const modules = path.join(d, product.runtime, 'node_modules');
+    await mkdir(modules, { recursive: true });
+    if (broken !== 'missing-validator') {
+      await symlink(path.join(source, product.runtime, 'node_modules', 'ajv'), path.join(modules, 'ajv'),
+        process.platform === 'win32' ? 'junction' : 'dir');
+    }
     const commit = 'a'.repeat(40),
       text = JSON.stringify({
         schema: 1,
@@ -396,20 +404,49 @@ test('candidate status is readable before an initial selection and reports the a
   assert.equal(unselected.active, '0.3.1');
 });
 
+test('MCP probes use the selected validator even when the installer runtime is absent or misleading', async (t) => {
+  const box = await temp(t);
+  const updater = path.join(box, 'fresh unpack', product.updater);
+  await mkdir(updater, { recursive: true });
+  for (const name of ['process.mjs','core.mjs','product.mjs','diagnostics.mjs']) {
+    await copyFile(path.join(codeDir, name), path.join(updater, name));
+  }
+  const empty = await import(pathToFileURL(path.join(updater, 'process.mjs')).href);
+  const home = await fixtureHome(t);
+  const stage = fixtureStage();
+  const version = product.updateToolsSince;
+  await seed(home, stage);
+  const dir = path.join(home, 'releases', version);
+  const candidate = await activate(home, version, {
+    stage, smoke: (folder, v) => empty.qualify(folder, v), probe: empty.probeEntries
+  });
+  assert.equal(candidate.health.mcp.statusCall, 'verified');
+  assert.equal(candidate.health.selected, version);
+  assert.equal((await empty.probeEntries(dir, version)).mcp.statusCall, 'verified');
+  await assert.rejects(readdir(path.join(box, 'fresh unpack', product.runtime)), {code:'ENOENT'});
+  // The inverse. The current implementation has Ajv, but the selected
+  // installation lacks it. Neither this manager nor a parent may supply it.
+  const broken = path.join(box, 'no validator');
+  await fixtureStage('missing-validator', version)(version, broken);
+  for (const probe of [probeEntries, empty.probeEntries]) {
+    const proof = await probe(broken, version);
+    assert.equal(proof.ok, false);
+    assert.equal(proof.cli.state, 'verified');
+    assert.equal(proof.runtime.state, 'verified');
+    assert.equal(proof.mcp.state, 'failed');
+    assert.equal(proof.mcp.code, 'MODULE_NOT_FOUND');
+    assert.ok(proof.mcp.error.includes(path.join(broken, product.runtime, 'node_modules', 'ajv')));
+    await assert.rejects(readFile(path.join(broken, product.mcp + '.call')), {code:'ENOENT'});
+  }
+  assert.equal((await marker(home)).active, version);
+});
 test('the legacy bootstrap can qualify an update with the release-local schema validator', async (t) => {
   const home = await fixtureHome(t);
   const version = product.updateToolsSince;
   const bootstrap = path.join(home, 'bootstrap', 'process.mjs');
   await copyFile(path.join(codeDir, 'process.mjs'), bootstrap);
   const legacy = await import(pathToFileURL(bootstrap).href);
-  const stage = async (v, dir) => {
-    const receipt = await fixtureStage()(v, dir);
-    const localRuntime = path.join(dir, product.runtime);
-    await mkdir(localRuntime);
-    await symlink(path.join(source, product.runtime, 'node_modules'), path.join(localRuntime, 'node_modules'),
-      process.platform === 'win32' ? 'junction' : 'dir');
-    return receipt;
-  };
+  const stage = fixtureStage();
   await seed(home, stage);
   const change = await activate(home, version, {
     stage, smoke: (dir, v) => legacy.qualify(dir, v), probe: legacy.probeEntries

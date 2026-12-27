@@ -10,13 +10,27 @@ const journalBudget = { maxBytes: 16384, maxNodes: 100, maxDepth: 4 };
 const transitions = { prepared: ['dispatched', 'failed'], dispatched: ['confirmed', 'unknown', 'failed', 'command-completed'],
   unknown: ['confirmed', 'failed'], confirmed: [], failed: [], 'command-completed': [] };
 const validId = id => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(id);
+// A completed command can report a failed, missing or inconclusive application check.
+export function applicationObservation(result){
+  const read=value=>{
+    if(value==='text-transition-observed')return 'observed';
+    if(value==='text-transition-not-observed')return 'not-observed';
+    if(['observed','not-checked','not-observed','transition-baseline-unknown','unverified'].includes(value))return value;
+    return 'unverified';
+  };
+  const fields=['applicationVerification','applicationPostcondition'].filter(key=>Object.hasOwn(result,key))
+    .map(key=>read(result[key]));
+  if(fields.length===0)return 'not-checked';
+  if(fields.every(value=>value===fields[0]))return fields[0];
+  return fields.includes('not-observed')?'not-observed':'unverified';
+}
 export function projectOperationVerification(raw){
  const get=key=>dataProperty066(raw,key);
  const operationId=get('operationId'),tabId=get('tabId'),dispatchDocument=get('dispatchDocument'),observedAt=get('observedAt');
  const dispatch=get('dispatch'),applicationVerification=get('applicationVerification'),journalPersistence=get('journalPersistence');
  if(get('state')!=='observed'||get('basis')!=='caller-returned-verified'||!validId(operationId)||!Number.isSafeInteger(tabId)||tabId<0||
   typeof dispatchDocument!=='string'||dispatchDocument.length>512||typeof observedAt!=='string'||observedAt.length>40||
-  !['not-attempted','command-completed'].includes(dispatch)||!['observed','not-checked','not-observed','transition-baseline-unknown'].includes(applicationVerification)||
+  !['not-attempted','command-completed'].includes(dispatch)||!['observed','not-checked','not-observed','transition-baseline-unknown','unverified'].includes(applicationVerification)||
   !['confirmed','unconfirmed'].includes(journalPersistence))return;
  const state=get('observedJournalState'),revision=get('observedJournalRevision');
  return {state:'observed',basis:'caller-returned-verified',operationId,tabId,dispatchDocument,observedAt,dispatch,applicationVerification,journalPersistence,

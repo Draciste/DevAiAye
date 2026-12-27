@@ -95,6 +95,20 @@
       "0 full originals preserve their real library/handle routes rather than invent developer wrappers",
       "0 cancellation scopes use original job handles and global session cleanup honestly"
     ],
+    "tests/data073.test.mjs": [
+      "0 inert syntax extraction and ambiguous observed identity",
+      "0 parse and source limits are explicit",
+      "0 literal paths, values and continuation preserve full coverage",
+      "0 accessors, sparse data and cycles are rejected without execution",
+      "0 contracts distinguish identity, zero, completeness and retain original",
+      "0 continuation rejects reordered source and semantic-empty contract is unknown",
+      "0 GraphQL observed operation disagreement is not joined",
+      "0 invalid inputs and accessors fail before destructuring",
+      "0 continuation binds depth and field selection to digest",
+      "0 semantic contract validates structured values and declared contamination",
+      "0 native request syntaxes and ambiguous options stay unverified",
+      "0 result budgets and unknown methods are explicit"
+    ],
     "tests/dom-identity109.test.mjs": [
       "0 DOM naming diagnostics are discoverable and failed preflight feedback retains ambiguity",
       "0 Chrome naming evidence separates real lookup conflicts, ordinary repeated labels and independent trees",
@@ -120,6 +134,31 @@
     ],
     "tests/http-fixtures.test.mjs": [
       "0 fixture shutdown releases a client that is still receiving a response"
+    ],
+    "tests/interaction073.test.mjs": [
+      "0 schemas and strict bounds stay aligned",
+      "0 AX selected frame is source-bound and incomplete on truncation",
+      "0 AX rejects navigation between observations",
+      "0 AX unsupported is explicit, not empty success",
+      "0 hit testing distinguishes occluded center and clear corners",
+      "0 quiet reports interval and disconnects observer",
+      "0 diagnostic retains original full selector and does not dispatch",
+      "0 AX joins only exact backend node identity and revalidates reference",
+      "0 stale reference yields caller-requested heuristic suggestions only",
+      "0 hostile option getter is rejected without invoking it",
+      "0 annotated capture creates actual PNG through installed sharp package"
+    ],
+    "tests/lifecycle073.test.mjs": [
+      "0 deadline uses a shared monotonic budget and reserves cleanup",
+      "0 timeout does not claim cancellation",
+      "0 readiness uses existing facts and flags stale claim",
+      "0 executor joins, retrieves lost result, rejects collision and lost generation",
+      "0 executor eviction retains tombstones",
+      "0 site lease contention, ownership, cancellation and account separation",
+      "0 duplicate releases cannot remove a successor lease",
+      "0 site lease excludes another Node process until release",
+      "0 executor records owned muted update and rejects collision",
+      "0 readiness and executor reject accessors without invoking them"
     ],
     "tests/native-extension-lifecycle.test.mjs": [
       "0 native extension cleanup waits for disconnect and removes only its owned document",
@@ -160,6 +199,19 @@
       "0 identical missing acknowledgements can mask opposite save outcomes",
       "0 a change on a transitive offer blocks the action before dispatch",
       "0 export keys distinguish 500 correct rows from 500 rows with a substitution"
+    ],
+    "tests/peer-data074.test.mjs": [
+      "0 acknowledged revisions reconstruct after lost, reordered and duplicate replies",
+      "0 binding changes, unknown bases, eviction and full recovery",
+      "0 rejects hostile data and structural budgets without invoking getters",
+      "0 guidance and independent task outcomes distinguish evidence and cost",
+      "0 fault storms stay bounded and hostile errors are inert; content remains exact",
+      "0 portable supplied base is validated across separate stores and tampering falls back",
+      "0 snapshot browser adapter preserves actual scope and feeds current document identity",
+      "0 exact catalogue guide and package metadata are read with bounded provenance",
+      "0 tracked promise rejection remains rejected and late fault counts are exact",
+      "0 observe-shaped HTML with changed hash and length uses exact sparse delta",
+      "0 bounded sparse and single-splice reconstruction across varied Unicode edits"
     ],
     "tests/peer-evidence0527.test.mjs": [
       "0 tile evidence distinguishes nothing, partial coverage and a verified continuation"
@@ -383,6 +435,108 @@
       "0 build hints identify the selected default engine without exposing local paths",
       "0 Czech catalogue queries lead to real routes and help accepts either order"
     ],
+    "tests/retro-catalogue.test.mjs": [
+      "0 Operating guide references resolve two hops including bare filenames and actual recovery instructions",
+      "0 Discovery separates growing lists, browser and panel selection, current URL and reading PDF pages",
+      "0 A PDF with explicit copy permission yields the selected text through the worker",
+      "0 A print-only PDF returns a permission decision and no extracted text",
+      "0 A PDF that needs a password remains unread even if it would otherwise allow copying",
+      "0 PDF text enforces the byte cap on its entire response including the path and escaped text",
+      "0 Cold PDF text has its own budget and an explicit shorter limit still wins",
+      "0 Worker replies received at or after the inspection deadline cannot certify a page",
+      "0 PDF text is derived from the exact digest and selected page even under equal technical summaries",
+      "0 Every registered developer entry has a usable options or handle shape and conditional fields",
+      "0 Real MCP tools/call returns the exact method and matching schema for every guided request",
+      "0 Every catalogue guide names the requested operation on the public read route",
+      "0 Published first-run example records the selected record, reuses it and rejects a different signed-in account"
+    ],
+    "tests/retro-data.test.mjs": [
+      "0 Raw decimal discrimination survives CLI files and MCP frames in both operand orders",
+      "0 A bounded long significand can cancel the exponent without losing a digit",
+      "0 No applicable expectation cannot prove a contract or consume an absent option",
+      "0 An identity needs meaningful content without normalizing valid multilingual keys",
+      "0 Virtual rows reject invisible keys on either side including count-only traversal",
+      "0 Usage origins distinguish zero, missing, altered and fractional counts on both paths",
+      "0 stable scroll needs the target event and a render, even at zero settle time"
+    ],
+    "tests/retro-fields.test.mjs": [
+      "0 A matching sample one millisecond before, on and after a wait deadline keeps its actual timing",
+      "0 Observation versions cover native selections, toggles, mixed states and declared signals in both directions",
+      "0 Readiness and loading distinguish attachment, visible content, clipping and uncertainty",
+      "0 Readiness checks the deadline inside the last element without certifying a partial goal or an empty result",
+      "0 Strict confirmation accounts for generated markers, child labels, pending state and ordinary bullets after one click",
+      "0 Subtree selector function restrictions apply outside literals and escaped identifiers",
+      "0 The guide returns the real semantic envelope and a lock cannot upgrade missing or contrary status evidence",
+      "0 A restored key or row after dispatch cannot certify the affected record",
+      "0 Rich editor guards bind actual endpoints, offsets, direction and node identity before any text event"
+    ],
+    "tests/retro-market.test.mjs": [
+      "0 A timeout inside a split price must never join minor digits to the whole amount",
+      "0 Offer revisions follow the text through fields and explicit quote fragments at first read and revalidation",
+      "0 Stock vetoes follow open shadow text, distributed slots and boxless icons without crossing records",
+      "0 An amount labelled as a basket total in markup stays distinct from a product price",
+      "0 Pickup restrictions and basket sums block the dependent read across market languages, independent delivery stays eligible",
+      "0 Eligibility is distinct from a price waiver and a second applicable condition survives it",
+      "0 Pickup dates, basket wording and membership waivers keep their own scope",
+      "0 Time, payment and registration clauses must qualify the correct service and amount",
+      "0 A rate per piece needs a matching unit even for one product in a basket",
+      "0 A qualifier after the amount still governs that offer and cannot cancel other requirements",
+      "0 An exhausted field budget is an incomplete measurement and never a missing SKU conclusion",
+      "0 A denied benefit is not a waiver, symmetric alternatives apply to that clause only",
+      "0 Total payable and conditional pickup attach to their nouns in either order",
+      "0 Inflected pickup promises and whole-basket totals stay distinct from delivery and individual goods",
+      "0 Personal eligibility requirements and explicit waivers keep their own scope",
+      "0 Unfinished stock context differs from unavailable stock and a busy unrelated sibling",
+      "0 A later offer gap blocks dispatch without claiming a price change",
+      "0 An unreadable neighboring price qualifier cannot authorize the next step",
+      "0 Native price comparison separates a budget gap on either side from a changed source"
+    ],
+    "tests/retro-media.test.mjs": [
+      "0 Duration comparison includes both exact ends and excludes adjacent samples",
+      "0 Track expectations identify the matching stream and the selected decode independently",
+      "0 Media setup gives a cold Mac loader time but still checks both version and fd support",
+      "0 Media setup distinguishes a real deadline, an interrupted child and a process start error"
+    ],
+    "tests/retro-recovery.test.mjs": [
+      "0 Startup, article and form consumers use actual selected scope and never upgrade UI markers to proof",
+      "0 Readiness checks the final claim and bounds a late synchronous answer as well as a lost reply",
+      "0 Readiness qualifies the actual extension Page inventory without treating it as a native tabs permission",
+      "0 Readiness preserves native diagnostics and does not infer a binding from two empty or mutable samples",
+      "0 Recovery compares both inventories, claim identities, losses, frame truncation and the final document",
+      "0 A durable task capsule preserves every unresolved operation after a claim or source change",
+      "0 The bridge version limits transport reuse but not independent locale evidence"
+    ],
+    "tests/retro-scripts.test.mjs": [
+      "0 Generated resource coordinates are not shifted twice or borrowed across tabs, claims or sessions",
+      "0 Inline logpoints use actual parsed offsets, hit before increment and are removed from Chrome"
+    ],
+    "tests/retro-trials.test.mjs": [
+      "0 Trial plan, attempts, judgments and independently hashed observations keep precise inputs",
+      "0 Local UI fault controls distinguish recycling, lost reply and duplicate delivery",
+      "0 Lighthouse variability is by capture and step, including replays, copies and equal-valued runs"
+    ],
+    "tests/retro-updates.test.mjs": [
+      "0 the installed fallback launcher can inspect DevTools on a legacy release without loading a parent package",
+      "0 DevTools package follows the selected host entry across workers and restarts, without executing it",
+      "0 host observations survive separate CLI processes with version labels, broken neighbours and distinct offers",
+      "0 Installed versions and latest versions keep independent labels across a restart",
+      "0 inventory timestamps reject normalized dates, missing zones, future skew and ambiguous versions"
+    ],
+    "tests/retro-workflows.test.mjs": [
+      "0 every registered browser read rejects a substituted envelope before any dependent call",
+      "0 browser action evidence must identify the actual attempt and every requested form field before registration",
+      "0 browser wait and action receipts must describe the method even with a passing postcondition",
+      "0 result delivery binds real attempts and dependencies for inline and file storage",
+      "0 export compares local evidence from two completed runs and requires review of changed inputs",
+      "0 audit pairs separate navigation, event deltas, redaction, page mapping and insufficient evidence",
+      "0 Fresh browser output must have the right shape and a checkpoint cannot upgrade an observation to a transition",
+      "0 Moving an inline result out of a large checkpoint preserves valid evidence only",
+      "0 Accepted gaps survive export and comparison even when the expected text matches",
+      "0 Stored numbers cannot be rounded silently before checking a result or its attempt",
+      "0 A coordinator can only release its own generation, even if a lock is rewritten in place",
+      "0 Queued local profile users keep one owner and a cancelled waiter never inherits a released lock",
+      "0 Only the exclusive create is retried and only within an explicitly allowed wait"
+    ],
     "tests/reviewer-outcomes.test.mjs": [
       "0 stock contradictions stop dependent work across locales and fulfilment sources",
       "0 stock gate keeps a positive branch distinct from unrelated or reservation data",
@@ -415,6 +569,7 @@
       "0 cancellation at the final publication check leaves no file or staging directory",
       "0 stdio MCP keeps the same session status available while four captures are admitted",
       "0 stdio MCP retains cancellation, validation, budget and latest direct capture evidence",
+      "0 a missing compositor frame never publishes or automatically repeats a capture",
       "0 both capture methods publish decodable pixels from disposable Chrome"
     ],
     "tests/script-data.test.mjs": [
@@ -469,6 +624,37 @@
       "0 AWS response evidence survives transport only at the documented status and stays on the original attempt",
       "0 Chrome observes localized interstitials and correct frame provenance through all passive surfaces"
     ],
+    "tests/workflow-adoption061.test.mjs": [
+      "0 malformed Retry-After holds only its origin across runs until explicit reconciliation",
+      "0 an unrepresentably long valid Retry-After cannot be changed to a short fallback",
+      "0 deferred and mismatched queue entries do not spend the dispatch limit",
+      "0 expired queued adapters cannot retry, and historical completed rows stay readable",
+      "0 same-origin acquisition source mismatch keeps navigation and withholds rows",
+      "0 claim replacement while preparing a queue navigation prevents dispatch",
+      "0 overlong rows and aggregate queue data retain readable partial terminal evidence",
+      "0 adapter validates sample fields, duplicate keys and partial pages",
+      "0 concurrent queues coordinate, deduplicate records and retain changed records",
+      "0 unknown outcome is retained and never replayed without reconciliation",
+      "0 validated plan and redacted export bind to verified completed journal",
+      "0 429 honors Retry-After across participating queues",
+      "0 independent processes share the origin lock and record deduplication",
+      "0 expired login and stale guard fail closed; durable output can be read after a lost reply",
+      "0 navigation requires an owned tab and exact same-origin explicit URL",
+      "0 navigation 429 records Retry-After and requires explicit reconciliation before another dispatch",
+      "0 lost navigation reply is unknown and not resubmitted",
+      "0 normal redirect and service worker provenance are recorded; out-of-origin stops extraction",
+      "0 strict mode selects no-redirect routing and records blocked redirect",
+      "0 cache replay composes actual batch preflight and durable workflow with identical options",
+      "0 empty or mismatched checkpoint cannot qualify plan cache or export",
+      "0 queue corruption is rejected and record sharing defaults to queue isolation",
+      "0 export binding accepts arrays and null without confusing primitive or object types",
+      "0 adapter registry persists immutable revisions, lists bounded metadata and runs loaded adapter",
+      "0 concurrent adapter registry saves retain independent revisions",
+      "0 invalid action postcondition is rejected by real workflow preflight before dispatch",
+      "0 cache guard rejects incompatible predicate before identity or authentication reads",
+      "0 a later valid account cannot be attributed to an earlier run in the same document",
+      "0 provisional rows survive shared queues and a cursor without suppressing a later anonymous row"
+    ],
     "tests/workflow-recovery0514.test.mjs": [
       "0 passive semantic and compact reads distinguish lost acquisition from readable output",
       "0 workflow and timed acquisition retain the bounded original navigation reference",
@@ -481,6 +667,12 @@
       "0 dependent wait admission checks the observed document even for a same-origin replacement",
       "0 offer batches and generic readiness keep unverified evidence from admitting a dependency",
       "0 an oversized retained-result response reports the original as retained until release"
+    ],
+    "tests/workflows073.test.mjs": [
+      "0 exact conformance detects projection/ignored option while preserving legitimate false and zero",
+      "0 conformance rejects accessors/unknown options without invocation",
+      "0 retained handoff survives restart with exact identity, values, scope and quality",
+      "0 estimated handoff must disclose method/scope/uncertainty before any filesystem output"
     ],
     "tools/package-smoke.test.mjs": [
       "0 distributed manifests agree and referenced release files exist",
@@ -503,6 +695,7 @@
       "0 ZIP inventory enforces completeness, byte digest, directory aliases, bounds and platform paths",
       "0 qualified selection, failed candidate, compatibility, dirty files and rollback hold",
       "0 candidate status is readable before an initial selection and reports the actual selection afterward",
+      "0 MCP probes use the selected validator even when the installer runtime is absent or misleading",
       "0 the legacy bootstrap can qualify an update with the release-local schema validator",
       "0 external apply requires an absolute managed home with an active release",
       "0 candidate qualification rejects a bad MCP schema before calling the tool or selecting the release",

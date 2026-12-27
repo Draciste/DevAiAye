@@ -48,6 +48,12 @@ fresh evidence-bundle directory. Each entry specifies `id`, absolute `path`,
 to require that snapshot before any output is created. The manifest records the run identity,
 revision, reconstructed timeline and caller-provided step association. Use the
 existing `local.verifyEvidenceBundle` method to check the copied content.
+To require a match to a local step result, give an entry a `resultPath`.
+For example, `["text"]` checks the supplied file against the UTF-8 bytes
+of the recorded text before publication. A trailing newline changes the bytes.
+An entry without that path only declares an association. Recheck the manifest
+and revision against the local run. To test a different run against the same
+expectation, use [compareWorkflow061](WORKFLOW061.md).
 Opening a bundle does not execute its files or issue browser commands.
 
 ## Screenshot-bound pointer input

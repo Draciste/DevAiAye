@@ -139,7 +139,7 @@ async function main(){
     checkAbort();results=await flow.createFlowResult();
   }
   for(let i=0;i<results.steps.length;i++){
-    const lhr=results.steps[i].lhr;lhr.gatherMode=captured.gatherSteps[i].artifacts.GatherContext.gatherMode;lhr.devaiaye={...metadata,selectedPageURL:lhr.finalDisplayedUrl??lhr.requestedUrl??metadata.selectedPageURL};
+    const lhr=results.steps[i].lhr;lhr.gatherMode=captured.gatherSteps[i].artifacts.GatherContext.gatherMode;lhr.devaiaye={...metadata,captureStepIndex:i,selectedPageURL:lhr.finalDisplayedUrl??lhr.requestedUrl??metadata.selectedPageURL};
   }
   results.devaiaye=metadata;
   const json=results.steps.length===1?results.steps[0].lhr:results;

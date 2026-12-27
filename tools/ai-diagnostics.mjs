@@ -52,6 +52,7 @@ export function recommendProbe(input) {
   const chosen=comparable[0] ?? null;
   return {recommendation:chosen ? {...chosen,why:`May distinguish ${chosen.separates.join(', ')}; cost is ${chosen.cost.basis}.`} : null, candidates:probes, limitations:chosen ? ['Ranking uses the supplied single cost metric, not total cost to resolution.'] : ['No eligible discriminating probe with a comparable supplied cost.'],dispatch:false};
 }
+export const knownBridgeVersion=value=>typeof value==='string'&&value.length<=200&&/^\d+(?:\.\d+){1,3}(?:[-+][\w.-]+)?$/.test(value);
 export function qualifyCapabilities(input) {
   obj(input,['environment','receipts'],'input');
   const keys=['browser','backend','runtime','build','platform','architecture','renderer','bridge','locale','timezone'];
@@ -63,7 +64,11 @@ export function qualifyCapabilities(input) {
     for(const [k,v] of Object.entries(r.environment)) str(v,`receipt.environment.${k}`);
     str(r.scope,'scope',1000); if(r.reason!==undefined) str(r.reason,'reason',1000); if(r.alternative!==undefined) str(r.alternative,'alternative',1000);
     const mandatory=['browser','backend','runtime','build'];
-    const missingDependencies=['available','tested','degraded'].includes(r.status) ? mandatory.filter(k=>!Object.hasOwn(r.environment,k)) : [];
+    // A DOM or locale check need not identify the bridge. Transport claims do.
+    const needsBridge=/^(?:transport|bridge|extension|connection)(?:[.\/:_-]|$)/i.test(r.capability);
+    if(needsBridge)mandatory.push('bridge');
+    const missingDependencies=['available','tested','degraded'].includes(r.status) ?
+     mandatory.filter(k=>!Object.hasOwn(r.environment,k)||k==='bridge'&&!knownBridgeVersion(r.environment[k])) : [];
     const differences=deps.filter(k=>input.environment[k] !== r.environment[k]).map(k=>({field:k,previous:r.environment[k],current:input.environment[k] ?? null}));
     return {capability:r.capability,status:(differences.length || missingDependencies.length)?'unknown':r.status,originalStatus:r.status,source:'caller_claim',scope:r.scope,dependencies:deps,valid:differences.length===0 && missingDependencies.length===0,missingDependencies,differences,reason:r.reason??null,alternative:r.alternative??null};
   });

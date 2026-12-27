@@ -133,7 +133,7 @@ const render=(price="1 290 Kč",qty="4 ks",more="",css="")=>'<style>.price{font:
  }
 });
 
-test('fresh confirmation survives a neutral wrapper but rejects a new stock qualification on resume',disposable,async t=>{
+test('fresh confirmation survives a neutral wrapper but rejects a new stock qualification on resume',{...disposable,timeout:120000},async t=>{
  const {client:c,set}=await setup(t);
  const spec={selector:'article',offerOwnerSelector:'article',stockRecordSelector:'.stock',priceLocale:'cs-CZ',fields:[{kind:'sku',selector:'.sku'},{kind:'variant',selector:'.variant',source:'checked-radio'},{kind:'current-price',selector:'.price'},{kind:'branch',selector:'.branch'},{kind:'branch-stock',selector:'.count'},{kind:'stock-source',selector:'.source'},{kind:'stock-variant',selector:'.size'}],verifyOffer:{currencyCode:'CZK',expected:{sku:'A42',variant:'L',branch:'Praha','stock-source':'Prodejna'},minimumStock:{kind:'branch-stock',units:3}}};
  const orig=c.readPage.bind(c);let actual=0;c.readPage=async(...args)=>{if(args[1]?.selector==='#w')actual++;return orig(...args)};
@@ -144,13 +144,16 @@ const render=(price="1 290 Kč",qty="4 ks",more="",css="")=>'<style>.price{font:
   const runId='iq-'+randomUUID();
   const go=resume=>c.runWorkflow(1,{runId,resume,persist:true,plan:{preset:'read',steps:[
    {id:'p',kind:'read',method:'readProductOffer',args:{...spec,verifyOffer:{...spec.verifyOffer,resumePolicy:'revalidate'}}},
-   {id:'next',kind:'read',method:'readPage',dependsOn:['p'],precondition:{selector:'#ready',timeoutMs:310},args:{selector:'#w',collectControls:false}}
+   {id:'next',kind:'read',method:'readPage',dependsOn:['p'],precondition:{selector:'#ready',timeoutMs:2000},args:{selector:'#w',collectControls:false}}
   ]}});
   await set(show(render()));actual=0;
   const initial=await go(false);assert.equal(actual,0);
   assert.equal(initial.steps[0].status,'completed');
   await set(show(render(undefined,undefined,more,css))+'<span id=ready>yes</span>');
-  if(expected)await go(true);else await assert.rejects(go(true),{code:'BATCH_OFFER_INVALIDATION_REQUIRED'});
+  if(expected){
+   const resumed=await go(true);
+   assert.equal(resumed.steps[1].status,'completed',JSON.stringify(resumed.steps[1]));
+  }else await assert.rejects(go(true),{code:'BATCH_OFFER_INVALIDATION_REQUIRED'});
   assert.equal(actual,expected,JSON.stringify([wrap,more,css]));
  }
 });
@@ -346,7 +349,7 @@ test('semantic click preserves provider interception separately from subsequent 
  const {client:c,page,set}=await setup(t);
  await set('<button onclick="this.textContent+=1">Apply</button><div style="position:fixed;inset:0"></div>');
  const reference=(await c.semanticControls(1)).controls[0].reference;
- await assert.rejects(c.semanticAction(1,{kind:'click',reference,timeoutMs:800}),e=>{
+ await assert.rejects(c.semanticAction(1,{kind:'click',reference,timeoutMs:4000}),e=>{
   const report=mcpErrorResult(e);
   assert.equal(report.code,'SEMANTIC_ACTION_UNCONFIRMED');
   assert.equal(report.targetDiagnostic.providerStage,'pointer-interception-reported');

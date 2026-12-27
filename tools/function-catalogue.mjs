@@ -51,7 +51,7 @@ const matchingCliCommands = {
 const lighthouse064Active=new Set(['runLighthouseFlow','collectLighthouseArtifacts']);
 const activeDiagnostic061=new Set(['runLighthouseAudit','captureProviderHeap',...lighthouse064Active]);
 const diagnostic061Local=new Set(['analyzePerformanceTrace','analyzeHeapSnapshot',...activeDiagnostic061]);
-const adoption061Local=new Set(['browserQuickStart','compareSiteAudits','saveSiteAdapter','loadSiteAdapter','listSiteAdapters','exportWorkflow061','bindWorkflow061','resolveQueue061','readQueue061','analyzePerformanceTrace','analyzeHeapSnapshot','runLighthouseAudit','captureProviderHeap']);
+const adoption061Local=new Set(['browserQuickStart','compareSiteAudits','saveSiteAdapter','loadSiteAdapter','listSiteAdapters','exportWorkflow061','bindWorkflow061','compareWorkflow061','resolveQueue061','readQueue061','analyzePerformanceTrace','analyzeHeapSnapshot','runLighthouseAudit','captureProviderHeap']);
 const expansion062Browser=new Set([...Object.keys(expansion062Schemas),...Object.keys(expansionWorkflow062Schemas),...Object.keys(expansionMedia062Schemas),...Object.keys(pageTools062Schemas)]);
 const expansion062Local=new Set([...Object.keys(expansion062OfflineSchemas),...Object.keys(expansionWorkflow062OfflineSchemas),...Object.keys(expansionMedia062OfflineSchemas)]);
 const expansion062Family=name=>/Asset|Bundle/.test(name)?'assets':/Spatial|spatial/.test(name)?'media':/pageTool|PageTool|observeAfter/.test(name)?'interact':/discoverCapabilities|Search|Snippets|Lens|Views/.test(name)?'read':'workflow';
@@ -174,6 +174,7 @@ const aliases={
  'local.saveSiteAdapter':'save versioned site adapter registry',
  'local.loadSiteAdapter':'load site adapter exact revision',
  'local.listSiteAdapters':'list discover site adapter registry origin pagination',
+ 'local.compareWorkflow061':'compare repeated test workflow selected values with original checkpoint results',
  'local.bindWorkflow061':'bind exported workflow placeholders recipe',
  'local.resolveQueue061':'reconcile acquisition queue uncertain blocked outcome',
  'local.readQueue061':'read paginated acquisition queue results',
@@ -181,7 +182,7 @@ const aliases={
  'browser.comparePrintMedia':'print media emulation compare styles reset tisk',
  'browser.releasePrintMedia':'print media explicit reset recovery',
  'local.assessBrowserEvidence':'fidelity freshness outcome pagination progress risks cache prompt injection locale evidence',
- 'local.inspectBrowserArtifact':'offline html script font pdf static metadata',
+ 'local.inspectBrowserArtifact':'offline script font pdf static metadata read embedded text page PDF.js',
  'browser.inspectPageState':'page state selection viewport cache lifecycle',
  'browser.observePageTransition':'bounded page state transition samples',
  'browser.prepareCapture':'bounded scroll capture restoration',
@@ -351,6 +352,7 @@ function providerRoute(row,provider){
  return {providerFit:{provider,state:'native-route-unavailable',...variants[row.name],meaning:'Based on declared provider. A DOM read observes the current document only; completion and native diagnostics require separate evidence.'}};
 }
 function methodWarning(row) {
+ if(row.name==='inspectBrowserArtifact')return 'Use kind:pdf-text on a local file with page and expectedSha256 for embedded text. Metadata, URL and fingerprint cannot establish document content. Scans may require separate OCR.';
  if(row.name==='readProductOffer')return 'Use unique DOM CSS selectors, not Playwright >> nth= syntax. Inspect state and verification before comparing. Pin expectedProductUrls for redirects and priceReference for a public quote ID. Use generationReference on the price and stock row for repeated selections, stock-seller with minimumStock, requirePriceReference after selection and validTodayIn for a market day.';
  if(row.name==='traverseVirtualList')return 'Use expectedRows for an independent content comparison. Matching IDs alone cannot detect substitutions. Add requireOrder for a ranked export.';
  if(row.name==='discover')return 'Check creationCapacity on the scoped provider. A missing page does not establish native tab absence.';
@@ -375,7 +377,11 @@ function matchesQuery(query,value){
 }
 const intentHints=[
  {prefer:true,all:[/^\s*(?:cena a dostupnost|kolik (?:to )?stoji|spatna cena)\s*[?.]?\s*$/],ids:['browser.readProductOffer'],recipe:'compare-product-offers'},
- {prefer:true,all:[/^\s*(?:precti pdf|dokumenty)\s*$/],ids:['local.inspectBrowserArtifact','browser.navigationStatus072']},
+ {prefer:true,all:[/^\s*(?:(?:precti|precist|cteni|precteni|read|extract)(?: mi| a| prosim)? (?:text z |obsah |text from )?pdf(?: soubor| dokument)?|pdf text)\s*[?.]?\s*$/],ids:['local.inspectBrowserArtifact','browser.navigationStatus072','browser.verifyDownloadArtifact'],recipe:'read-pdf-text',next:'Use the original authorized file. Check its digest, then inspect one page with kind:pdf-text. Metadata alone does not read it. If text is missing or incomplete, review that page for OCR.'},
+ {prefer:true,all:[/^\s*dokumenty\s*$/],ids:['local.inspectBrowserArtifact','browser.navigationStatus072']},
+ {prefer:true,all:[/^\s*(?:(?:nekonecny|nekonecne (?:nacitany|posouvany)) seznam|nekonecne (?:nacitani|rolovani|posouvani)|infinite (?:list|scroll(?:ing)?))\s*[?.]?\s*$/],ids:['browser.traverse','browser.traverseVirtualList'],recipe:'scan-growing-list',next:'Use traverse for appended results or traverseVirtualList for recycled rows. Check keys, bounds and stop evidence.'},
+ {prefer:true,all:[/^\s*(?:(?:prepnuti|prepnout|prepni)(?: na)? (?:zalozk[yu]|karty)|zalozka|switch (?:a |the )?tab)\s*[?.]?\s*$/],ids:['browser.tabs','browser.claim','browser.controlCandidates','browser.semanticAction'],recipe:'choose-tab',next:'For browser tabs, list and claim the exact tab. Claim does not switch foreground focus. For an in-page tab, inspect its controls and verify the selected panel. A saved bookmark is a different object.'},
+ {prefer:true,all:[/^\s*(?:(?:show |get |read |what is (?:the )?)?current url|aktualni (?:url|adresa(?: stranky)?))\s*[?.]?\s*$/],ids:['browser.identity','browser.tabs'],next:'Use identity on a claimed target for a document URL, or list browser tabs and match the exact target. Page identity and a provider listing have distinct scopes.'},
  {prefer:true,all:[/^\s*stahnout original\s*$/],ids:['browser.activateFieldDownload069','browser.verifyDownloadArtifact']},
  {prefer:true,all:[/^\s*(?:karta|karty)\s*$/],ids:['browser.tabs','browser.claim']},
  {prefer:true,all:[/^\s*(?:pockat(?: na vysledek)?|pozdni nacteni)\s*$/],ids:['browser.waitForState','browser.pageReadiness']},
@@ -397,8 +403,8 @@ const intentHints=[
  {prefer:true,all:[/^\s*(?:overeni ucinku|over vysledek|verify effect)\s*$/],ids:['browser.waitForState']},
  {prefer:true,all:[/^\s*(?:doprava|postovne|old price|puvodni cena)\s*$/],ids:['browser.readProductOffer']},
  {prefer:true,all:[/^\s*(?:fotka|fotografie|obrazek)\s*$/],ids:['browser.imageSources']},
- {prefer:true,all:[/^\s*pdf\s*$/],ids:['local.inspectBrowserArtifact','browser.navigationStatus072','browser.capturePDF']},
- {prefer:true,all:[/^\s*(?:(?:precti|precist|zjisti|najdi)(?: mi)? cenu|zbozi skladem|skladova dostupnost|dostupnost|pobocky|vyzvednuti|cen[au] (?:za (?:litr|kus)|(?:bez|s) dph|dopravy)|nejnizsi cena(?: za 30 dni)?|price per lit(?:er|re)|preis|lagerbestand|prix|disponibilite|dostepnosc)\s*[?.]?\s*$/],ids:['browser.readProductOffer'],recipe:'compare-product-offers'},
+ {prefer:true,all:[/^\s*pdf\s*$/],ids:['local.inspectBrowserArtifact','browser.navigationStatus072','browser.capturePDF'],recipe:'read-pdf-text'},
+ {prefer:true,all:[/^\s*(?:(?:precti|precist|zjisti|najdi)(?: mi)? cenu|zbozi skladem|dostupnost zbozi|skladova dostupnost|dostupnost|pobocky|vyzvednuti|cen[au] (?:za (?:litr|kus)|(?:bez|s) dph|dopravy)|nejnizsi cena(?: za 30 dni)?|price per lit(?:er|re)|preis|lagerbestand|prix|disponibilite|dostepnosc)\s*[?.]?\s*$/],ids:['browser.readProductOffer'],recipe:'compare-product-offers'},
  {prefer:true,all:[/^\s*(?:precti )?tabulk[auy]\s*$/],ids:['browser.readPage']},
  {prefer:true,all:[/^\s*(?:lokalita|(?:prepnout )?jazyk|mena)\s*$/],ids:['browser.environmentScenario','browser.readProductOffer']},
  {prefer:true,all:[/^\s*vyfot(?:it)? stranku\s*$/],ids:['browser.captureParityVisual','browser.annotatedCapture073']},
@@ -409,7 +415,7 @@ const intentHints=[
  {prefer:true,all:[/^\s*posunout dolu\s*$/],ids:['browser.scrollPage','browser.findScrollContainers078']},
  {prefer:true,all:[/^\s*(?:nacist dalsi|(?:weitere|nachste) seite)\s*$/],ids:['browser.traverse','browser.traverseVirtualList']},
  {prefer:true,all:[/^\s*stah(?:ni soubor|nout pdf)\s*$/],ids:['browser.activateFieldDownload069','browser.downloadStatus','browser.verifyDownloadArtifact']},
- {prefer:true,all:[/^\s*precist pdf\s*$/],ids:['local.inspectBrowserArtifact','browser.navigationStatus072']},
+
 
  {prefer:true,all:[/^\s*(?:cena(?: (?:vyrobku|produktu|zbozi))?|skladem|price|in stock|stock status)\s*$/],ids:['browser.readProductOffer'],recipe:'compare-product-offers'},
  {prefer:true,all:[/\b(?:autocomplete|typeahead|naseptavac\w*|keydelayms|stabilityms)\b/],ids:['browser.actOn']},
@@ -417,7 +423,7 @@ const intentHints=[
  {prefer:true,all:[/\b(?:vyplnit formular|vyplnovani formulare|fill (?:a )?form)\b/],ids:['browser.fillForm','browser.actOn']},
  {prefer:true,all:[/^\s*(?:strankovani|dalsi stranka|pagination|next page)\s*$/],ids:['browser.traverse','browser.traverseVirtualList']},
 
- {all:[/\bpdf\b/,/\b(?:text|read|cist|lesen|extract|viewer|prohlizec\w*)\b/],ids:['local.inspectBrowserArtifact','browser.navigationStatus072'],prefer:true},
+ {all:[/\bpdf\b/,/\b(?:text|read|cist|lesen|extract|viewer|prohlizec\w*)\b/],ids:['local.inspectBrowserArtifact','browser.navigationStatus072'],recipe:'read-pdf-text',prefer:true},
  {all:[/\b(?:sha-?256|hash|checksum|otisk\w*|prufsumme)\b/,/\b(?:download\w*|staz\w*|soubor\w*|file|datei)\b/],ids:['browser.verifyDownloadArtifact'],prefer:true},
  {all:[/\b(?:offline|cache|mezipamet\w*|worker)\b/,/\b(?:inspect|state|stav|observ\w*|over\w*|pruf\w*|status|cache)\b/],ids:['browser.offlineSnapshot071','local.analyzeOffline071'],prefer:true},
  {all:[/\b(?:continuation|pagination|paginated|pagin\w*|strank\w*|pokra\w*|resume|cursor)\b/,/\b(?:json|structure|strukt\w*|travers\w*|extract\w*)\b/],ids:['local.indexResponseStructure073'],prefer:true},
@@ -457,12 +463,12 @@ function invocationReadiness(row,invoke){
  const route=invoke?.mcp;
  if(!route)return {route:'outside-mcp',availability:'not-probed'};
  const args=route.exampleArguments,query=args?.request;
- const provided=row.schemaArgument==='options'?query?.options:query??args;
+ const provided=row.schemaArgument==='options'?query?.options:row.schemaArgument==='handle'?query?.handle:query??args;
  const missing=(row.inputSchema?.required??[]).filter(key=>!Object.hasOwn(provided??{},key));
  const template=route.exampleKind==='request-template'||!args||!!missing.length;
  return {route:'mcp',availability:'not-probed',sample:template?'template':'example-with-placeholders',
   missingRequiredKeys:missing,needsLiveHandle:!!route.exampleBindings?.['request.handle'],
-  next:'Bind the session, target and inputs. Check the method schema, provider, permissions and live target before use. Listed keys exclude conditional requirements.'};
+  next:!row.schemaAvailable?'Read the named method guide for input constraints and check the provider, permissions and live target before use.':'Bind the session, target and inputs. Check the method schema, provider, permissions and live target before use. Listed keys exclude conditional requirements.'};
 }
 const fields=(o,ks)=>{if(!o||typeof o!=='object'||Array.isArray(o)||Object.keys(o).some(k=>!ks.includes(k)))throw Error('Invalid catalogue request');};
 let cached;
@@ -561,6 +567,10 @@ function registry(){
   if(['browser.networkDetails','browser.networkSummary','browser.closeNetworkScope','browser.closeNetworkTrace'].includes(row.id))row.guide='docs/NETWORK_SCOPE.md';
   if(['browser.armPopups','browser.claimPopup','browser.popupStatus'].includes(row.id))row.guide='docs/OUTCOME056.md';
   if(row.id==='local.writeRunManifest')row.guide='docs/WORKFLOWS056.md';
+  if(row.id==='browser.listDirectoryUploads')row.guide='docs/DIRECTORY_UPLOAD_LIFETIME.md';
+  if(['browser.configureMetrics','browser.finishMeasurement','browser.metrics'].includes(row.id))row.guide='docs/COMMUNITY030_WORKFLOWS.md';
+  if(['browser.openDiagnostics','browser.closeDiagnostics'].includes(row.id))row.guide='docs/ACCESS_WORKFLOWS.md';
+  if(row.id==='local.compareWorkflow061')row.guide='docs/WORKFLOW061.md';
   if(dev?.guideAnchor && row.guide===dev.guide) Object.assign(row,{guideId:dev.guideId,guideAnchor:dev.guideAnchor});
   else Object.assign(row,guideFields(row.guide));
  }
@@ -654,7 +664,7 @@ function describeCatalogueCore083(o={}){
   ...(x.invoke.mcp&&(o.surface==='mcp'||x.invoke.mcp.schemaId)?{invoke:{mcp:structuredClone(x.invoke.mcp)}}:{}),
   ...(o.query&&aliases[x.id]?{invoke:structuredClone(x.invoke),boundary:methodWarning(x),familyBoundary:families[x.family].boundary}:{})});
  if(o.full)return {kind:'full-function-manifest',warning:'HIGH CONTEXT OUTPUT: entire selected registry with scope/route metadata; input schemas are still fetched one method at a time.',coverage,matched:filtered.length,items:filtered.map(({inputSchema,...x})=>structuredClone(x)),depth:Object.fromEntries(Object.entries(families).map(([id,depth])=>[id,depthRoutes080(depth,all,o.surface)])),availability:'registration only; no execution or probing'};
- if(o.query||o.family||o.surface||o.offset!==undefined||o.limit!==undefined){const offset=o.offset??0,limit=o.limit??20;return {kind:'function-page',...(o.query?{catalogueTextMatches:directCount,intentAdditions:filtered.length-directCount}:{}),matched:filtered.length,offset,returned:filtered.slice(offset,offset+limit).length,nextOffset:offset+limit<filtered.length?offset+limit:null,items:filtered.slice(offset,offset+limit).map(brief),detail:'catalog --method EXACT_ID',...(inferredIds.size&&filtered.length?{queryBasis:'heuristic-intent-match',queryNext:'Inspect the exact method and provider requirements before invoking.'}:{}),...(suggestions.length?{suggestions}:{}),...(o.query?{relatedRecipes:{matched:relatedRecipes.length,items:relatedRecipes.slice(0,5),limits:'At most five task recipes matching query words; independent of method family/surface filters.'}}:{}),...(o.family?{depth:depthRoutes080(families[o.family],all,o.surface)}:{}),limits:'Filtered page, not complete catalogue; registration is not runtime availability.'};}
+ if(o.query||o.family||o.surface||o.offset!==undefined||o.limit!==undefined){const offset=o.offset??0,limit=o.limit??20;return {kind:'function-page',...(o.query?{catalogueTextMatches:directCount,intentAdditions:filtered.length-directCount}:{}),matched:filtered.length,offset,returned:filtered.slice(offset,offset+limit).length,nextOffset:offset+limit<filtered.length?offset+limit:null,items:filtered.slice(offset,offset+limit).map(brief),detail:'catalog --method EXACT_ID',...(inferredIds.size&&filtered.length?{queryBasis:'heuristic-intent-match',queryNext:inferred.find(h=>h.next)?.next??'Inspect the exact method and provider requirements before invoking.'}:{}),...(suggestions.length?{suggestions}:{}),...(o.query?{relatedRecipes:{matched:relatedRecipes.length,items:relatedRecipes.slice(0,5),limits:'At most five task recipes matching query words; independent of method family/surface filters.'}}:{}),...(o.family?{depth:depthRoutes080(families[o.family],all,o.surface)}:{}),limits:'Filtered page, not complete catalogue; registration is not runtime availability.'};}
  return {kind:'function-index',coverage,mcpEntrypoints:{ids:mcpEntrypoints.slice(),list:{surface:'mcp',family:'gateway'}},recipes:{ids:Object.keys(fieldRecipes069),detail:'catalog --recipe NAME; optional task routes over existing methods'},families:Object.entries(families).map(([id,f])=>({id,purpose:f.purpose,count:all.filter(x=>x.family===id).length})),next:'catalog --family NAME | --query WORDS | --method EXACT_ID; --full for complete metadata (HIGH OUTPUT)',guidance:'CATALOG.md',readGuide:'guide ID [--full] | devaiaye_artifact readGuide {id, full?}',limits:'Discovery only. Full/complex routes remain available; compact output does not imply cheap acquisition or complete data.'};
 }
 export function describeCatalogue(o={}){inspectData066(o,{maxBytes:262144,phase:'input'});if(o.runtime!==undefined&&typeof o.runtime!=='boolean')throw Error('Invalid runtime flag');const {runtime,...request}=o;const result=describeCatalogueCore083(request);return runtime?{...result,runtimeIdentity:runtimeIdentity083()}:result;}

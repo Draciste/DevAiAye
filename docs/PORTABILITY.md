@@ -105,6 +105,13 @@ Windows, glibc-based Linux, and macOS. Binaries come from the pinned
 and [Martin Riedl's macOS builds](https://ffmpeg.martin-riedl.de/). Chrome,
 Lighthouse's browser connection, and Playwright's media helper are separate.
 
+A newly extracted macOS binary can take time to start. Setup allows up to
+120 seconds for the first version check of each macOS executable. The
+post-move check of that same pair, all protocol checks and version checks
+on other platforms retain a 10-second limit. If setup reports a timeout,
+check the named step, host load and executable permissions before retrying.
+An interrupted or failed probe never certifies the pair.
+
 For updates, refresh the Lighthouse version and lockfile together and keep the
 archive URLs and SHA-256 digests in `tools/media-toolchain.mjs` in sync. Prefer
 builds from a retained release. A changed digest gets a new install directory.

@@ -299,3 +299,13 @@ billing claims use actual exposed usage input/output/cache/reasoning categories;
 otherwise unknown. Compare the same requested answers/quality, not merely two
 short output strings. Keep expensive complete evidence where the task requires it.
 Windows own-fixture tests do not certify other sites, Linux/macOS or all permissions.
+
+## Library sources
+
+Start with `sourceRecon` to distinguish a page observation from a suggested
+source. Use `runSourceRecipe(tabId, recipe)` with the reviewed source and
+inspect its binding and assertions before reuse. `readArticle` selects article
+content. For a structural inspection use `captureDOM` with a fresh local output
+path and protect sensitive document data. `imageSources` identifies image
+candidates. Use `readImageManifest` for the selected manifest and verify the
+actual image or region separately.

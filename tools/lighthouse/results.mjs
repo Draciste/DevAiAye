@@ -56,6 +56,39 @@ export async function queryLighthouseResult064(o) {
 // Canonicalize the complete inputs, not truncated projections. Missing comparability
 // metadata is unknown rather than evidence of an equal environment.
 function stable(x,depth=0){if(depth>40)throw Error('metadata nesting exceeds limit');if(Array.isArray(x))return `[${x.map(v=>stable(v,depth+1)).join(',')}]`;if(obj(x))return `{${Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+stable(x[k],depth+1)).join(',')}}`;return JSON.stringify(x);}
+function acquisition(lhr,stepIndex=0) {
+ const m=lhr.devaiaye??{},id=m.captureId;
+ const identified=typeof id==='string' && /^[A-Za-z0-9._:-]{1,160}$/.test(id);
+ if(m.captureStepIndex!==undefined&&m.captureStepIndex!==stepIndex)throw Error('Capture step differs from selected step');
+ if(m.replayOnly!==undefined&&typeof m.replayOnly!=='boolean')throw Error('Invalid replay indicator');
+ return {captureId:identified?id:null,stepIndex,replayOnly:m.replayOnly===true};
+}
+function sampleRuns(rows,reasons) {
+ const seen=new Map(),entries=[];
+ for(const [index,row] of rows.entries()){
+   const a=row.acquisition;
+   const entry={file:row.file,...a,counted:false};
+   entries.push(entry);
+   if(a.captureId===null){reasons.push('unverified capture identity');continue;}
+   const prior=seen.get(a.captureId);
+   if(prior!==undefined){
+     const old=rows[prior];
+     // Differing direct observations cannot both represent one physical capture.
+     if(a.replayOnly===old.acquisition.replayOnly&&
+       (stable(row.lhr.audits)!==stable(old.lhr.audits)||
+        row.lhr.environment.benchmarkIndex!==old.lhr.environment.benchmarkIndex))reasons.push('conflicting copies of one capture');
+     if(a.replayOnly||!old.acquisition.replayOnly)continue;
+     entries[prior].counted=false;
+   }
+   entry.counted=true;
+   seen.set(a.captureId,index);
+ }
+ if(seen.size<2)reasons.push('fewer than two identified captures');
+ const samples=[...seen.values()].map(index=>rows[index]);
+ return {samples,acquisitions:{captures:seen.size,replays:entries.filter(e=>e.replayOnly).length,
+    unidentified:entries.filter(e=>e.captureId===null).length,entries,
+    basis:'one per supplied capture and step, original preferred to replay, first occurrence order; not independent attestation'}};
+}
 function keys(lhr){return {lighthouseVersion:lhr.lighthouseVersion,mode:lhr.gatherMode??lhr.configSettings?.gatherMode,target:target(lhr).value,settings:lhr.configSettings,hostUserAgent:lhr.environment?.hostUserAgent,networkUserAgent:lhr.environment?.networkUserAgent,hostPlatform:lhr.devaiaye?.host?.platform,hostArch:lhr.devaiaye?.host?.arch,hostVmLabel:lhr.devaiaye?.host?.vmLabel,browserVersion:lhr.devaiaye?.provider?.browserVersion,profile:lhr.devaiaye?.profile,gpuDevices:lhr.devaiaye?.provider?.gpu?.state==='observed'?{devices:lhr.devaiaye.provider.gpu.devices,featureStatus:lhr.devaiaye.provider.gpu.featureStatus}:undefined};}
 export async function compareLighthouseResults064(o) {
  options(o,['files','metrics','budgets','stepIndex','maxBytes','acknowledgeCost']);const {files,stepIndex,metrics=['first-contentful-paint','largest-contentful-paint','speed-index','total-blocking-time','cumulative-layout-shift'],budgets={},maxBytes=8388608}=o;if(!Array.isArray(files)||files.length<2||files.length>20)throw Error('files requires 2-20 paths');files.forEach(validateFile);if(!Array.isArray(metrics)||!metrics.length||metrics.length>30||metrics.some(x=>typeof x!=='string'||!x.length||x.length>200)||new Set(metrics).size!==metrics.length)throw Error('Invalid metrics');if(!obj(budgets)||Object.keys(budgets).length>30||Object.entries(budgets).some(([k,v])=>!metrics.includes(k)||!obj(v)||Object.keys(v).some(x=>!['maximum','unit'].includes(x))||!Number.isFinite(v.maximum)||typeof v.unit!=='string'||!v.unit.length||v.unit.length>80))throw Error('Invalid budgets');
@@ -79,7 +112,7 @@ export async function compareLighthouseResults064(o) {
     const audit=lhr.audits[id];
     return [id,{scoreDisplayMode:audit?.scoreDisplayMode,numericValue:audit?.numericValue,numericUnit:audit?.numericUnit}];
    }));
-   runs.push({file,compatibility,lhr:{audits,gatherMode:lhr.gatherMode??lhr.configSettings?.gatherMode,
+   runs.push({file,acquisition:acquisition(lhr,stepIndex),compatibility,lhr:{audits,gatherMode:lhr.gatherMode??lhr.configSettings?.gatherMode,
     runtimeError:!!lhr.runtimeError,environment:{benchmarkIndex:lhr.environment?.benchmarkIndex},devaiaye:{selectedPageURL:lhr.devaiaye?.selectedPageURL},
     requestedUrl:lhr.requestedUrl,finalDisplayedUrl:lhr.finalDisplayedUrl,finalUrl:lhr.finalUrl,mainDocumentUrl:lhr.mainDocumentUrl}});
   }catch(e){runs.push({file,error:clip(e.message,500)});}
@@ -112,6 +145,7 @@ export async function compareLighthouseResults064(o) {
   for(const name of ['finalUrl','mainDocumentUrl'])compareField(name,false);
   for(const {lhr} of valid)if(typeof lhr.finalUrl==='string'&&lhr.finalUrl&&typeof lhr.mainDocumentUrl==='string'&&lhr.mainDocumentUrl&&lhr.finalUrl!==lhr.mainDocumentUrl)reasons.push('conflicting finalUrl and mainDocumentUrl');
  }
- const comparable=reasons.length===0&&valid.length===files.length;const results=metrics.map(id=>{const values=valid.map(r=>({file:r.file,value:['numeric','metricSavings'].includes(r.lhr.audits[id]?.scoreDisplayMode)?number(r.lhr.audits[id]?.numericValue):null,unit:typeof r.lhr.audits[id]?.numericUnit==='string'?r.lhr.audits[id].numericUnit:null}));const units=new Set(values.map(x=>x.unit));const available=comparable&&values.every(v=>v.value!==null&&v.unit!==null)&&units.size===1;let stats=null;if(available){const s=values.map(x=>x.value).sort((a,b)=>a-b),mid=Math.floor(s.length/2);stats={min:s[0],median:s.length%2?s[mid]:(s[mid-1]+s[mid])/2,max:s.at(-1),spread:s.at(-1)-s[0],lastMinusFirst:values.at(-1).value-values[0].value,lastMinusFirstPercent:values[0].value!==0?100*(values.at(-1).value-values[0].value)/Math.abs(values[0].value):null};}return {id,values,unit:available?values[0].unit:null,state:available?'comparable':'unavailable_or_incomparable',stats,budget:Object.hasOwn(budgets,id)?{maximum:budgets[id].maximum,unit:budgets[id].unit,state:!stats?'unavailable':values[0].unit!==budgets[id].unit?'unit_mismatch':stats.max<=budgets[id].maximum?'within':'exceeded'}:null};});
- const benchmarkValues=valid.map(r=>({file:r.file,value:number(r.lhr.environment?.benchmarkIndex)}));const availableBenchmarks=benchmarkValues.map(x=>x.value).filter(x=>x!==null);const benchmarkIndex={values:benchmarkValues,min:availableBenchmarks.length?Math.min(...availableBenchmarks):null,max:availableBenchmarks.length?Math.max(...availableBenchmarks):null,complete:availableBenchmarks.length===files.length};return {kind:'lighthouse-comparison-064',comparable,targets:valid.map(r=>({file:r.file,source:target(r.lhr).source,value:clip(target(r.lhr).value,4000),requestedUrl:clip(r.lhr.requestedUrl,4000),finalDisplayedUrl:clip(r.lhr.finalDisplayedUrl,4000),finalUrl:clip(r.lhr.finalUrl,4000),mainDocumentUrl:clip(r.lhr.mainDocumentUrl,4000)})),benchmarkIndex,reasons:[...new Set(reasons)],failures,metrics:results,limitation:'Compatibility checks cannot prove equal cache, host contention, or page state; benchmarkIndex is reported but not required to match. Only the selected flow step is checked, not the preceding or remaining flow. URL equality does not prove equal page content or state. Statistics do not establish cause.'};
+ const {samples,acquisitions}=sampleRuns(valid,reasons);
+ const comparable=reasons.length===0&&valid.length===files.length;const results=metrics.map(id=>{const values=samples.map(r=>({file:r.file,...r.acquisition,value:['numeric','metricSavings'].includes(r.lhr.audits[id]?.scoreDisplayMode)?number(r.lhr.audits[id]?.numericValue):null,unit:typeof r.lhr.audits[id]?.numericUnit==='string'?r.lhr.audits[id].numericUnit:null}));const units=new Set(values.map(x=>x.unit));const available=comparable&&values.every(v=>v.value!==null&&v.unit!==null)&&units.size===1;let stats=null;if(available){const s=values.map(x=>x.value).sort((a,b)=>a-b),mid=Math.floor(s.length/2);stats={min:s[0],median:s.length%2?s[mid]:(s[mid-1]+s[mid])/2,max:s.at(-1),spread:s.at(-1)-s[0],lastMinusFirst:values.at(-1).value-values[0].value,lastMinusFirstPercent:values[0].value!==0?100*(values.at(-1).value-values[0].value)/Math.abs(values[0].value):null};}return {id,values,unit:available?values[0].unit:null,state:available?'comparable':'unavailable_or_incomparable',stats,budget:Object.hasOwn(budgets,id)?{maximum:budgets[id].maximum,unit:budgets[id].unit,state:!stats?'unavailable':values[0].unit!==budgets[id].unit?'unit_mismatch':stats.max<=budgets[id].maximum?'within':'exceeded'}:null};});
+ const benchmarkValues=samples.map(r=>({file:r.file,value:number(r.lhr.environment?.benchmarkIndex)}));const availableBenchmarks=benchmarkValues.map(x=>x.value).filter(x=>x!==null);const benchmarkIndex={values:benchmarkValues,min:availableBenchmarks.length?Math.min(...availableBenchmarks):null,max:availableBenchmarks.length?Math.max(...availableBenchmarks):null,complete:comparable&&availableBenchmarks.length===samples.length};return {kind:'lighthouse-comparison-064',comparable,acquisitions:{files:files.length,...acquisitions},targets:valid.map(r=>({file:r.file,source:target(r.lhr).source,value:clip(target(r.lhr).value,4000),requestedUrl:clip(r.lhr.requestedUrl,4000),finalDisplayedUrl:clip(r.lhr.finalDisplayedUrl,4000),finalUrl:clip(r.lhr.finalUrl,4000),mainDocumentUrl:clip(r.lhr.mainDocumentUrl,4000)})),benchmarkIndex,reasons:[...new Set(reasons)],failures,metrics:results,limitation:'Compatibility checks cannot prove equal cache, host contention, or page state; benchmarkIndex is reported but not required to match. Only the selected flow step is checked, not the preceding or remaining flow. URL equality does not prove equal page content or state. Statistics do not establish cause.'};
 }

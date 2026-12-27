@@ -31,7 +31,7 @@ again from the same handle to obtain its current state. A handle with a pending
 close returns `WATCH_CLOSE_PENDING`. Repeat `watch close` with that handle to
 reconcile it. A read reporting closure or reset carries no new page ID. An
 already delivered page can still be explicitly acknowledged after close.
-Reset, loss and TTL limits still apply. See MERGED086.md (local project material).
+Reset, loss and TTL limits still apply. See [bounded recovery](READINESS084.md).
 
 Tab-scoped watch handles are bound to the claim that created them. Re-arm
 after a claim changes or when an older tab-scoped handle lacks its original
@@ -497,3 +497,33 @@ and the [Chrome Page events](https://chromedevtools.github.io/devtools-protocol/
 - A virtual list starting away from the top reports `initialScrollTop`
   and `coverageGap`. DOM order and visual CSS order can differ. If visible
   order matters, check positions at each viewport and repeat from the top.
+
+## Library calls and their lifetime
+
+Use the exact catalogue ID to distinguish a library implementation from an
+invokable CLI or MCP action. Native and CDP capabilities vary by provider.
+
+- Inspect `info()`, `tabRoles()` and `probeOperations(tabId)` for the actual
+  connection and available routes. Verify `effectIdentity(tabId)` against the
+  original target before attributing an observed change.
+- Keep the handle from `openDOMWatch(tabId, options)`. Page changes with
+  `readDOMWatch(handle, options)` and release it with `closeDOMWatch(handle)`.
+  Use `readWatch` for the corresponding general event watch. Recheck
+  `verifyOriginalWatchClaim` when maintaining the watch implementation.
+  Inspect gaps in event sequences. `closeOwnDOMWatches` and
+  `closeOwnCDPTools074` apply only to resources owned by this client.
+- `loadedResources` lists what the current page knows about. Use
+  `searchLoadedResource` to search within the selected resource and
+  `exportLoadedResource` for an authorized local copy. Recheck source identity
+  and cost before requesting a resource load.
+- `ensureSessionOrigin`, `loadPersistedLeases` and `persistLeases` maintain
+  session identity. Loading an entry alone cannot claim a tab. Use the
+  public claim and release operations to change ownership.
+- `pageProviderBinding092` captures the provider binding for
+  `pageProviderCall092`. `bridgeCall`, `responseCall` and `observedCall` are
+  internal transport details. Prefer the public typed operation and inspect
+  its receipt for dispatch and effect.
+- For an executor ledger, keep the same handle and operation ID when reading
+  status after an interruption. `executorInitialize073`, `executorOperation073`
+  and `executorStatus073` support this contract. Use `releaseSite073` for the
+  site lease rather than calling the internal `siteRelease073` directly.

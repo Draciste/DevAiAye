@@ -12,7 +12,12 @@ dispatch an operation. `help` alone is an alias for `--help`. Try `help doctor` 
 For Czech queries try `cena a dostupnost`, `přečti PDF`, `počkat na výsledek`,
 `virtuální seznam`, `rámeček` or `karta`. Choose `browser.frameSummary`
 before `browser.readFrame050`. For PDF, inspect the authorized original.
-A PDF printed from a viewer captures a different document.
+A PDF printed from a viewer captures a different document. Try
+`catalog --recipe read-pdf-text` to verify a local file, read a selected page
+and distinguish missing text from an empty result. For `nekonečný seznam`
+see `scan-growing-list`. For `přepnutí záložky` see `choose-tab`.
+For `current URL` use the claimed target's `identity` or inspect `tabs`.
+A browser tab, a tab control and a saved bookmark are different objects.
 
 Inspect `item.preparation` in exact method details. A template can omit
 required fields. `missingRequiredKeys` covers unconditional top-level input
@@ -129,3 +134,22 @@ returns `RESULT_OFFSET_SPLITS_SURROGATE` and a safe boundary. Release only
 after checking the assembled result. For freshness, canonical UTC with
 milliseconds must pass a real calendar check. A reference preceding the
 observation is invalid. An age equal to `maxAgeMs` is still within the limit.
+
+## Choosing a command family
+
+Use `catalog --method cli.NAME` with the actual name. Read
+`invoke.cli` for the specific subcommand, handle and file requirements.
+`browser.developerFeature` is part of the dispatcher implementation.
+Use the advertised browser action for normal requests.
+
+| Need | Command family and check |
+| --- | --- |
+| Planning | `advise` reads a task request. Verify the proposed method before execution. |
+| Local comparisons | `structure` inspects JSON. Use `numeric` for values or virtual windows, `styles` for styles, `source-map` for mapping and `benchmark` for recorded measurements. |
+| Local resources | `manifest` parses with a base URL. `ocr` prepares a handoff. Inspect the returned evidence before claiming any text was recognized. |
+| Environment | `host` samples the local host. `performance` addresses the selected tab. Avoid changing domain ownership on a shared tab. |
+| Bounded page reads | `reader` reads a scope. `traverse` keeps an explicit checkpoint and budgets. Check for omissions before interpreting an empty result. |
+| Resource contents | `loaded-resource` and `resource-search` address a selected resource. `fetch` uses the authorized browser context. Verify the response and destination before saving. |
+| Events | `watch`, `dom-watch`, `observed` and `realtime` keep different handles. Close the matching handle after reading and check for dropped events. |
+| Authorized low-level work | `cdp` can perform actions. `isolated` and `blob` require trusted input. An isolated world is still attached to a live page. |
+| Recovery | `reconcile` checks a prior operation. `close` targets a tab. `detach` concerns the connection. Confirm the actual effect separately. |

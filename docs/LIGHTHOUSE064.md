@@ -32,7 +32,12 @@ methods use the normal claimed-tab `dev` / `devaiaye_browser` route.
   browser/environment or known host/VM identities prevent a comparable result.
   Stable environment fields are compared; `benchmarkIndex` is reported rather
   than required to be identical. Numeric metrics retain units and min/median/max/
-  spread. Optional `budgets` use `{metricId:{maximum:NUMBER,unit:STRING}}`.
+  spread. Read `acquisitions` before using the statistics. A captured step
+  contributes once, even if the same capture was analyzed repeatedly.
+  Independently captured equal measurements count separately. A step change,
+  conflicting reanalysis or missing provenance can leave `stats` null.
+  Raw files remain available for inspection.
+  Optional `budgets` use `{metricId:{maximum:NUMBER,unit:STRING}}`.
   A matching metadata set does not prove identical cache, content or contention.
 
 Both local result operations require `acknowledgeCost:true`: bounded parsing

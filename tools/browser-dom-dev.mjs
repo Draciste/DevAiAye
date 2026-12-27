@@ -1,7 +1,7 @@
 import {scriptValue} from './script-data.mjs';
 import {createHash,randomUUID} from 'node:crypto';
 import {domRuntime,styleHeaderRuntime} from './dom-dev-runtime.mjs';
-import {captureRefusal,checkCaptureCancellation,preflightScreenshotOutput,publishScreenshot,screenshotByteLimit,screenshotPNG} from './screenshot-output.mjs';
+import {captureRefusal,checkCaptureCancellation,preflightScreenshotOutput,publishScreenshot,screenshotByteLimit,screenshotPNG,missingScreenshotFrame,frameUnavailable} from './screenshot-output.mjs';
 import {safeResourceURL} from './browser-inspection.mjs';
 const num=(n,min,max,name)=>{if(!Number.isSafeInteger(n)||n<min||n>max)throw Error('Invalid '+name);return n;};
 const viewportNumbers=v=>Object.fromEntries(['width','height','dpr','scrollX','scrollY'].map(k=>[k,Number.isFinite(v?.[k])?v[k]:null]).concat([['visualViewport',v?.visualViewport?Object.fromEntries(['offsetLeft','offsetTop','scale'].map(k=>[k,Number.isFinite(v.visualViewport[k])?v.visualViewport[k]:null])):null]]));
@@ -45,11 +45,16 @@ export const domDevMethods={
    const identity=await this.identity(tabId);
    checkCaptureCancellation(signal,'preflight');
    stage='capture-command';
-   const command=await this.targetCode(tabId,`const viewport=()=>target.evaluate(()=>({width:innerWidth,height:innerHeight,dpr:devicePixelRatio,scrollX:scrollX,scrollY:scrollY,visualViewport:visualViewport?{offsetLeft:visualViewport.offsetLeft,offsetTop:visualViewport.offsetTop,scale:visualViewport.scale}:null}));const meta=await viewport();const clip=${scriptValue(clip??null)};if(meta.width>4096||meta.height>4096)throw Error('Viewport exceeds capture limit');if(clip&&(clip.x+clip.width>meta.width||clip.y+clip.height>meta.height))throw Error('Clip outside viewport');const image=await target.screenshot({type:'png',caret:'initial',...(clip?{clip}:{}),scale:'css'});if(image.length>${scriptValue(maxBytes)})return {imageTooLarge:true,observedBytes:image.length};const later=await viewport();if(JSON.stringify(meta)!==JSON.stringify(later))return {viewportChanged:true,before:meta,after:later};return {meta,data:image.toString('base64')};`);
+   const command=await this.targetCode(tabId,`const viewport=()=>target.evaluate(()=>({width:innerWidth,height:innerHeight,dpr:devicePixelRatio,scrollX:scrollX,scrollY:scrollY,visualViewport:visualViewport?{offsetLeft:visualViewport.offsetLeft,offsetTop:visualViewport.offsetTop,scale:visualViewport.scale}:null}));const meta=await viewport();const clip=${scriptValue(clip??null)};if(meta.width>4096||meta.height>4096)throw Error('Viewport exceeds capture limit');if(clip&&(clip.x+clip.width>meta.width||clip.y+clip.height>meta.height))throw Error('Clip outside viewport');
+let image;
+try{image=await target.screenshot({type:'png',caret:'initial',...(clip?{clip}:{}),scale:'css'});}
+catch(error){if((${missingScreenshotFrame.toString()})(error))return {refused:'empty-frame'};throw error;}
+if(image.length>${scriptValue(maxBytes)})return {imageTooLarge:true,observedBytes:image.length};const later=await viewport();if(JSON.stringify(meta)!==JSON.stringify(later))return {viewportChanged:true,before:meta,after:later};return {meta,data:image.toString('base64')};`);
    checkCaptureCancellation(signal,'preflight');
    const r=await this.run(command);
    checkCaptureCancellation(signal,'after-capture');
-   if(r?.imageTooLarge)throw screenshotByteLimit('OBSERVATION_BYTE_LIMIT',r.observedBytes,maxBytes);
+   if(r?.refused==='empty-frame')throw frameUnavailable();
+if(r?.imageTooLarge)throw screenshotByteLimit('OBSERVATION_BYTE_LIMIT',r.observedBytes,maxBytes);
    if(r?.viewportChanged){
     stage='viewport-check';change='viewport-changed';
     throw Object.assign(Error('Viewport changed during capture'),{code:'VIEWPORT_CHANGED_DURING_CAPTURE',viewport:{before:viewportNumbers(r.before),after:viewportNumbers(r.after)}});

@@ -6,7 +6,9 @@ const defaults={maxDepth:64,maxNodes:200000,maxBytes:16777216,phase:'input'};
 const ownErrors=new WeakSet();
 export function dataError066(reason,{phase='input',limit,observed,field}={}){
  const budget=/budget|depth|nodes|bytes/.test(reason),e=Object.assign(Error(budget?'Data exceeds selected structural/resource budget':'Data is not safely representable as inert JSON'),{code:budget?'DATA_LIMIT_EXCEEDED':'DATA_INVALID'});
- e.diagnostic={kind:'data-boundary066',state:'rejected',phase,reason,...(typeof field==='string'&&/^[A-Za-z0-9_.-]{1,80}$/.test(field)?{field}:{}),...(Number.isFinite(limit)?{limit}:{}),...(Number.isFinite(observed)?{observed}:{}),next:'Inspect source/format or choose a smaller selection. An explicit bounded larger budget may be appropriate; reconcile any uncertain effects before replay.'};e.defense={state:'processing-stopped',control:'inert-data-boundary',scope:phase,reason,maliciousIntent:'not-established'};ownErrors.add(e);return e;
+ e.diagnostic={kind:'data-boundary066',state:'rejected',phase,reason,...(typeof field==='string'&&/^[A-Za-z0-9_.-]{1,80}$/.test(field)?{field}:{}),...(Number.isFinite(limit)?{limit}:{}),...(Number.isFinite(observed)?{observed}:{}),next:['decimal-precision-loss','number-underflow','unsafe-json-integer'].includes(reason)
+ ?'Use a decimal string in a field that accepts text, or preserve the original bytes as an artifact. Previously rounded values cannot be recovered.'
+ :'Inspect source/format or choose a smaller selection. An explicit bounded larger budget may be appropriate; reconcile any uncertain effects before replay.'};e.defense={state:'processing-stopped',control:'inert-data-boundary',scope:phase,reason,maliciousIntent:'not-established'};ownErrors.add(e);return e;
 }
 function options(input={},phase='input'){if(input===null||typeof input!=='object'||types.isProxy(input)||Array.isArray(input))throw dataError066('invalid-options',{phase:'validation'});const proto=Object.getPrototypeOf(input);if(proto!==Object.prototype&&proto!==null)throw dataError066('invalid-options',{phase:'validation'});const o={...defaults,phase};for(const key of Reflect.ownKeys(input)){const d=Object.getOwnPropertyDescriptor(input,key);if(!['maxDepth','maxNodes','maxBytes','phase','decimalRoundTrip'].includes(key)||!d||!Object.hasOwn(d,'value'))throw dataError066('invalid-options',{phase:'validation'});if(key==='decimalRoundTrip'&&typeof d.value!=='boolean')throw dataError066('invalid-options',{phase:'validation'});o[key]=d.value;}for(const [key,max]of [['maxDepth',256],['maxNodes',2000000],['maxBytes',134217728]])if(!Number.isSafeInteger(o[key])||o[key]<1||o[key]>max)throw dataError066('invalid-budget',{phase:'validation'});if(!['input','output','parse','transport','artifact'].includes(o.phase))throw dataError066('invalid-phase',{phase:'validation'});return o;}
 function quotedBytes(s,o){if(s.length>o.maxBytes)throw dataError066('bytes-budget',{phase:o.phase,limit:o.maxBytes,observed:s.length});let n=2;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);if(c>=0xd800&&c<=0xdbff){const d=s.charCodeAt(++i);if(!(d>=0xdc00&&d<=0xdfff))throw dataError066('unpaired-surrogate',o);n+=4;}else if(c>=0xdc00&&c<=0xdfff)throw dataError066('unpaired-surrogate',o);else n+=c===34||c===92?2:c<32?[8,9,10,12,13].includes(c)?2:6:c<128?1:c<2048?2:3;if(n>o.maxBytes)throw dataError066('bytes-budget',{phase:o.phase,limit:o.maxBytes,observed:n});}return n;}
@@ -36,7 +38,11 @@ export function dataProperty066(value,key,{inherit=false}={}){try{let v=value;fo
 function checkNumberLexeme066(raw,o){
  const m=/^-?(0|[1-9]\d*)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(raw);if(!m)return;
  const digits=(m[1]+(m[2]||'')).replace(/^0+/,''),ex=m[3]||'0';if(!digits)return;
- const sign=ex[0]==='-'?-1:1,trim=ex.replace(/^[+-]?0*/,''),exp=trim.length>6?sign*1000000:sign*Number(trim||0);
+ // A long coefficient may cancel even a seven-digit exponent. Saturate
+ // only beyond the entire token plus the binary64 underflow range.
+ const sign=ex[0]==='-'?-1:1,trim=ex.replace(/^[+-]?0*/,'');
+ const cap=raw.length+400;
+ const exp=sign*(trim.length>String(cap).length?cap:Math.min(Number(trim),cap));
  const point=digits.length-(m[2]?.length||0)+exp,limit='9007199254740991';
  if(point>limit.length||point===limit.length&&(digits.slice(0,point).padEnd(point,'0')>limit||digits.slice(0,point).padEnd(point,'0')===limit&&/[1-9]/.test(digits.slice(point))))throw dataError066('unsafe-json-integer',o);
  if(Number(raw)===0)throw dataError066('number-underflow',o);

@@ -1,7 +1,7 @@
 # OpenCLI-inspired mechanisms, independently implemented
 
-DevAiAye0.4.32. Source study: research/opencli-20261115/REPORT.md; adoption
-mapping: ADOPTION_PLAN.md in that directory. No dependency on OpenCLI, new browser,
+Introduced in DevAiAye 0.4.32. The source study and adoption plan from
+2026-11-15 are part of the local research archive. No dependency on OpenCLI, new browser,
 daemon, extension installation or permission expansion. Existing current runtime
 already directly declares pinned Acorn, AJV and sharp. Features remain on demand.
 Qualification is scoped in AUDIT073_VERIFICATION.json (local archive material), not implied by registration.
@@ -25,6 +25,16 @@ schemas through `catalog --method local.METHOD` or `schema METHOD`:
   checks; returns original data. Null/0/false have their own semantics. Passing
   declared rules is not independent server/business truth; an empty contract is
   unknown. No arbitrary flattening, truthiness rule or automatically trusted fixture.
+
+Inspect `evaluated`, `rowsChecked`, `explicitEmpty` and `unknown`. Row rules
+without a sample are inconclusive. To assert an empty collection, require
+`expectedCount:0` on a present array. For exact values use the same type on
+both sides. CLI requests and MCP frames reject decimal literals that would
+change value in the JSON number conversion. A number already rounded by the
+caller cannot be recovered. Preserve critical identifiers and high precision
+decimals as strings end to end or deliver the original JSON file to the CLI.
+An invalid MCP frame can terminate the connection. Fix the source data before
+reconnecting.
 
 All have inert input validation and explicit source/resource/output boundaries.
 Small byte budgets can yield no forward progress for one indivisible entry; choose
@@ -72,6 +82,23 @@ connection/claim and selected native capability facts using one monotonic waitin
 budget with cleanup reserve. No implicit attach or profile fallback. A deadline
 ends waiting; underlying transport may continue. Profile identity is not independently
 proven. A matching current connection does not establish a past command's outcome.
+
+The default cleanup reserve is one tenth of the budget rounded down to
+milliseconds, capped at 250 ms. Use a smaller explicit `cleanupMs` than
+`timeoutMs`. Check the final `claim` after the connection recheck. Losing the
+claim, changing its owner or replacing the generation disqualifies reuse even
+if the tab ID stays the same. Late returns are distinct from work still in
+flight. Reconcile any possible side effect before retrying.
+
+With the Playwright extension Page provider, `claim.idScope` is
+`playwright-session`. The provider can verify a Page in this connection
+while `capability.state` is `unavailable` for `tabs.get`. No native request
+is sent through that relay. `present: null` leaves browser API availability
+unknown. Check `claim.owned` separately. A borrowed Page can still match.
+Reusing a Page ID after a provider or scope change cannot establish continuity.
+If the connection recheck fails, the claim remains unverified. A missing
+claim, an unsupported native operation and a lost connection call for
+different recovery steps. See [connection scopes](CONNECTION077.md).
 
 Global typed browser methods use `dev --request-file JSON` / action `dev` without
 tabId in the wrapper. Always retain the returned executor handle before operation:
@@ -141,3 +168,9 @@ Prefer exact results for requested scope. Justified heuristics/estimates are all
 with method, inferred parts and material uncertainty disclosed. Never silently
 substitute them for verified precision or hide missing coverage. Synthetic/local,
 real Chrome and unsupported/unrun platform evidence are recorded separately.
+
+For `auditConformance073` check `checks[].scope` and `evaluatedCount`.
+An `options-only` match covers consumption of supplied options. It proves
+nothing about returned business values. `no-applicable-expectation` leaves
+the sample unverified. Only a positive comparison over the intended fields
+can authorize work based on those fields.

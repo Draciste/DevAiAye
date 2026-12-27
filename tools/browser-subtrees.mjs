@@ -9,8 +9,40 @@ import {originalClaimGuard083} from './claim-guard083.mjs';
 import {scopedControlCapability100} from './scoped-control-capability100.mjs';
 
 const integer=(v,d,min,max,name)=>{v??=d;if(!Number.isSafeInteger(v)||v<min||v>max)throw new Error('Invalid '+name);return v;};
+// Recognize functions, not fragments inside a literal, escaped identifier
+// or comment. Native parsing remains responsible for CSS validity.
+export function excludedSelectorFunction(css){
+ const escapeAt=i=>{
+  const hex=/^[a-f\d]{1,6}/i.exec(css.slice(i+1));
+  if(!hex)return [css[i+1]??'',i+2];
+  const end=i+1+hex[0].length,n=parseInt(hex[0],16);
+  return [String.fromCodePoint(n>0&&n<=0x10ffff?n:0xfffd),end+(css[end]==='\r'&&css[end+1]==='\n'?2:/[\t\r\n\f ]/.test(css[end]??'')?1:0)];
+ };
+ let quote=null;
+ for(let i=0;i<css.length;){
+  const c=css[i];
+  if(c==='\\'){i=escapeAt(i)[1];continue;}
+  if(quote){if(c===quote)quote=null;i++;continue;}
+  if(c==="'"||c==='"'){quote=c;i++;continue;}
+  if(css.startsWith('/*',i)){
+   const end=css.indexOf('*/',i+2);
+   if(end<0)break;
+   i=end+2;continue;
+  }
+  i++;
+  if(c!==':')continue;
+  let name='';
+  while(i<css.length){
+   if(css[i]==='\\'){const [value,end]=escapeAt(i);name+=value;i=end;}
+   else if(/[a-z-]/i.test(css[i]))name+=css[i++];
+   else break;
+  }
+  if(/^has(?:-text)?$/i.test(name)&&/^\s*\(/.test(css.slice(i)))return true;
+ }
+ return false;
+}
 const selector=(v,name,optional=false)=>{if(optional&&v==null)return null;if(typeof v!=='string'||!v.trim()||v.length>512)throw fail('INVALID_SELECTOR','Invalid '+name);
- if(/:has(?:-text)?\s*\(/i.test(v))throw fail('UNSUPPORTED_SELECTOR','Invalid '+name+': native CSS without :has or :has-text is required. Narrow the scope or use readPage.');
+ if(excludedSelectorFunction(v))throw fail('UNSUPPORTED_SELECTOR','Invalid '+name+': native CSS without :has or :has-text is required. Narrow the scope or use readPage.');
  return v;};
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 const valueOf=r=>{if(r?.exceptionDetails||!Object.hasOwn(r?.result||{},'value'))throw fail('FRAME_EVALUATION_UNAVAILABLE','Requested frame evaluation failed; no main-frame fallback.');return r.result.value;};

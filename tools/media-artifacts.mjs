@@ -124,22 +124,11 @@ function checkInputLimit(stat,limit){
   diagnostic:{kind:'media-budget',field:'maxInputBytes',limit,observed:stat.size}
  });
 }
-export function compareMediaExpectation(info,expected={}){
- if(!expected||typeof expected!=='object'||Array.isArray(expected)||Object.keys(expected).some(k=>!['format','duration','durationTolerance','videoTracks','audioTracks','subtitleTracks','video','audio','languages'].includes(k)))throw Error('Unknown expected media field');
- if(expected.format!==undefined&&(typeof expected.format!=='string'||!expected.format.trim())||expected.durationTolerance!==undefined&&expected.duration===undefined||['video','audio'].some(k=>expected[k]!==undefined&&(!expected[k]||typeof expected[k]!=='object'||Array.isArray(expected[k]))))throw Error('Invalid expected media field');
- if(expected.video&&Object.keys(expected.video).some(k=>!['width','height','codec_name','pix_fmt','color_space','color_transfer','color_primaries'].includes(k))||expected.audio&&Object.keys(expected.audio).some(k=>!['codec_name','sample_rate','channels','channel_layout'].includes(k))||expected.languages&&(!Array.isArray(expected.languages)||expected.languages.some(x=>typeof x!=='string')))throw Error('Unknown/invalid expected stream field');
- const differences=[],streams=info.streams||[],format=info.format||{};const add=(field,actual,wanted)=>differences.push({field,actual,wanted});
- if(expected.format&&!(format.format_name||'').split(',').includes(expected.format))add('format',format.format_name,expected.format);
- if(expected.duration!==undefined){if(!Number.isFinite(expected.duration)||!Number.isFinite(expected.durationTolerance??0.1)||(expected.durationTolerance??0.1)<0)throw Error('Invalid expected duration');if(format.duration==null||typeof format.duration==='string'&&!format.duration.trim()||!Number.isFinite(Number(format.duration))||Math.abs(Number(format.duration)-expected.duration)>(expected.durationTolerance??0.1))add('duration',format.duration,expected.duration);}
- for(const type of ['video','audio','subtitle'])if(expected[type+'Tracks']!==undefined){if(!Number.isSafeInteger(expected[type+'Tracks'])||expected[type+'Tracks']<0)throw Error('Invalid expected track count');const actual=streams.filter(x=>x.codec_type===type).length;if(actual!==expected[type+'Tracks'])add(type+'Tracks',actual,expected[type+'Tracks']);}
- const video=streams.find(x=>x.codec_type==='video'),audio=streams.find(x=>x.codec_type==='audio');for(const field of ['width','height','codec_name','pix_fmt','color_space','color_transfer','color_primaries'])if(expected.video?.[field]!==undefined&&video?.[field]!==expected.video[field])add('video.'+field,video?.[field]??null,expected.video[field]);
- for(const field of ['codec_name','sample_rate','channels','channel_layout'])if(expected.audio?.[field]!==undefined&&String(audio?.[field])!==String(expected.audio[field]))add('audio.'+field,audio?.[field]??null,expected.audio[field]);
- if(expected.languages)for(const language of expected.languages)if(!streams.some(x=>x.tags?.language===language))add('language',null,language);
- const count=['format','duration','videoTracks','audioTracks','subtitleTracks'].filter(k=>expected[k]!==undefined).length+Object.keys(expected.video||{}).length+Object.keys(expected.audio||{}).length+(expected.languages?.length||0);
- return {state:count?(differences.length?'mismatch':'matched-selected-fields'):'not-specified',differences,meaning:'Comparison with caller-provided expectation; does not authenticate editorial intent or perceptual quality.'};
-}
+import {compareMediaExpectation,validateMediaExpectation} from './media-expectations.mjs';
+export {compareMediaExpectation};
 export async function inspectMediaArtifact({file,ffprobe,ffmpeg,expected={},decode=false,streamIndices,timeoutMs=30000,maxOutputBytes=4194304,maxInputBytes=4*gib,acknowledgeCost=false}={}){
  if(typeof file!=='string'||!path.isAbsolute(file)||!Number.isSafeInteger(timeoutMs)||timeoutMs<100||timeoutMs>10800000||!Number.isSafeInteger(maxOutputBytes)||maxOutputBytes<1024||maxOutputBytes>67108864||!validBytes(maxInputBytes)||typeof decode!=='boolean')throw Error('Invalid media inspection/budget');if(decode&&acknowledgeCost!==true)throw Error('Full selected decode requires acknowledgeCost:true');if(streamIndices!==undefined&&(!Array.isArray(streamIndices)||!streamIndices.length||streamIndices.some(x=>!Number.isSafeInteger(x)||x<0)))throw Error('Invalid streamIndices');
+ validateMediaExpectation(expected);
  const deadline=mediaDeadline(timeoutMs),stat=await lstat(file);if(!stat.isFile())throw Error('Local regular artifact required');checkInputLimit(stat,maxInputBytes);const sha256=await digestMediaInput(file,stat,deadline),probe=await executable(ffprobe,'ffprobe'),configuration=configurationFor(timeoutMs,maxOutputBytes,maxInputBytes);let info,probeVersion;
  try{
   probeVersion=await toolVersion(probe,deadline);
@@ -178,7 +167,7 @@ export async function inspectMediaArtifact({file,ffprobe,ffmpeg,expected={},deco
    }
   }
  }
- const after=await lstat(file);if(!sameMediaFile(stat,after))throw Error('Artifact changed during inspection');return {kind:'media-artifact-inspection',file,sha256,bytes:stat.size,structure:{state:'parsed',tool:probe,toolVersion:probeVersion??{state:'not-observed'},configuration},info:normalized,decode:decoded,expectation:compareMediaExpectation(normalized,expected),publisherIntent:'not-established',scope:'Input uses the selected regular file descriptor and a single-file demuxer allowlist. Probe metadata alone does not prove full decode or intended content.'};
+ const after=await lstat(file);if(!sameMediaFile(stat,after))throw Error('Artifact changed during inspection');return {kind:'media-artifact-inspection',file,sha256,bytes:stat.size,structure:{state:'parsed',tool:probe,toolVersion:probeVersion??{state:'not-observed'},configuration},info:normalized,decode:decoded,expectation:compareMediaExpectation(normalized,expected,decoded),publisherIntent:'not-established',scope:'Input uses the selected regular file descriptor and a single-file demuxer allowlist. Probe metadata alone does not prove full decode or intended content.'};
 }
 const derivativeExtensions=new Set([
  '.aac','.ac3','.aif','.aiff','.avi','.flac','.flv','.gif','.m2ts','.m4a','.m4v',

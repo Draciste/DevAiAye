@@ -293,7 +293,7 @@ test('routine locator failures report their boundary with and without preflight'
   Object.assign(document.querySelector('div').style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});
  });
  for(const diagnoseInput of [false,true]){
-  const run=selector=>c.routineAction(1,{kind:'click',target:{selector},diagnoseInput,timeoutMs:800});
+  const run=selector=>c.routineAction(1,{kind:'click',target:{selector},diagnoseInput,timeoutMs:selector==='#missing'?800:4000});
   for(const [sel,reason] of [['[','SYNTAX'],['button','AMBIGUOUS'],['#missing','TIMEOUT'],['#no','INTERCEPTED']]){
    await assert.rejects(run(sel),error=>{
     assert.equal(error.code,'ROUTINE_INPUT_'+reason,error.message);
@@ -302,6 +302,7 @@ test('routine locator failures report their boundary with and without preflight'
     return true;
    });
   }
+  assert.equal(await page.evaluate(()=>window.n),diagnoseInput?1:0);
   await run('#ok');
   assert.equal(await page.evaluate(()=>window.n),diagnoseInput?2:1);
  }

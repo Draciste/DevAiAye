@@ -24,6 +24,13 @@ node bin/devaiaye.mjs update plan
 
 `status` reads the last observation offline. `check --only product` and `check --only dependencies` select a scope. Results are JSON and include the installed version, source of an observation, available version, timestamp and errors. A failed refresh retains the last successful observation. Use `--fresh` to bypass normal expiry. Rate-limit backoff still applies. Routine checks normally run at most once per day for the product and once a week for dependencies, per installation. The CLI writes notices to stderr and keeps stdout for results. MCP supplies cached notices at initialize, fresh notices through protocol logging and a read-only `devaiaye_update_status` tool.
 
+Inspect each dependency offer's `origins` for the channel, installed version,
+observation time and age. Host and local installations can differ. The same
+offer can have more than one origin. Dismissing a specific version leaves
+other versions eligible. A valid but unordered build or prerelease label can
+stay in inventory across restarts without implying a known upgrade order.
+Repeat a fresh check when the configured server changes.
+
 ## Respond to one offer
 
 In the default `notify` mode, pass the user the product or component name,
@@ -84,6 +91,14 @@ node bin/devaiaye.mjs update configure --mode notify
 
 From a trusted checkout or named release that includes the updater, run `node bin/devaiaye.mjs update install --to ABSOLUTE_NEW_DIRECTORY`. Its parent must exist. Use `--version X.Y.Z` for a specific supported release. The installer places the official stable release beside the source copy. A Git checkout, local fork, package-manager installation or lab pin retains its original owner. No checkout is reset, no browser configuration is edited, and no global package is installed.
 
+The installer sets up dependencies in the new installation. It can start
+from a clean unpack without a second copy of the runtime in the source
+directory. Each MCP check compiles the advertised schemas with the Ajv
+installation of the release being checked. If that package is missing, verify
+or repair the target runtime. Installers through 0.5.64 can instead look in
+the source directory. Use a newer installer or finish setup there before
+retrying from the same trusted source.
+
 Use the stable entry points in that directory. Pass separate arguments for paths containing spaces.
 
 ```text
@@ -134,7 +149,14 @@ When access prevents saving a receipt, use the current command's output.
 
 Dependency checks compare installed npm packages with their release pins and public registry versions. Native tools, browser extensions and host plugins follow their original installation channel. An absent optional tool is left alone. Some hosts do not expose presence, versions or the selected profile to a standalone CLI. To supply host observations use `update configure --inventory ABSOLUTE_JSON_PATH`, then `update check --only dependencies --fresh`. Use `--inventory none` to stop reading the file. The snapshot takes `observedAt` in ISO 8601 and a `components` array of `{ "name": "...", "present": true, "installed": "1.2.3", "latest": "1.2.4" }`. Use a component name from `update status`. The host observation and timestamp remain separate from directly sampled versions.
 
-Chrome DevTools follows its Chrome installation. The checker reads the standard Chrome executable version without opening a browser and compares it with Google's stable release feed. A staged rollout can reach a device later. Set `DEVAIAYE_UPDATE_CHROME` to an absolute executable and `DEVAIAYE_UPDATE_CHROME_CHANNEL` to stable, beta, dev or canary to check a different Google Chrome installation. Profile-specific extensions can use the host inventory. `CHROME_DEVTOOLS_MCP_PACKAGE_DIR` identifies an installed standalone DevTools MCP npm package. Browser binary revisions bundled with Playwright follow its pin.
+Chrome DevTools follows its Chrome installation. The checker reads the standard Chrome executable version without opening a browser and compares it with Google's stable release feed. A staged rollout can reach a device later. Set `DEVAIAYE_UPDATE_CHROME` to an absolute executable and `DEVAIAYE_UPDATE_CHROME_CHANNEL` to stable, beta, dev or canary to check a different Google Chrome installation. Profile-specific extensions can use the host inventory. Set `CHROME_DEVTOOLS_MCP_PACKAGE_DIR` to the absolute package directory to select the standalone MCP explicitly. Otherwise the checker looks for the locally configured Codex server and a direct Node entry into the installed package, using `CODEX_HOME` or `~/.codex`. It checks the package name and entry without starting the server. An ambiguous wrapper needs the explicit directory. A different copy on PATH cannot prove which package the host runs. Browser binary revisions bundled with Playwright follow its pin.
+
+When a managed release predates the built-in updater, the stable launcher
+supplies the update commands. It reads Codex settings only with a TOML reader
+declared and installed in that release. If the reader is missing, point
+`CHROME_DEVTOOLS_MCP_PACKAGE_DIR` at the selected package directory before
+checking again. The launcher leaves the selection unverified in the
+meantime. It does not import a parser from a parent installation.
 
 FFmpeg and ffprobe use the same local paths as the application. For release-managed builds, the checker compares the pinned build with its upstream source for that OS, architecture and build flavor. An externally selected executable identifies its own installation channel. Media files are installed as part of a qualified product release.
 
@@ -225,3 +247,7 @@ command archives the exact receipt without replaying the interrupted work.
 If a stopped recovery reserved an empty folder, a retry uses a separate
 destination. Existing archives and unverifiable owners require inspection.
 Recheck the product and dependency timestamps separately after a refresh.
+
+The catalogue ID `mcp.updateStatus` identifies `devaiaye_update_status`.
+Use that tool on the actual connected server. Compare its reported identity
+with a fresh CLI process after a switch or restart.

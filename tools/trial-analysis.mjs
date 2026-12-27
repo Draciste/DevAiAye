@@ -106,7 +106,15 @@ export function extendedSummary(plan, groups, rows, counts, sum, costMicros) {
   };
 }
 
+function firstPairExclusion(rows) {
+  if (rows.some(row=>!row)) return 'missing-attempt';
+  if (rows.some(row=>row.reasons.includes('condition-drift'))) return 'condition-drift';
+  if (rows.some(row=>!decided(row.runner))) return 'runner-undecided';
+  return null;
+}
 export function evaluationSummary(pairs) {
+  const comparable={assigned:pairs.length,runnerPairs:0,runnerChanges:0,
+    reviewedRunnerPairs:0,reviewedRunnerChanges:0,exclusions:[],withoutBothReviews:[]};
   // Runner outcome, judge decision and independent effect are three axes.
   const runnerPairs={both:0,onlyFirst:0,onlySecond:0,neither:0};
   const reviewedPairs={both:0,onlyFirst:0,onlySecond:0,neither:0};
@@ -119,6 +127,17 @@ export function evaluationSummary(pairs) {
     const [a,b]=pair.trials.map(g=>g[0]);
     const bothRun=decided(a?.runner)&&decided(b?.runner);
     const bothReviewed=decided(a?.review)&&decided(b?.review);
+    const reason=firstPairExclusion([a,b]);
+    const key=pair.task+'/'+pair.round;
+    if (reason) comparable.exclusions.push({key,reason});
+    else {
+      comparable.runnerPairs++;
+      if (a.runner!==b.runner) comparable.runnerChanges++;
+      if (bothReviewed) {
+        comparable.reviewedRunnerPairs++;
+        if (a.runner!==b.runner) comparable.reviewedRunnerChanges++;
+      } else comparable.withoutBothReviews.push(key);
+    }
     runnerPairs[group(decided(a?.runner),decided(b?.runner))]++;
     reviewedPairs[group(decided(a?.review),decided(b?.review))]++;
     if (bothRun && a.runner!==b.runner) runnerChanges++;
@@ -143,7 +162,8 @@ export function evaluationSummary(pairs) {
       if(!correct)disagreement.push(row.ticket);
     }
   }
-  return {basis:'first-attempt-per-task-round',runnerPairs,reviewedPairs,runnerChanges,
+  return {basis:'first-attempt-per-task-round',
+    countScope:'raw-including-condition-drift-except-comparable',comparable,runnerPairs,reviewedPairs,runnerChanges,
     reviewedRunnerPairs,reviewedRunnerChanges,byArm,disagreement};
 }
 
@@ -175,7 +195,7 @@ export function pairedSensitivity(plan,pairs){
   const reviewed=rows.every(r=>decided(r.review));
   if(reviewed && rows.every(r=>r.review==='passed' && r.outcomeState==='failed'))sharedFalseAccept.push(key);
   if(reviewed && rows.every(r=>r.review==='failed' && r.outcomeState==='passed'))sharedFalseReject.push(key);
-  if(!rows.every(r=>decided(r.runner)))continue;
+  if(firstPairExclusion(rows))continue;
   add(allRunners,rows);
   if(reviewed)add(commonReview,rows);
   else excludedReviewPairs.push(key);

@@ -146,17 +146,20 @@ test('stock counterevidence across languages and benign near matches',disposable
  }
  assert.deepEqual(wrong,[]);
 });
-test('a clipped or negative acknowledgment cannot confirm the click',disposable,async t=>{
+test('a clipped or negative acknowledgment cannot confirm the click',{...disposable,timeout:120000},async t=>{
  const {client:c,set,page}=await setup(t);
  for (const [id,style,word] of [['visible','none'],['circle-away','circle(10px at 220px 200px)'],['ellipse-away','ellipse(4px 8px at -110px -100px)'],['zero','inset(100%)'],['visible-circle','circle(85px at 80px 20px)'],['polygon-away','polygon(210px 110px,270px 200px,220px 230px)'],['only-padding','circle(7px at 150px 20px)'],['negative','none','Not Saved'],['path-away','path(\'M210 130 H240 V160 H210 Z\')'],['polygon-control','polygon(0px 0px,170px 0px,170px 40px,0px 40px)']]){
  await set('<style>body{margin:0;background:white}output{color:black;font:24px Arial;display:block;width:170px;height:40px}button{position:absolute;top:80px}</style><output style="clip-path:'+style+'">Pending</output><button onclick="this.dataset.n=1;document.querySelector(\'output\').textContent=\''+(word??'Saved')+'\'">save</button>');
- const z=await receipt(()=>c.actOn(1,{kind:'click',selector:'button',postcondition:{selector:'output',text:'Saved',textMode:'rendered-equals'},postconditionMode:'transition',timeoutMs:2500,postconditionTimeoutMs:550}));
- const w=await receipt(()=>c.waitForState(1,{selector:'output',text:'Saved',textMode:'rendered-equals',timeoutMs:320}));
- const e=await receipt(()=>c.waitForState(1,{selector:'output',text:'Saved',textMode:'exact',timeoutMs:320}));
+ const z=await receipt(()=>c.actOn(1,{kind:'click',selector:'button',postcondition:{selector:'output',text:'Saved',textMode:'rendered-equals'},postconditionMode:'transition',timeoutMs:4000,postconditionTimeoutMs:1600}));
+ const w=await receipt(()=>c.waitForState(1,{selector:'output',text:'Saved',textMode:'rendered-equals',timeoutMs:1600}));
+ const e=await receipt(()=>c.waitForState(1,{selector:'output',text:'Saved',textMode:'exact',timeoutMs:1600}));
 
  const good=['visible','visible-circle','polygon-control'].includes(id);
  assert.equal(await page.locator('button').getAttribute('data-n'),'1',id);
- assert.equal(z.code===undefined,good,id);
+ assert.equal(z.code===undefined,good,JSON.stringify({id,z}));
+ if(!good)assert.equal(z.code,'ACTION_POSTCONDITION_NOT_OBSERVED',id);
+ assert.equal(w.observed?.selectedCount,1,JSON.stringify({id,w}));
+ assert.equal(w.observed.selected,good,id);
  assert.equal(w.state==='ready',good,id);
  if(id==='negative'){assert.equal(e.state,'ready');assert.equal(e.matchKind,'substring');assert.match(e.confirmationHint,/negative/);}
  }

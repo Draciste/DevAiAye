@@ -18,11 +18,10 @@ the current Page relay or a separately authorized native connection is needed.
 The local archive retains UNIFIED_VERIFICATION.json and
 DOCUMENTED_API_VERIFICATION.json as historical inspection evidence.
 
-Results/regressions: EXTENDED_REPORT.md (local project material).
-Commands/boundaries: ADVANCED_WORKFLOWS.md (local project material).
-Dependency findings: COMPONENT_CURRENCY.md (local project material); functional
-qualification is separate from dependency scanning. The original acceptance set
-was derived from specific evidence in the local archive.
+See [regressions](REPOSITORY_CHECKS.md), [commands and boundaries](../CATALOG.md)
+and [dependency checks](updates.md). The original extended report, advanced
+workflow notes and component review are historical local sources. Functional
+qualification and dependency scanning answer different questions.
 
 Live CLI passed targeted snapshots/find/locators, batching, console/network,
 exact route mock/restore, highlights, coordinates, PDF, action recording/replay,

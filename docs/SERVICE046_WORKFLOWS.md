@@ -23,9 +23,11 @@ stdio MCP adapter exposes the same registry and local methods.
   journal. Refuses the control bridge and managed non-disableable targets. Native
   permission, policy and confirmation requirements remain in force. Reconcile any
   uncertain effect before retrying; errors preserve `operationId` through MCP.
-- For actual unpacked installation, removal and selected-key configuration in a
-  disposable profile, use ADDON_LAB046.md (local project material). It is an explicit test
-  provider, not an automatic fallback for insufficient normal-profile access.
+- To test unpacked installation or removal, create a separate disposable
+  profile in a supported test browser. Record the original add-on ID and
+  version, change only authorized settings, recheck the effect and dispose
+  of that profile afterwards. The original local add-on lab is outside this
+  package. A restricted profile does not authorize switching to another.
 
 The current official bridge lacks `management`: real Chrome verification returned
 `bridge-self-only`, not an empty list of installed add-ons. Other extensions can
@@ -49,7 +51,7 @@ Initiator-stack URLs, extension document contexts and extension resource URLs ar
 separate evidence categories. `ERR_BLOCKED_BY_CLIENT`, CSP, mixed-content and other
 recorded block reasons remain unassigned: they do not identify a culprit.
 Optional supplied inventory annotates IDs with names, versions and enabled hints,
-without proving current state. Full contract: ADDON_INTERFERENCE046.md (local project material).
+without proving current state. Compare against a controlled profile and check actual requests before attributing a failure to an extension.
 
 For layout-only interference, existing selected `cssCascade`/script inventory and
 DOM observers can add source evidence; neither computes a universal add-on blame
@@ -75,7 +77,7 @@ For a selected failed request, add a previously opened `traceHandle` and
 `requestId`. HTTP401/403 are resource-level evidence, not proof of session expiry.
 No login attempt, cookie read, credential submission or background polling occurs.
 Frames/shadow roots and every site's vocabulary are not exhaustively covered.
-Detailed contracts and limitations: SESSION046.md (local project material).
+See [session ownership](CONNECTION077.md) for connection limits.
 
 ## Focus continuity
 
@@ -91,7 +93,7 @@ closing the owned tab while the same browser connection remains available.
 This is a conservative cooperative check, not an atomic OS focus lock. It cannot
 interrupt an already dispatched slow Playwright action. Other windows' focus
 events can also invalidate it. Navigation normally changes document identity and
-therefore needs post-action reconciliation. See SESSION046.md (local project material).
+therefore needs post-action reconciliation. See [the operation journal](BATCH047_WORKFLOWS.md).
 
 Focus-emulation cleanup errors can retain the full recovery handle on the
 trusted library error. Ordinary CLI/MCP error output includes an exact URL in
@@ -113,9 +115,16 @@ A declaration without an exact observed UI URL match is a candidate, not a UI bu
 working endpoint or permission. Dynamic UI, templates, redaction and incomplete
 capture can explain differences. Verify useful candidates in a separately scoped
 workflow, preserving authentication and action semantics. No endpoint guessing,
-access-control bypass, external `$ref` fetching or automatic probes. Full scope:
-ROUTES046.md (local project material).
+access-control bypass, external `$ref` fetching or automatic probes. See [navigation evidence](NAVIGATION072.md) for route limits.
 
 Current evidence and platform limits: SERVICE046_VERIFICATION.json. Existing
 0.4.5 and older qualification remains historical evidence, not automatic proof of
 new behavior on every supported browser/OS.
+
+## Foreground lease
+
+Use `acquireFocusLease(tabId, {ttlMs})` on the intended foreground tab.
+Keep the returned handle. Call `checkFocusLease(handle)` before a sensitive
+interaction and `releaseFocusLease(handle)` during cleanup. If another tab
+has focus, pause and reacquire a current observation. The lease does not
+move focus or block the user from switching tabs.

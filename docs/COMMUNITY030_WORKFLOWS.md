@@ -125,6 +125,12 @@ truncated cleanup results. Closing the owned tab destroys its document context.
 - `editorText(tab,{selector})` reads exact text/selection. `mode:fill|type|insertText`
   requires expected before/after/document and explicit acknowledgement. No hidden
   normalization, clipboard replacement or framework editor-model mutation.
+  For positional writes to contenteditable, read a single selection first and
+  pass the complete `selection` as `expectedSelection`. It includes root and
+  endpoint node IDs, child paths, local UTF-16 offsets and direction. Re-read
+  after a rerender. Identical text at a different endpoint is a different
+  selection. Selection checks cannot prevent a later focus race or prove a
+  framework accepted the edit.
 - `composeText(tab,{selector,phase:start|update|commit|cancel,text,...})`: native
   CDP composition with source/focus/text checks immediately before dispatch;
   requires `acknowledgeFocusRace:true`. Physical keyboard/IME and arbitrary rich
@@ -256,7 +262,12 @@ not a fabricated successful observation. Optional foregrounding is explicit.
 Library `configureMetrics({enabled:true})`, `metrics()`, `finishMeasurement(...)`
 and CLI `--measure` count actual native invocations/failures, elapsed time and
 sampled own-process RSS. `compareExecutionRuns` requires the same fixture and exact
-accepted output hash. Tokens/credits/model turns stay null unless supplied with
+accepted output hash. Supply `finishMeasurement({fixture,acceptedOutput,accepted:true,usage})`
+only after checking the actual result. For optional usage, choose `source` as
+`caller-supplied` or `tool-receipt`. `usageEvidence` pairs each measured value
+with that source. Conflicting counters, negative values and input labeled
+unmeasured with a value are invalid. Legacy receipt-wide sources are identified.
+Tokens/credits/model turns stay null unless supplied with
 provenance; supplied billing data are unauthenticated, not calculated from JSON size.
 One live accepted-output comparison reduced native invocations4→3; it does not
 establish general speedup or billed-token savings. See the qualification receipt.

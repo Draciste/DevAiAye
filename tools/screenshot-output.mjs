@@ -9,6 +9,24 @@ export function captureRefusal(code,message,phase,details){
   effectUnknown:false,diagnostic:{kind:'capture-result',phase,output:'not-published',...details}});
 }
 
+// Serialized into the Playwright command. A closed target, timeout or unrelated
+// call log containing the phrase must retain its own failure semantics.
+export function missingScreenshotFrame(error){
+  if(error?.name==='TimeoutError'||typeof error?.message!=='string')return false;
+  const first=error.message.split(/[\n\r]/,1)[0];
+  return /^(?:(?:page|locator)\.screenshot: )?Protocol error \(Page\.captureScreenshot\): Unable to capture screenshot$/.test(first);
+}
+export function frameUnavailable(details={}){
+  const fields={};
+  for(const name of ['initialVisibility','visibility'])
+    if(['visible','hidden','prerender'].includes(details[name]))fields[name]=details[name];
+  for(const name of ['initialFocus','hasFocus','focusTarget','focusRequestCompleted'])
+    if(typeof details[name]==='boolean')fields[name]=details[name];
+  return captureRefusal('CAPTURE_FRAME_UNAVAILABLE','The renderer returned no frame for this screenshot','during-capture',
+    {...fields,reason:'empty-frame',afterCapture:'unverified',browserEffects:'capture-may-have-changed-scroll-or-animation',
+     next:'Revalidate the same target, visibility, dialogs and renderer state. Wait for a painted frame before requesting a fresh capture.'});
+}
+
 export function checkCaptureCancellation(signal,phase){
  if(signal?.aborted)throw captureRefusal('CAPTURE_CANCELLED','Capture was cancelled before publishing the PNG',phase,
   {reason:'caller-cancelled',...(phase==='preflight'?{}:{browserEffects:'capture-may-have-changed-scroll-or-animation'})});
