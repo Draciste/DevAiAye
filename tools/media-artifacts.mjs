@@ -5,6 +5,7 @@ import {open,lstat,mkdtemp,link,unlink,rmdir} from 'node:fs/promises';
 import {constants} from 'node:fs';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
+import {parseMediaBuild} from './media-integrity.mjs';
 import {configuredMediaPair,resolveMediaTool as executable} from './media-toolchain.mjs';
 const exec=promisify(execFile);
 const gib=1024**3,maxMediaBytes=64*gib;
@@ -31,10 +32,12 @@ async function toolVersion(tool,deadline){
 
 function checkSelectedBuild(version,selection,name){
  if(!selection)return;
- const [binary,,build]=version?.version?.split(/\s+/)??[];
- if(binary!==name||build!==selection.build)throw Object.assign(Error('Selected binary build differs from the qualification.'),{
-   code:'MEDIA_PAIR_CHANGED',dispatch:'not-attempted',effectUnknown:false
- });
+ try{parseMediaBuild(name,version?.version,selection.build);}
+ catch(error){
+  throw Object.assign(Error('Selected binary build differs from the qualification.'),{
+   code:'MEDIA_PAIR_CHANGED',causeCode:error.code,dispatch:'not-attempted',effectUnknown:false
+  });
+ }
 }
 
 // Deliberately exclude playlist, concatenation, image sequence and project

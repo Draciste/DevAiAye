@@ -148,3 +148,37 @@ test('Archive preflight reads the actual platform sample. Missing tar and an ext
  await assert.rejects(checkMediaArchives(tar,dir,[{url:'https://example.test/x.zip.bak'}]),/Unsupported/);
  assert.deepEqual(await readdir(dir),[]);
 });
+
+test('Both Riedl banners keep the entire release token through receipt parsing. Changed builds and other URLs fail',async t=>{
+ const dir=await temp(t),b=fixture(),paths={};
+ for(const [i,name]of names.entries()){
+  paths[name]=path.join(dir,mediaFileName(name));b[100]=i;
+  await writeFile(paths[name],b,{mode:0o700});
+ }
+ const tools=await identifyOperatorPair(paths,'operator');
+ const receipt=path.join(dir,'probe.json');
+ const build='9.1-https://www.martin-riedl.de';
+ const metadata={kind:'devaiaye-media-qualification',schema:1,platform:process.platform+'-'+process.arch,
+   owner:'operator',build,paths,tools,checkedAt:'2026-12-29T00:00:00.000Z',
+   licenses:Object.fromEntries(names.map(name=>[name,{family:'GPL',outputSha256:'0'.repeat(64)}])),
+   tests:{protocol:'fd',decode:true,pcmRoundTrip:true,samples:4800,sampleSHA256:'6162d4ef8cec9e36ef5baae8c2cd88080c0a212cb58a3e7470f620511a95e573'}};
+ // File-format check only. The native test above actually executes and compares the tools.
+ await writeFile(receipt,JSON.stringify(metadata));
+ assert.equal((await readOperatorPair(receipt)).build,build);
+ const {parseMediaBuild}=await import('../tools/media-integrity.mjs');
+ const first=parseMediaBuild('ffmpeg','ffmpeg version 9.1-https://www.martin-riedl.de Copyright (c) 2000-2026 the FFmpeg developers');
+ assert.equal(first,build);
+ assert.equal(parseMediaBuild('ffprobe','ffprobe version 9.1-https://www.martin-riedl.de Copyright (c) 2007-2026 the FFmpeg developers',first),build);
+ for(const wrong of ['9.2-https://www.martin-riedl.de','9.1','9.1-essentials_build-www.gyan.dev']){
+  assert.equal(parseMediaBuild('ffprobe','ffprobe version '+wrong),wrong);
+  assert.throws(()=>parseMediaBuild('ffprobe','ffprobe version '+wrong,first),{code:'MEDIA_BUILD_MISMATCH'});
+ }
+ for(const v of ['https://www.martin-riedl.de',build+'/',build+'.example',build+'?x',build+'#a','9.1-https://user@www.martin-riedl.de',
+   '9.1-http://www.martin-riedl.de','9.1-https://vendor.invalid','../9.1','0'.repeat(141),'']){
+  await writeFile(receipt,JSON.stringify({...metadata,build:v}));
+  await assert.rejects(readOperatorPair(receipt),changed);
+  assert.throws(()=>parseMediaBuild('ffmpeg','ffmpeg version '+v),{code:'MEDIA_BUILD_UNKNOWN'});
+ }
+ for(const line of ['ffmpeg version 9.1','ffprobe release 9.1','ffprobe version','ffprobe version 9.1\nffprobe version 9.2',null])
+  assert.throws(()=>parseMediaBuild('ffprobe',line),{code:'MEDIA_BUILD_UNKNOWN'});
+});

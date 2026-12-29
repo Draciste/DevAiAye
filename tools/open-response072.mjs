@@ -81,13 +81,32 @@ export async function openResponse072(target,url,options){
  let response;
  try{response=await target.goto(url,options);}
  catch(error){
+  const describeCandidate=()=>candidate&&!ambiguous&&(candidate.status>=400&&candidate.status<=599||candidate.status>=200&&candidate.status<=299)?describe(candidate.response):null;
+  const initial=candidate,evidence=describeCandidate();
+  const reason=String(error?.message).slice(0,512);
+  const downloadCandidate=/^(?:page|frame)\.goto: [^\r\n]{0,255}Download is starting\b/.test(reason);
+  // Chromium can reject goto before its download or even its final response.
+  // Reserve at most 2 s of the 3 s receipt allowance. Playwright owns the timer
+  // and listener cleanup, including in command realms without global timers.
+  if((downloadCandidate||evidence?.disposition==='attachment'||evidence?.contentType==='application/pdf'||
+      (!evidence&&/^(?:page|frame)\.goto: net::ERR_ABORTED\b/.test(reason)))&&
+     target.isClosed?.()!==true&&downloadCount<2&&typeof target.waitForEvent==='function'){
+   const sameDestination=value=>{
+    try{return value===withoutHash(candidate?candidate.response.url():requested);}
+    catch{return false;}
+   };
+   if(!downloadCount||!sameDestination(firstDownload)){
+    try{
+     await target.waitForEvent('download',{timeout:2000,predicate:event=>{
+      try{return event.page()===target&&(downloadCount>1||sameDestination(withoutHash(event.url())));}
+      catch{return false;}
+     }});
+    }catch{ /* Deadline or Page loss cannot establish a download. */ }
+   }
+  }
   const pageLost=target.isClosed?.()===true;
-  const observed=candidate&&!ambiguous&&(candidate.status>=400&&candidate.status<=599||candidate.status>=200&&candidate.status<=299)?describe(candidate.response):null;
-  const downloadCandidate=/^(?:page|frame)\.goto: [^\r\n]{0,255}Download is starting\b/.test(String(error?.message).slice(0,512));
-  // Chromium may reject goto before delivering the corresponding event.
-  if(!downloadCount&&(downloadCandidate||observed?.disposition==='attachment'||observed?.contentType==='application/pdf')&&typeof setTimeout==='function')
-   await new Promise(resolve=>setTimeout(resolve,150));
-  const signals=transfer(observed,candidate?.response);
+  const observed=ambiguous?null:candidate===initial?evidence:describeCandidate();
+  const signals=transfer(observed,observed?candidate.response:null);
   const related=['request-url-match','response-url-match'].includes(signals.correlation);
   if(!pageLost&&!related&&!downloadCandidate&&(!observed||observed.status<400&&observed.contentType!=='application/pdf'&&observed.disposition!=='attachment'))throw error;
   const mainResponse=Number.isInteger(observed?.status)&&observed.url?

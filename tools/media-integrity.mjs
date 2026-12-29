@@ -101,6 +101,21 @@ export async function identifyOperatorPair(paths,owner,receipt,options={}){
  return tools;
 }
 
+// Keep the full build identifier. The pinned macOS distributor sets the
+// literal HTTPS suffix via --extra-version. It is data, never a request.
+function knownMediaBuild(value){
+ return typeof value==='string'&&value.length<=140&&
+   (/^[a-zA-Z0-9_.:+~-]+$/.test(value)||/^\d+(?:\.\d+){1,2}-https:\/\/www\.martin-riedl\.de$/.test(value));
+}
+export function parseMediaBuild(name,line,expected){
+ const fields=typeof line==='string'&&!/[\r\n]/.test(line)?line.split(/[ \t]+/,3):[];
+ if(!names.includes(name)||fields[0]!==name||fields[1]!=='version'||!knownMediaBuild(fields[2]))
+  throw Object.assign(Error('Missing or unsupported media build identifier'),{code:'MEDIA_BUILD_UNKNOWN'});
+ if(expected!==undefined&&expected!==fields[2])
+  throw Object.assign(Error('FFmpeg and ffprobe do not report the same build'),{code:'MEDIA_BUILD_MISMATCH'});
+ return fields[2];
+}
+
 export async function readOperatorPair(file,options={}){
  if(!physical(file))throw changed();
  try{
@@ -111,7 +126,7 @@ export async function readOperatorPair(file,options={}){
     typeof data.checkedAt!=='string'||new Date(data.checkedAt).toISOString()!==data.checkedAt||
     names.some(name=>!['GPL','LGPL','inspect -L'].includes(data.licenses?.[name]?.family)||
       !/^[a-f0-9]{64}$/.test(data.licenses?.[name]?.outputSha256))||
-    typeof data.build!=='string'||!/^[a-zA-Z0-9_.:+~-]{1,140}$/.test(data.build))throw changed();
+    !knownMediaBuild(data.build))throw changed();
   const tools=await identifyOperatorPair(data.paths,data.owner,data,options);
   return {owner:data.owner,build:data.build,checkedAt:data.checkedAt,licenses:data.licenses,tools};
  }catch(e){

@@ -187,7 +187,8 @@
       "0 media image and platform evidence cannot be swapped",
       "0 one changed byte on the same path or a false receipt cannot silently select another executable",
       "0 native pair qualifies through fd, exact PCM and both hashes. Absent encoders block staging",
-      "0 Archive preflight reads the actual platform sample. Missing tar and an extractor returning the wrong bytes fail"
+      "0 Archive preflight reads the actual platform sample. Missing tar and an extractor returning the wrong bytes fail",
+      "0 Both Riedl banners keep the entire release token through receipt parsing. Changed builds and other URLs fail"
     ],
     "tests/native-extension-lifecycle.test.mjs": [
       "0 native extension cleanup waits for disconnect and removes only its owned document",
@@ -691,7 +692,8 @@
       "0 D09 D12 D13 D14 D17 one response, redirect and Page download event, no bytes or native closure inferred",
       "0 D12 real Chromium attachment without suffix and HTML behind .pdf, original bytes verified separately",
       "0 D11 D41 Q5 an HTTP 200 attempt is not a readable document. Recover on the original tab without repeating navigation",
-      "0 D17 D48 different public links can return one PDF and the same latest link can later serve a different issue"
+      "0 D17 D48 different public links can return one PDF and the same latest link can later serve a different issue",
+      "0 D12 D17 delayed same-page transfers survive goto rejection without counting unrelated downloads or replay"
     ],
     "tests/trial-conditions.test.mjs": [
       "0 independent context can invalidate a nominal match at the same address",

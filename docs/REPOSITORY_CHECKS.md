@@ -600,7 +600,10 @@ Under a trusted checkout inspect these additional gates.
   independently of user state. See [maintenance](NETWORK_SCOPE.md#public-suffix-list-maintenance).
 * `node .github/scripts/check-private.mjs` installs the verifier in
   temporary storage and exercises recovery with altered library and
-  executable bytes. Repeat after changing `tools/update/verifier-files.json`
+  executable bytes. On Windows only the initial write handle on the
+  temporary test executable can retry a short sharing conflict. A persistent
+  lock fails the check. The test reads the altered byte back and requires
+  rejection and recovery. Repeat after changing `tools/update/verifier-files.json`
   or either verifier lock. Regenerate pins with the matching
   [verifier pin generator](../.github/scripts/verifier-pins.py).
 * `node .github/scripts/check-readers.mjs` checks a managed migration,

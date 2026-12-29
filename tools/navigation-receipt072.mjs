@@ -91,7 +91,7 @@ export function projectTransfer(t,response){
  const matching=correlation==='request-url-match'||correlation==='response-url-match';
  const candidate=matching||disposition==='attachment'||mediaType==='application/pdf';
  return {mediaType,disposition,destination,redirects,downloadCount,popupCount,correlation,
-  scope:'original Page during goto',completion:'unobserved',bytes:'unverified',automaticReplay:false,
+  scope:'original Page through navigation receipt',completion:'unobserved',bytes:'unverified',automaticReplay:false,
   ...(candidate?{next:'Inspect the matching download or viewer and verify the actual bytes with inspectBrowserArtifact or inspectFieldDownload069. No new request was made by this observation.'}:{}),
   meaning:'A match relates one Page event by URL and time. It does not identify a saved file or a live viewer. No event does not establish absence.'};
 }

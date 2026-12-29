@@ -64,6 +64,10 @@ before any new action. Changing focus requires an explicit request.
 
 Compare the navigation receipt, response type, disposition, redirects
 and download events. An interrupted navigation can start a download.
+When the browser signals a possible transfer, DevAiAye listens on the
+original page for up to two more seconds within the receipt allowance.
+It never repeats the navigation to obtain a missing event. Competing
+events or conflicting final responses leave the association ambiguous.
 An extension, suggested name, status code or event says little about
 the final bytes. Verify the actual saved artifact, size, digest and reader
 outcome. Keep [tab identity](EXTENSION092.md) separate from file identity.

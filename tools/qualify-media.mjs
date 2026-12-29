@@ -9,7 +9,7 @@ import {execFile,spawnSync} from 'node:child_process';
 import {randomUUID,createHash} from 'node:crypto';
 import {promisify} from 'node:util';
 import {mediaPlatform} from './media-toolchain.mjs';
-import {identifyOperatorPair,readOperatorPair} from './media-integrity.mjs';
+import {identifyOperatorPair,readOperatorPair,parseMediaBuild} from './media-integrity.mjs';
 import {inspectMediaArtifact,deriveMediaArtifact} from './media-artifacts.mjs';
 import {probeMediaBinary} from './media-probe.mjs';
 
@@ -31,10 +31,7 @@ export async function proveMediaPair(paths,owner){
  const licenses={};let build;
  for(const [name,item]of Object.entries(tools)){
   const banner=await probeMediaBinary(name,item.target);
-  const version=banner.split(/\s+/)[2];
-  if(!/^[a-zA-Z0-9_.:+~-]{1,140}$/.test(version)||build&&build!==version)
-   throw Error('FFmpeg and ffprobe do not report the same build');
-  build=version;
+  build=parseMediaBuild(name,banner,build);
   const r=await exec(item.target,['-L'],{encoding:'utf8',timeout:10000,windowsHide:true,maxBuffer:65536,killSignal:'SIGKILL'});
   const text=(r.stdout+'\n'+r.stderr).trim();
   if(!text)throw Error('Missing binary license output');

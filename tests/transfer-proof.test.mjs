@@ -155,3 +155,62 @@ test('D17 D48 different public links can return one PDF and the same latest link
  assert.notEqual(replacement.digest,historical.digest);assert.match(replacement.text,/1877/);
  assert.equal(count,3);
 });
+
+test('D12 D17 delayed same-page transfers survive goto rejection without counting unrelated downloads or replay',async()=>{
+ const isolated=runInNewContext('('+openResponse072.toString()+')',{URL});
+ for(const mode of ['redirect','no-headers','aborted','overlap','duplicate-response','lost','missing','ordinary-error']){
+  const page=new EventEmitter(),frame={};
+  const request=(u,from)=>({isNavigationRequest:()=>true,frame:()=>frame,method:()=> 'GET',url:()=>u,redirectedFrom:()=>from});
+  const response={request:()=>request(dest,request(requested,null)),status:()=>200,headers:()=>({
+   'content-type':'application/pdf','content-disposition':'attachment; filename="private-filename.pdf"'
+  }),url:()=>dest,fromServiceWorker:()=>false};
+  const event=(u,p=page)=>({url:()=>u,page:()=>p});
+  let lost=false,calls=0,waits=0,pending,watch;
+  Object.assign(page,{mainFrame:()=>frame,isClosed:()=>lost,goto:async()=>{
+   calls++;
+   if(mode==='ordinary-error')throw Error('page.goto: arbitrary error');
+   if(mode==='overlap')page.emit('download',event(requested+'-foreign'));
+   if(mode==='duplicate-response')page.emit('response',response);
+   if(mode==='redirect')pending=setTimeout(()=>{page.emit('response',response);page.emit('download',event(dest));},230);
+   throw Error(mode==='aborted'?'page.goto: net::ERR_ABORTED':'page.goto: Download is starting');
+  },waitForEvent:async(name,options)=>{
+   waits++;watch={name,timeout:options.timeout};
+   if(mode==='lost'){lost=true;throw Error('Page closed');}
+   if(mode==='missing')throw Error('Timeout');
+   return new Promise((resolve,reject)=>{
+    const stop=setTimeout(()=>{page.off(name,receive);reject(Error('Timeout'));},2600);
+    function receive(e){
+     if(!options.predicate||options.predicate(e)){page.off(name,receive);clearTimeout(stop);resolve(e);}
+    }
+    page.on(name,receive);
+    page.emit('download',event(requested,{}));
+    if(mode!=='redirect'){
+     if(mode!=='no-headers'&&mode!=='aborted')page.emit('response',response);
+     page.emit('download',event(mode==='no-headers'||mode==='aborted'?requested:dest));
+    }
+   });
+  }});
+  try{
+   if(mode==='ordinary-error'){
+    await assert.rejects(isolated(page,requested,{timeout:5000}),/arbitrary error/);
+    assert.equal(waits,0);
+   }else{
+    const raw=await isolated(page,requested,{timeout:5000});
+    assert.equal(waits,1,mode);assert.deepEqual(watch,{name:'download',timeout:2000});
+    const r=receipt(structuredClone(raw));
+    assert.equal(raw.navigated,false);
+    assert.equal(raw.targetAccess,mode==='lost'?'provider-page-lost':undefined);
+    assert.ok(r.transfer,mode+" "+JSON.stringify(raw.transfer));
+    assert.equal(r.transfer.downloadCount,['lost','missing'].includes(mode)?0:mode==='overlap'?2:1,mode);
+    assert.equal(r.transfer.correlation,({redirect:'response-url-match','no-headers':'request-url-match',aborted:'request-url-match',overlap:'ambiguous',
+     'duplicate-response':'ambiguous',lost:'not-observed',missing:'not-observed'})[mode]);
+    assert.equal(raw.mainResponse?.redirectCount,['redirect','overlap'].includes(mode)?1:undefined,mode);
+    assert.equal(r.transfer.bytes,'unverified');
+    const attempt=receiptAssessment(r,context,null,null,requested);
+    assert.equal(attempt.state,'attempt-only',mode);
+    assert.equal(downloadHandoff072(attempt,r)?.state==='event-observed',['redirect','no-headers','aborted'].includes(mode),mode);
+   }
+   assert.equal(calls,1);assert.deepEqual(page.eventNames(),[]);
+  }finally{clearTimeout(pending);}
+ }
+});

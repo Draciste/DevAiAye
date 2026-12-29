@@ -2,6 +2,7 @@
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import {tmpdir} from 'node:os';
+import {setTimeout as delay} from 'node:timers/promises';
 import {readFile,writeFile,mkdtemp,realpath,readdir,rm,open,stat} from 'node:fs/promises';
 import {codeDir,run,ci,verifier} from '../../tools/update/process.mjs';
 import {checkStagedLibraries,ensurePackage,inspect} from '../../tools/update/verifier-cache.mjs';
@@ -24,12 +25,25 @@ try{
  assert.equal(version,JSON.parse(await readFile(path.join(from,'package.json'))).optionalDependencies[portable]);
  assert.equal(await ensurePackage({...request,ci:noInstall}),root);
  // A same-size change to a real binary has to be caught before a subprocess can run.
- const file=await open(node,'r+');
+ // Windows can briefly retain the image lock after the version probe exits.
+ // Retry only opening this disposable fixture. Never retry a write or skip
+ // the mutation, the rejection check or the actual restore.
+ let file,lockRetries=0;
+ for(;;){
+  try{file=await open(node,'r+');break;}
+  catch(error){
+   if(process.platform!=='win32'||error.code!=='EBUSY'||lockRetries>=6)throw error;
+   await delay(Math.min(900,40*2**lockRetries++));
+  }
+ }
  try{
   const b=Buffer.alloc(1);
   assert.equal((await file.read(b,0,1,100)).bytesRead,1);
   b[0]^=1;
   assert.equal((await file.write(b,0,1,100)).bytesWritten,1);
+  const check=Buffer.alloc(1);
+  assert.equal((await file.read(check,0,1,100)).bytesRead,1);
+  assert.deepEqual(check,b);
  }finally{await file.close();}
  await assert.rejects(inspect(root,pin,{portable}),{code:'VERIFIER_INCOMPLETE'});
  const fallback=await ensurePackage(request);
@@ -65,6 +79,6 @@ try{
  const old=left.filter(f=>f.startsWith('.incomplete-'));
  assert.equal(old.length,4);
  for(const dir of old)assert.equal((await stat(path.join(cache,dir,'previous'))).isDirectory(),true);
- console.log(JSON.stringify({portable,version,verified:id,sameSizeTamper:['node','library'],
+ console.log(JSON.stringify({portable,version,lockRetries,verified:id,sameSizeTamper:['node','library'],
    case:'recovery after interruption, shadow module, marker mismatch and pristine reuse',preserved:old.length}));
 }finally{await rm(state,{recursive:true,force:true,maxRetries:5,retryDelay:120});}
