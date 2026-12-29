@@ -139,14 +139,61 @@ settings cannot prove equal documents/actions/cache/network/retention conditions
 Window start/read/end/expiry, capacity, drops and acknowledged totals are distinct.
 Acknowledged records are absent from later retained summaries.
 
-PSL is one data file plus one provenance file, current at installation. Maintenance
-is deliberate: `node tools/update-public-suffix.mjs`; valid daily cache avoids
-re-download, `--force` is explicit. The official source requests at most one
-download/day. Consider refreshing materially stale data for a relevant new audit,
-not at each command. Cached loading revalidates on filesystem metadata changes;
-it is not hostile-tamper attestation. One maintenance writer per root; a crash
-between the two replacement files can leave a detected mismatch requiring repair.
-MPL-2.0 data headers and source SHA/version/commit are retained.
+## Public Suffix List maintenance
+
+DevAiAye groups hosts with the [Public Suffix List](https://publicsuffix.org/list/).
+Inspect `suffixSource` and `suffixStatus` on the network summary. In comparisons,
+record the exact list digest and version used for **each** sample. Rules,
+including private suffixes, can move requests between groups.
+
+```sh
+node bin/devaiaye.mjs update status
+node bin/devaiaye.mjs update psl
+```
+
+The first command reports the effective `publicSuffix` offline. The second
+explicitly checks for fresh data within the same daily allowance. Automatic
+maintenance runs on an eligible network summary or update check, including
+the background check. It needs no scheduled task. If the software is idle
+the next eligible use will check. A product-only check leaves the list alone.
+
+The updater requests [one official file](https://publicsuffix.org/list/public_suffix_list.dat).
+It sends no visited address, profile information or authorization with it.
+One user cache shares a rolling 24-hour limit across processes and releases,
+including unsuccessful downloads. Inspect `maintenance.state`,
+`lastAttemptAt`, `attemptUnconfirmed` and `nextEligibleAt`. A stale list is
+usable with a warning. A seven-day advisory distinguishes the age of the
+published data from the most recent validated download. A fresh download
+can contain an old publication.
+
+* Default `DEVAIAYE_PSL_MODE=auto` operates independently of **product**
+  upgrades. Update mode `notify` still permits this public data refresh.
+  Update mode `manual`, CI and Node tests suppress automatic requests.
+* Set `DEVAIAYE_PSL_MODE=manual` to keep reading validated data and
+  refresh only with `update psl`. Set `DEVAIAYE_PSL_MODE=bundled` to ignore
+  cached data and use the installed generation without fetching.
+* Two data slots in `public-suffix-v1` under the user's update data
+  directory preserve the previous distinct data during replacement.
+  Reconfirming unchanged data updates its receipt in place. A partial HTTP
+  response cannot become the active list.
+  The loader checks format, size, license, headers, counts, digest and
+  representative rules. An unavailable source, a rollback, conflicting
+  same-version bytes or an unexpectedly large decrease leaves the prior
+  valid data in use. The release files stay untouched. Data provenance
+  relies on the official HTTPS source. A checksum detects corruption.
+
+### Maintaining the bundled snapshot
+
+In a **source checkout** use `node tools/update-public-suffix.mjs`
+within the upstream daily limit. The bundled active generation in
+`assets/public-suffix-generation.json` contains both data and provenance.
+The older `public-suffix-list.dat` and `public-suffix-source.json` form a
+separate matched reference pair. Preserve the MPL 2.0 headers. Run
+`node tools/check-public-suffix.mjs --details` to compare the actual grouping
+changes. Tagged builds apply `--release` and require a validated download
+within 30 days. Review an old publication even after rechecking the file.
+The maintainer command writes to the checkout and does not share the user
+cache. Keep a single maintenance writer and check its owner if interrupted.
 
 ## One-shot page health
 

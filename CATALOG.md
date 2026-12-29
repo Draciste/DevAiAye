@@ -1,5 +1,12 @@
 # Function catalogue
 
+[Observe and compare rows or public links](docs/COLLECTIONS.md) ·
+[Scoped AI and article reading](docs/SCOPED_READERS.md) ·
+[Diagnose uncertain tabs](docs/TAB_RECOVERY.md) ·
+[Local rendering and OCR](docs/ARTIFACT059.md#local-rendering-and-ocr) ·
+[Runtime choices and MCP](docs/RUNTIME_CHOICES.md) ·
+[Public Suffix List maintenance](docs/NETWORK_SCOPE.md#public-suffix-list-maintenance)
+
 Natural-language catalogue queries can use Czech or English aliases. If a
 query falls back to a matched intent, `queryBasis` marks the heuristic result.
 Open the exact method to check its input contract and provider requirements.
@@ -45,6 +52,11 @@ node bin/devaiaye.mjs catalog --query "download"
 node bin/devaiaye.mjs catalog --family diagnostics
 node bin/devaiaye.mjs catalog --surface mcp --family gateway
 node bin/devaiaye.mjs catalog --method browser.readPage --minimal
+node bin/devaiaye.mjs catalog --method browser.readScoped
+node bin/devaiaye.mjs catalog --method browser.observeCollection
+node bin/devaiaye.mjs catalog --method browser.followCollectionLink
+node bin/devaiaye.mjs catalog --method browser.reconcileTab
+node bin/devaiaye.mjs catalog --method browser.publicServiceHints
 node bin/devaiaye.mjs catalog --recipe timed-reading
 node bin/devaiaye.mjs catalog --recipe ambiguous-elements --provider playwright-extension-pages --recipe-surface mcp
 node bin/devaiaye.mjs catalog --recipe geospatial-fieldwork --provider playwright-extension-pages --recipe-surface mcp

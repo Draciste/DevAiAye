@@ -21,10 +21,12 @@ export function commandObservation072({envelope=null,envelopeReceived=false,exit
  const match=/^([a-z][a-z-]{0,32}) is blocked by an open "(alert|confirm|prompt|beforeunload)" dialog with message "/.exec(text);
  const chooser=/^([a-z][a-z-]{0,32}) is blocked by an open File chooser; run upload first\.(?:$|\r?\n)/.exec(text);
  const modal=match?.[1]===command?modalObservation(match[2]):chooser?.[1]===command?fileChooserObservation():undefined;
- return {kind:'command-observation072',resultEnvelopeReceived:validEnvelope,commandErrorObserved,navigationErrorCode:nav?.[2]??null,navigationOperation:operation,downloadCandidate:operation!==null&&/^[^\r\n]{0,512}\bDownload is starting\b/i.test(text),exitCode:Number.isInteger(exitCode)&&exitCode>=0&&exitCode<=255?exitCode:null,transportReason:reason,cancellationUnknown:true,...(modal?{modal}:{}),authority:'provider-reported envelope; error text is untrusted, navigation category is not independently verified cause',replay:'No automatic retry; command completion or an error does not establish all browser/server effects.'};
+ const providerSignal=commandErrorObserved===true?classifyCommand(text,modal,operation,/^[^\r\n]{0,512}\bDownload is starting\b/i.test(text)):undefined;
+ return {kind:'command-observation072',...(providerSignal?{providerSignal}:{}),resultEnvelopeReceived:validEnvelope,commandErrorObserved,navigationErrorCode:nav?.[2]??null,navigationOperation:operation,downloadCandidate:operation!==null&&/^[^\r\n]{0,512}\bDownload is starting\b/i.test(text),exitCode:Number.isInteger(exitCode)&&exitCode>=0&&exitCode<=255?exitCode:null,transportReason:reason,cancellationUnknown:true,...(modal?{modal}:{}),authority:'provider-reported envelope; error text is untrusted, navigation category is not independently verified cause',replay:'No automatic retry; command completion or an error does not establish all browser/server effects.'};
 }
 function networkHint(code){
- if(code==='ERR_NAME_NOT_RESOLVED'||code==='ERR_NAME_RESOLUTION_FAILED'||code==='ERR_DNS_TIMED_OUT')return 'Check DNS in this browser and compare a known host. Check the browser executable and firewall log. A DNS error does not prove a firewall block.';
+ if(code==='ERR_BLOCKED_BY_CLIENT')return 'Client-side block reported. Check policy, extensions and the intended destination. Do not retry the operation blindly.';
+ if(code==='ERR_NAME_NOT_RESOLVED' ||code==='ERR_NAME_RESOLUTION_FAILED'||code==='ERR_DNS_TIMED_OUT')return 'Check DNS in this browser and compare a known host. Check the browser executable and firewall log. A DNS error does not prove a firewall block.';
  if(code==='ERR_NETWORK_ACCESS_DENIED'||code==='ERR_ACCESS_DENIED')return 'Check browser and OS network policy for the actual executable. Do not change permissions automatically.';
  if(code==='ERR_CONNECTION_REFUSED')return 'Check the destination, service and proxy. A refusal does not establish a DNS failure.';
  if(code==='ERR_TIMED_OUT'||code==='ERR_CONNECTION_TIMED_OUT')return 'A timeout alone cannot identify the cause. Check connectivity and reconcile any previous submission.';
@@ -39,8 +41,78 @@ export function projectCommandObservation072(value){
  const op=get('navigationOperation');out.navigationOperation=['goto','reload','goBack','goForward','waitForNavigation'].includes(op)?op:null;
  const exit=get('exitCode');out.exitCode=Number.isInteger(exit)&&exit>=0&&exit<=255?exit:null;
  const reason=get('transportReason');out.transportReason=typeof reason==='string'&&/^[a-z_]{1,128}$/.test(reason)?reason:null;
+ const signal=get('providerSignal');
+ if(typeof signal==='string'&&Object.hasOwn(classifications,signal))out.providerSignal=signal;
+ for(const k of ['elapsedMs','preparationMs']){
+  const ms=get(k);if(Number.isSafeInteger(ms)&&ms>=0&&ms<=86400000)out[k]=ms;
+ }
  const modal=get('modal'),type=dataProperty066(modal,'type');
  if(dataProperty066(modal,'kind')==='page-dialog'&&dialogTypes.includes(type))out.modal=modalObservation(type);
  if(dataProperty066(modal,'kind')==='file-chooser'&&type==='file-chooser')out.modal=fileChooserObservation();
  out.authority='provider-reported envelope; not independent cause or server-effect evidence';return out;
+}
+
+// Hints for routing diagnostics only. A CLI command may fail after effects.
+// Don't turn a page-controlled message into evidence of browser shutdown.
+const classifications={
+ 'invalid-expression':'Review the expression and its input types before another attempt.',
+ 'ambiguous-target':'Inspect matches in the intended form or frame. Disambiguate before dispatch.',
+ 'selector-invalid':'Check the selector dialect, scope and escaping.',
+ 'claim-unavailable':'Stop this read chain. Check the original binding and closure independently using reconcileTab.',
+ 'document-replaced':'Compare the current document and intended goal before continuing.',
+ 'session-not-open':'Pause this session. Check the existing operation journal and connection before attaching.',
+ 'provider-closed':'Pause this chain. Verify the provider, original tab and session separately.',
+ 'provider-disconnected':'Verify the connection and session first. Reconcile outstanding operations.',
+ 'deadline':'Check availability within one budget. A timeout does not establish a lost connection.',
+ 'blocking-ui':'Resolve only the authorized dialog on the identified target.',
+ 'navigation-error':'Check the attempted destination and current tab separately.',
+ 'download-candidate':'Check transfer events and the expected artifact separately.',
+ 'other-command-error':'Inspect command inputs and current state. The provider returned an error.',
+ 'output-limit':'Reduce the requested projection or page size. Preserve any previous effects.',
+ 'missing-result':'Inspect the provider and operation journal before continuing.'
+};
+function classifyCommand(message,modal,operation,download){
+ if(modal)return 'blocking-ui';
+ const line=message.split(/\r?\n/,1)[0].replace(/^Error:\s*/,'').slice(0,2000);
+ if(/^(?:page\.evaluate:\s*)?(?:Error:\s*)?Stale or released tab lease$/.test(line))return 'claim-unavailable';
+ if(/^(?:page\.evaluate: )?(?:Execution context was destroyed|Cannot find context with specified id|Document changed during target mapping)\b/i.test(line))return 'document-replaced';
+ if(/^(?:[a-zA-Z]+\.[\w]+: )?(?:Target page, context or browser has been closed|Target closed|Page closed)\b/.test(line))return 'provider-closed';
+ if(line==='Original Playwright connection is unavailable')return 'provider-disconnected';
+ if(/^(?:[a-zA-Z]+\.[\w]+: )?(?:Browser has been disconnected|Connection closed|Browser disconnected|WebSocket is not open)\b/i.test(line))return 'provider-disconnected';
+ if(/^(?:[a-zA-Z]+\.[\w]+: )?(?:Error: )?strict mode violation:/.test(line))return 'ambiguous-target';
+ if(/^(?:[a-zA-Z]+\.[\w]+: )?(?:Error: )?(?:Unexpected token .* while parsing (?:css )?selector|Unknown engine .* while parsing selector|InvalidSelectorError:)/i.test(line))return 'selector-invalid';
+ if(/^(?:[a-zA-Z]+\.[\w]+: )?(?:Error: )?(?:SyntaxError|TypeError|ReferenceError|RangeError):/.test(line))return 'invalid-expression';
+ if(/^(?:TimeoutError: )?(?:[a-zA-Z]+\.[\w]+: )?Timeout \d+ms exceeded\b/i.test(line))return 'deadline';
+ if(operation)return download?'download-candidate':'navigation-error';
+ return 'other-command-error';
+}
+function signalFor(o){
+ const signal=dataProperty066(o,'providerSignal');
+ if(signal==='session-not-open'&&Number.isInteger(o.exitCode)&&o.exitCode>0)return signal;
+ if(o.resultEnvelopeReceived===true&&o.commandErrorObserved===true)
+  return typeof signal==='string'&&Object.hasOwn(classifications,signal)?signal:'other-command-error';
+ if(o.transportReason==='transport_timeout_effect_unknown')return 'deadline';
+ if(o.transportReason==='response_limit_effect_unknown')return 'output-limit';
+ if(o.transportReason||o.exitCode>0||o.resultEnvelopeReceived===false)return 'missing-result';
+}
+export function commandSummary(observation){
+ const o=projectCommandObservation072(observation);
+ if(!o)return;
+ const signal=signalFor(o);
+ if(!signal)return;
+ const pause=['session-not-open','provider-closed','provider-disconnected','claim-unavailable'].includes(signal);
+ return {kind:'provider-command-summary',resultEnvelopeReceived:o.resultEnvelopeReceived??null,
+  commandErrorObserved:o.commandErrorObserved??null,transportReason:o.transportReason,exitCode:o.exitCode,
+  providerSignal:signal,connection:'unverified',pauseDependentCalls:pause,
+  ...(o.elapsedMs!==undefined?{elapsedMs:o.elapsedMs}:{}),...(o.preparationMs!==undefined?{preparationMs:o.preparationMs}:{}),
+  next:classifications[signal],automaticReplay:false};
+}
+export function transportDecision(error){
+ const get=dataProperty066,raw=get(error,'code')==='READ_OPERATION_FAILED'?get(error,'cause'):error;
+ const attempted=get(error,'dispatch')!=='not-attempted'&&get(raw,'dispatch')!=='not-attempted'&&get(raw,'dispatch')!=='not-dispatched';
+ const summary=commandSummary(get(raw,'commandObservation'))??commandSummary(get(error,'commandObservation'));
+ const lost=summary?.pauseDependentCalls===true||get(get(error,'readDiagnostic'),'category')==='claim-unavailable'||get(error,'code')==='CLAIM_CHANGED';
+ return {summary,pause:lost,countFailure:attempted&&get(raw,'code')==='TRANSPORT_RESULT_UNAVAILABLE'&&
+  (!summary||['missing-result','provider-disconnected','session-not-open'].includes(summary.providerSignal)||
+   summary.providerSignal==='deadline'&&summary.commandErrorObserved!==true)};
 }

@@ -1,22 +1,23 @@
 {
   "name": "DevAiAye",
-  "version": "0.5.65",
+  "version": "0.5.66",
   "state": "qualified-scoped",
-  "date": "2026-12-27",
+  "date": "2026-12-29",
   "entry": "tools/devaiaye.mjs",
   "library": "tools/browser-access.mjs",
   "vendorPins": "runtime/package-lock.json",
-  "scope": "Workflow and observation integrity, offer evidence, PDF text, catalogue discovery, update checks and release qualification",
+  "scope": "Collection and recovery evidence, scoped readers, public suffix maintenance, runtime verification and MCP SDK 2 support",
   "verification": "docs/REPOSITORY_CHECKS.md",
   "sessionOriginsVersion": 1,
   "changes": "docs/releases/0.5.md",
   "localDependencyRefresh": {
-    "date": "2026-12-25",
+    "date": "2026-12-29",
     "platform": "win32-x64",
     "playwrightCore": "1.66.1",
     "sharp": "0.35.6",
-    "ffmpeg": "n9.1-60-g6e8d120833",
-    "qualification": "Windows checkout regression suite and local runtime checks"
+    "ffmpeg": "n9.1-68-g08fe207199",
+    "qualification": "Windows checkout regression suite, local media and MCP checks",
+    "playwright": "1.67.0-alpha-2026-12-17"
   },
-  "changesAnchor": "v0-5-65"
+  "changesAnchor": "v0-5-66"
 }

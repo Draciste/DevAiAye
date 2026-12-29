@@ -31,7 +31,7 @@ test('expanded developer help names usable guides in the release',()=>{
 test('actual stdio MCP returns qualified contracts and rejects missing or misplaced action arguments before effects',async()=>{
  const {Client}=req('@modelcontextprotocol/sdk/client/index.js'),{StdioClientTransport}=req('@modelcontextprotocol/sdk/client/stdio.js');
  const fixture=fileURLToPath(new URL('./fixtures/catalog-mcp-fixture.mjs',import.meta.url));
- const client=new Client({name:'catalog085',version:'1'},{capabilities:{}}),transport=new StdioClientTransport({command:process.execPath,args:[fixture],stderr:'pipe'});const call=(name,args)=>client.callTool({name,arguments:args}),value=r=>JSON.parse(r.content[0].text);try{await client.connect(transport);
+ const client=new Client({name:'catalog085',version:'1'},{capabilities:{}}),transport=new StdioClientTransport({env:{DEVAIAYE_MCP_SDK:process.env.DEVAIAYE_MCP_SDK??'1',DEVAIAYE_UPDATE_MODE:'manual'},command:process.execPath,args:[fixture],stderr:'pipe'});const call=(name,args)=>client.callTool({name,arguments:args}),value=r=>JSON.parse(r.content[0].text);try{await client.connect(transport);
  assert.equal(client.getServerVersion()?.version,req('../RELEASE.json').version);
  const schema=(await client.listTools()).tools.find(tool=>tool.name==='devaiaye_browser').inputSchema;
  const ajv=new (req('ajv'))({strict:false});
@@ -150,7 +150,7 @@ test('actual stdio MCP exposes and enforces the actOn baseline gate before input
   assert.equal(projectPostconditionReason(unknown,'undetermined'),'undetermined');
  const fixture=fileURLToPath(new URL('./fixtures/act-on-mcp-fixture.mjs',import.meta.url));
  const client=new Client({name:'act-on-baseline-test',version:'1'},{capabilities:{}});
- const transport=new StdioClientTransport({command:process.execPath,args:[fixture],stderr:'pipe'});
+ const transport=new StdioClientTransport({env:{DEVAIAYE_MCP_SDK:process.env.DEVAIAYE_MCP_SDK??'1',DEVAIAYE_UPDATE_MODE:'manual'},command:process.execPath,args:[fixture],stderr:'pipe'});
  const call=(name,args)=>client.callTool({name,arguments:args});
  const browser=(action,args={})=>call('devaiaye_browser',{session:'baseline-test',action,...args});
  const value=result=>JSON.parse(result.content[0].text);
@@ -164,6 +164,17 @@ test('actual stdio MCP exposes and enforces the actOn baseline gate before input
   assert.equal(contract.inputSchema.properties.requireUnsatisfiedBaseline.type,'boolean');
   await browser('attach');
 
+  const nested=await browser('dev',{tabId:7,request:{method:'actOn',options:{
+   kind:'click',target:{role:'button',exact:'secret-value'},postcondition:{selector:'#confirmation'}
+  }}});
+  assert.equal(nested.isError,true);
+  const mismatch=value(nested);
+  assert.equal(mismatch.dispatch,'not-attempted');
+  assert.equal(mismatch.code,'INVALID_AUDIT078_INPUT');
+  const unknown=mismatch.validationErrors.find(row=>row.field==='exact');
+  assert.equal(unknown.instancePath,'/target');
+  assert.ok(unknown.allowedFields.includes('role'));
+  assert.doesNotMatch(JSON.stringify(mismatch),/secret-value/);
   const invalid=await act('#already','true');
   assert.equal(invalid.isError,true);
   assert.equal(value(invalid).code,'INVALID_AUDIT078_INPUT');
@@ -208,12 +219,28 @@ test('actual stdio MCP exposes and enforces the actOn baseline gate before input
    const item=value(response);
    assert.equal(item.code,'ACTION_POSTCONDITION_NOT_OBSERVED');
    assert.equal(item.dispatch,'completed');
-   assert.deepEqual(item.postconditionCheck,{reason,baselineSatisfied:false,mode:'state'});
+   assert.deepEqual(item.postconditionCheck,{reason,baselineSatisfied:false,mode:'state',
+    complete:true,matched:true,baselineReason:'selector-not-found',observedAfterMs:stability?400:500,
+    ...(stability?{stabilityIncomplete:true}:{late:true})});
    assert.equal(item.sameTabRead.operation,'read-only');
    assert.equal(item.sameTabRead.inspectNearby,undefined);
    assert.equal(item.outcome.replay,'reconcile-first');
    if(stability)assert.match(item.sameTabRead.next,/stability window/);
   }
   assert.deepEqual(value(await browser('tabs')),{clicks:5,focus:5});
+  const reasons=['opaque-overlay','same-ink-and-background','negligible-opacity','clip-path-unverified',
+   'mask-unverified','generated-text-unverified','label-conflict','list-style-unverified','busy-indicator',
+   'embedded-value-unverified','visual-text-unverified','generated-marker-unverified','label-budget','paint-depth'];
+  for(const reason of [...reasons,'DO-NOT-RELAY','mismatch']){
+   const response=await act('#sample-'+reason,false);
+   const item=value(response);
+   const complete=reason==='mismatch';
+   assert.equal(item.dispatch,'completed');
+   assert.equal(item.postconditionCheck.reason,complete?'text-not-matched':reason==='DO-NOT-RELAY'?'visible-text-incomplete':reason);
+   assert.equal(item.postconditionCheck.complete,complete);
+   assert.equal(item.postconditionCheck.matched,complete?false:null);
+   assert.doesNotMatch(JSON.stringify(item),/DO-NOT-RELAY/);
+  }
+  assert.deepEqual(value(await browser('tabs')),{clicks:21,focus:21});
  }finally{await client.close();}
 });

@@ -1,7 +1,10 @@
 // Called only inside the bounded artifact worker. No URL/remote fetch,
-// rendering, viewer JavaScript, form activation, or automatic OCR.
-export async function inspectPdfPage(data,{page=1,maxItems,maxOutputBytes}){
- const base={kind:'pdf-text',page,representation:'PDF text items in extraction order, not a visual or accessibility reading order'};
+// viewer JavaScript, form activation, or automatic OCR. Rendering is opt-in.
+import {sep} from 'node:path';
+import {fileURLToPath} from 'node:url';
+export async function inspectPdfPage(data,options){
+ const {kind='pdf-text',page=1,maxItems,maxOutputBytes,continuation,reference,fileHash}=options;
+ const base={kind,page,representation:kind==='pdf-image'?'Requested page rendering':'PDF text items in extraction order, not a visual or accessibility reading order'};
  const unread=(reason,next='Review the exact authorized file with a compatible local reader.')=>
   ({...base,state:'unread',reason,next,text:null});
  if(!data.subarray(0,5).equals(Buffer.from('%PDF-')))return unread('invalid-signature');
@@ -12,6 +15,10 @@ export async function inspectPdfPage(data,{page=1,maxItems,maxOutputBytes}){
  const task=api.getDocument({
   data:new Uint8Array(data),stopAtErrors:true,isEvalSupported:false,useSystemFonts:false,
   enableXfa:false,useWorkerFetch:false,useWasm:false,disableFontFace:true,
+  ...(kind==='pdf-image'?{
+   standardFontDataUrl:fileURLToPath(new URL('../runtime/node_modules/pdfjs-dist/standard_fonts/',import.meta.url)).split(sep).join('/'),
+   cMapUrl:fileURLToPath(new URL('../runtime/node_modules/pdfjs-dist/cmaps/',import.meta.url)).split(sep).join('/'),
+   cMapPacked:true,maxImageSize:12000000,canvasMaxAreaInBytes:48000000}:{}),
   disableAutoFetch:true,disableStream:true,disableRange:true,verbosity:0
  });
  try{
@@ -28,16 +35,31 @@ export async function inspectPdfPage(data,{page=1,maxItems,maxOutputBytes}){
    if(!allowed)return unread('copy-permission-unavailable','Review the document permissions with its owner.');
   }
   if(page>doc.numPages)return unread('page-out-of-range','Select a one-based page in this document.');
+  if(continuation?.reader&&continuation.reader!==api.version)
+   return unread('reader-changed','Start this page again with the installed reader.');
+  const offset=continuation?.item??0;
+  if(reference||continuation||kind==='pdf-image'){
+   let embeddedLabel=null;
+   if(doc.numPages<=20000){
+    const labels=await doc.getPageLabels().catch(()=>null);
+    const value=labels?.[page-1];
+    if(typeof value==='string'&&value.length<=128)embeddedLabel=value.toWellFormed();
+   }
+   base.citation={sha256:fileHash,physicalPage:page,pageFragment:'#page='+page,embeddedLabel,firstItem:offset,
+    ...(reference?{caller:reference}:{}),relationship:'Printed label, image ID and viewer index are independent caller claims. Verify visually on this page.'};
+  }
   const selected=await doc.getPage(page);
+  if(kind==='pdf-image')return await (await import('./local-image.mjs')).renderPage(doc,selected,options,base,api);
   const reader=selected.streamTextContent({includeMarkedContent:false,disableNormalization:true}).getReader();
   const chunks=[],costs=[];
-  let limit=null,quotedBytes=0;
+  let limit=null,quotedBytes=0,seen=0;
   try{
    outer:for(;;){
     const part=await reader.read();
     if(part.done)break;
     for(const entry of part.value.items){
      if(typeof entry.str!=='string')continue;
+     if(seen++<offset)continue;
      if(chunks.length>=maxItems){limit='maxItems';break outer;}
      const chunk=entry.str.toWellFormed()+(entry.hasEOL?'\n':'');
      // Each well-formed chunk can be escaped independently. Re-encoding
@@ -53,6 +75,7 @@ export async function inspectPdfPage(data,{page=1,maxItems,maxOutputBytes}){
    }
   }finally{if(limit)await reader.cancel().catch(()=>{});reader.releaseLock();selected.cleanup();}
   const removeLast=()=>{chunks.pop();quotedBytes-=costs.pop();};
+  if(offset&&seen<=offset)return unread('invalid-continuation','No item at that offset. Recheck the page, file and reader.');
   if(!limit){
    const items=chunks.length,text=chunks.join('');
    if(!text.trim())return {...unread('no-extractable-text','Check page rendering and apply authorized local OCR to this page if appropriate. No automatic OCR was performed.'),items};
@@ -73,7 +96,13 @@ export async function inspectPdfPage(data,{page=1,maxItems,maxOutputBytes}){
    removeLast();
   }
   const text=chunks.join('');
-  return {...partial,items:chunks.length,text:text.trim()?text:null};
+  const value={...partial,items:chunks.length,text:text.trim()?text:null};
+  if(chunks.length&&fileHash&&offset+chunks.length<=1000000){
+   const next={...value,continuation:{page,sha256:fileHash,item:offset+chunks.length,reader:api.version},
+    next:'Continue on this same physical page and source with the returned continuation. Text order can mix columns.'};
+   if(Buffer.byteLength(JSON.stringify(next))<=maxOutputBytes)return next;
+  }
+  return value;
  }catch(e){
   if(e?.name==='PasswordException')return unread('password-required','Use an authorized unlocked copy. Do not send credentials.');
   return unread('reader-failed');

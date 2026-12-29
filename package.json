@@ -1,6 +1,6 @@
 {
   "name": "devaiaye-local",
-  "version": "0.5.65",
+  "version": "0.5.66",
   "private": true,
   "type": "module",
   "description": "AI-assisted browser research, automation, and diagnostics",
@@ -13,7 +13,9 @@
     "node": ">=22.19.0"
   },
   "scripts": {
-    "setup": "npm ci --prefix runtime && node tools/setup-media-tools.mjs",
+    "setup": "npm ci --prefix runtime --ignore-scripts && node tools/setup-media-tools.mjs",
+    "setup:readers": "npm ci --prefix runtime/readers --ignore-scripts",
+    "setup:mcp-v2": "npm ci --prefix runtime/mcp-v2 --ignore-scripts",
     "test": "node tools/run-tests.mjs"
   },
   "files": [
@@ -30,6 +32,7 @@
     "tools/update/*.mjs",
     "tools/update/contract.json",
     "tools/update/github-root.json",
+    "tools/update/verifier-files.json",
     "tools/update/package.json",
     "tools/update/package-lock.json",
     "tools/update/portable-node/package.json",
@@ -38,6 +41,10 @@
     "recipes/",
     "runtime/package.json",
     "runtime/package-lock.json",
+    "runtime/readers/package.json",
+    "runtime/readers/package-lock.json",
+    "runtime/mcp-v2/package.json",
+    "runtime/mcp-v2/package-lock.json",
     "*.md",
     "RELEASE.json",
     "bridge.example.json",

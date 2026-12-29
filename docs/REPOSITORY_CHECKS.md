@@ -584,6 +584,36 @@ Node version and checks the packaged CLI. Standard setup supplies the media
 toolchain for its native tests. Live browser coverage depends on the selected
 provider and installed browser on each platform.
 
+### Cross-platform checks
+
+Before a full local run, use `npm run setup:readers`,
+`npm run setup:mcp-v2` and `npm ci --prefix tools/mcp-clients --ignore-scripts`
+in addition to the standard setup. This exercises the installed optional
+routes too. The full matrix covers Windows x64, macOS ARM64 and Linux x64
+(including Node 22.19.0, 24 and 26). Separate native jobs cover Windows
+and Linux ARM64 and macOS x64 with a focused smoke suite. Confirm actual
+runner architecture from the results.
+
+Under a trusted checkout inspect these additional gates.
+
+* `node tools/check-public-suffix.mjs --release` checks the bundled list
+  independently of user state. See [maintenance](NETWORK_SCOPE.md#public-suffix-list-maintenance).
+* `node .github/scripts/check-private.mjs` installs the verifier in
+  temporary storage and exercises recovery with altered library and
+  executable bytes. Repeat after changing `tools/update/verifier-files.json`
+  or either verifier lock. Regenerate pins with the matching
+  [verifier pin generator](../.github/scripts/verifier-pins.py).
+* `node .github/scripts/check-readers.mjs` checks a managed migration,
+  both server generations, actual page geometry, local OCR and a changed
+  model. It downloads the pinned language data to a new temporary directory.
+* `node tools/mcp-clients/check.mjs` connects independent SDK clients.
+  `node tools/mcp-clients/microsoft.mjs --chrome` separately checks the
+  backup Microsoft Playwright MCP server in isolated Chrome on loopback.
+  Neither test demonstrates access to a user's signed-in profile.
+* Confirm the [SBOMs](RELEASES.md#component-inventories) against the release
+  ZIP. Run `python .github/scripts/test-release.py` and inspect the tag
+  workflow's build attestation and publication checks.
+
 ## Session registry preflight
 
 Run `node --test tests/attach-registry.test.mjs` after installing the locked
@@ -835,6 +865,33 @@ the observations used to grade them.
   A clean completion also requires a passing final attempt. Inspect
   `unconfirmedAfterPass` for the final tickets of lost or uncertain
   outcomes. A passing first attempt still counts in the first-pass table.
+
+### Control the comparison
+
+For example, declare this `context` inside the task in the paired plan
+and obtain the actual values separately on each observation.
+
+```json
+{"engine":"Chromium","browserVersion":"159.0.0.0","language":"cs","market":"CZ","currency":"CZK","location":"Praha","account":"signed-out","profile":"fresh","filter":"on","scenario":"after-variant-switch","platform":"win32-x64"}
+```
+
+Use categorical labels with no private IDs or profile paths. Record
+independent measurements in the proof. A missing or changed declared
+condition excludes the attempt from like-for-like attribution. The raw
+runner decision is preserved. An observed unwanted action still fails.
+Keep the expected amount and variant in `facts`, distinct from the test
+environment. When comparing different engines leave the varying dimension
+out of the controlled context and name it in the arm.
+
+Use `requireTabCount:true` on a task to require a measured `tabsLeft`
+on every observation. Count test-owned leftover tabs only. A positive
+count contradicts a clean declaration. `finalTabsLeft` sums last readings
+across groups. Record `bytesTransferred` and `interventions` on runs
+independently of `bytesRead` and `humanMs`. Include attempts that failed.
+`elapsedPerGroupMs` uses nearest-rank p50 and p95 on total observed time
+per assigned task and round, including retries. Incomplete measurements
+leave the corresponding aggregate null. Small samples describe only
+those trials.
 
 ## Recovery and comparison groups
 

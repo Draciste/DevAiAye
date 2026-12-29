@@ -40,7 +40,7 @@ More than just another browser Dev Tool. Built for AI agents to browse websites,
 
 **Verifying a download** — Extract the named release ZIP into a fresh directory.
 Run `node tools/release-status.mjs --verify-files` there to check the distributed
-files. For a source checkout, see [line endings and release checks](docs/RELEASES.md#source-bytes-and-line-endings).
+files. See [component inventories and provenance](docs/RELEASES.md#component-inventories) for the SBOM. For a source checkout, see [line endings and release checks](docs/RELEASES.md#source-bytes-and-line-endings).
 
 ## DevAiAye capabilities
 
@@ -50,6 +50,11 @@ matching release archive. [Reading guides](CATALOG.md#reading-guides)
 
 - **Open source.** Released under the [MIT License](LICENSE). The unobfuscated source is available for audit at any time and easy to customize. DevAiAye runs locally with your browser, with no project fees, required hosted intermediary, or vendor lock-in imposed by DevAiAye.
 - **Autoupdate.** Notifications are the default. Skip one version or request a reminder without losing notices for future releases. A short MCP discovery session can read a cached notice without starting a refresh. The CLI and MCP share these choices separately for each product and dependency. DevAiAye can check for new stable releases and newer versions of installed dependencies in the background. Managed installations can opt into verified compatible patch updates and roll back. Dependencies follow their own installation channels. Compatible earlier and later Playwright builds can attach when their session registry uses the supported protocol. If checks go quiet, inspect `update status` for a blocked refresh. [Update guide and interrupted checks](docs/updates.md)
+- **Current domain boundaries.** Network summaries use a verified [Public Suffix List](docs/NETWORK_SCOPE.md#public-suffix-list-maintenance). DevAiAye checks the official source at most once per 24 hours per user cache on eligible use and keeps working from validated local data offline. You can inspect freshness or switch to bundled data without reinstalling.
+- **Lists, links and suggestions.** [Observe a collection](docs/COLLECTIONS.md), distinguish works from attachments and follow a selected public link even when many results share one displayed path. Compare mounted rows, selection and independent page indicators after a change.
+- **Scoped reading.** Compare a [structured Playwright AI snapshot or optional article extraction](docs/SCOPED_READERS.md) with the original. Check permission for embedded frames, compare content separately from transient references and inspect public map and video metadata.
+- **Scans and maps.** Render an authorized PDF page, inspect a selected crop and optionally run [local Czech or English OCR](docs/ARTIFACT059.md#local-rendering-and-ocr). Keep printed labels separate from page numbers. Check a saved tile's actual pixels and format against the request.
+- **Recovery.** [Diagnose a tab](docs/TAB_RECOVERY.md) after an uncertain action without repeating the action. Inspect the provider, claim, document, popup and transfer evidence separately before cleanup.
 - **Browser control and navigation.** Find navigation elements, icon-only buttons, forms, and other hard-to-identify controls using labels, layout, nearby context, and visual evidence. Work with tabs, frames, dialogs, and popups. [Control discovery](docs/FIELDWORK090.md)
 - **Session, tab, and sign-in state.** Keep work bound to the selected profile and tab, detect focus changes when an action depends on it, and clean up task-owned tabs. If a browser connection disappears first, check whether a close was actually sent. For proof of native tab removal, pair the optional Tab Witness before navigation. Inspect signs that a page requires sign-in, that a session may have expired, or that a verification screen is still present. [Browser connection](docs/CONNECTION077.md) · [Sign-in and focus](docs/SERVICE046_WORKFLOWS.md#sign-in-and-expiry) · [Access screens](docs/SURFACES081.md)
 - **Web research and data extraction.** Read and compare pages, tables, and documents. Traverse paginated or virtualized results within the chosen scope, retain source references, and compare records across runs. [Extraction](docs/MINING_WORKFLOWS.md)
@@ -77,7 +82,7 @@ DevAiAye gives AI agents an on-demand workspace for navigating, testing, and inv
 ## Interfaces
 
 - **CLI** for working from a terminal, including catalogue queries, browser sessions, and local artifact analysis.
-- **MCP** for browsing the catalogue and calling supported browser and local tools from an MCP-capable AI host.
+- **MCP** for browsing the catalogue and calling supported browser and local tools from an MCP-capable AI host. SDK 1 remains the default. Try the isolated [SDK 2 adapter](docs/RUNTIME_CHOICES.md#select-the-devaiaye-mcp-implementation) with either a legacy or a modern client.
 - **Node.js** for programmatic integration through the [BrowserAccess module](tools/browser-access.mjs).
 - **AI skill** for capability discovery, session management, and interpreting results. See [SKILL.md](SKILL.md).
 
@@ -212,6 +217,12 @@ and generated catalogue to check the route you need.
 
 ## Optional tools
 
+**Local readers.** Install Mozilla Readability and Tesseract.js with
+`npm run setup:readers`. For OCR, also [install the language data](docs/ARTIFACT059.md#local-rendering-and-ocr).
+The primary runtime stays independent. [Compare components and fallback routes](docs/RUNTIME_CHOICES.md),
+including the Microsoft Playwright MCP backup and an explicitly qualified
+alternative to the standard FFmpeg and ffprobe pair.
+
 **Ad and tracker blocking.** We recommend basic ad and tracker blocking in the
 browser DevAiAye uses. Ads, trackers, and unrelated widgets add work for the
 browser, and irrelevant content that reaches the AI can increase token use and
@@ -225,7 +236,7 @@ DevAiAye uses [Microsoft Playwright CLI](https://github.com/microsoft/playwright
 [Microsoft Playwright MCP and Extension](https://github.com/microsoft/playwright-mcp),
 [Google Lighthouse](https://github.com/GoogleChrome/lighthouse), and
 [Deque axe-core](https://github.com/dequelabs/axe-core). The bundled
-[Public Suffix List](assets/public-suffix-list.dat), a Mozilla initiative
+[Public Suffix List](https://publicsuffix.org/list/), a Mozilla initiative
 maintained by the community, retains its MPL 2.0 notice. Installed dependencies
 carry their respective licenses.
 

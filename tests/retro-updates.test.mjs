@@ -114,6 +114,19 @@ test('DevTools package follows the selected host entry across workers and restar
   const resolved=await configuredDevtools(env);
   assert.ok(resolved,'the configured MCP package must remain visible to the worker');
   assert.equal(resolved.installed,'2.2.0');
+  assert.deepEqual(resolved.privacyFlags,{usageStatistics:'unspecified',performanceCrux:'unspecified'});
+  const flags=async (...rest)=>{
+    const args=[selected,'--no-usage-statistics','--no-performance-crux','--profile=do-not-disclose',...rest];
+    await writeFile(path.join(dir,'config.toml'),
+      "[mcp_servers.chrome-devtools]\ncommand='node'\nargs="+JSON.stringify(args)+"\n");
+    const result=await configuredDevtools(env);
+    assert.doesNotMatch(JSON.stringify(result),/do-not-disclose/);
+    return result.privacyFlags;
+  };
+  assert.deepEqual(await flags(),{usageStatistics:'disabled-by-flag',performanceCrux:'disabled-by-flag'});
+  assert.equal((await flags('--usageStatistics=true')).usageStatistics,'unverified');
+  assert.equal((await flags('--performance-crux')).performanceCrux,'unverified');
+  await point(selected);
   const prior=new Proxy({}, {get(){return {until:Date.now()+10000,value:{diagnostic:'no upstream in test'}};}});
   const current=(await dependencies(ctx,{prior})).find(x=>x.name===mcp);
   assert.equal(current.installed,'2.2.0');

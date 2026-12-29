@@ -10,7 +10,7 @@ import {developerRegistry,originalHandleRecovery} from './developer-features.mjs
 import {describeCatalogue,catalogueInputSchema} from './function-catalogue.mjs';
 import {createRequire} from 'node:module';
 import {randomUUID} from 'node:crypto';
-import {pathToFileURL} from 'node:url';
+import {serverSdk} from './mcp-runtime.mjs';
 import {BrowserAccess,DEVAIAYE_VERSION,withBrowserAdmission} from './browser-access.mjs';
 import {mcpErrorResult} from './mcp-result.mjs';
 import {createResultDelivery,resultDeliveryPolicySchema,validateResultDeliveryPolicy} from './result-delivery049.mjs';
@@ -22,9 +22,8 @@ import {localArtifactDispatch as parityArtifactDispatch} from './local-dispatch.
 import {closeAllTraceViewers} from './local-trace-viewer.mjs';
 import {cachedStatus,monitor,startup} from './update/notice.mjs';
 const req=createRequire(new URL('../runtime/package.json',import.meta.url));
-const {Server}=await import(pathToFileURL(req.resolve('@modelcontextprotocol/sdk/server/index.js')).href);
-const {StdioServerTransport}=await import(pathToFileURL(req.resolve('@modelcontextprotocol/sdk/server/stdio.js')).href);
-const {ListToolsRequestSchema,CallToolRequestSchema,JSONRPCMessageSchema,SetLevelRequestSchema}=await import(pathToFileURL(req.resolve('@modelcontextprotocol/sdk/types.js')).href);
+const sdk=await serverSdk();
+const {Server,StdioServerTransport,JSONRPCMessageSchema}=sdk;
 const clients=new Map();
 // A session transition and its operations share a gate, but unrelated sessions
 // continue independently. Never remove a later client on an earlier completion.
@@ -74,19 +73,42 @@ async function browserCapture(client,tabId,request,signal){
 const delivery=createResultDelivery();
 const conventions=createConventions078();
 let updateNotice=null;
-const server=new Server({name:'devaiaye',version:DEVAIAYE_VERSION},{capabilities:{tools:{},logging:{}}});
-let stopUpdateMonitor=()=>{};
-// The SDK's default handler silently drops filtered logs. Keep the receipt pending instead.
-let allowUpdateLog=true;
-server.setRequestHandler(SetLevelRequestSchema,async({params})=>{
+let stopUpdateMonitor=()=>{},monitoring;
+function startMonitor(deliver,initial){
+ monitoring??=monitor(deliver,initial).then(stop=>{
+  stopUpdateMonitor=stop;
+  if(stopping)stop();
+ }).catch(()=>{});
+ return monitoring;
+}
+function makeServer({era='legacy'}={}){
+ const server=new Server({name:'devaiaye',version:DEVAIAYE_VERSION},{capabilities:era==='legacy'?{tools:{},logging:{}}:{tools:{}}});
+ let allowUpdateLog=true;
+ if(era==='legacy')server.setRequestHandler(sdk.level,async({params})=>{
   allowUpdateLog=['debug','info','notice'].includes(params.level);
-  if(allowUpdateLog) await stopUpdateMonitor.refresh?.();
+  if(allowUpdateLog)await stopUpdateMonitor.refresh?.();
   return {};
-});
-server.oninitialized=async()=>{
-  stopUpdateMonitor=await monitor(note=>allowUpdateLog
-    ? server.sendLoggingMessage({level:'notice',logger:'updates',data:note}) : false,updateNotice).catch(()=>()=>{});
-};
+ });
+ server.oninitialized=async()=>{
+  if(era==='legacy')await startMonitor(note=>allowUpdateLog&&!stopping?
+    server.sendLoggingMessage({level:'notice',logger:'updates',data:note}):false,updateNotice);
+ };
+ // Modern stdio can serve a call without initialize or discover. Only start
+ // delivery after a regular modern request. Discovery alone may fall back.
+ const active=()=>{
+  if(era==='modern'&&!stopping)void startMonitor(note=>{
+   if(!allowUpdateLog||stopping)return false;
+   return new Promise((resolve,reject)=>process.stderr.write(
+    JSON.stringify({notice:note,product:'DevAiAye'})+'\n',error=>error?reject(error):resolve(true)));
+  });
+ };
+ server.setRequestHandler(sdk.list,async()=>{active();return {tools};});
+ server.setRequestHandler(sdk.call,async({params},ctx)=>{
+  active();
+  return callTool(params,sdk.generation===2?ctx.mcpReq.signal:ctx.signal,era);
+ });
+ return server;
+}
 const tools=[{name:'devaiaye_catalog',description:'Small task-family index by default; bounded search/list, exact route and schema detail on demand. full=true is HIGH OUTPUT. No browser access.',inputSchema:catalogueInputSchema},{name:'devaiaye_schema',description:'Small index or one exact JSON input contract by unique bare name or qualified schema ID, including catalogue invoke.mcp.schemaId; full=true lists typed contracts when method is omitted. No browser action.',inputSchema:structuredClone(parityQuerySchema)},
  {name:'devaiaye_browser',description:'Existing Chrome session: attach, open or close an owned page, release a borrowed claim, run a dev method or detach. Await each ordinary call on the same session, even across tabs. Overlap returns SESSION_BUSY without dispatch. sessionStatus observes the original operation during a call. Separate sessions can overlap and may share profile and focus. Inspect actions with devaiaye_schema. Requires current authorization.',inputSchema:browserMcpInputSchema085()},
  {name:'devaiaye_artifact',description:'Read installed documentation with readGuide, or use local artifacts and explicitly selected browser diagnostics. Consult method schema: Lighthouse and heap capture contact an authorized provider and can affect it; offline analysis does not.',inputSchema:{type:'object',required:['method','request'],properties:{method:{enum:Object.keys(parityArtifactDispatch)},request:{type:'object'}},additionalProperties:false}}];
@@ -95,11 +117,10 @@ tools.push({name:'devaiaye_update_status',description:'Read cached product and d
 // Selection concerns delivery of this result only; methods still own acquisition limits.
 for(const tool of tools){tool.inputSchema.properties.delivery=resultDeliveryPolicySchema;tool.inputSchema.properties.conventions=conventionsSchema078;}
 const Ajv=req('ajv'),ajv=new Ajv({strict:false});const validators=new Map(tools.map(t=>[t.name,ajv.compile(t.inputSchema)]));
-server.setRequestHandler(ListToolsRequestSchema,async()=>({tools}));
 let refreshStarted=false;
 const activeRequests=new Set();
 const regularCapacity=4;
-server.setRequestHandler(CallToolRequestSchema,async({params},{signal})=>{
+async function callTool(params,signal,era){
  return appendMCPFeedback076(await captureFeedback076(async()=>{
  const argsForLimit=dataProperty066(params,'arguments');
  const toolName=dataProperty066(params,'name');
@@ -156,7 +177,11 @@ server.setRequestHandler(CallToolRequestSchema,async({params},{signal})=>{
     serializationBytes:response.serializationBytes+observations.serializationBytes,meaning:'Unexpired retained JSON bytes across this server only. Process memory and other servers are separate.'};
   }
   else if(params.name==='devaiaye_result')result=await delivery.request(a);
-  else if(params.name==='devaiaye_update_status')result=await cachedStatus(undefined,undefined,DEVAIAYE_VERSION);
+  else if(params.name==='devaiaye_update_status'){
+   result=await cachedStatus(undefined,undefined,DEVAIAYE_VERSION);
+   result.serverRuntime={sdkGeneration:sdk.generation,packages:sdk.loaded,protocolFamily:era,node:process.versions.node,
+    version:DEVAIAYE_VERSION,platform:process.platform,arch:process.arch};
+  }
   else if(params.name==='devaiaye_catalog')result=describeCatalogue(a);
   else if(params.name==='devaiaye_schema')result=a.method!==undefined||a.full?describeParityContract(a.method):{...describeCatalogue(),typedContracts:'Use devaiaye_schema with method for one typed contract; untyped methods are discoverable through devaiaye_catalog.'};
   else if(params.name==='devaiaye_artifact')result=await parityArtifactDispatch[a.method](a.request);
@@ -223,7 +248,7 @@ server.setRequestHandler(CallToolRequestSchema,async({params},{signal})=>{
   const delivered=delivery.deliver(result,deliveryPolicy,{retainedRequest:params.name==='devaiaye_result'});if(!delivered.isError)delivered.content.push({type:'text',text:JSON.stringify(conventions.block(conventionMode))});return delivered;
  }catch(e){return {isError:true,content:[{type:'text',text:JSON.stringify(mcpErrorResult(e))}]};}finally{activeRequests.delete(promise);resolve();}
  }));
-});
+}
 const finishCleanup=sharedShutdown077(async()=>{
  stopUpdateMonitor();
  await Promise.allSettled(activeRequests);
@@ -248,13 +273,13 @@ const finishCleanup=sharedShutdown077(async()=>{
 function cleanup(){stopping=true;return finishCleanup();}
 process.stdin.on('end',()=>{void cleanup();});
 for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{void cleanup().finally(()=>process.exit(process.exitCode??0));});
-let protocolClosing=false;
+let protocolClosing=false,serving;
 function closeProtocol067(failure,direction){
  if(protocolClosing)return;protocolClosing=true;
  const notice={event:direction==='output'?'mcp-output-rejected':'mcp-input-rejected',...failure,connection:'closing; failed protocol delivery cannot leave pending calls waiting',otherInflightEffects:'unknown; inspect retained receipts before replay'};
  process.stderr.write(JSON.stringify(notice)+'\n');
  if(direction==='input')try{boundedOutput.write(JSON.stringify({jsonrpc:'2.0',id:null,error:{code:-32700,message:'Input rejected; closing connection so pending calls cannot wait forever',data:notice}})+'\n');}catch{}
- process.stdin.unpipe(guardedInput);process.stdin.pause();void server.close().catch(()=>{});void cleanup();process.exitCode=2;setTimeout(()=>{boundedOutput.dispose();process.exit(2);},1500);
+ process.stdin.unpipe(guardedInput);process.stdin.pause();void serving?.close().catch(()=>{});void cleanup();process.exitCode=2;setTimeout(()=>{boundedOutput.dispose();process.exit(2);},1500);
 }
 const boundedOutput=createBoundedStdioOutput067(process.stdout,{maxPendingBytes:process.env.DEVAIAYE_MCP_OUTPUT_MAX_BYTES===undefined?4194304:Number(process.env.DEVAIAYE_MCP_OUTPUT_MAX_BYTES),maxPendingWrites:process.env.DEVAIAYE_MCP_OUTPUT_MAX_WRITES===undefined?256:Number(process.env.DEVAIAYE_MCP_OUTPUT_MAX_WRITES),onFailure:failure=>closeProtocol067(failure,'output')});
 const guardedInput=createStdioGuard066({maxDepth:72,stopOnReject:true,validateMessage:value=>JSONRPCMessageSchema.parse(value),onReject:failure=>closeProtocol067(failure,'input')});
@@ -270,4 +295,11 @@ transport.send=async (message,...args)=>{
  }
  return send(message,...args);
 };
-await server.connect(transport);
+if(sdk.generation===2){
+ serving=sdk.serveStdio(makeServer,{transport,onerror:()=>{
+  if(!protocolClosing)process.stderr.write(JSON.stringify({event:'mcp-transport-error'})+'\n');
+ }});
+}else{
+ serving=makeServer();
+ await serving.connect(transport);
+}

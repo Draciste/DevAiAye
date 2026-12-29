@@ -1,3 +1,5 @@
+import {noteAttempt} from './tab-recovery.mjs';
+import {projectCommandObservation072,commandSummary} from './command-observation072.mjs';
 import path from 'node:path';
 import {readBoundedJSON} from './bounded-json.mjs';
 import {projectNavigationReceipt072} from './navigation-receipt072.mjs';
@@ -55,6 +57,12 @@ export async function targetReadError(client,tabId,stage,cause,lease){
    readDiagnostic:{stage,category,claim:lease&&client.leases?.get(tabId)===lease?'present-locally':'unverified'},
    ...(receipt?{navigationReceipt:receipt}:{}),
   });
+  noteAttempt(lease,cause,stage);
+  const safeObservation=projectCommandObservation072(observation);
+  if(safeObservation){
+   err.commandObservation=safeObservation;
+   err.commandSummary=commandSummary(safeObservation);
+  }
   const targetDiagnostic=dataProperty066(cause,'targetDiagnostic');
   if(targetDiagnostic)err.targetDiagnostic=targetDiagnostic;
   return err;

@@ -18,7 +18,7 @@ import {peer074Methods} from './peer074.mjs';
 import {recordTransportFault074} from './peer-fault074.mjs';
 import {opencli073Methods} from './opencli073.mjs';
 import {navigation072Methods} from './browser-navigation072.mjs';
-import {commandObservation072,projectCommandObservation072} from './command-observation072.mjs';
+import {commandObservation072,projectCommandObservation072,commandSummary} from './command-observation072.mjs';
 import {makeNavigationReceipt072,saveNavigationReceipt072} from './navigation-receipt072.mjs';
 import {runTargetRead} from './browser-read-failure.mjs';
 import {openResponse072} from './open-response072.mjs';
@@ -32,7 +32,7 @@ import {createRequire} from 'node:module';
 import {browserPopup068Methods} from './browser-popup068.mjs';
 import {browserSource068Methods} from './browser-source068.mjs';
 import {valueEnvironment066Methods} from './browser-value-context066.mjs';
-import {inspectData066,stringifyData066,parseJSON066} from './data-boundary066.mjs';
+import {inspectData066,stringifyData066,parseJSON066,dataProperty066} from './data-boundary066.mjs';
 import {inspectObservationSource,observationLines,observationLimits,observationSourceLimit} from './observation-source.mjs';
 import {browserApplication065Methods} from './browser-application065.mjs';
 import {virtualView065Methods} from './browser-virtual065.mjs';
@@ -101,6 +101,10 @@ import {observedMethods} from './browser-observed.mjs';
 import {traversalMethods} from './browser-traversal.mjs';
 import {sessionPaths,ensureSessionOrigin} from './platform-paths.mjs';
 import {atomicReplace} from './atomic-replace.mjs';
+import {reconciliationBudget,reconciliationMethods,noteAttempt} from './tab-recovery.mjs';
+import {serviceMethods} from './public-services.mjs';
+import {scopedMethods} from './scoped-readers.mjs';
+import {collectionMethods} from './browser-collection.mjs';
 import {workflowMethods} from './browser-workflow.mjs';
 import {subtreeMethods} from './browser-subtrees.mjs';
 import {pipelineMethods} from './browser-pipeline.mjs';
@@ -225,11 +229,11 @@ export async function nativeCommand(session,args,{root=ROOT,cwd=root,timeoutMs=3
   try{child=spawn(process.execPath,[path.join(root,'runtime/node_modules/@playwright/cli/playwright-cli.js'),'-s='+session,...args,'--json'],{cwd,windowsHide:true,env:{...env,NO_UPDATE_NOTIFIER:'1',PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD:'1',DEBUG:''}});}
   catch(error){reject(transportNotStarted(error,'process-start'));return;}
   let stdout='',stderr='',stdoutBytes=0,stderrBytes=0,reason=null;let done=false,out=null,envelopeReceived=false,closeCode=null;
-  let spawned=false;
+  const startedAt=performance.now();let spawned=false;
   child.once('spawn',()=>{spawned=true;});
   const decoder=new TextDecoder('utf-8',{fatal:true}),errorDecoder=new StringDecoder('utf8');
   let killTimer,cleanupTimer;
-  const observation=()=>commandObservation072({envelope:out,envelopeReceived,exitCode:closeCode,command:args[0],transportReason:reason??(out?.isError?'command_error_reported':closeCode!==null&&closeCode!==0?'nonzero_exit':null)});
+  const observation=()=>Object.assign(commandObservation072({envelope:out,envelopeReceived,exitCode:closeCode,command:args[0],transportReason:reason??(out?.isError?'command_error_reported':closeCode!==null&&closeCode!==0?'nonzero_exit':null)}),{elapsedMs:Math.round(performance.now()-startedAt)});
   const failure=message=>Object.assign(new Error(redactError(message,env.PLAYWRIGHT_MCP_EXTENSION_TOKEN)),{code:'TRANSPORT_RESULT_UNAVAILABLE',effectUnknown:true,dispatch:'attempted-effect-unknown',commandObservation:observation(),diagnostic:{kind:'data-boundary066',state:'unavailable',phase:'transport',reason:typeof message==='string'&&/^[a-z_]+$/.test(message)?message:'native-command-failed',next:'Inspect existing operation state before replay; no automatic retry.'}});
   const clearTimers=()=>{clearTimeout(timer);clearTimeout(killTimer);clearTimeout(cleanupTimer);};
   const abort=why=>{
@@ -277,11 +281,13 @@ export async function nativeCommand(session,args,{root=ROOT,cwd=root,timeoutMs=3
     const error=failure(reason||(modal?'Playwright CLI reported a blocking '+(modal.kind==='file-chooser'?'file chooser':modal.type+' dialog')+' on its current Page.':reportedError)||stderr||'native_command_failed');
     // A provider message is a recovery hint only. Preserve dispatch uncertainty.
     if(!modal&&!reason&&code!==0&&(reportedError??stderr.trim())==="The browser '"+session+"' is not open, please run open first"){
+     error.commandObservation.providerSignal='session-not-open';
      error.message='Playwright reports that this session is not open. Inspect existing state, then attach this session before use. Do not retry an uncertain operation automatically.';
      error.diagnostic.next='Inspect the original session and operation receipts. Use attach to connect, not open.';
     }
     if(modal)Object.assign(error,{code:modal.kind==='file-chooser'?'PLAYWRIGHT_FILE_CHOOSER_REPORTED':'PLAYWRIGHT_PAGE_DIALOG_REPORTED',
      diagnostic:{kind:'browser-modal',state:'blocked',reason:modal.type,phase:'provider-command',next:modal.next}});
+    error.commandSummary=commandSummary(error.commandObservation);
     reject(error);return;
    }
    const recognized=['result','session','sessions','status','version','help','installed','deleted','closed','killed','pids','pid','endpoint','snapshot','code','console','network'].some(k=>Object.hasOwn(out,k));
@@ -322,8 +328,8 @@ export class BrowserAccess {
  finishMeasurement(options){return finishExecutionMeasurement(this.executionMetrics,options);}
  async ensureSessionOrigin(){return ensureSessionOrigin({root:this.root,session:this.session,paths:this.paths,env:this.env});}
  async call(args,options={}){
-  const metrics=this.executionMetrics,start=metrics?performance.now():0;
-  let failed=true,flight,commandStarted=false;
+  const metrics=this.executionMetrics,start=performance.now();
+  let failed=true,flight,commandStarted=false,dispatchAt;
   try{
    let budget=options;
    if(this.transportGraceMs){
@@ -336,7 +342,12 @@ export class BrowserAccess {
    if(this.paths.mode==='explicit-user-state')await mkdir(this.paths.cwd,{recursive:true,mode:0o700});
    if(options.admissionGuard!==undefined&&typeof options.admissionGuard!=='function')throw Error('Invalid admission guard');
    checkBrowserAdmission();options.admissionGuard?.();
-   commandStarted=true;
+   if(options[reconciliationBudget]!==undefined){
+    const timeLeft=Math.floor(options[reconciliationBudget]-performance.now());
+    if(timeLeft<1)throw Object.assign(Error('Observation budget exhausted before dispatch'),{code:'READ_BUDGET_EXHAUSTED'});
+    budget={...budget,timeoutMs:Math.min(options.timeoutMs,timeLeft)};
+   }
+   dispatchAt=performance.now();commandStarted=true;
     const commandEnv=options.useExtensionPicker===true?{...this.env}:this.env;
    if(options.useExtensionPicker===true)delete commandEnv.PLAYWRIGHT_MCP_EXTENSION_TOKEN;
    const result=await this.command(this.session,args,{root:this.root,cwd:this.paths.cwd,env:commandEnv,...budget});
@@ -346,6 +357,11 @@ export class BrowserAccess {
    return result;
   }catch(e){
    if(!commandStarted){e.dispatch??='not-attempted';e.effectUnknown??=false;}
+   const measured=commandStarted&&projectCommandObservation072(dataProperty066(e,'commandObservation'));
+   if(measured&&Object.isExtensible(e)&&Object.getOwnPropertyDescriptor(e,'commandObservation')?.writable){
+    e.commandObservation={...measured,preparationMs:Math.round(dispatchAt-start),elapsedMs:Math.round(performance.now()-dispatchAt)};
+    e.commandSummary=commandSummary(e.commandObservation);
+   }
    recordTransportFault074(this,e);
    throw e;
   }finally{
@@ -504,7 +520,7 @@ export class BrowserAccess {
    if(!commandStarted)this.attachAttempt077=prior??null;
    e.dispatch=dispatched;
    e.effectUnknown=dispatched!=='not-attempted';
-   e.connectionDiagnostic={kind:'connection077',phase:attempt.phase,attachDispatch:dispatched,attachmentState:attempt.state,...admission,attachCommandTimeoutMs:admission.timeoutMs+this.transportGraceMs,next:e.code==='ATTACH_REGISTRY_UNSUPPORTED'?'No browser command was sent. Check doctor.attachRegistry and the Playwright CLI runtime. A new session or consent cannot fix incompatible registry code.':e.code==='ATTACH_REGISTRY_UNKNOWN'?'No browser command was sent. Check doctor.attachRegistry and registry readability. Preserve existing session evidence.':'Reconcile the original session before retry. Token presence is not extension acceptance. An uncertain attempt without a verified provider registration cannot authorize detach by name. The timeout applies to the attach command; it does not prove daemon or Welcome shutdown.'};
+   e.connectionDiagnostic={kind:'connection077',phase:attempt.phase,attachDispatch:dispatched,attachmentState:attempt.state,...admission,attachCommandTimeoutMs:admission.timeoutMs+this.transportGraceMs,next:e.code==='ATTACH_FILE_IDENTITY'?'No browser command was sent. Check doctor.fileIdentity and doctor.attachRegistry on the affected volume. Compare Node and libuv in a fresh process. Preserve the session.':e.code==='ATTACH_REGISTRY_UNSUPPORTED'?'No browser command was sent. Check doctor.attachRegistry and the Playwright CLI runtime. A new session or consent cannot fix incompatible registry code.':e.code==='ATTACH_REGISTRY_UNKNOWN'?'No browser command was sent. Check doctor.attachRegistry and registry readability. Preserve existing session evidence.':'Reconcile the original session before retry. Token presence is not extension acceptance. An uncertain attempt without a verified provider registration cannot authorize detach by name. The timeout applies to the attach command; it does not prove daemon or Welcome shutdown.'};
    throw e;
   }
  }
@@ -737,7 +753,8 @@ export class BrowserAccess {
   if(!Number.isSafeInteger(created?.tabId)){const e=new Error('Created-tab identity unknown; no automatic create retry.');e.code='CREATED_IDENTITY_UNKNOWN';e.creationId=id;e.creationDispatch='attempted-effect-unknown';e.navigationDispatch='not-attempted';e.effectUnknown=true;e.cause=creationError;throw e;}
   if(created.reused&&!creationError)throw Object.assign(Error('Creation already exists; reconcile its original navigation and lease.'),{code:'OPEN_RECONCILE_REQUIRED',tabId:created.tabId,creationId:id,creationState:created.state,creationDispatch:'command-completed',navigationDispatch:'not-attempted',navigation:'prior-effect-unknown',currentDispatch:'none'});
   const lease={tabId:created.tabId,owned:true,creationId:id,connectionDocument:before.connectionDocument,claimedAt:now(),claimGeneration:randomUUID(),enrolled:created.state==='enrolled',...(created.tabWitness?{tabWitness:created.tabWitness}:{})};this.leases.set(lease.tabId,lease);let leasePersistence='failed';
-  try{await this.persistLeases();leasePersistence='saved';const enrolled={...prepared,tabId:lease.tabId,state:created.state};await persistOpenReceipt(receiptPath,enrolled);await persistOpenReceipt(lastOpen,enrolled).catch(()=>this.warn('Last-open hint unavailable; per-creation evidence was saved.'));}
+  try{await this.persistLeases();leasePersistence='saved';const enrolled={...prepared,tabId:lease.tabId,state:created.state,
+    ...(lease.tabWitness?.state==='paired'&&Number.isSafeInteger(lease.tabWitness.nativeTabId)?{pairedNativeTabId:lease.tabWitness.nativeTabId}:{})};await persistOpenReceipt(receiptPath,enrolled);await persistOpenReceipt(lastOpen,enrolled).catch(()=>this.warn('Last-open hint unavailable; per-creation evidence was saved.'));}
   catch(cause){
    lease.navigationNotAttempted=true;
    if(leasePersistence==='saved')await this.persistLeases(lease.tabId).catch(()=>this.warn?.('Navigation barrier was retained in this client only.'));
@@ -756,15 +773,18 @@ export class BrowserAccess {
    setupMs:Math.round(navigationAt-openedAt),navigationAndReceiptMs:Math.round(performance.now()-navigationAt),
    totalUntilReceiptMs:Math.round(performance.now()-openedAt),meaning:'Local elapsed time through receipt handling. The navigation timeout governs goto only.'});
    try{const navigationCode=await this.targetCode(lease.tabId,`return await (${openResponse072.toString()})(target,${scriptValue(url,json)},${scriptValue({timeout:timeoutMs,waitUntil},json)});`);guard.check();navigationStarted=true;navResult=await this.run(navigationCode,{timeoutMs:timeoutMs+3000,admissionGuard:guard.check});
-   if(navResult?.navigated===false&&(navResult.targetAccess==='provider-page-lost'||navResult.mainResponse?.source==='same-page-navigation-event')){
+   if(navResult?.navigated===false&&(navResult.targetAccess==='provider-page-lost'||navResult.mainResponse?.source==='same-page-navigation-event'||
+     navResult.downloadCandidate===true||navResult.transfer?.correlation==='request-url-match')){
     const code=typeof navResult.navigationErrorCode==='string'&&/^ERR_[A-Z0-9_]{1,100}$/.test(navResult.navigationErrorCode)?navResult.navigationErrorCode:null;
     throw Object.assign(Error(code??'Navigation command returned an error'),{commandObservation:{kind:'command-observation072',resultEnvelopeReceived:true,commandErrorObserved:true,
-     navigationOperation:'goto',navigationErrorCode:code,cancellationUnknown:true}});
+     navigationOperation:'goto',navigationErrorCode:code,cancellationUnknown:true,downloadCandidate:navResult.downloadCandidate===true,
+     providerSignal:navResult.downloadCandidate?'download-candidate':navResult.targetAccess==='provider-page-lost'?'provider-closed':'navigation-error'}});
    }
    if(navResult?.navigated!==true)throw Error('Navigation command result unavailable.');
   }
   catch(cause){
    const refused=!navigationStarted||['not-attempted','not-dispatched'].includes(cause.dispatch)&&cause.effectUnknown!==true;
+   noteAttempt(lease,cause,'opening');
    const receipt=makeNavigationReceipt072({session:guard.session,lease:originalLease,requestedUrl:url,startedAtUTC,error:cause,notDispatched:refused,
     result:!refused&&navResult?.navigated===false?navResult:null});
    const saved=await saveNavigationReceipt072(this,receipt);
@@ -801,7 +821,9 @@ export class BrowserAccess {
     reason:'The provider lost the original Playwright Page. Inspect the saved attempt before another navigation. Native tab state and task success are unverified.'}:
     receipt.snapshotState==='unavailable'?{method:'browser.readPage',tabId:originalLease.tabId,reason:'Read the current document on the same tab. The navigation command completed but a subsequent document snapshot was unavailable.'}:null;
    const pdf=pdfHandoff072(receipt,receipt);
+   const download=downloadHandoff072(receipt,receipt);
    return {...originalLease,navigation:'succeeded',navigationScope:'command',
+    ...(download?{download}:{}),
     ...(before.creationCapacity?.remaining<=9?{creationCapacityBeforeOpen:before.creationCapacity,capacityAdvice:'Check remaining capacity with discover before opening more tabs. Closing tabs does not reset the limit.'}:{}),
     targetAccess:receipt.targetAccess??(receipt.snapshotState==='unavailable'?'snapshot-unavailable':'not-rechecked'),
     ...(receipt.targetAccess==='provider-page-lost'?{
@@ -1115,9 +1137,13 @@ export class BrowserAccess {
    if(e.targetDiagnostic)err.targetDiagnostic=e.targetDiagnostic;
    if(e.effectDiagnostic)err.effectDiagnostic=e.effectDiagnostic;
    if(e.postconditionCheck)err.postconditionCheck=e.postconditionCheck;
+   if(e.resultsObservation)err.resultsObservation=e.resultsObservation;
+   if(e.preflight)err.preflight=e.preflight;
+   if(e.afterAction&&['ACTION_COMMAND_TIMEOUT','ACTION_POSTCONDITION_NOT_OBSERVED','ACTION_TRANSITION_BASELINE_UNKNOWN'].includes(e.code))
+    err.afterAction=e.afterAction;
    if(e.diagnostic)err.diagnostic=e.diagnostic;
     const commandObservation=projectCommandObservation072(e.commandObservation);
-    if(commandObservation)err.commandObservation=commandObservation;
+    if(commandObservation){err.commandObservation=commandObservation;err.commandSummary=commandSummary(commandObservation);}
    if(e.code)err.code=e.code;
    err.operationId=id;err.tabId=tabId;err.effectUnknown=!completion&&!confirmed&&!notAttempted;err.dispatch=completion?'completed':notAttempted?'not-attempted':confirmed?'command-completed':'attempted-effect-unknown';err.operation=observed;err.phase=completion?'application-verification':confirmed?'journal-commit-or-cleanup':notAttempted?'effect-preparation':'effect-or-journal';
    if(completion){err.stage='application-verification';err.applicationVerification=completion.applicationVerification;}
@@ -1288,6 +1314,7 @@ export class BrowserAccess {
     if(open.id===creationId&&open.connectionDocument===lease.connectionDocument&&(open.tabId==null||open.tabId===tabId))
      await persistOpenReceipt(file,{...open,tabId,closureVerification:witnessConfirmed?'absent-observed':verificationState,closureObservedAtUTC:now(),
       ...(witnessConfirmed?{closureBasis:'paired-tab-witness'}:{}),
+      ...(outcome.reconciliationReference?{reconciliationReference:outcome.reconciliationReference}:{}),
       ...(r?.closeRequest==='already-closed'?{providerCloseDispatch:'not-dispatched-page-already-closed'}:{}),
       ...(lease.navigationNotAttempted?{state:'closed-verified',verification:verificationState,navigationDispatch:'not-attempted'}:{})});
    }catch{this.warn?.('The closure is verified. Per-creation receipt reconciliation remains available on the original connection.');}
@@ -1334,7 +1361,7 @@ export class BrowserAccess {
       ['absent-observed','page-closure-observed'].includes(prior)){
     ownedTabs.priorObservedClosures??={nativeAbsentObserved:0,providerPageClosureOnly:0};
     ownedTabs.priorObservedClosures[prior==='absent-observed'?'nativeAbsentObserved':'providerPageClosureOnly']++;
-    if(prior==='page-closure-observed')rememberNativeUnverified(record.tabId,creationId,record.providerCloseDispatch);
+    if(prior==='page-closure-observed')rememberNativeUnverified(record.tabId,creationId,record.providerCloseDispatch,record.reconciliationReference);
    }
    if(record?.connectionDocument===document&&['prepared','ownership-persistence-failed'].includes(record.state)){
     if(record.id!==creationId)throw Error('Creation receipt identity differs from its filename');
@@ -1411,9 +1438,16 @@ export class BrowserAccess {
    let targets,remaining;
    const ownedTabs={observedClosed:0,nativeAbsentObserved:0,providerPageClosureOnly:0,unresolved:0,groupStatus:'not-observed'};
    const nativeUnverifiedCreations=[];let skippedProviderCloses=0;
-   const rememberNativeUnverified=(tabId,creationId,providerCloseDispatch)=>{
+   const rememberNativeUnverified=(tabId,creationId,providerCloseDispatch,reference)=>{
+    const original=reference?.tabId===tabId&&reference.creationId===creationId&&reference.historical===true;
+    const c=original&&reference.childEvents;
+    const related=c&&Number.isInteger(c.opened)&&c.opened>0&&c.opened<=64&&Number.isInteger(c.withoutRemoval)&&
+     c.withoutRemoval>=0&&c.withoutRemoval<=c.opened&&typeof c.incomplete==='boolean';
     if(providerCloseDispatch==='not-dispatched-page-already-closed')skippedProviderCloses++;
     if(nativeUnverifiedCreations.length<128)nativeUnverifiedCreations.push({tabId,creationId,
+     ...(original&&Number.isSafeInteger(reference.pairedNativeTabId)&&reference.pairedNativeTabId>=0?
+      {pairedNativeTabId:reference.pairedNativeTabId,historical:true,authority:'none'}:{}),
+     ...(related?{childEvents:{opened:c.opened,withoutRemoval:c.withoutRemoval,incomplete:c.incomplete,ownership:'unverified'}}:{}),
      ...(providerCloseDispatch==='not-dispatched-page-already-closed'?{providerCloseDispatch}:{})});
    };
    try{
@@ -1431,7 +1465,7 @@ export class BrowserAccess {
       if(['absent-observed','page-closure-observed'].includes(closed?.verification?.state)){
        ownedTabs.observedClosed++;
        if(closed.nativeCleanupState==='absent-observed'&&!closed.nativeReconciliationRequired)ownedTabs.nativeAbsentObserved++;
-       else {ownedTabs.providerPageClosureOnly++;rememberNativeUnverified(lease.tabId,lease.creationId,closed.closureEvidence?.providerCloseDispatch);}
+       else {ownedTabs.providerPageClosureOnly++;rememberNativeUnverified(lease.tabId,lease.creationId,closed.closureEvidence?.providerCloseDispatch,closed.reconciliationReference);}
        current=await lookup();
        continue;
       }
@@ -1580,7 +1614,7 @@ function incompleteCleanupReceipt(receipt){
  return ['results','sessions','owners','result','cleanup'].some(key=>incompleteCleanupReceipt(receipt[key]));
 }
 
-Object.assign(BrowserAccess.prototype,peer074Methods,opencli073Methods,navigation072Methods,googleChrome071Methods,ownedLifecycle070Methods,fieldDownload069Methods,request069Methods,browserPopup068Methods,browserSource068Methods,valueEnvironment066Methods,browserApplication065Methods,virtualView065Methods,browserAudit064Methods,expansion062Methods,expansionWorkflow062Methods,expansionMedia062Methods,pageTools062Methods,adoption061Methods,workflow061Methods,browserPrint059Methods,browserObservation059Methods,browserCapture058Methods,pageSafety108Methods,browserMechanics058Methods,browserEventHints058Methods,domHazards057Methods,mining057Methods,focusEmulation057Methods,text056Methods,outcome056Methods,reading056Methods,reading053Methods,export053Methods,map053Methods,window051Methods,display051Methods,responsive051Methods,frameSummaryMethods,semanticMethods,batch047Methods,addon046Methods,session046Methods,exportMethods,downloadMethods,responseMethods,inspectionMethods,diagnosticsMethods,extractionMethods,observedMethods,traversalMethods,workflowMethods,subtreeMethods,pipelineMethods,networkScopeMethods,domWatchMethods,jobMethods,domDevMethods,inputDevMethods,debugDevMethods,developerMethods,mediaMethods,richAppMethods,layeredDiagnosticMethods,browserAssetMethods,mediaCollectionMethods,aiBrowserMethods,routineMethods,parityBrowserMethods,browserTestStateMethods);
+Object.assign(BrowserAccess.prototype,reconciliationMethods,peer074Methods,opencli073Methods,navigation072Methods,googleChrome071Methods,ownedLifecycle070Methods,fieldDownload069Methods,request069Methods,browserPopup068Methods,browserSource068Methods,valueEnvironment066Methods,browserApplication065Methods,virtualView065Methods,browserAudit064Methods,expansion062Methods,expansionWorkflow062Methods,expansionMedia062Methods,pageTools062Methods,adoption061Methods,workflow061Methods,browserPrint059Methods,browserObservation059Methods,browserCapture058Methods,pageSafety108Methods,browserMechanics058Methods,browserEventHints058Methods,domHazards057Methods,mining057Methods,focusEmulation057Methods,text056Methods,outcome056Methods,reading056Methods,reading053Methods,export053Methods,map053Methods,window051Methods,display051Methods,responsive051Methods,frameSummaryMethods,semanticMethods,batch047Methods,addon046Methods,session046Methods,exportMethods,downloadMethods,responseMethods,inspectionMethods,diagnosticsMethods,extractionMethods,observedMethods,traversalMethods,workflowMethods,subtreeMethods,pipelineMethods,networkScopeMethods,domWatchMethods,jobMethods,domDevMethods,inputDevMethods,debugDevMethods,developerMethods,mediaMethods,richAppMethods,layeredDiagnosticMethods,browserAssetMethods,mediaCollectionMethods,aiBrowserMethods,routineMethods,parityBrowserMethods,browserTestStateMethods);
 installDoctorMethods(BrowserAccess);
 installDiscoveryMethods(BrowserAccess);
 export {ROOT,PW};
@@ -1589,4 +1623,4 @@ installRoutes046Methods(BrowserAccess);
 
 Object.assign(BrowserAccess.prototype,audit078Methods,field079Methods,accessSurface081Methods,observation082Methods,productOfferMethods);
 
-Object.assign(BrowserAccess.prototype,readiness084Methods,temporal084Methods,progressive084Methods);
+Object.assign(BrowserAccess.prototype,scopedMethods,serviceMethods,collectionMethods,readiness084Methods,temporal084Methods,progressive084Methods);

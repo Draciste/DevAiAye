@@ -25,7 +25,7 @@ import { product } from './product.mjs';
 import { randomUUID } from 'node:crypto';
 import { copyFile, realpath } from 'node:fs/promises';
 import { at, diagnostic, fault } from './diagnostics.mjs';
-import { dependencies, hostObservation, hostTimestamp, versionRelation, versionText } from './inventory.mjs';
+import { dependencies, describeDependency, hostObservation, hostTimestamp, versionRelation, versionText } from './inventory.mjs';
 import { configuredDevtools, devtoolsHelp } from './devtools-package.mjs';
 const productTTL = day,
   dependencyTTL = 7 * day;
@@ -82,10 +82,17 @@ async function restoreObservations(section, issues, root) {
           restored.diagnostic=h.diagnostic.slice(0,200);
       }
     }
+    if(row.name==='Google Chrome and built-in DevTools'&&row.productSource==='google-chrome'&&row.channel){
+      const {browserAvailability}=await import(product.nativeInventory);
+      browserAvailability(row);
+    }
+    describeDependency(row);
     if (row.name==='chrome-devtools-mcp' && (row.binding || row.presence)) {
       // A host can replace its entry between checks. Do not retain a notice
       // for an unrelated direct copy while waiting for the background refresh.
       const current=await configuredDevtools(process.env,root);
+      delete row.privacyFlags;
+      if(current?.privacyFlags)row.privacyFlags=current.privacyFlags;
       if (current ? (current.binding!==row.binding || current.source!==row.source ||
           current.installed!==row.installed && Boolean(row.source)) :
           ['codex-config','package-directory'].includes(row.binding)) {
@@ -222,6 +229,48 @@ export async function refresh(
   await atomic(cacheFile(ctx), cache);
   return cache;
 }
+// The bootstrap recovery copy has no data tools. Always keep recovery usable.
+async function psl(ctx,refresh=false) {
+  try {
+    const {suffixStatus} = await import('../public-suffix-cache.mjs');
+    return await suffixStatus(ctx.root,{refresh});
+  } catch {
+    return {state:'unavailable',next:'Check the installed release and its public suffix generation.'};
+  }
+}
+// A host with versioned release roots can change the next launch without
+// touching a single byte under the running process. Reuse the read-only
+// selector parser, never import a host path or interpret a selection as a launch.
+async function processObservation(ctx,loadedVersion,current) {
+  const who={pid:process.pid,version:loadedVersion,node:process.versions.node,
+    libuv:process.versions.uv,disk:ctx.local,root:ctx.root};
+  let selected=current?current.active:ctx.local;
+  let selection=!current?'outside-managed-installation'
+    :!selected?'no-active-release':loadedVersion===selected?'using-selected-version':'using-other-version';
+  let basis=current?'managed launcher and this process':'local root and this process only. An external host can select another root.';
+  if(!current&&ctx.ownership==='external'&&process.env.DEVAIAYE_PREVIOUS_INSTALLATION){
+    selection='host-selection-unverified';
+    selected=null;
+    basis='A host selection was indicated but could not be verified for this release root.';
+    try{
+      const releases=process.env.DEVAIAYE_MANAGED_RELEASES_ROOT;
+      const {runtimeIdentity083}=await import('../runtime-identity083.mjs');
+      const observed=runtimeIdentity083();
+      if(releases&&path.isAbsolute(releases)&&path.relative(releases,ctx.root)===loadedVersion&&
+        path.relative(ctx.root,observed.running.sourceRoot)===''&&observed.running.version===loadedVersion&&
+        observed.selection.state==='observed'&&observed.selection.record==='ACTIVE_RELEASE.json'&&
+        validVersion(observed.selection.version)){
+        selected=observed.selection.version;
+        selection=loadedVersion===selected?'using-selected-version':'using-other-version';
+        basis='Host release selector only. Verify a fresh launch before replacing a live session.';
+      }
+    }catch{ /* Partial installations and recovery bootstrap may lack the parser. */ }
+  }
+  const restartRecommended=Boolean(loadedVersion&&(loadedVersion!==ctx.local||selected&&selected!==loadedVersion));
+  return {...who,selected,selection,basis,restartRecommended,
+    ...(restartRecommended?{next:'Preserve results, finish or reconcile the original session, then reconnect and compare the loaded version. A reinstall alone cannot refresh this process.'}:{})};
+}
+
 export async function status(ctx, cache, loadedVersion = ctx.local, insideWriter = false) {
   const { config: cfg, settingsDiagnostic } = await policy(ctx);
   cache ??= await cacheOf(ctx);
@@ -229,9 +278,6 @@ export async function status(ctx, cache, loadedVersion = ctx.local, insideWriter
     latest = release?.version;
   const order = validVersion(latest) ? compare(latest, ctx.local) : null;
   const current = ctx.managed ? await marker(ctx.managed) : null;
-  const selection = !current ? 'outside-managed-installation'
-    : !current.active ? 'no-active-release'
-    : loadedVersion === current.active ? 'using-selected-version' : 'using-other-version';
   const specified = cfg.pin ?? null;
   let identity = 'version-only';
   if (current && order === 0 && release.manifestSha256) {
@@ -256,12 +302,8 @@ export async function status(ctx, cache, loadedVersion = ctx.local, insideWriter
     product: product.name,
     installed: ctx.local,
     ownership: ctx.ownership,
-    clientObservation: {
-      pid: process.pid,
-      version: loadedVersion,
-      root: ctx.root,
-      selection
-    },
+    publicSuffix: await psl(ctx),
+    clientObservation: await processObservation(ctx,loadedVersion,current),
     mode: cfg.mode,
     configuredMode: settingsDiagnostic ? null : cfg.mode,
     settingsDiagnostic: settingsDiagnostic ?? null,
@@ -329,12 +371,34 @@ function offers(s, now=Date.now()) {
     offers.set(key,entry);
   }
   for (const row of s.dependencies ?? []) {
+    if(row.name==='Google Chrome and built-in DevTools'){
+      if(row.managerAvailability==='reported-available'&&row.host?.source==='installation-manager'&&
+         row.host?.available===true&&row.host?.present===true&&hostTimestamp(row.host.observedAt,now)!==null&&
+         now-Date.parse(row.host.observedAt)<=86400000&&row.host.installed===row.installed&&
+         row.channel&&row.channel===row.host.channel&&newerCached(row.host.latest,row.host.installed))
+        add(row,'host',row.host.installed,row.host.latest,hostTimestamp(row.host.observedAt,now));
+      continue;
+    }
     if (newerCached(row.latest,row.installed) || mediaUpdate(row))
       add(row,'direct',mediaUpdate(row)?row.installedBuild:row.installed,row.latest,
         row.upstreamObservedAt ?? s.dependenciesCheckedAt);
     const h=row.host;
     if (h?.present===true && newerCached(h.latest,h.installed) && hostTimestamp(h.observedAt,now)!==null)
       add(row,'host',h.installed,h.latest,hostTimestamp(h.observedAt,now));
+  }
+  // Keep the executable observations distinct. Only a single matching managed
+  // build is installed as a unit. A host offer or a partial pair stands alone.
+  const managedOrigin = entry => entry?.origins.length === 1 && entry.origins[0].channel === 'direct' &&
+    entry.origins[0].owner === 'release media toolchain' && mediaVersion(entry.origins[0].installed) &&
+    mediaVersion(entry.version) ? entry.origins[0] : null;
+  for (const offer of offers.values()) {
+    if (offer.name !== 'ffmpeg') continue;
+    const origin = managedOrigin(offer);
+    const probe = JSON.stringify(['ffprobe',offer.version]);
+    if (origin && managedOrigin(offers.get(probe))?.installed === origin.installed) {
+      offer.components = ['ffmpeg','ffprobe'];
+      offers.delete(probe);
+    }
   }
   const dependencies = [...offers.values()].sort((a,b) => a.name < b.name ? -1 : a.name > b.name ? 1 :
     a.version < b.version ? -1 : a.version > b.version ? 1 : 0);
@@ -370,7 +434,7 @@ export function announcement(s, rows = s.notifications?.filter(row => row.state 
   }
   if (rows.some(row => row.kind === 'product'))
     notes.push(product.name + ' ' + s.latest + ' is available (installed ' + (s.active ?? s.installed) + ').');
-  const changed = rows.filter(row => row.kind === 'dependency').map(row => row.name + ' ' + row.version +
+  const changed = rows.filter(row => row.kind === 'dependency').map(row => (row.components?.join(' + ') ?? row.name) + ' ' + row.version +
     (row.origins?.some(o=>o.channel==='host') ? ' (' + row.origins.map(o=>o.channel).join(' + ') + ')' : ''));
   if (changed.length) notes.push('Newer dependency versions: ' + changed.join(', ') + '.');
   if (!notes.length) return null;
@@ -380,6 +444,7 @@ export function announcement(s, rows = s.notifications?.filter(row => row.state 
 }
 const commands = {
   status: [],
+  psl: [],
   'recover-lock': ['observed'],
   skip: ['version', 'dependency'],
   snooze: ['version', 'dependency', 'hours'],
@@ -434,7 +499,7 @@ export async function execute(argv, root = source, managed = null) {
       default: 'notify',
       commands,
       notes:
-        'status is cached. recover-lock --observed TOKEN archives an inspected stale local lock outside managed installations. skip, snooze --hours 1..8760 and remind require --version and accept --dependency NAME for an exact cached offer. Decisions follow this installation across CLI and MCP. Use update configure --mode manual to stop all passive checks. verify [--to ABSOLUTE_MANAGED_HOME] [--expect X.Y.Z] starts a fresh local CLI and MCP without network. check/plan refresh public metadata. install --to uses a new directory. apply and rollback require a managed installation. Use apply --to ABSOLUTE_MANAGED_HOME from a trusted copy to recover an older updater.'
+        'status is cached. psl checks the official suffix data within its daily allowance. recover-lock --observed TOKEN archives an inspected stale local lock outside managed installations. skip, snooze --hours 1..8760 and remind require --version and accept --dependency NAME for an exact cached offer. Decisions follow this installation across CLI and MCP. Use update configure --mode manual to stop all passive checks. verify [--to ABSOLUTE_MANAGED_HOME] [--expect X.Y.Z] starts a fresh local CLI and MCP without network. check/plan refresh public metadata. install --to uses a new directory. apply and rollback require a managed installation. Use apply --to ABSOLUTE_MANAGED_HOME from a trusted copy to recover an older updater.'
     };
   if (cmd === 'install') return (await import('./managed.mjs')).bootstrap(opts.to, opts.version);
   if (cmd === 'verify' && (opts.to || managed)) {
@@ -453,6 +518,7 @@ export async function execute(argv, root = source, managed = null) {
     root = path.join(managed, 'releases', active);
   }
   const ctx = await context(root, managed);
+  if (cmd === 'psl') return psl(ctx,'explicit');
   if (cmd === 'verify') {
     if (ctx.managed) return (await import('./managed.mjs')).verifySelection(ctx.managed, opts.expect);
     const health = await (await import('./process.mjs')).probeEntries(ctx.root, opts.expect ?? ctx.local);
@@ -521,11 +587,15 @@ export async function execute(argv, root = source, managed = null) {
       (cfg.mode === 'manual' || process.env[product.name.toUpperCase() + '_UPDATE_MODE'] === 'manual')
     )
       return { state: 'manual' };
+    // Keep public data maintenance independent of GitHub or npm availability.
+    const suffixCheck = (cmd==='tick'||cmd==='check') && opts.only!=='product' ? psl(ctx,true) : null;
     const cache = await refresh(ctx, {
       scope: cmd === 'apply' ? 'product' : (opts.only ?? 'all'),
       force: !!opts.fresh || cmd === 'apply'
     });
+    const data = await suffixCheck;
     const s = await status(ctx, cache, ctx.local, cmd!=='tick');
+    if(data)s.publicSuffix=data;
     if(cmd==='tick'&&s.maintenanceLock)throw fault('UPDATE_LOCKED','Inspect update status before activation.');
     if (cmd === 'check') return s;
     if (cmd === 'plan') {
@@ -593,6 +663,7 @@ export async function cli(argv, root, managed) {
         (opts.only !== 'product' && result.dependenciesError))
     )
       process.exitCode = 1;
+    if (cmd === 'psl' && !['updated','confirmed','within-day'].includes(result.maintenance?.state)) process.exitCode = 1;
     if (['incompatible-contract', 'review-required'].includes(result.state) && cmd !== 'tick')
       process.exitCode = 1;
   } catch (e) {

@@ -1,3 +1,4 @@
+import {loadDirectPlaywright} from './direct-playwright.mjs';
 import {parentPort,workerData} from 'node:worker_threads';
 
 const templates={
@@ -37,7 +38,7 @@ async function verify(page, scenario) {
 const {engine,endpoint,scenario,mode}=workerData;
 let browser;
 try {
- const playwright=await import('../runtime/node_modules/playwright/index.mjs');
+ const playwright=await loadDirectPlaywright();
  browser=await playwright[engine].connect(endpoint);
  const context=await browser.newContext({serviceWorkers:'block'});
  await context.route('**/*',route=>route.abort());

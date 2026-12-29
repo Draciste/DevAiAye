@@ -360,7 +360,7 @@ test('stdio MCP shutdown closes a trace listener returned by its own artifact to
  const {Client}=require('@modelcontextprotocol/sdk/client/index.js');
  const {StdioClientTransport}=require('@modelcontextprotocol/sdk/client/stdio.js');
  const client=new Client({name:'release-087-trace',version:'1.0.0'},{capabilities:{}});
- const transport=new StdioClientTransport({command:process.execPath,args:[fileURLToPath(new URL('../bin/devaiaye-mcp.mjs',import.meta.url))]});
+ const transport=new StdioClientTransport({env:{DEVAIAYE_MCP_SDK:process.env.DEVAIAYE_MCP_SDK??'1',DEVAIAYE_UPDATE_MODE:'manual'},command:process.execPath,args:[fileURLToPath(new URL('../bin/devaiaye-mcp.mjs',import.meta.url))]});
  await client.connect(transport);t.after(()=>client.close());
  const call=await client.callTool({name:'devaiaye_artifact',arguments:{method:'openLocalTraceViewer',
   request:{path:trace,acknowledgeCost:true,ttlMs:10000}}});

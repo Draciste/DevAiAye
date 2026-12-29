@@ -80,7 +80,7 @@ test('observer uses the original sender, distinguishes replacement, move, worker
  assert.equal(manifest.host_permissions,undefined);
  let listeners={},tick=0,present=true;
  const on=key=>({addListener:f=>{listeners[key]=f;}});
- const chrome={runtime:{onMessageExternal:on('msg')},tabs:{onRemoved:on('gone'),onDetached:on('out'),onAttached:on('in'),onReplaced:on('replace'),
+ const chrome={runtime:{onMessageExternal:on('msg')},tabs:{onCreated:on('created'),onRemoved:on('gone'),onDetached:on('out'),onAttached:on('in'),onReplaced:on('replace'),
   async get(id){assert.equal(id,7);if(!present)throw Error('missing');return {id,windowId:3,incognito:false,title:'secret'};}}};
  const restart=()=>runInNewContext(source,{chrome,crypto:globalThis.crypto,performance:{now:()=>tick}});
  restart();
@@ -94,6 +94,15 @@ test('observer uses the original sender, distinguishes replacement, move, worker
  assert.equal(await msg({op:'bind'},7,{url:origin+'/other'}),null);
  const bound=await msg({op:'bind',id:666});assert.equal(bound.id,7);
  const q={...bound,op:'observe'};
+ listeners.created({openerTabId:6,id:20,incognito:false});
+ listeners.created({openerTabId:7,id:21,incognito:true});
+ assert.equal((await msg(q,8)).childEvents,undefined);
+ listeners.created({openerTabId:7,id:22,incognito:false,title:'secret'});
+ listeners.created({openerTabId:7,id:23,incognito:false});
+ listeners.gone(22);
+ assert.deepEqual({...((await msg(q,8)).childEvents)},{opened:2,withoutRemoval:1,incomplete:false});
+ listeners.replace(24,23);
+ assert.deepEqual({...((await msg(q,8)).childEvents)},{opened:2,withoutRemoval:0,incomplete:true});
  assert.equal(await msg({...q,id:99},8),null);
  assert.equal(await msg({...q,epoch:'wrong'},8),null);
  assert.equal(await msg(q),null);

@@ -158,7 +158,7 @@ test('stdio MCP keeps the same session status available while four captures are 
  const {StdioClientTransport}=req('@modelcontextprotocol/sdk/client/stdio.js');
  const stdioFixture=fileURLToPath(new URL('./fixtures/capture-capacity-mcp-fixture.mjs',import.meta.url));
  const client=new Client({name:'capture-capacity',version:'1'},{capabilities:{}});
- const transport=new StdioClientTransport({command:process.execPath,args:[stdioFixture,directory],stderr:'pipe'});
+ const transport=new StdioClientTransport({env:{DEVAIAYE_MCP_SDK:process.env.DEVAIAYE_MCP_SDK??'1',DEVAIAYE_UPDATE_MODE:'manual'},command:process.execPath,args:[stdioFixture,directory],stderr:'pipe'});
  const call=(session,action,args={})=>client.callTool({name:'devaiaye_browser',arguments:{session,action,...args}});
  const value=result=>JSON.parse(result.content[0].text);
  const capture=(session,output)=>call(session,'dev',{tabId:1,request:{method:'captureParityVisual',options:{output}}});
@@ -221,7 +221,7 @@ test('stdio MCP retains cancellation, validation, budget and latest direct captu
  await writeFile(join(directory,'fixture.png'),bytes);
  const stdioFixture=fileURLToPath(new URL('./fixtures/capture-capacity-mcp-fixture.mjs',import.meta.url));
  const client=new Client({name:'capture-evidence',version:'1'},{capabilities:{}});
- const transport=new StdioClientTransport({command:process.execPath,args:[stdioFixture,directory],stderr:'pipe'});
+ const transport=new StdioClientTransport({env:{DEVAIAYE_MCP_SDK:process.env.DEVAIAYE_MCP_SDK??'1',DEVAIAYE_UPDATE_MODE:'manual'},command:process.execPath,args:[stdioFixture,directory],stderr:'pipe'});
  const call=async(session,action,args={},options)=>{
   const response=await client.callTool({name:'devaiaye_browser',arguments:{session,action,...args}},undefined,options);
   return {...JSON.parse(response.content[0].text),isError:response.isError===true};

@@ -117,3 +117,57 @@ export async function windowsReplacementEvidence(file) {
     return { state: 'unavailable' };
   }
 }
+
+// Compare current path metadata with one open descriptor. No contents,
+// path names or file IDs leave this diagnostic. Never use a pass here to
+// authorize a read or a write. The original consumer must check its own file.
+export async function inspectFileIdentity(file, phase, io = null) {
+  const fs = io ?? await import('node:fs/promises');
+  const {constants} = await import('node:fs');
+  const observations = {number: [], bigint: []};
+  const result = {
+    state:'unverified', phase, node:process.versions.node, libuv:process.versions.uv,
+    platform:process.platform, architecture:process.arch, observations,
+    basis:'Read-only comparison of this file, path and open descriptor on this volume only'
+  };
+  const osCode = e => /^[A-Z0-9_]{2,42}$/.test(e?.code) ? e.code : 'UNKNOWN';
+  let handle;
+  try {
+    if (!(await fs.lstat(file)).isFile()) throw fault('NOT_REGULAR','Regular file required');
+    handle = await fs.open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+    for (const bigint of [false,true]) {
+      let first;
+      for(let i=0;i<3;i++){
+        const a = await fs.stat(file,{bigint}), b = await fs.lstat(file,{bigint}), c = await handle.stat({bigint});
+        if (![a,b,c].every(x=>x.isFile())) throw fault('FILE_TYPE_CHANGED','Regular file required');
+        first ??= c;
+        const same = k => a[k]===b[k] && b[k]===c[k] && c[k]===first[k];
+        observations[bigint?'bigint':'number'].push({
+          device:same('dev'), inode:same('ino'), size:same('size'),
+          zeroPathDevice:a.dev===b.dev && BigInt(a.dev)===0n && BigInt(c.dev)!==0n && c.dev===first.dev
+        });
+      }
+    }
+    const rows = [...observations.number,...observations.bigint];
+    result.state=rows.every(r=>r.device&&r.inode&&r.size)?'consistent':
+      rows.every(r=>r.zeroPathDevice&&r.inode&&r.size)?'path-device-zero':'inconsistent';
+  }catch(e){result.code=osCode(e);}
+  finally{
+    if(handle)try{await handle.close();}catch(e){
+      result.cleanupCode=osCode(e);
+      if(result.state==='consistent')result.state='unverified';
+    }
+  }
+  if(result.state!=='consistent')result.next=fileIdentityAdvice(result);
+  return result;
+}
+export function fileIdentityAdvice(info){
+  const prefix='Node '+info.node+' (libuv '+info.libuv+', '+info.platform+' '+info.architecture+') '+info.phase+': ';
+  if(info.state==='path-device-zero')
+    return prefix+'path metadata reported device 0 while the open file reported a different device. Use a current patched Node LTS in a fresh process and verify this volume again. Keep the identity check enabled.';
+  if(info.state==='inconsistent')
+    return prefix+'file identity or size changed. Check for replacement, filesystem and mount differences, then repeat the check on a stable local file.';
+  if(info.state==='consistent')
+    return prefix+'a subsequent metadata comparison agreed. The failed read is still invalid.';
+  return prefix+'identity could not be checked. Inspect this file, permissions, volume and mount type before retrying.';
+}

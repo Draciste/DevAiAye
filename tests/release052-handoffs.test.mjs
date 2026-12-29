@@ -50,7 +50,7 @@ test('guide IDs and rendered help reach actual packaged guide bytes across CLI a
  const {Client} = require('@modelcontextprotocol/sdk/client/index.js');
  const {StdioClientTransport} = require('@modelcontextprotocol/sdk/client/stdio.js');
  const client = new Client({name:'release-guide-check',version:'1.0.0'});
- const transport = new StdioClientTransport({command:process.execPath,args:[fileURLToPath(new URL('../bin/devaiaye-mcp.mjs',import.meta.url))],stderr:'pipe'});
+ const transport = new StdioClientTransport({env:{DEVAIAYE_MCP_SDK:process.env.DEVAIAYE_MCP_SDK??'1',DEVAIAYE_UPDATE_MODE:'manual'},command:process.execPath,args:[fileURLToPath(new URL('../bin/devaiaye-mcp.mjs',import.meta.url))],stderr:'pipe'});
  transport.stderr.resume();
  t.after(() => transport.close());
  await client.connect(transport);

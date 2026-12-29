@@ -3,6 +3,9 @@ updates:
   - package-ecosystem: npm
     directories:
       - /runtime
+      - /runtime/readers
+      - /runtime/mcp-v2
+      - /tools/mcp-clients
       - /tools/update
       - /tools/update/portable-node
     schedule:

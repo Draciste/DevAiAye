@@ -70,6 +70,14 @@ user's locale at applicable layers, including numbers, dates, units and timezone
 
 ## Browser, media and formats
 
+`node tools/portable-launch.mjs status` checks the optional Playwright
+cache of this runtime. Inspect `enginesStatus` for the three browser
+executables and `helpers` for the separate Chromium headless shell, recording
+FFmpeg, and Windows dependency checker. A full Chromium executable can be
+present while the headless shell for its tests is missing. Presence alone
+does not qualify a launch. A different cached revision cannot supply that
+evidence. The cache's recording binary cannot replace the media pair.
+
 An installed browser is not a usable display/profile/extension/permission grant.
 Headless, virtual display and logged-in desktop sessions have distinct evidence;
 do not silently transfer profiles/cookies or turn a browser block into a fallback.
@@ -120,6 +128,16 @@ Use `node bin/devaiaye.mjs doctor --request-file FILE` with
 connecting to Chrome. The media inspection result reports the version of the
 tool it actually invoked.
 
+[Runtime choices](RUNTIME_CHOICES.md) covers the optional local readers,
+the separate second generation of the DevAiAye MCP SDK, Playwright MCP
+as a backup and explicit media-pair qualification. The mapped platform
+archives and each executable have independent SHA-256 pins. Match the CPU,
+OS, loader, archive tool and the required codecs on each target. Before a new
+media download, setup uses the same system `tar` command as the installer to
+extract and read a small local sample (ZIP on Windows and macOS, tar.xz on
+Linux). Check staging directory permissions and ensure Linux has XZ support
+if this fails. An already verified local pair needs no archive download.
+
 ## Required Chrome diagnostics
 
 A Chrome installation has two host prerequisites for independent diagnosis.
@@ -150,7 +168,12 @@ Browser-independent commands can use the ordinary runtime setup.
 For a missing package, choose a dedicated tools directory and run
 `npm install --prefix "/absolute/path/to/ai-tools" --save-exact chrome-devtools-mcp@latest`.
 Update an existing copy through its owning installation. Connect the chosen
-server using the AI host's documented stdio configuration. An MCP handshake
+server using the AI host's documented stdio configuration. Unless you choose
+otherwise, pass `--no-usage-statistics` and `--no-performance-crux` to that
+server. These disable Google's MCP usage reporting and the extra CrUX lookup
+for performance traces. Keep the two flags across upgrades. The
+[Google server guide](https://github.com/ChromeDevTools/chrome-devtools-mcp)
+explains their scope. An MCP handshake
 and tool listing verify the server. When browser access needs qualification,
 use its normal Chrome approval flow and read a uniquely identified disposable
 tab. Keep the existing Playwright connection and any unrelated tabs intact.
@@ -171,7 +194,7 @@ outer command deadline, with no automatic retry or session-lock bypass. On-deman
 doctor configuration reports the effective numeric value. Owned navigation keeps
 its30s default and accepts explicit `timeoutMs` up to300000. `cssCascade`
 accepts `headerWatchTtlMs`1000..3600000, default900000; normal completion closes
-the header watch immediately. `openDOMWatch` keeps its30s default and accepts
+the header watch immediately. `openDOMWatch` keeps its 30s default and accepts
 explicit `ttlMs`100..3600000 with unchanged capacity/privacy/source binding.
 
 These settings permit functional tests in slow TCG environments; passing with

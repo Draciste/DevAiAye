@@ -1,3 +1,4 @@
+import {documentSurface,surfaceSummary} from './document-surface.mjs';
 import {checkReadOptions} from './read-contract.mjs';
 import {projectResourceURL} from './browser-inspection.mjs';
 import {prefixUTF16,requireCodePointText} from './utf16-slice.mjs';
@@ -108,7 +109,7 @@ export async function runSelectedFrame(client,tabId,selected,request,collect,{ve
 export const frameSummaryMethods={
  async frameSummary(tabId,options={}){
   checkReadOptions('frameSummary',frameSummarySchemas.frameSummary,options);
-  const {provider='playwright',includeReadTargets=false,maxFrames=includeReadTargets?16:200,ownerSelector}=options;
+  const {provider='playwright',includeReadTargets=false,maxFrames=includeReadTargets?16:200,ownerSelector,preview}=options;
   if(!['playwright','both'].includes(provider)||typeof includeReadTargets!=='boolean'||!natural(maxFrames,includeReadTargets?24:1000)||maxFrames===0)throw Error('Invalid frame summary options');
   if(ownerSelector!==undefined&&(provider!=='playwright'||typeof ownerSelector!=='string'||!ownerSelector.trim()||ownerSelector.length>4096))
    throw frameInputFailure('/ownerSelector','type',{},'browser.frameSummary');
@@ -141,13 +142,20 @@ export const frameSummaryMethods={
    });
    if(${includeReadTargets}){
     ${frameRegistry}
+    const preview=${Boolean(preview)};
     const pathOf=(${frameReadPath});
     await Promise.all(selected.map(async (frame,i)=>{
      try{const path=pathOf(frame);if(!path||!path.length)return;
       const url=frame.url();if(frames[i].url!==url)return;
       let timer,document;
       try{
-       document=await Promise.race([frame.evaluate(${frameDocument}),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),1800);})]);
+       const observed=await Promise.race([frame.evaluate(${preview?`()=>{
+        const surface=(${documentSurface.toString()})({limit:1400,ms:25});
+        const title=typeof document.title==='string'?document.title:'';
+        return {surface,title:title.slice(0,160).toWellFormed(),titleTruncated:title.length>160,document:String(performance.timeOrigin)};
+       }`:frameDocument}),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),1800);})]);
+       document=preview?observed?.document??null:observed;
+       if(preview&&document!==null)frames[i].previewObserved=observed;
       }finally{clearTimeout(timer);}
       if(document===null){frames[i].readTargetState='sample-budget-expired';return;}
       if(!frame.isDetached()&&frame.url()===url&&JSON.stringify(pathOf(frame))===JSON.stringify(path)){
@@ -168,7 +176,28 @@ export const frameSummaryMethods={
    return {before,after,total:all.length,frames,ownerState};`;
   const value=await runTargetRead(this,tabId,code,ownerSelector||includeReadTargets?{timeoutMs:8000}:undefined);
   if(!value?.before||!value.after||value.before.document!==value.after.document||value.before.url!==value.after.url)throw Error('Frame summary source document changed');
-  const frames=value.frames.map(({url,transportUrlTruncated,...frame})=>({...frame,
+  const previews=(raw,frame,url)=>{
+   if(!preview)return {};
+   if(!raw?.document||raw.document!==frame.readTarget?.document||raw.document!==raw.surface?.document)
+    return {preview:{state:'unavailable',reason:frame.parentIndex===null&&!ownerSelector?'unselected-or-top':'frame-unavailable-or-changed'}};
+   const sample=surfaceSummary(raw.surface);
+   if(!sample)return {preview:{state:'unavailable'}};
+   let origin=null,pathMatch=null,roleHint=null;
+   try{
+    const parsed=new URL(url);
+    if(['https:','http:'].includes(parsed.protocol)){
+     origin=parsed.origin;
+     if(preview.expectedPath)pathMatch=parsed.pathname===preview.expectedPath;
+     if(/(?:^|\/)(?:donate|donation|contribute)(?:\/|$)/i.test(parsed.pathname))roleHint='donation-route';
+    }
+   }catch{}
+   const title=raw.title;
+   if(/\b(?:donation|donate|support us|darujte|contribuez)\b/iu.test(title))roleHint='donation-title';
+   const titleMatch=preview.titleIncludes?(title.normalize('NFC').toLowerCase().includes(preview.titleIncludes.normalize('NFC').toLowerCase())?true:raw.titleTruncated?null:false):null;
+   return {preview:{...sample,title,titleTruncated:raw.titleTruncated,origin,pathMatch,titleMatch,roleHint,
+    next:'Verify the selected frame with readFrame050. A match, a large document or a single readable child cannot prove relevance.'}};
+  };
+  const frames=value.frames.map(({url,transportUrlTruncated,previewObserved,...frame})=>({...frame,...previews(previewObserved,frame,url),
    ...(transportUrlTruncated?{url:null,urlTruncated:true,urlState:'transport-limit'}:projectResourceURL(url))}));
   const out={kind:'frame-summary',provider:'playwright',identity:{...projectResourceURL(value.before.url),document:value.before.document},count:value.total,frames,truncated:value.total>frames.length,coverage:{maxFrames,returnedFrames:frames.length,scope:'Playwright page.frames() as seen in this claimed target at collection time.',limits:'Frame content, owner-element binding, permissions, sandbox, workers and universal out-of-process coverage are not established. Parent index is null for the main frame or a parent omitted by the limit. Names and URLs are bounded; URL paths may contain secrets.',requestsMade:0}};
   if(frames.some(frame=>frame.navigationState==='blank-document-observed'||frame.readTargetState==='sample-budget-expired'||frame.readTargetState==='unavailable'))
@@ -226,6 +255,6 @@ export const frameSummaryMethods={
 export const frameReadTarget={type:'object',additionalProperties:false,required:['tabId','frameRef','path','document','topDocument'],properties:{tabId:{type:'integer',minimum:0},frameRef:{type:'integer',minimum:1,maximum:Number.MAX_SAFE_INTEGER},path:{type:'array',minItems:1,maxItems:16,items:{type:'integer',minimum:0,maximum:1000}},document:{type:'string',minLength:1,maxLength:128},topDocument:{type:'string',minLength:1,maxLength:128}}};
 const frameBound=maximum=>({type:'integer',minimum:1,maximum});
 export const frameSummarySchemas={
- frameSummary:{type:'object',properties:{provider:{enum:['playwright','both']},maxFrames:frameBound(1000),includeReadTargets:{type:'boolean'},ownerSelector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'}},allOf:[{if:{properties:{includeReadTargets:{const:true}},required:['includeReadTargets']},then:{properties:{maxFrames:frameBound(24)}}},{if:{required:['ownerSelector']},then:{properties:{provider:{const:'playwright'}}}}],additionalProperties:false},
+ frameSummary:{type:'object',properties:{provider:{enum:['playwright','both']},maxFrames:frameBound(1000),preview:{type:'object',additionalProperties:false,description:'Opt-in bounded child titles and structure. Requires includeReadTargets. Compare a pathname without query or fragment.',properties:{expectedPath:{type:'string',pattern:'^/[^?#]*$',maxLength:2048},titleIncludes:{type:'string',minLength:1,maxLength:160}}},includeReadTargets:{type:'boolean'},ownerSelector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'}},allOf:[{if:{required:['preview']},then:{required:['includeReadTargets'],properties:{includeReadTargets:{const:true}}}},{if:{properties:{includeReadTargets:{const:true}},required:['includeReadTargets']},then:{properties:{maxFrames:frameBound(24)}}},{if:{required:['ownerSelector']},then:{properties:{provider:{const:'playwright'}}}}],additionalProperties:false},
  readFrame050:{type:'object',properties:{target:frameReadTarget,selector:{type:'string',minLength:1,maxLength:1024,pattern:'\\S'},viewportGeometry:{type:'boolean',description:'Measure one explicit CSS-selected panel for a screenshot in main-viewport CSS pixels.'},maxNodes:frameBound(10000),maxChars:frameBound(32000),maxItems:frameBound(200),gridStructure:{type:'boolean'},collectControls:{type:'boolean'},independentBudgets:{type:'boolean'},visibility:{enum:['dom','css-visible']},visualInventory:audit078Schemas.readPage.properties.visualInventory,visualTypes:audit078Schemas.readPage.properties.visualTypes,gridPage:audit078Schemas.readPage.properties.gridPage,widgetState:{type:'boolean'},textBlocks:audit078Schemas.readPage.properties.textBlocks,exclude:audit078Schemas.readPage.properties.exclude,relatedContext:audit078Schemas.readPage.properties.relatedContext,requireResolved:audit078Schemas.readPage.properties.requireResolved,compactWhitespace:audit078Schemas.readPage.properties.compactWhitespace},required:['target'],allOf:[{if:{properties:{viewportGeometry:{const:true}},required:['viewportGeometry']},then:{required:['selector']}}],additionalProperties:false}
 };

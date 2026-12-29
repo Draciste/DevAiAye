@@ -23,12 +23,12 @@ for the download and another for extraction. A local build can be verified
 offline against its trusted commit and file hashes before publication.
 
 ```text
-gh release download v0.5.65 --repo Draciste/DevAiAye --dir downloads --pattern "DevAiAye-v0.5.65.zip"
-gh release verify v0.5.65 --repo Draciste/DevAiAye
-gh release verify-asset v0.5.65 downloads/DevAiAye-v0.5.65.zip --repo Draciste/DevAiAye
+gh release download v0.5.66 --repo Draciste/DevAiAye --dir downloads --pattern "DevAiAye-v0.5.66.zip"
+gh release verify v0.5.66 --repo Draciste/DevAiAye
+gh release verify-asset v0.5.66 downloads/DevAiAye-v0.5.66.zip --repo Draciste/DevAiAye
 ```
 
-The same verification command accepts the attached `DevAiAye-v0.5.65.manifest.json` and `SHA256SUMS` after downloading them. GitHub's automatically generated source archives have a different verification path. For a Git installation, fetch from the trusted remote and compare the tag's resolved **commit**, including for annotated tags, before selecting it. Older releases have only the evidence actually published with them. [GitHub release verification](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/verify-release-integrity)
+The same verification command accepts `DevAiAye-v0.5.66.manifest.json`, `DevAiAye-v0.5.66.guides.zip`, `DevAiAye-v0.5.66.sbom.zip` and `SHA256SUMS` after downloading them. GitHub's automatically generated source archives have a different verification path. For a Git installation, fetch from the trusted remote and compare the tag's resolved **commit**, including for annotated tags, before selecting it. Older releases have only the evidence actually published with them. [GitHub release verification](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/verify-release-integrity)
 
 Extract the verified ZIP into an empty installation directory using the native archive tool. Run `npm run setup` in the extracted directory and check `node bin/devaiaye.mjs version`. For an existing managed installation, preserve its state root, bridge settings and session ownership. Point new clients at the qualified installation. Use the MCP catalogue's runtime identity to inspect the connected process. Leave a working previous installation available until the new invocation succeeds. For shared dependencies, keep the installation channel and package manager that own them.
 
@@ -58,6 +58,29 @@ of the generated manifest. `RELEASE-REVISION` expands to the commit ID and
 can differ across tools. Verify the actual published asset and its digest.
 The portable guide pack is also checked member by member against the source ZIP.
 
+## Component inventories
+
+A release with a `.sbom.zip` companion includes SPDX and CycloneDX
+inventories for the required runtime, local readers, second-generation MCP
+adapter, update verifier, its private Node fallback and separate test clients.
+These are **lockfile** inventories. They include possible platform siblings
+and optional components. Check actual versions and running processes with
+[the runtime guide](RUNTIME_CHOICES.md). Review component source data,
+native media, OCR model and Public Suffix List provenance separately from
+npm dependencies. The inventory includes references to external host tools
+whose versions vary with the installation.
+
+Check the companion against the signed release in the same way as other
+assets. To regenerate locally, run `python .github/scripts/components.py DIR`
+in the trusted matching checkout after `python tools/build-release.py DIR`.
+This adds a new companion and updates the checksum list. Verification compares
+names, versions, sources, digests and dependency edges with the
+packaged locks. Recheck all six roots after dependency changes. Each
+`lock-sources.json` retains the locations of each distribution. When older
+npm versions emit a duplicate identifier for nested copies, the generator
+combines only matching entries at the exact locked locations. Verification
+of published component IDs stays strict.
+
 ## Maintainer release procedure
 
 After editing a guide, run `python tools/build-guide-pack.py --write-index`.
@@ -68,17 +91,19 @@ guide index checks in the hosted test jobs. `--check` verifies the canonical UTF
 contents and section offsets on every supported OS. Release notes for an
 existing series belong in its existing document, with a unique guide marker,
 a changelog link, and matching `RELEASE.json` changes path and anchor.
-Both published ZIPs are tested directly on all three platforms. To build a dedicated
+The source and guide ZIPs are tested directly on all three platforms. To build a dedicated
 data-only pack with one independently compressed entry per indexed section,
 run `python tools/build-guide-pack.py --archive FRESH_PATH.zip`. The authoring
 tool uses Python's standard library. Installed guide reads use Node.js.
 
 1. Keep unpublished work identifiable by its commit and local changes. If a distinct local build already used a version, record it as a local build and allocate a fresh patch version for a different public payload. Keep the product manifest, package versions, lockfile root, changelog, CLI and MCP consistent. Third-party dependencies retain their upstream versions.
-2. Commit the intended source, create an annotated `vX.Y.Z` tag on that commit and push the branch and new tag together with `git push --atomic origin main refs/tags/vX.Y.Z`. A tag selects a candidate. The portability workflow builds one ZIP from the committed tree and tests those bytes on each operating system. A simultaneous branch push defers to the tag run.
-3. Identify the **Portability** run for this tag. From a trusted checkout, use `python .github/scripts/publish-release.py vX.Y.Z RUN_ID` with an authenticated maintainer GitHub CLI. It can wait for the run, retrieves the tested archive by its workflow receipt, checks the tag and repository immutability, fills a draft, compares GitHub's asset digests, publishes it and verifies each asset. The workflow token only needs read access to repository contents. An interrupted attempt can be resumed with the same tag and run. Existing conflicting assets stop publication.
+2. Commit the intended source. For platform changes, qualify the branch first, then push the annotated tag for that same commit after the branch checks pass. Otherwise create an annotated `vX.Y.Z` tag on that commit and push the branch and new tag together with `git push --atomic origin main refs/tags/vX.Y.Z`. A tag selects a candidate. The portability workflow builds one ZIP from the committed tree and tests those bytes on each operating system. A simultaneous branch push defers to the tag run.
+3. Identify the **Portability** run for this tag. From a trusted checkout, use `python .github/scripts/publish-release.py vX.Y.Z RUN_ID` with an authenticated maintainer GitHub CLI. It can wait for the run, retrieves the tested archive by its workflow receipt, checks the tag and repository immutability, fills a draft, compares GitHub's asset digests, publishes it and verifies each asset. Test workers have read-only repository access. The final provenance job can request an identity token and write build attestations. An interrupted attempt can be resumed with the same tag and run. Existing conflicting assets stop publication.
 
    Publication requires completed platform jobs and their archive and test steps
-   for Windows, macOS, Linux and the minimum Node release on Linux. A partial
+   for Windows, macOS, Linux and the minimum Node release on Linux.
+   It also requires all three native smoke jobs, the verified component
+   inventory, tested asset digests and the provenance step for that tag. A partial
    rerun can reuse earlier successful jobs within the tested bundle's lifetime.
    A skipped or failed replacement job requires a new successful result.
 4. Confirm the latest release, download its named ZIP from GitHub and qualify the local installation from those verified bytes. Record the active CLI and the identity of a newly connected MCP. An already running client may still hold the previous version. Use a new patch release for corrections to a published payload.

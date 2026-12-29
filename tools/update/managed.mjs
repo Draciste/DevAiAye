@@ -289,7 +289,8 @@ export async function activate(
       await at('carry-media-configuration', () =>
         carryMediaConfig(path.join(base, prior.active), target, wasQualified)
       );
-    await at('qualify-candidate', () => smoke(target, version, { install: !wasQualified }));
+    await at('qualify-candidate', () => smoke(target, version, { install: !wasQualified,
+      ...(prior.active?{previous:path.join(base,prior.active)}:{}) }));
     const checked = await at('recheck-candidate-inventory', () => installed(home, version));
     if (!wasQualified)
       await at('record-qualified-release', () => atomic(qualifiedFile, { version, commit: checked.commit }));
@@ -409,6 +410,8 @@ export async function bootstrap(to, requested) {
           'schedule.mjs',
           'stage.mjs',
           'verify.mjs',
+          'verifier-files.json',
+          'verifier-cache.mjs',
           'launch.mjs',
           'notice.mjs',
           'decisions.mjs',

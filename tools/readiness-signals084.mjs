@@ -4,6 +4,7 @@ import {verificationControl081} from './verification-control081.mjs';
 import {prefixUTF16} from './utf16-slice.mjs';
 import {verificationSignals107} from './verification-signals107.mjs';
 
+import {taskEvidence} from './document-surface.mjs';
 const keys=['ready','empty','error','login','challenge','loading'];
 const verificationProviders=new Set(['cloudflare-turnstile','google-recaptcha','hcaptcha','datadome']);
 const selector=s=>typeof s==='string'&&s.length<=1024&&s.trim().length>0;
@@ -26,7 +27,7 @@ export function validateReadinessOptions084(input={}){
 }
 
 // Serialize this function with the selected element and verification label readers.
-export function sampleReadiness084(p,visibleTextPredicate,verificationControl=verificationControl081,prefix=prefixUTF16,verification=verificationSignals107()){
+export function sampleReadiness084(p,visibleTextPredicate,verificationControl=verificationControl081,prefix=prefixUTF16,verification=verificationSignals107(),inspectSurface){
  const identity=()=>({url:location.href,document:String(performance.timeOrigin)}),before=identity(),start=performance.now();
  const markerKeys=['ready','empty','error','login','challenge','loading'];
  const markers=Object.fromEntries(markerKeys.map(k=>[k,p.markers[k]?{matched:false,incomplete:false,count:0}:null]));
@@ -90,8 +91,8 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
    maintenanceHeading||=maintenanceTitle(label);
    if(/^(?:choose|select)(?: your| a)? (?:country|region)(?: or region)?[.!:]?$/iu.test(label)||
       /^vyberte (?:svou |svoji )?(?:zemi|oblast)(?: nebo oblast)?[.!:]?$/iu.test(label))marketSelection=true;
-   if(/^(?:(?:suspicious|unsafe|dangerous) (?:page|website) (?:has been )?blocked(?: for your protection)?|podezřelá stránka zablokována pro vaši ochranu)[.!:]?$/iu.test(label))clientWarning=true;
-   if(/\bbitdefender(?:u)?\b/iu.test(label))clientWarningBrand=true;
+   if(!node.closest?.('article,blockquote,pre,code,q')&&/^(?:(?:suspicious|unsafe|dangerous) (?:page|website) (?:has been )?blocked(?: for your protection)?|podezřelá stránka zablokována pro vaši ochranu)[.!:]?$/iu.test(label))clientWarning=true;
+   if(!node.closest?.('article,blockquote,pre,code,q')&&/\bbitdefender(?:u)?\b/iu.test(label))clientWarningBrand=true;
    if(/^(?:sign[ -]?in|log[ -]?in|přihlášení|prihlásenie|zaloguj się|logowanie|anmelden|anmeldung|connexion|accedi)[.!:]?$/iu.test(label))loginHeading=true;
   }
   if(tag==='input'&&node.form&&verification.visible(node)){
@@ -141,6 +142,13 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
   marketSelection?{kind:'market-selection-candidate',source:'visible-country-or-region-heading'}:null;
  const visibleSignIn=loginHeading&&[...passwordForms].some(form=>identityForms.has(form));
  const base=typeof document.baseURI==='string'?document.baseURI:before.url;
+ // A secondary hint cannot invalidate a complete goal/marker sample or
+ // silently consume the remaining deadline. Skip it on a depleted budget.
+ let surface;
+ const spare=start+p.budgetMs-performance.now();
+ if(inspectSurface&&spare>8&&!node)try{
+  surface=inspectSurface({limit:Math.min(800,p.maxNodes),ms:Math.min(12,spare/2)});
+ }catch{}
  const after=identity(),readyState=document.readyState,visibilityState=document.visibilityState;
  // Layout and label reads can exhaust the sample on the last element. There is
  // no next iteration to catch that case. Use the same reading for both fields.
@@ -148,7 +156,7 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
  if(reason==='end-of-document'&&elapsedMs>=p.budgetMs)reason='budgetMs';
  const truncated=!!node||reason==='budgetMs';
  if(truncated){if(goal)goal.incomplete=true;for(const m of Object.values(markers))if(m)m.incomplete=true;}
- return {before,after,readyState,visibilityState,navigationTiming,goal,markers,refresh,hints,refreshBase:base?.length<=8192?base:null,...(visibleSignIn?{visibleSignIn:true}:{}),...(checkingLanguage?{checkingLanguage}:{}),...(interstitial?{interstitial}:{}),coverage:{visited,reason,truncated,invalidSelector,elapsedMs,frame:'selected document only',tree:'light DOM; selected text predicate may traverse open shadow roots',refreshLimit:16,refreshOmitted,hintLimit:12,hintsMayBeOmitted:truncated||hints.length>=11||verificationLabelsTruncated>0,verificationLabelsTruncated,limits:'Frame owners and declarations only. No child-document content, network events, future timers, occlusion, render completion or server state observed.'}};
+ return {before,after,readyState,visibilityState,...(surface?{surface}:{}),navigationTiming,goal,markers,refresh,hints,refreshBase:base?.length<=8192?base:null,...(visibleSignIn?{visibleSignIn:true}:{}),...(checkingLanguage?{checkingLanguage}:{}),...(interstitial?{interstitial}:{}),coverage:{visited,reason,truncated,invalidSelector,elapsedMs,frame:'selected document only',tree:'light DOM; selected text predicate may traverse open shadow roots',refreshLimit:16,refreshOmitted,hintLimit:12,hintsMayBeOmitted:truncated||hints.length>=11||verificationLabelsTruncated>0,verificationLabelsTruncated,limits:'Frame owners and declarations only. No child-document content, network events, future timers, occlusion, render completion or server state observed.'}};
 }
 
 export function parseRefresh084(item,base){
@@ -203,7 +211,9 @@ export function assessReadiness084(sample,{response=null,now=Date.now()}={}){
  const hints=sample.hints.slice();
  if(!changed&&providers.length&&/^[a-z]{2,3}$/.test(sample.checkingLanguage??'')&&!hints.some(h=>h.kind==='checking-interstitial-candidate'))
   hints.push({kind:'checking-interstitial-candidate',strength:'heuristic',source:'visible-status-and-frame-inventory',basis:{visibleStatus:true,providerFrame:true,language:sample.checkingLanguage},interaction:'unresolved'});
- return {state,goal,markers,conflicts:contradictions?['goal-or-ready-with-other-marker']:[],refresh,hints,
+ const evidence=taskEvidence(sample,{changed,goal,incomplete,markers});
+ const accessSignal=evidence.surface?.flags.find(flag=>['client-warning-candidate','insecure-form-warning','domain-sale-candidate','login-dialog','registration-form'].includes(flag));
+ return {state,goal,markers,evidence,...(accessSignal&&!interstitial?{interstitial:{kind:accessSignal,source:'visible-surface-combination',strength:'heuristic'}}:{}),conflicts:contradictions?['goal-or-ready-with-other-marker']:[],refresh,hints,
   ...(interstitial?{interstitial}:{}),
   ...(providerFrameInventory?{providerFrameInventory}:{}),
   ...(accessRoute?{accessRoute}:{}),response:responseHint,navigationTiming:sample.navigationTiming??{state:'unavailable',status:null,source:'current-document-navigation-timing',meaning:'Sensor not supplied.'},headers,coverage:sample.coverage,identity:sample.after,readyState:sample.readyState,visibilityState:sample.visibilityState,limits:['Point-in-time selected document evidence only; no generic loaded or server success conclusion.','Selectors and hints are task/local evidence; verification interaction may already be completed by user or addon.','Refresh declarations do not establish execution or earliest effective schedule. No requests or actions performed.','Missing sensors: browser navigation events, child frames, network, application model, renderer and future timers.']};

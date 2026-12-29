@@ -1368,3 +1368,31 @@ test('passive lease excludes peers and releases after abrupt exit without a stal
   await assert.rejects(withUpdateLease(dir,()=>assert.fail()),{code:'UNEXPECTED_FILE_TYPE'});
   assert.equal(await readFile(lease,'utf8'),'foreign');
 });
+
+test('one release media build offers both tools once but distinguishes other owners and different builds', async t => {
+  const {run, put} = await offerFixture(t);
+  const old = 'ffmpeg-n9.1-33-abc-win64-gpl-9.1.zip';
+  const build = 'ffmpeg-n9.1-34-abc-win64-gpl-9.1.zip';
+  const next = 'ffmpeg-n9.1-35-abc-win64-gpl-9.1.zip';
+  const row = (name,latest=build) => ({name, installedBuild:old, latest, newer:true, owner:'release media toolchain'});
+  const dependencies = s => s.notifications.filter(o=>o.kind==='dependency');
+  await put('1.2.4',[row('ffprobe'),row('ffmpeg')]);
+  const first = await run('status');
+  assert.equal(first.dependencies.length,2);
+  assert.equal(dependencies(first).length,1);
+  assert.deepEqual(dependencies(first)[0].components,['ffmpeg','ffprobe']);
+  assert.match(announcement(first),/ffmpeg \+ ffprobe/);
+  assert.equal(announcement(first).split(build).length,2);
+  await run('skip','--dependency','ffprobe','--version',build);
+  assert.equal(dependencies(await run('status'))[0].state,'skipped');
+  await put('1.2.4',[row('ffmpeg',next),row('ffprobe',next)]);
+  assert.equal(dependencies(await run('status'))[0].state,'ready');
+  await put('1.2.4',[row('ffmpeg',next),row('ffprobe')]);
+  assert.equal(dependencies(await run('status')).length,2);
+  await put('1.2.4',[row('ffmpeg',next),{...row('ffprobe',next),installedBuild:build}]);
+  assert.equal(dependencies(await run('status')).length,2);
+  await put('1.2.4',[row('ffmpeg',next),{name:'ffprobe',owner:'external',installed:'1.0.0',latest:'1.1.0'}]);
+  assert.equal(dependencies(await run('status')).length,2);
+  await put('1.2.4',['ffmpeg','ffprobe'].map(name=>({...row(name,'1700000000_9.1'),installedBuild:'1699900000_9.1'})));
+  assert.equal(dependencies(await run('status')).length,1);
+});

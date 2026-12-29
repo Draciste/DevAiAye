@@ -1,5 +1,6 @@
 import { lstat, readFile } from 'node:fs/promises';
 import path from 'node:path';
+import {readOperatorPair} from './media-integrity.mjs';
 import { fileURLToPath } from 'node:url';
 
 export const mediaRoot = fileURLToPath(new URL('../runtime/', import.meta.url));
@@ -7,7 +8,7 @@ export const mediaPlatform = `${process.platform}-${process.arch}`;
 export const mediaToolNames = ['ffmpeg', 'ffprobe'];
 export const mediaFileName = name => name + (process.platform === 'win32' ? '.exe' : '');
 
-const decemberBuild = {tag:'autobuild-2026-12-25-12-42', name:'ffmpeg-n9.1-60-g6e8d120833', series:'9.1'};
+const decemberBuild = {tag:'autobuild-2026-12-28-13-27', name:'ffmpeg-n9.1-68-g08fe207199', series:'9.1'};
 function btbn(target, extension, sha256, build = decemberBuild) {
   const folder = `${build.name}-${target}-gpl-${build.series}`;
   return {
@@ -24,14 +25,15 @@ function riedl(target, build, ffmpeg, ffprobe) {
   };
 }
 
-export const mediaBuild = {
-  'win32-x64': btbn('win64', 'zip', 'dfd6b08aa009a7d467909773db285e85d7574734591012a2e6d1356c3dabf29e'),
-  'win32-arm64': btbn('winarm64', 'zip', '302579ba574c5a6b1fe8aa88df4a981d1040b0543f4f30758c34ac5020a53453'),
-  'linux-x64': btbn('linux64', 'tar.xz', 'b75c5db7d7af78463d7cf2ef577006f4b63c537eab4ce92a0404e26e87445a41'),
-  'linux-arm64': btbn('linuxarm64', 'tar.xz', '39197f9bbf2170a367d9e244e1ec48504e211a700797fe04578b4e01b58309f5'),
+export const mediaBuilds = {
+  'win32-x64': btbn('win64', 'zip', '25ca4092cc4f22318d67807a6ee406b891ff7dc76395c8d2842e072c32a70b2c'),
+  'win32-arm64': btbn('winarm64', 'zip', 'f7744a5b103b27fe4c8719161b875d2acdf5a5b52131e23a1ce9151e5a6ce7e7'),
+  'linux-x64': btbn('linux64', 'tar.xz', '798320a67ae8148d4e77a72fffff4382fd71bc396a40f0407735ff4995157a01'),
+  'linux-arm64': btbn('linuxarm64', 'tar.xz', 'c2a107bc43acb02bc1d08a2073b5e14666b1e7eaa4687ced3c0d85ac7c66b6a7'),
   'darwin-x64': riedl('amd64', '1795212433_9.1', '35b3d82cccc2c1d644d49d15f5e57eb913a08ef68f798042c90eecec62c51f1e', '41ca7b7cba7992e33f1da3f1bf54db8ec103a4d387b1bfac3162062e8b1074ad'),
   'darwin-arm64': riedl('arm64', '1795207104_9.1', '1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1', '6ef2df5f575042923a28537ab37adf936f28bf3e7b85de23a1447ed447ec1dbd')
-}[mediaPlatform];
+};
+export const mediaBuild=mediaBuilds[mediaPlatform];
 
 export function installedMediaDirectory(runtime = mediaRoot) {
   if (!mediaBuild) return null;
@@ -39,9 +41,20 @@ export function installedMediaDirectory(runtime = mediaRoot) {
   return path.join(runtime, 'toolchains', `ffmpeg-${mediaPlatform}-${buildId}`);
 }
 
-export async function resolveMediaTool(given, name, runtime = mediaRoot) {
+export async function configuredMediaPair({deadline}={}){
+  const file=process.env.DEVAIAYE_MEDIA_PAIR;
+  if(!file||file==='managed')return null;
+  return readOperatorPair(file,{deadline});
+}
+export async function resolveMediaTool(given, name, runtime = mediaRoot, options={}) {
+  if(!mediaToolNames.includes(name))throw Error('Unknown media component');
   let file = given;
-  if (!file) {
+  if(!file && process.env.DEVAIAYE_MEDIA_PAIR && process.env.DEVAIAYE_MEDIA_PAIR!=='managed'){
+    const selected=options.pair??await configuredMediaPair(options);
+    if(!selected)throw Error('Configured media pair not observed');
+    file=selected.tools[name].target;
+  }
+  if (!file && process.env.DEVAIAYE_MEDIA_PAIR!=='managed') {
     try {
       const config = JSON.parse((await readFile(path.join(runtime, 'media-tools.local.json'), 'utf8')).replace(/^\uFEFF/, ''));
       const legacyPlatform = mediaPlatform.replace(/^win32-/, 'windows-');

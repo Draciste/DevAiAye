@@ -20,6 +20,11 @@ export function closureEvidence070(raw,{tabId,creationId,scoped=false,pairedNati
  const w=result.tabWitness;
  const paired=scoped&&w?.basis==='paired-tab-witness'&&w.historical!==true&&Number.isSafeInteger(w.nativeTabId)&&w.nativeTabId>=0&&w.nativeTabId===pairedNativeTabId&&
   verification==='page-closure-observed'&&result.closed===true;
+ const c=paired?w.childEvents:undefined;
+ const childEvents=c&&Number.isInteger(c.opened)&&c.opened>=1&&c.opened<=64&&Number.isInteger(c.withoutRemoval)&&
+  c.withoutRemoval>=0&&c.withoutRemoval<=c.opened&&typeof c.incomplete==='boolean'?
+  {opened:c.opened,withoutRemoval:c.withoutRemoval,incomplete:c.incomplete,ownership:'unverified'}:null;
+ const reviewChildren=childEvents&&(childEvents.withoutRemoval>0||childEvents.incomplete);
  const nativeTab=paired&&w.state==='removed'?'absent-observed':paired&&w.state==='present'?'present-observed':verification==='absent-observed'?'absent-observed':
   !scoped&&verification==='present'?'present-observed':'unverified';
  const providerPage=verification==='page-closure-observed'||scoped&&result.closed===true&&verification!=='present'?'closure-observed':
@@ -29,16 +34,20 @@ export function closureEvidence070(raw,{tabId,creationId,scoped=false,pairedNati
  const resolution=nativeTab==='absent-observed'?'native-tab-absent':nativeTab==='present-observed'?'native-tab-present':
   providerPage==='closure-observed'?'provider-page-closed-native-unverified':'closure-unverified';
  const skipNote=closeDispatch==='skipped'?'No close was sent because the provider Page had already disappeared. ':'';
- const next=skipNote+(paired&&w.state==='present'?'The paired native tab is still open. Inspect the original tab without replaying the close.':
+ const next=skipNote+(reviewChildren?'Check possible child tabs separately. A shared opener does not establish ownership. ':'')+(paired&&w.state==='present'?'The paired native tab is still open. Inspect the original tab without replaying the close.':
   paired&&['replaced','conflict'].includes(w.state)?'Reconcile the original and any successor independently. No authority transfers to a replacement.':closeDispatch==='skipped'?'Check the exact native tab independently, especially after a PDF handoff. Do not retry by title or URL.':
    result.next??'Verify the original native tab independently. A PDF viewer can replace the provider Page. Keep a possible successor open unless its ownership and continuity are established.');
- return {...result,resolution,cleanupSummary:{providerPage,nativeTab,closeDispatch,group:'unverified',
-  next:nativeTab==='absent-observed'?'Verify the original group separately.':next},...(paired?{nativeTabClosure:nativeTab,providerNativeTabClosure:'unverified'}:{}),providerPageClosed:providerPage==='unverified'?null:providerPage==='closure-observed',
+ const reference=Number.isSafeInteger(tabId)&&tabId>=0&&typeof creationId==='string'&&/^[a-zA-Z0-9_-]{1,96}$/.test(creationId)?
+  {tabId,creationId,...(Number.isSafeInteger(pairedNativeTabId)&&pairedNativeTabId>=0?{pairedNativeTabId}:{}),
+   historical:true,authority:'none',...(paired?{continuity:w.moved?'moved':['replaced','conflict'].includes(w.state)?w.state:'not-established'}:{}),
+   ...(childEvents?{childEvents}:{})}:undefined;
+ return {...result,resolution,...(reference?{reconciliationReference:reference}:{}),cleanupSummary:{providerPage,nativeTab,closeDispatch,group:'unverified',
+  next:nativeTab==='absent-observed'&&!reviewChildren?'Verify the original group separately.':next},...(paired?{nativeTabClosure:nativeTab,providerNativeTabClosure:'unverified'}:{}),providerPageClosed:providerPage==='unverified'?null:providerPage==='closure-observed',
   closeDispatch,closureAttribution:closeDispatch==='skipped'?'already-closed-before-dispatch':'causation-unverified',
   groupVerification:'Check the original group separately using a complete native inventory in the same profile. A closed Page does not establish group removal.',
   closedScope:scoped?'provider-page':'native-tab',nativeClosureVerified:nativeTab==='absent-observed',nativeTabState:nativeTab,groupState:'unverified',basis:paired?'paired-tab-witness':scoped?'provider-page':nativeTab==='unverified'?'unknown':'native-tab',
   reportedAtUTC:new Date().toISOString(),automaticReplay:false,
-  ...(nativeTab!=='absent-observed'?{next}:w?.helper==='unverified'?{next:'Independently verify cleanup of the observer control Page.'}:{}),nativeCleanupState:nativeTab,nativeReconciliationRequired:nativeTab!=='absent-observed'||w?.helper==='unverified',
+  ...(nativeTab!=='absent-observed'||reviewChildren?{next}:w?.helper==='unverified'?{next:'Independently verify cleanup of the observer control Page.'}:{}),nativeCleanupState:nativeTab,nativeReconciliationRequired:nativeTab!=='absent-observed'||w?.helper==='unverified'||!!reviewChildren,
   ...(providerPage!=='unverified'?{providerClosed:providerPage==='closure-observed'}:{}),
   closureEvidence:{nativeTab,providerPage,group:'unverified',
   ...(result.closeRequest==='already-closed'?{providerCloseDispatch:'not-dispatched-page-already-closed'}:{}),

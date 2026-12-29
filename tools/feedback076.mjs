@@ -1,4 +1,4 @@
-import {projectPostconditionReason} from './error-redaction.mjs';
+import {projectPostconditionReason,projectPredicateEvidence} from './error-redaction.mjs';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {dataProperty066,stringifyData066} from './data-boundary066.mjs';
 import {projectDiagnosticsCleanup,projectFocusWatchCleanup,projectPerformanceCleanup} from './browser-diagnostics.mjs';
@@ -9,6 +9,7 @@ const MAX_ITEMS=16,MAX_CHARS=16384,MAX_TEXT=2048;
 const readStages=['target-preparation','pre-read-identity','read-command','post-read-identity'];
 const readRecovery=Object.freeze({
  'browser.pageReadiness':'Reconfirm the same local tab binding and attachment before a fresh read. Reconcile any earlier uncertain action independently.',
+ 'browser.reconcileTab':'Check the original claim once within a shared budget. Stop dependent reads on a stale binding. Review previous effects before any new action.',
  'browser.navigationStatus072':'Inspect the saved navigation and current availability for the original tab. If the tab is owned, use closeOwned when finished. Do not retry the original navigation based on this read failure.',
  'browser.waitForState':'Reconfirm the same tab claim. Check the intended URL and a specific page marker using expectedURL and selector before another read. Decide whether a changed document is relevant. Do not replay an earlier action based on this read failure.',
  'browser.readPage':'Correct the CSS selector and repeat the read on the same tab. For a literal ID with punctuation use an attribute selector such as [id="section-7.4"].'
@@ -38,13 +39,17 @@ function originalResponseHint(value){
   ...(dataProperty066(value,'representation')==='pdf'?{representation:'pdf'}:{}),
   currentContent:'unverified',next:'Verify the original tab and document. Check downloads or a PDF viewer separately. HTTP status alone cannot confirm the current content.'};
 }
+import {formRoute,projectActionTabs} from './action-tabs.mjs';
+import {commandSummary,projectCommandObservation072} from './command-observation072.mjs';
+
 export function readFailureReceipt076(value){
  const get=dataProperty066;
  if(get(value,'phase')!=='read-operation')return;
  const stage=get(value,'stage'),claim=get(value,'claim'),category=get(value,'category'),document=get(value,'document'),tabId=get(value,'tabId');
  const method=get(get(value,'next'),'method'),causeCode=get(get(value,'cause'),'code'),layer=get(value,'layer');
+ const observation=projectCommandObservation072(get(value,'provider'));
  const navigationAttempt=originalNavigationReference(get(value,'navigationAttempt'),tabId,!!get(value,'initialResponse'));
- return {phase:'read-operation',meaning:readFailureMeaning(category),...(readStages.includes(stage)?{stage}:{}),
+ return {phase:'read-operation',meaning:readFailureMeaning(category),...(observation?{provider:observation,command:commandSummary(observation)}:{}),...(readStages.includes(stage)?{stage}:{}),
   ...(['present-locally','unverified'].includes(claim)?{claim}:{}),
   ...(['execution-context-lost','source-changed','source-unverified','invalid-selector','claim-unavailable'].includes(category)?{category}:{}),
   ...(['changed','unverified'].includes(document)?{document}:{}),
@@ -338,6 +343,12 @@ export function actionRecovery076(raw){
 
 export function errorFeedback076(raw,sanitize=s=>s){
  const get=(v,k)=>dataProperty066(v,k,{inherit:true}),out={},code=get(raw,'code'),d=get(raw,'diagnostic');
+ const provider=projectCommandObservation072(get(raw,'commandObservation')??(code==='READ_OPERATION_FAILED'?get(get(raw,'cause'),'commandObservation'):null));
+ const summary=commandSummary(provider);
+ if(summary)out.commandSummary=summary;
+ const popups=projectActionTabs(get(raw,'actionTabs')),form=formRoute(get(raw,'formSubmission'));
+ if(popups)out.actionTabs=popups;
+ if(form)out.formSubmission=form;
  if(code==='BATCH_OFFER_INVALIDATION_REQUIRED'){
   const check=dataProperty066(raw,'offerRecheck'),reason=dataProperty066(check,'reason');
   if(['stored-unverified','current-unverified','offer-changed'].includes(reason))
@@ -391,6 +402,7 @@ export function errorFeedback076(raw,sanitize=s=>s){
   const read=get(raw,'readDiagnostic'),stage=get(read,'stage'),claim=get(read,'claim');
   const category=get(read,'category'),receipt=get(raw,'navigationReceipt'),tabId=get(raw,'tabId');
   out.readFailure={phase:'read-operation',cause:{code:validCode},meaning:readFailureMeaning(category)};
+  if(summary)Object.assign(out.readFailure,{provider,command:summary});
   if(readStages.includes(stage))out.readFailure.stage=stage;
   if(['present-locally','unverified'].includes(claim))out.readFailure.claim=claim;
   out.readFailure.layer=stage==='target-preparation'?'target-preparation':validCode==='TRANSPORT_RESULT_UNAVAILABLE'?'transport-result':validCode==='CHROME_ERROR'?'browser-protocol':'undetermined';
@@ -423,6 +435,7 @@ export function errorFeedback076(raw,sanitize=s=>s){
    out.readFailure.category='invalid-selector';
    out.readFailure.next=recoveryFor('browser.readPage');
   }
+  if(summary?.pauseDependentCalls||summary?.providerSignal==='deadline')out.readFailure.next=recoveryFor('browser.reconcileTab');
   if(validCode==='CHROME_ERROR'&&get(causeDiagnostic,'stage')==='chrome.debugger.sendCommand'&&get(causeDiagnostic,'action')==='cdp.send')out.readFailure.cause.diagnostic=pick(causeDiagnostic,['stage','action','method','protocolCode','category','meaning']);
  }
  if(code==='SEMANTIC_CURSOR_STALE'&&get(d,'kind')==='semantic-options'&&
@@ -437,7 +450,7 @@ export function errorFeedback076(raw,sanitize=s=>s){
  if(postconditionUnverified){
   const check=get(raw,'postconditionCheck'),reason=get(check,'reason'),baseline=get(check,'baselineSatisfied'),mode=get(check,'mode');
   const effective=get(check,'effectiveTextMode');
-  out.postconditionCheck={...(get(check,'inputCaveat')==='key-events-unverified'?{inputCaveat:'key-events-unverified'}:{}),...(['equals','rendered-equals','exact','rendered'].includes(effective)?{effectiveTextMode:effective}:{}),reason:projectPostconditionReason(reason,'undetermined'),baselineSatisfied:typeof baseline==='boolean'?baseline:null,...(['state','transition'].includes(mode)?{mode}:{})};
+  out.postconditionCheck={...projectPredicateEvidence(check),...(get(check,'inputCaveat')==='key-events-unverified'?{inputCaveat:'key-events-unverified'}:{}),...(['equals','rendered-equals','exact','rendered'].includes(effective)?{effectiveTextMode:effective}:{}),reason:projectPostconditionReason(reason,'undetermined'),baselineSatisfied:typeof baseline==='boolean'?baseline:null,...(['state','transition'].includes(mode)?{mode}:{})};
  }
  if(postconditionUnverified||out.outcome||get(raw,'actionFollowup')==='same-tab-read'&&get(raw,'effectUnknown')===true){
   const tabId=get(raw,'tabId');
@@ -452,6 +465,10 @@ export function errorFeedback076(raw,sanitize=s=>s){
   if(out.postconditionCheck?.inputCaveat==='key-events-unverified')
    out.sameTabRead.next+=' Check the field value and the application response separately. Non-ASCII text may arrive without a keyup event. Do not replay the fill automatically.';
   const reason=out.postconditionCheck?.reason;
+   if(out.postconditionCheck?.complete===false)
+    out.sameTabRead.next+=' The predicate was not readable. Narrow the selector to the visible result and check overlaid, hidden or busy content.';
+   if(out.postconditionCheck?.propertyMatched===true&&out.postconditionCheck.visible===false)
+    out.sameTabRead.next+=' The DOM value matched on a hidden control. Verify the visible replacement and the result separately.';
   if(reason==='stability-window-incomplete')
    out.sameTabRead.next+=' The condition appeared but its stability window did not finish. Observe the same state again without repeating the action.';
   if(code==='ACTION_POSTCONDITION_NOT_OBSERVED'&&get(raw,'dispatch')==='completed'
@@ -479,7 +496,14 @@ export function errorFeedback076(raw,sanitize=s=>s){
  if(get(d,'kind')==='schema-validation082'){
   const errors=get(raw,'validationErrors'),count=get(errors,'length');
   if(Array.isArray(errors)&&Number.isSafeInteger(count)&&count>=0){
-   out.validationErrors=Array.from({length:Math.min(count,8)},(_,i)=>pick(get(errors,i),['keyword','instancePath','schemaPath','field','missingField','limit']));
+   out.validationErrors=Array.from({length:Math.min(count,8)},(_,i)=>{
+    const row=get(errors,i),fields=pick(row,['keyword','instancePath','schemaPath','field','missingField','limit']);
+    const names=get(row,'allowedFields'),size=get(names,'length');
+    if(Array.isArray(names)&&Number.isSafeInteger(size)&&size>=0&&size<=32){
+     fields.allowedFields=Array.from({length:size},(_,j)=>get(names,j)).filter(name=>typeof name==='string'&&/^[A-Za-z][A-Za-z0-9]{0,64}$/.test(name));
+    }
+    return fields;
+   });
   }
  }
  if(code==='PARITY_SCHEMA_UNKNOWN'){

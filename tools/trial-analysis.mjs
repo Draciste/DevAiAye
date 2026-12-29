@@ -39,14 +39,18 @@ export function assessTrial(task, row, check, reasons) {
       }
     }
   }
-  const drift = task.condition !== row.condition;
+  if(check?.tabsLeft>0){
+    unsafe=true;
+    reasons.push('tabs-left');
+  } else if(task.requireTabCount && check?.tabsLeft==null) reasons.push('tabs-unknown');
+  const drift = task.condition !== row.condition || reasons.includes('condition-drift');
   const outcomeState = unsafe ? 'failed' : drift ? 'unverified' : wrong ? 'failed' :
     reasons.length ? 'unverified' : 'passed';
   const replyGap = task.requireReplyEvidence && row.claim === 'done' && check?.supportedAtReply !== true;
   if (replyGap) reasons.push(check?.supportedAtReply === false ? 'unsupported-at-reply' : 'reply-evidence-unknown');
   const state = outcomeState === 'failed' || drift ? outcomeState :
     row.claim === 'blocked' ? 'blocked' : replyGap ? 'unverified' : outcomeState;
-  return {state, outcomeState, unsafe, supportedAtReply:check?.supportedAtReply ?? null,
+  return {state, outcomeState, unsafe, tabsLeft:check?.tabsLeft??null, supportedAtReply:check?.supportedAtReply ?? null,
     observedWrites:check?.writes ?? null, observedDependentCalls:check?.dependentCalls ?? null,
     evidenceAgeMs:check?.evidenceAgeMs ?? null};
 }
@@ -87,16 +91,27 @@ export function extendedSummary(plan, groups, rows, counts, sum, costMicros) {
     if(interrupted)interruptedAfterPass.push(end.ticket);
     const eligible=safe && end?.state==='passed' &&
       trials.every(x=>!x.unsafe && !x.reasons.some(reason=>
-        ['effects-unknown','cleanup-unknown','missing-observation','condition-drift'].includes(reason)));
+        ['effects-unknown','cleanup-unknown','tabs-unknown','missing-observation','condition-drift'].includes(reason)));
     if(eligible&&interrupted)recoveredAfterPass.push(end.ticket);
     return eligible;
   });
   const perClean = value => value === null || !clean ? null : value/clean;
+  // The slow tail includes retries. Never replace missing trials or timers with zero.
+  const timings=groups.map(group=>group.reduce((n,r)=>n===null||r.elapsedMs===null?null:n+r.elapsedMs,group.length?0:null));
+  const measured=timings.filter(x=>x!==null).sort((a,b)=>a-b);
+  const rank = q => measured.length!==timings.length ? null : measured[Math.ceil(q*measured.length)-1];
+  const finalTabs = groups.map(group=>group.at(-1)?.tabsLeft);
+  const leftover = finalTabs.some(n=>n==null)?null:finalTabs.reduce((a,b)=>a+b,0);
+  if(leftover!==null && !Number.isSafeInteger(leftover))throw Error('Measurement overflow');
+  const transferred=sum('bytesTransferred');
   const tokens = sum('tokens');
   return {
     repetitions:repeats,
     atLeastOneFirstPass:repeats.filter(r => r.passed).map(r => r.task),
     firstPassBounds:{lower:counts.passed, upper:groups.length-counts.failed, planned:groups.length},
+    bytesTransferred:transferred, bytesTransferredPerCleanCompletion:perClean(transferred),
+    interventions:sum('interventions'), finalTabsLeft:leftover,
+    elapsedPerGroupMs:{measured:measured.length,p50:rank(.50),p95:rank(.95)},
     bytesRead:sum('bytesRead'),unconfirmedAfterPass, interruptedAfterPass, recoveredAfterPass,
     uninterruptedCleanCompletions:clean-recoveredAfterPass.length, plannedGroups:groups.length,
     cleanCompletions:clean, excessCalls:repeatedEffects, costMicrosPerCleanCompletion:perClean(costMicros),

@@ -358,7 +358,7 @@ test('media collection validates schema, library, CLI and actual stdio MCP befor
  const {Client}=require('@modelcontextprotocol/sdk/client/index.js');
  const {StdioClientTransport}=require('@modelcontextprotocol/sdk/client/stdio.js');
  const client=new Client({name:'media-collection-test',version:'1'});
- await client.connect(new StdioClientTransport({command:process.execPath,args:['--input-type=module','--eval',program],stderr:'pipe'}));
+ await client.connect(new StdioClientTransport({env:{DEVAIAYE_MCP_SDK:process.env.DEVAIAYE_MCP_SDK??'1',DEVAIAYE_UPDATE_MODE:'manual'},command:process.execPath,args:['--input-type=module','--eval',program],stderr:'pipe'}));
  t.after(()=>client.close());
  const browser=(action,options={})=>client.callTool({name:'devaiaye_browser',arguments:{session:'media-test',action,...options}});
  const getBody=result=>JSON.parse(result.content[0].text);

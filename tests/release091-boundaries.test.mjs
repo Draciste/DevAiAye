@@ -24,6 +24,11 @@ const require=createRequire(new URL('../runtime/package.json',import.meta.url));
 const exec=promisify(execFile);
 const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
 const bin=name=>fileURLToPath(new URL('../bin/'+name+'.mjs',import.meta.url));
+function isolated(root){
+ const env={...process.env,DEVAIAYE_STATE_DIR:path.join(root,'state-091'),PWTEST_DAEMON_SESSION_DIR:path.join(root,'daemon-091')};
+ for(const key of ['DEVAIAYE_PREVIOUS_INSTALLATION','DEVAIAYE_MANAGED_ROOT'])delete env[key];
+ return env;
+}
 async function temp(t){
  const dir=await mkdtemp(path.join(tmpdir(),'devaiaye-091-'));
  t.after(()=>rm(dir,{recursive:true,force:true}));
@@ -35,7 +40,7 @@ test('HTML preview preserves duplicate identity, stored bytes, CLI and stdio MCP
  const {Client}=require('@modelcontextprotocol/sdk/client/index.js');
  const {StdioClientTransport}=require('@modelcontextprotocol/sdk/client/stdio.js');
  const client=new Client({name:'html-preview-test',version:'1.0.0'});
- const transport=new StdioClientTransport({command:process.execPath,args:[bin('devaiaye-mcp')]});
+ const transport=new StdioClientTransport({env:{DEVAIAYE_MCP_SDK:process.env.DEVAIAYE_MCP_SDK??'1',DEVAIAYE_UPDATE_MODE:'manual'},command:process.execPath,args:[bin('devaiaye-mcp')]});
  t.after(()=>client.close());
  await client.connect(transport);
  for(const n of [126,127,128]){
@@ -60,6 +65,18 @@ test('HTML preview preserves duplicate identity, stored bytes, CLI and stdio MCP
  }
 });
 
+test('distinct test states stay independent but real cross-root and provider-registry collisions are refused',async t=>{
+ const first=await temp(t),second=await temp(t);
+ const session='fixture091',env=isolated(first);
+ const attach=(root,env)=>new BrowserAccess(session,{root,env}).ensureSessionOrigin();
+ await attach(first,env);
+ await attach(first,env);
+ await assert.rejects(attach(second,env),{code:'LEGACY_SESSION_REQUIRES_RECONCILIATION'});
+ await assert.rejects(attach(first,{...env,PWTEST_DAEMON_SESSION_DIR:path.join(first,'changed')}),{code:'LEGACY_SESSION_REQUIRES_RECONCILIATION'});
+ await attach(second,isolated(second));
+ await attach(first,env);
+});
+
 test('transport distinguishes failed preparation and OS start from uncertainty after actual start',async t=>{
  const root=await temp(t),cli=path.join(root,'runtime','node_modules','@playwright','cli');
  await mkdir(cli,{recursive:true});
@@ -76,7 +93,7 @@ test('transport distinguishes failed preparation and OS start from uncertainty a
   for(const key of envKeys)process.env[key]=blocked;
   for(const size of [16,9000]){
    const args=['run-code','x'.repeat(size)];
-   for(const call of [()=>nativeCommand('fixture091',args,{root}),()=>new BrowserAccess('fixture091',{root}).call(args)]){
+   for(const call of [()=>nativeCommand('fixture091',args,{root}),()=>new BrowserAccess('fixture091',{root,env:isolated(root)}).call(args)]){
     await assert.rejects(call(),error=>{
      assert.equal(error.code,'TRANSPORT_PREPARATION_FAILED');assert.equal(error.dispatch,'not-attempted');assert.equal(error.effectUnknown,false);
      assert.equal(mcpErrorResult(error).diagnostic.reason,'temporary-directory');
@@ -119,7 +136,7 @@ test('native dialog CLI preserves a bounded reply without claiming that the moda
 });
 
 test('an owned tab survives verified non-dispatch of its navigation',async t=>{
- const root=await temp(t),client=new BrowserAccess('open-fixture091',{root});
+ const root=await temp(t),client=new BrowserAccess('open-fixture091',{root,env:isolated(root)});
  let creations=0,navigation=0;
  client.info=async()=>({connectionDocument:'fixture-document'});
  client.bridgeCall=async action=>{

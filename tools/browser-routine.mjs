@@ -10,6 +10,7 @@ import {projectCommandObservation072} from './command-observation072.mjs';
 import {scopedControlCapability100} from './scoped-control-capability100.mjs';
 import {dataProperty066} from './data-boundary066.mjs';
 import {randomUUID} from 'node:crypto';
+import {formRoute} from './action-tabs.mjs';
 import {rememberScopedPopups092} from './extension-page-provider092.mjs';
 import {observationSelectionSchemas} from './observation082.mjs';
 import {createRequire} from 'node:module';
@@ -230,6 +231,7 @@ export const routineMethods={
     const item=measured.count===1?measured.candidates?.[0]:null;
     const doc=item?.interactionHints?.document;
     diagnostic={...diagnostic,state:'observed',matches:measured.count,
+     ...(formRoute(item?.context)?{formSubmission:formRoute(item.context)}:{}),
      ...(item?{visible:item.visible??null,inViewport:item.inViewport??null}:{}),
      ...(doc?{visibility:doc.visibility,hasFocus:doc.hasFocus}:{}),
      ...(item?.hitTest?.state?{hitState:item.hitTest.state}:{})};

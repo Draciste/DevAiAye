@@ -1,12 +1,16 @@
-import {open,stat} from 'node:fs/promises';
+import {inspectDirectPlaywright} from './direct-playwright.mjs';
+import {configuredDevtools} from './update/devtools-package.mjs';
+import {open,stat,lstat,realpath} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import path from 'node:path';
 import {performance} from 'node:perf_hooks';
-import {loadPublicSuffix} from './public-suffix.mjs';
+import {activeSuffix} from './public-suffix-cache.mjs';
+import {inspectSuffixAge} from './public-suffix.mjs';
 import {inspectRuntimeEnvironment} from './runtime-environment.mjs';
 import {hasConnectionToken077,connectionTokenState077} from './connection077.mjs';
-import {mediaToolNames,resolveMediaTool} from './media-toolchain.mjs';
+import {mediaToolNames,resolveMediaTool,configuredMediaPair,installedMediaDirectory} from './media-toolchain.mjs';
 import {loadSharp} from './sharp-runtime.mjs';
+import {inspectFileIdentity} from './update/diagnostics.mjs';
 import {inspectRegistryCompatibility} from './attach-collision.mjs';
 import {readBoundedJSON} from './bounded-json.mjs';
 
@@ -86,17 +90,51 @@ export const doctorMethods={
   if(options.timings)phases.localManifestsMs=Math.min(3600000,Math.round((performance.now()-phaseStart)*100)/100);
   const checks={};
   const [nodeMajor,nodeMinor]=process.versions.node.split('.').map(Number);checks.node=result(nodeMajor>22||nodeMajor===22&&nodeMinor>=19?'ok':'unsupported',{version:process.versions.node,minimumMajor:22,minimumVersion:'22.19.0',platform:process.platform,architecture:process.arch});
+  const identity=await inspectFileIdentity(path.join(root,'RELEASE.json'),'doctor-release');
+  checks.fileIdentity=result(identity.state,identity);
   const releaseVersion=version(release?.version);
   checks.release=result(release?.name==='DevAiAye'&&releaseVersion?'available':'unavailable',{version:releaseVersion,basis:'local RELEASE.json'});
-  for(const [key,name,installed] of [['cli','@playwright/cli',cli],['mcp','@playwright/mcp',mcp]]){
-   const pin=version(config?.dependencies?.[name]),locked=version(lock.value?.packages?.[`node_modules/${name}`]?.version),actual=version(installed?.version);
+  const runtime=path.join(root,'runtime');
+  const components=[
+   ['cli','@playwright/cli',cli,'playwright-cli.js','Microsoft Playwright CLI for the profile bridge'],
+   ['mcp','@playwright/mcp',mcp,'cli.js','Microsoft Playwright MCP, independent backup server'],
+   ['playwright','playwright',null,'index.mjs','Microsoft Playwright for isolated engines'],
+   ['devaiayeMcp','@modelcontextprotocol/sdk',null,'dist/cjs/server/index.js','DevAiAye stdio server, default SDK']
+  ];
+  const direct=async(key,name,current,file,role)=>{
+   const dir=path.join(runtime,'node_modules',name);
+   const pin=version(config?.dependencies?.[name]),locked=version(lock.value?.packages?.[`node_modules/${name}`]?.version);
+   const item=current?{value:current}:await manifestResult(path.join(dir,'package.json'));
+   const installed=item.value,actual=version(installed?.version);
    const present=installed?.name===name&&actual!==null;
-   const state=!pin||!locked?'unavailable':!present?'missing':pin===locked&&locked===actual?'matched':'mismatch';
-   checks[key]=result(state,{pin,locked,installed:present?actual:null,lockRead:{reason:lock.reason??(!locked?'missing-package-or-version':null),limitBytes:lock.limitBytes},basis:'local package manifests; not a file integrity or runtime check'});
+   const activeFile=path.join(dir,file);
+   let entryState='unverified';
+   try{
+    const canonical=path.join(await realpath(runtime),'node_modules',name);
+    const local=async f=>(await lstat(f)).isFile()&&path.relative(path.join(canonical,path.relative(dir,f)),await realpath(f))==='';
+    entryState=await local(path.join(dir,'package.json'))&&await local(activeFile)?'present':'displaced';
+   }catch(e){if(e.code==='ENOENT')entryState='missing';}
+   const state=item.reason==='missing'?'missing':!pin||!locked?'unavailable':
+    !present||entryState!=='present'?'invalid':pin===locked&&locked===actual?'matched':'mismatch';
+   checks[key]=result(state,{name,role,pin,locked,installed:present?actual:null,entry:entryState,
+    manifest:item.reason??(present?'read':'identity-invalid'),running:'not-checked',
+    lockRead:{reason:lock.reason??(!locked?'missing-package-or-version':null),limitBytes:lock.limitBytes},
+    basis:'local package manifests and direct entry presence only. No file integrity or runtime check.'});
+  };
+  await Promise.all(components.map(c=>direct(...c)));
+  try{
+   const pw=await inspectDirectPlaywright(runtime);
+   checks.playwright.evidence.core=pw.core;
+   checks.playwright.evidence.resolution='local';
+  }catch{
+   checks.playwright.evidence.resolution='unverified';
+   if(checks.playwright.state==='matched')checks.playwright.state='invalid';
   }
+  const sdk=(this.env??process.env).DEVAIAYE_MCP_SDK??'1';
+  checks.devaiayeMcp.evidence.requestedGeneration=/^[12]$/.test(sdk)?Number(sdk):'invalid';
+  checks.devaiayeMcp.evidence.verify='Call devaiaye_update_status on the actual server and inspect serverRuntime.';
   checks.attachRegistry=await inspectRegistryCompatibility(root);
   checks.cliEntry=result(entry?'available':'unavailable',{basis:'local CLI entry file presence'});
-  const runtime=path.join(root,'runtime');
   const axeLocation='node_modules/axe-core';
   const axePin=version(config?.dependencies?.['axe-core']);
   const axeLock=version(lock.value?.packages?.[axeLocation]?.version);
@@ -128,6 +166,23 @@ export const doctorMethods={
    checks.environment=result('available',{platform:process.platform,architecture:process.arch,locale,cwdRelation,stateMode:mode,transportGraceMs:Number.isSafeInteger(this.transportGraceMs)&&this.transportGraceMs>=0&&this.transportGraceMs<=60000?this.transportGraceMs:null,extensionTokenPresent:hasConnectionToken077(this.env),sessionConfigured:typeof this.session==='string'&&this.session.length>0,leaseCount:this.leases instanceof Map?this.leases.size:null,basis:'local process and client state; no secret values or paths'});
   }
   if(options.versions){
+   const devtools=await configuredDevtools(this.env??process.env,root).catch(()=>null);
+   checks.chromeDevtoolsMcp=result(devtools?.installed?'configured':'unverified',{
+    name:'Google Chrome DevTools MCP',binding:devtools?.binding??'unresolved',installed:version(devtools?.installed),
+    role:'Chrome diagnostic backup. Built-in DevTools follow the browser. The separate MCP needs host configuration and browser consent.',
+    running:'not-checked',privacyFlags:devtools?.privacyFlags??null,
+    basis:'selected configuration only. Two opt-out flags checked for direct Codex entries. No command, arguments or running policy returned'});
+   const preview=await Promise.all(['server','core'].map(async name=>{
+    const pkg=await manifest(path.join(runtime,'mcp-v2','node_modules','@modelcontextprotocol',name,'package.json'));
+    return [name,pkg?.name==='@modelcontextprotocol/'+name?version(pkg.version):null];
+   }));
+   checks.mcpPreview=result(preview.every(([,v])=>v?.startsWith('2.'))?'present':'unverified',{
+    ...Object.fromEntries(preview),optional:true,basis:'isolated generation 2 manifests only. Running protocol must be observed at the client.'});
+   const witness=await manifest(path.join(root,'tools/tab-witness/manifest.json'));
+   checks.tabWitness=result(witness?.name==='DevAiAye Tab Witness'&&version(witness.version)?'packaged':'unavailable',{
+    optional:true,version:version(witness?.version),running:'not-checked',basis:'Packaged extension only. Verify a fresh, paired observation separately.'});
+   checks.playwrightExtension=result('not_checked',{basis:'A local admission token does not demonstrate a connected extension.'});
+   checks.contentFilter=result('unknown',{basis:'Record the active profile and filter for each observation. Compare with a clean disposable profile if a filter could change the result.'});
    const lighthouse=await manifest(path.join(runtime,'node_modules','lighthouse','package.json'));
    const lighthousePin=version(config?.dependencies?.lighthouse),lighthouseInstalled=version(lighthouse?.version);
    checks.lighthouse=result(!lighthouseInstalled?'missing':lighthousePin===lighthouseInstalled?'matched':'mismatch',{
@@ -143,11 +198,21 @@ export const doctorMethods={
    }catch{}
    checks.axeCore.evidence.lighthouse={state:lighthouseAxe?.installed?'available':'unavailable',...lighthouseAxe,
     basis:'Lighthouse package resolution and installed manifest'};
-   const present=await Promise.all(mediaToolNames.map(name=>resolveMediaTool(undefined,name,runtime).then(()=>true,()=>false)));
+   let pair,selection,locationsMedia=[];
+   try{
+    pair=await configuredMediaPair();
+    locationsMedia=await Promise.all(mediaToolNames.map(name=>resolveMediaTool(undefined,name,runtime,{pair}).catch(()=>null)));
+    selection=pair?{state:'qualified-local-pair',owner:pair.owner,build:pair.build,checkedAt:pair.checkedAt,
+      basis:'receipt, both file hashes and architecture. Rerun qualification if shared libraries changed.'}:
+     {state:'files-only',source:locationsMedia.map(file=>!file?'missing':path.dirname(file)===installedMediaDirectory(runtime)?'managed':'external')};
+   }catch{
+    selection={state:'invalid-local-pair',next:'Requalify the selected pair or set DEVAIAYE_MEDIA_PAIR=managed.'};
+   }
+   const present=mediaToolNames.map((_,i)=>Boolean(locationsMedia[i]));
    checks.mediaTools=result(present.every(Boolean)?'available':'incomplete',{
-    ...Object.fromEntries(mediaToolNames.map((name,index)=>[name,present[index]])),basis:'configured or managed executable file presence; execution not checked'
+    ...Object.fromEntries(mediaToolNames.map((name,index)=>[name,present[index]])),selection,basis:'configured or managed executable file presence; execution not checked'
    });
-   const locations={direct:'node_modules/playwright-core',cli:'node_modules/@playwright/cli/node_modules/playwright-core',mcp:'node_modules/@playwright/mcp/node_modules/playwright-core'};
+   const locations={playwright:'node_modules/playwright/node_modules/playwright-core',direct:'node_modules/playwright-core',cli:'node_modules/@playwright/cli/node_modules/playwright-core',mcp:'node_modules/@playwright/mcp/node_modules/playwright-core'};
    const cores=Object.fromEntries(await Promise.all(Object.entries(locations).map(async([key,location])=>{
     const pkg=await manifest(path.join(root,'runtime',location,'package.json'));
     return [key,{location,installed:pkg?.name==='playwright-core'?version(pkg.version):null,locked:version(lock.value?.packages?.[location]?.version)}];
@@ -161,9 +226,8 @@ export const doctorMethods={
   if(options.assets){
    const t=options.timings?performance.now():0;
    try{
-    const {source}=await loadPublicSuffix(root),ageMs=Date.now()-Date.parse(source.downloadedAt);
-    const freshness=ageMs<0?'future':ageMs>assetMaxAgeDays*86400000?'stale':'within-advisory-age';
-    checks.assets=result('available',{asset:'public-suffix-list',freshness,ageDays:ageMs<0?null:Math.round(ageMs/86400000*100)/100,maximumAgeDays:assetMaxAgeDays,downloadedAt:source.downloadedAt,version:source.version,commit:source.commit,ruleCount:source.ruleCount,basis:'validated local PSL and source metadata; age is advisory, not live freshness or authenticity'});
+    const {source,storage,maintenance}=await activeSuffix(root);
+    checks.assets=result('available',{asset:'public-suffix-list',storage,maintenance,...inspectSuffixAge(source,assetMaxAgeDays),sha256:source.sha256,downloadedAt:source.downloadedAt,version:source.version,commit:source.commit,ruleCount:source.ruleCount,basis:'validated local PSL and source metadata; age is advisory, not live freshness or authenticity'});
    }catch(e){checks.assets=result(e?.message==='PSL source hash mismatch'?'integrity-mismatch':'unavailable',{asset:'public-suffix-list',reason:e?.message==='PSL source hash mismatch'?'local data and metadata hash differ':e?.code==='ENOENT'?'local asset or metadata missing':'local asset or metadata unreadable or invalid',basis:'local validation only; cause undetermined'});}
    if(options.timings)phases.assetsMs=Math.min(3600000,Math.round((performance.now()-t)*100)/100);
   }
@@ -188,6 +252,8 @@ export const doctorMethods={
     info=scoped?await this.pageProviderCall092('info',scoped,{}, {timeoutMs}):await this.run(`async page=>{const pages=page.context().pages().filter(p=>p.url().startsWith('chrome-extension://mmlmfjhmonkocbjadbfplnigmagldckm/connect.html'));if(pages.length!==1)throw new Error('Connection page unavailable or ambiguous');return pages[0].evaluate(async()=>{const self=await chrome.tabs.getCurrent();const status=await chrome.runtime.sendMessage({type:'getConnectionStatus'});const own=status.connections.filter(c=>c.connectedTabIds.includes(self.id));if(own.length!==1)throw new Error('Connection unavailable or ambiguous');const contexts=await chrome.runtime.getContexts({contextTypes:['TAB'],tabIds:[self.id]});const doc=contexts.find(c=>c.documentId)?.documentId;if(!doc)throw new Error('Connection identity unavailable');const settings=${options.configuration?`await (${extensionSettingsRuntime.toString()})()`:'null'};return {connectionDocument:doc,tabIds:own[0].connectedTabIds,extensionVersion:chrome.runtime.getManifest().version,settings};});}`,{timeoutMs});
     if(!info||typeof info.connectionDocument!=='string'||!Array.isArray(info.tabIds))throw new Error('Malformed connection response');
     checks.connection=result('observed',{extensionVersion:version(info.extensionVersion),basis:scoped?'Playwright session-scoped page connection':'existing session connection response'});
+    if(options.versions&&version(info.extensionVersion))checks.playwrightExtension=result('observed',{
+     connectedVersion:version(info.extensionVersion),basis:checks.connection.evidence.basis});
     if(options.configuration&&scoped)checks.browserSettings=result('unavailable',{reason:'Connected Page provider does not expose browser-wide extension settings'});
     if(options.configuration&&!scoped){const valid=x=>x?.state==='observed'&&typeof x.value==='boolean'?{state:'observed',value:x.value}:{state:'unavailable',value:null};const p=info.settings?.permissions;const v=p?.value;checks.browserSettings=result('observed',{permissions:p?.state==='observed'&&['debugger','tabs','storage','allUrls'].every(k=>typeof v?.[k]==='boolean')?{state:'observed',value:{debugger:v.debugger,tabs:v.tabs,storage:v.storage,allUrls:v.allUrls}}:{state:'unavailable',value:null},incognitoAllowed:valid(info.settings?.incognitoAllowed),fileSchemeAllowed:valid(info.settings?.fileSchemeAllowed),basis:'existing extension connection; allUrls denotes exact <all_urls> grant only'});}
    }catch{info=null;checks.connection=result('unavailable',{reason:'connection or transport check failed; cause undetermined'});checks.target=result('not_checked',{reason:'connection unavailable or indeterminate'});}

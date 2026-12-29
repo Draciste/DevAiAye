@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 import py_compile
+import runpy
 import shutil
 import subprocess
 import sys
@@ -51,18 +52,26 @@ class PublisherTests(unittest.TestCase):
                         head_sha=self.sha, run_id=int(self.run_id),
                         steps=[dict(name=step, status="completed", conclusion="success") for step in steps])
 
-        self.job = job(20, "Release archive verified", ("Record the archive accepted by every test job",))
+        self.job = job(20, "Release archive verified", ("Verify the tested release digests", "Attest the tested release assets",
+                                                            "Record the archive accepted by every test job"))
         required = [
             ("test (ubuntu-24.04, 26)", ("Test release with disposable Chrome",)),
             ("test (macos-26, 26)", ("Test release with disposable Chrome",)),
             ("test (windows-2025, 26)", ("Test release with disposable Chrome",)),
+            ("test (ubuntu-24.04, 24)", ("Test release with disposable Chrome",)),
             ("test (ubuntu-24.04, 22.19.0)", ("Test release with disposable Chrome",
                                              "Verify the packaged CLI at the minimum Node.js version")),
         ]
         self.platform_jobs = [job(index, name, ("Verify the installed archive inventory", "Test release identity and changed files",
-                                                     "Check the guide index against the extracted release", "Check release tag", *steps,
+                                                     "Check the guide index against the extracted release", "Check release tag",
+                                                     "Check clean dependencies and isolated verifier recovery",
+                                                     "Test optional local readers and independent MCP clients", *steps,
                                                      "Retain per-case results including platform exemptions"))
                               for index, (name, steps) in enumerate(required, 1)]
+        native = ("native (ubuntu-24.04-arm, arm64)", "native (windows-11-arm, arm64)", "native (macos-26-intel, x64)")
+        for ident, name in enumerate(native, 10):
+            self.platform_jobs.append(job(ident, name, ("Extract matching native test source",
+                "Verify native media, PDF, local OCR and both MCP generations")))
         self.jobs = {1: self.platform_jobs, 2: [self.job]}
         routes = {"commits/" + self.tag: {"sha": self.sha}, "actions/workflows/portability.yml": {"id": 42},
                   route: self.run}
@@ -84,6 +93,8 @@ class PublisherTests(unittest.TestCase):
                       "DIGEST": hashlib.sha256(self.assets[self.archive_name]).hexdigest()}
         self.assets[PROJECT + "-" + self.tag + ".guides.zip"] = b"tested guide fixture"
         self.proof["GUIDES_DIGEST"] = hashlib.sha256(b"tested guide fixture").hexdigest()
+        self.assets[PROJECT + "-" + self.tag + ".sbom.zip"] = b"tested components"
+        self.proof["SBOM_DIGEST"] = hashlib.sha256(b"tested components").hexdigest()
         self.cli = self.enter_mock("gh", side_effect=self.fake_gh)
         self.publish = self.enter_mock("publish")
 
@@ -114,7 +125,7 @@ class PublisherTests(unittest.TestCase):
         self.mod.publish_tested_run(self.tag, self.run_id)
 
     def test_no_missing_skipped_or_duplicate_tag_step(self):
-        for job in self.platform_jobs:
+        for job in [self.job, *self.platform_jobs]:
             original = job["steps"]
             for index, step in enumerate(original):
                 for replacement in [[], [dict(step, conclusion="skipped")], [step, step]]:
@@ -186,8 +197,8 @@ class PublisherTests(unittest.TestCase):
     def test_publisher_reads_later_platform_job_pages_and_rejects_an_incomplete_inventory(self):
         endpoint = f"actions/runs/{self.run_id}/attempts/1/jobs?per_page=100"
         first = [{"id": number, "name": f"other {number}"} for number in range(1000, 1100)]
-        self.extra_responses[endpoint] = {"total_count": 104, "jobs": first}
-        self.extra_responses[endpoint + "&page=2"] = {"total_count": 104, "jobs": self.platform_jobs}
+        self.extra_responses[endpoint] = {"total_count": 100 + len(self.platform_jobs), "jobs": first}
+        self.extra_responses[endpoint + "&page=2"] = {"total_count": 100 + len(self.platform_jobs), "jobs": self.platform_jobs}
         self.invoke()
         self.publish.assert_called_once()
         self.publish.reset_mock()
@@ -201,6 +212,7 @@ class PublisherTests(unittest.TestCase):
                                       ("GITHUB_RUN_ID", "124", "receipt"),
                                       ("BUNDLE", "release-" + "b" * 40 + "-1", "receipt"),
                                       ("DIGEST", "0" * 64, "archive used"),
+                                      ("SBOM_DIGEST", "0" * 64, "component inventory used"),
                                       ("GUIDES_DIGEST", "0" * 64, "guide pack used")]:
             with self.subTest(field=field), patch.dict(self.proof, {field: value}):
                 self.publish.reset_mock()
@@ -210,13 +222,45 @@ class PublisherTests(unittest.TestCase):
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_multiple_npm_placements_require_the_same_distribution_and_accurate_edges(self):
+        checker = runpy.run_path(str(ROOT / '.github/scripts/components.py'))
+        locs = ['node_modules/a', 'node_modules/b/node_modules/a']
+        lock = json.dumps({'lockfileVersion': 3, 'packages': {
+            '': {'dependencies': {'a': '1', 'b': '1'}},
+            locs[0]: {'version': '1.0.0'},
+            'node_modules/b': {'version': '1.0.0', 'dependencies': {'a': '1'},
+                               'peerDependencies': {'a': '1'}},
+            locs[1]: {'version': '1.0.0'}}})
+        root, a, b = [(name, '1.0.0') for name in ('root', 'a', 'b')]
+        graph = checker['release_graph'](lock, dict(package='root', version='1.0.0'))
+        self.assertEqual(graph, {(root, a, 'DEPENDENCY_OF'), (root, b, 'DEPENDENCY_OF'), (b, a, 'DEPENDENCY_OF')})
+        self.assertEqual(checker['placements'](lock)[a], locs)
+        for fmt in ('spdx', 'cyclonedx'):
+            def output(second, check):
+                if fmt == 'spdx':
+                    return {'packages': [dict(name='a', versionInfo=a[1], SPDXID='a', packageFileName=path,
+                                              checksums=[value]) for path, value in [(locs[0], 'digest'), (second, check)]],
+                            'relationships': []}
+                return {'components': [{'name': 'a', 'version': a[1], 'bom-ref': 'a', 'hashes': [value],
+                                        'properties': [{'name': 'cdx:npm:package:path', 'value': path}]}
+                                       for path, value in [(locs[0], 'digest'), (second, check)]], 'dependencies': []}
+            name = 'packages' if fmt == 'spdx' else 'components'
+            self.assertEqual(len(checker['normalized'](output(locs[1], 'digest'), fmt, lock)[name]), 1)
+            for path, digest in [(locs[0], 'digest'), (locs[1], 'conflict')]:
+                with self.assertRaisesRegex(ValueError, 'Conflicting duplicate'):
+                    checker['normalized'](output(path, digest), fmt, lock)
+
     def test_npm_pack_excludes_local_updater_state_and_keeps_runtime_sources(self):
         # Use the actual npm packlist. The root gitignore is not a packing policy.
         expected = {"tools/field-value.mjs", "tools/tab-witness/witness.js",
                     "tools/tab-witness/manifest.json", "tools/update/contract.json",
                     "tools/update/package-lock.json", "tools/update/portable-node/package.json",
-                    "tools/update/portable-node/package-lock.json", "runtime/package-lock.json"}
-        unwanted = {"tools/update/node_modules/demo/index.js",
+                    "tools/update/portable-node/package-lock.json", "runtime/package-lock.json",
+                    "tools/update/verifier-cache.mjs", "tools/update/verifier-files.json",
+                    "runtime/mcp-v2/package-lock.json", "runtime/mcp-v2/package.json",
+                    "runtime/readers/package-lock.json", "runtime/readers/package.json", "tools/ocr-models.mjs"}
+        unwanted = {"tools/update/node_modules/demo/index.js", "runtime/readers/node_modules/demo/blob.dat",
+                    "runtime/mcp-v2/node_modules/demo/index.js", "tools/mcp-clients/package-lock.json",
                     "tools/update/portable-node/node_modules/demo/index.js",
                     "tools/update/diagnostics.local.json", "tools/update/.env",
                     "tools/tab-witness/session.log", "bridge.config.json"}
@@ -359,7 +403,12 @@ class ReleaseTests(unittest.TestCase):
                        TOOL_DIR + "/build-guide-pack.py", "CHANGELOG.md",
                        json.loads((ROOT / META).read_bytes())["changes"]]
             tracked.append(TOOL_DIR + "/release-integrity.py")
-            for item in tracked:
+            component_tools = ROOT / '.github/scripts/components.py'
+            definitions = runpy.run_path(str(component_tools))
+            tracked.extend(definitions['COMPONENT_INPUTS'])
+            tracked.extend(folder + '/' + name for folder in definitions['ROOTS']
+                           for name in ['package.json', 'package-lock.json'])
+            for item in set(tracked):
                 target = root / item
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / item, target)
@@ -402,6 +451,7 @@ class ReleaseTests(unittest.TestCase):
                     self.assertFalse(list(dest.glob("*.zip")))
             attributes.unlink()
             run(*build, str(base / "bundle"), "--tag", tag, cwd=root)
+            run(sys.executable, str(component_tools), str(base / "bundle"), cwd=root)
             output = root / "detached-install"
             stem = PROJECT + "-" + tag
             with zipfile.ZipFile(base / "bundle" / (stem + ".zip")) as archive:
@@ -444,6 +494,41 @@ class ReleaseTests(unittest.TestCase):
             with patch.object(publisher, "gh") as cli, self.assertRaisesRegex(ValueError, "ZIP bytes differ"):
                 publisher.publish(altered, tag, identity["commit"])
             cli.assert_not_called()
+            # The same package name and version with different bytes must not pass the locked inventory.
+            bad_bom = base / "bad-bom"
+            shutil.copytree(base / "bundle", bad_bom)
+            companion = stem + ".sbom.zip"
+            with zipfile.ZipFile(base / "bundle" / companion) as old, zipfile.ZipFile(bad_bom / companion, "w") as new:
+                for entry in old.infolist():
+                    data = old.read(entry)
+                    if entry.filename == "runtime/cyclonedx.json":
+                        bom = json.loads(data)
+                        bom["components"][0]["hashes"][0]["content"] = "0"*128
+                        data = json.dumps(bom).encode()
+                    new.writestr(entry, data)
+            with patch.object(publisher, "gh") as cli, self.assertRaisesRegex(ValueError, "Integrity or source mismatch"):
+                publisher.publish(bad_bom, tag, identity["commit"])
+            cli.assert_not_called()
+            # A substituted graph must fail even with every package name, source and digest intact.
+            for fmt in ("spdx", "cyclonedx"):
+                edited = base / ("wrong-edge-" + fmt)
+                shutil.copytree(base / "bundle", edited)
+                with zipfile.ZipFile(base / "bundle" / companion) as old, zipfile.ZipFile(edited / companion, "w") as new:
+                    for entry in old.infolist():
+                        data = old.read(entry)
+                        if entry.filename == f"runtime/{fmt}.json":
+                            bom = json.loads(data)
+                            if fmt == "spdx":
+                                edge = next(e for e in bom["relationships"] if e["relationshipType"] == "DEPENDENCY_OF")
+                                edge["relatedSpdxElement"] = edge["spdxElementId"]
+                            else:
+                                node = next(n for n in bom["dependencies"] if n["dependsOn"])
+                                node["dependsOn"][0] = node["ref"]
+                            data = json.dumps(bom).encode()
+                        new.writestr(entry, data)
+                with patch.object(publisher, "gh") as cli, self.assertRaisesRegex(ValueError, "dependency graph mismatch"):
+                    publisher.publish(edited, tag, identity["commit"])
+                cli.assert_not_called()
             bad_guides = base / "bad-guides"
             shutil.copytree(base / "bundle", bad_guides)
             with zipfile.ZipFile(bad_guides / (stem + ".guides.zip"), "a") as guides:

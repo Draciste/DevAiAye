@@ -95,6 +95,19 @@
       "0 full originals preserve their real library/handle routes rather than invent developer wrappers",
       "0 cancellation scopes use original job handles and global session cleanup honestly"
     ],
+    "tests/collection-provider.test.mjs": [
+      "0 collection schemas are discoverable as dev operations, with intentionally different read and navigation surfaces",
+      "0 D16 D45 D48 D54 Q1 Q7 complete link inventories survive independent text cutoffs and grouping collisions",
+      "0 D51 D54 full private query is used only for the selected public destination. Reject swapped, hidden, forged and rebound links",
+      "0 D25 D31 D35 D38 D43 Q1 Q2 reflow 40 to 80, duplicates, partial, recovery, different page and detail under same address",
+      "0 D26 D49 D52 Q4 input, suggestions and selected location remain different observations even after a timeout",
+      "0 only an interrupted navigation is uncertain. A failed marker read preserves successful dispatch without replay",
+      "0 visible text near the link stays separate from the clicked label and from hidden fragments",
+      "0 D38 Q2 one timed out click changes a list. Reconcile only the explicitly requested region and preserve uncertainty",
+      "0 D49 D52 Q4 compare selection, expanded state, actual works and duplicate place names independently",
+      "0 D25 D31 Q1 41 complete pages and a partial last page. Do not equate repeated locations with a single record",
+      "0 result readback stays in the source origin even if no list existed initially. Lost transport adds no read"
+    ],
     "tests/data073.test.mjs": [
       "0 inert syntax extraction and ambiguous observed identity",
       "0 parse and source limits are explicit",
@@ -135,6 +148,16 @@
     "tests/http-fixtures.test.mjs": [
       "0 fixture shutdown releases a client that is still receiving a response"
     ],
+    "tests/installation-evidence.test.mjs": [
+      "0 observed path vs descriptor, never infer from the version string, file name or same inode alone",
+      "0 server role, extension status, package vs active evidence and incomplete local installs",
+      "0 stale running release needs a reconnect even if another local copy has already changed",
+      "0 Chrome rollout is scoped to an exact channel and version. Do not sum cohorts or guess from a leading version",
+      "0 a published build is not an offer. The selected manager can report a different deployment or a rollback",
+      "0 host selector moves independently of disk and loaded process without starting its loader",
+      "0 direct package ownership remains separate from connection, feature and profile requirements",
+      "0 The selected Playwright cache and helper files are distinct from a full browser or the release media pair"
+    ],
     "tests/interaction073.test.mjs": [
       "0 schemas and strict bounds stay aligned",
       "0 AX selected frame is source-bound and incomplete on truncation",
@@ -160,10 +183,29 @@
       "0 executor records owned muted update and rejects collision",
       "0 readiness and executor reject accessors without invoking them"
     ],
+    "tests/media-pair.test.mjs": [
+      "0 media image and platform evidence cannot be swapped",
+      "0 one changed byte on the same path or a false receipt cannot silently select another executable",
+      "0 native pair qualifies through fd, exact PCM and both hashes. Absent encoders block staging",
+      "0 Archive preflight reads the actual platform sample. Missing tar and an extractor returning the wrong bytes fail"
+    ],
     "tests/native-extension-lifecycle.test.mjs": [
       "0 native extension cleanup waits for disconnect and removes only its owned document",
       "0 real companion distinguishes Page loss from actual tab removal without closing survivors",
       "0 real companion inventories a discarded tab without waking it and preserves the other PDF"
+    ],
+    "tests/observation-actions.test.mjs": [
+      "0 D29 D51 timing separates a sample completed in time, an exact deadline and late success",
+      "0 D34 hidden selection, visible substitute, unchanged value and explicit property-only checks",
+      "0 D56 an incomplete predicate stays inconclusive through provider, CLI, journal and MCP",
+      "0 D24 D44 valid schema failure taxonomy in the direct client, CLI and MCP projections",
+      "0 D05 D27 D32 D36 D46 sampled ambiguity and occlusion, including two live forms, a hidden template and SVG label"
+    ],
+    "tests/observation-surface.test.mjs": [
+      "0 D33 D50 D53 status cannot replace the goal, an unavailable goal cannot be called empty or matched",
+      "0 D04 D07 D10 D23 D33 D37 D50 D53 document purpose and barriers survive successful reads without claiming task completion",
+      "0 D03 D15 D22 D28 a short main document can refer to an unrelated donation frame, the right child or an open component",
+      "0 D32 D46 post-action readback distinguishes pointer interception and a new sign-up gate without resubmitting"
     ],
     "tests/offer-workflow.test.mjs": [
       "0 only the product price can authorize the dependent read",
@@ -171,6 +213,9 @@
       "1 eligibility follows one stock record and the selected current price structure",
       "1 game ISK and fiat ISK authorize different downstream decisions",
       "1 fresh resume compares current amount and delivery semantics"
+    ],
+    "tests/optional-migration.test.mjs": [
+      "0 optional installations follow a managed upgrade without promoting absence to a requirement"
     ],
     "tests/page-safety108.test.mjs": [
       "0 bounded content trust keeps page data unauthorized, including retained summaries",
@@ -222,9 +267,17 @@
       "0 selected card preserves split, duplicated, competing and genuinely large prices",
       "1 preserve signs and scope price to the visible text of the same card"
     ],
+    "tests/public-services.test.mjs": [
+      "0 Public embed titles are opt-in, corroborated, bounded and never treated as playback proof",
+      "0 Do not infer a map failure from a loading card or merge repeated player labels"
+    ],
     "tests/read-recovery.test.mjs": [
       "0 passive failure preserves the original matching navigation without claiming a mutation",
       "0 only a control inventory that stopped traversal emits the text-only retry"
+    ],
+    "tests/reader-comparisons.test.mjs": [
+      "0 Independent axe adapter, production check, contaminated-document guard and keyboard observation",
+      "0 Lighthouse reads emitted reports for a baseline, its correction and a repeated correction"
     ],
     "tests/release-maintenance.test.mjs": [
       "0 media releases match OS, ABI, stable build flavor and a complete macOS tool pair",
@@ -331,7 +384,8 @@
       "0 native dialog CLI preserves a bounded reply without claiming that the modal closed",
       "0 an owned tab survives verified non-dispatch of its navigation",
       "0 disposable Chrome preserves each title, form field, label and refresh declaration at its own boundary",
-      "0 access inspection retains distinct budget and deadline evidence"
+      "0 access inspection retains distinct budget and deadline evidence",
+      "0 distinct test states stay independent but real cross-root and provider-registry collisions are refused"
     ],
     "tests/release092-boundaries.test.mjs": [
       "0 bounded observation line framing preserves CRLF, Unicode and exact limits",
@@ -559,6 +613,12 @@
       "0 a seller taken from another stock row cannot qualify the selected row even under a shared article",
       "0 listing equal URLs after external closure never transfers the draft to the next page"
     ],
+    "tests/scoped-readers.test.mjs": [
+      "0 Transient references do not imply a semantic mutation. Address and content remain distinct.",
+      "0 Explicit scoped snapshot with child authorization and separate attribution",
+      "0 Article output preserves the selected source and discloses possible omissions",
+      "0 17 scripted reading cases, independent visible answers, contrasting text and no live writes"
+    ],
     "tests/screenshot-publication.test.mjs": [
       "0 captureVisual leaves the final path absent during successful and refused captures",
       "0 captureVisual rejects invalid destinations before contacting the renderer",
@@ -576,6 +636,33 @@
       "0 script values preserve text, special data keys, and explicit absence",
       "0 script encoding preserves the caller’s inert-data validation and limits",
       "0 short Playwright scripts are handed off in a file and that file is cleaned up"
+    ],
+    "tests/source-identity.test.mjs": [
+      "0 PDF continuation is file, physical page and reader specific, never viewer arithmetic",
+      "0 Raster signatures, response type, suffix, request and decoded pixels stay independent",
+      "0 Render exact PDF coordinates, require permission, preserve crop and bound image transport",
+      "0 OCR crop projection rejects invalid geometry and preserves uncertainty, counts and source offset",
+      "0 Wrong model, missing model and corrupt transport never trigger automatic download",
+      "0 Page extraction can start in a right column. Crops instead follow physical coordinates. An isolated separator survives continuation"
+    ],
+    "tests/suffix-generation.test.mjs": [
+      "0 published suffix scope is verified in actual grouping with Unicode, wildcard, exception and private controls",
+      "0 the time of receipt cannot make old source data current",
+      "0 a later download cannot roll back a newer generation. Rejection, busy writer and outage retain original bytes",
+      "0 wrong headers cannot borrow the generation hash. Legacy data is not a release substitute",
+      "0 daily cache coordinates consumers across midnight, rejects a downgrade and preserves the last good selection",
+      "0 same data drives the real network consumer and cached CLI. Manual mode, changed page and empty response cannot cause refresh or misattribution",
+      "0 ordinary separate Node consumers refresh once per day by default, including after a failed transfer",
+      "0 the first ordinary network summary switches tenant grouping and the CLI sees the very same data",
+      "0 partial transfer statuses cannot promote even plausible data or evict the previous distinct list on reconfirmation"
+    ],
+    "tests/tab-recovery.test.mjs": [
+      "0 D30 D57 actual transport distinguishes seven reported errors, deadlines, lost results and success without inferring effects",
+      "0 D01 D41 D55 D57 workflow pauses the lost claim, independent commands survive repeated caller errors",
+      "0 D02 D08 D18 D21 one bounded read after an earlier timeout, native warning and unavailable document are different",
+      "0 D08 D20 D21 named child evidence survives a failed parent check and ignores unrelated tabs",
+      "0 D06 D19 close, cleanup and native observation remain independent across offline session recovery",
+      "0 the popup association window ends independently of a later postcondition or a backwards wall clock"
     ],
     "tests/temporal084.test.mjs": [
       "0 offset samples target start; after previous is cumulative",
@@ -600,6 +687,16 @@
       "0 test runner distinguishes package smoke, incomplete source and required full coverage",
       "0 full reporter requires exact, unique completed cases and excludes file summaries"
     ],
+    "tests/transfer-proof.test.mjs": [
+      "0 D09 D12 D13 D14 D17 one response, redirect and Page download event, no bytes or native closure inferred",
+      "0 D12 real Chromium attachment without suffix and HTML behind .pdf, original bytes verified separately",
+      "0 D11 D41 Q5 an HTTP 200 attempt is not a readable document. Recover on the original tab without repeating navigation",
+      "0 D17 D48 different public links can return one PDF and the same latest link can later serve a different issue"
+    ],
+    "tests/trial-conditions.test.mjs": [
+      "0 independent context can invalidate a nominal match at the same address",
+      "0 nearest rank p95 and byte counts cover the full job including recovery"
+    ],
     "tests/trial-evidence.test.mjs": [
       "0 a later reversal or inconclusive observation cannot be billed as a clean completion",
       "0 withheld judgments reverse apparent ranking without changing first outcomes or the plan",
@@ -623,6 +720,11 @@
       "0 six seconds are passive, one episode survives rerenders, and content goals take priority",
       "0 AWS response evidence survives transport only at the documented status and stays on the original attempt",
       "0 Chrome observes localized interstitials and correct frame provenance through all passive surfaces"
+    ],
+    "tests/verifier-cache.test.mjs": [
+      "0 installer pins cover both private locks, every library and every portable platform",
+      "0 marker alone never qualifies installed libraries or a missing optional Node. Restore stays possible",
+      "0 unexpected link in the private cache is never followed for repair"
     ],
     "tests/workflow-adoption061.test.mjs": [
       "0 malformed Retry-After holds only its origin across runs until explicit reconciliation",
@@ -732,7 +834,8 @@
       "0 notification handoff rechecks a pending skip, delay or reminder independently per offer",
       "0 only a reviewed local lock generation can be archived once without replaying work",
       "0 release of a writer never removes a substituted lock and reports uncertain cleanup",
-      "0 passive lease excludes peers and releases after abrupt exit without a stale receipt"
+      "0 passive lease excludes peers and releases after abrupt exit without a stale receipt",
+      "0 one release media build offers both tools once but distinguishes other owners and different builds"
     ]
   },
   "offers": {

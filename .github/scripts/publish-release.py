@@ -18,10 +18,17 @@ FULL_SUITE = (
     "Test release identity and changed files",
     "Check the guide index against the extracted release",
     "Check release tag",
+    "Check clean dependencies and isolated verifier recovery",
+    "Test optional local readers and independent MCP clients",
     "Test release with disposable Chrome",
     "Retain per-case results including platform exemptions",
 )
+NATIVE_SUITE = ("Extract matching native test source", "Verify native media, PDF, local OCR and both MCP generations")
 REQUIRED_PLATFORM_STEPS = {
+    "native (ubuntu-24.04-arm, arm64)": NATIVE_SUITE,
+    "native (windows-11-arm, arm64)": NATIVE_SUITE,
+    "native (macos-26-intel, x64)": NATIVE_SUITE,
+    "test (ubuntu-24.04, 24)": FULL_SUITE,
     "test (ubuntu-24.04, 26)": FULL_SUITE,
     "test (macos-26, 26)": FULL_SUITE,
     "test (windows-2025, 26)": FULL_SUITE,
@@ -56,7 +63,7 @@ def publish(folder, tag, commit):
     if not match or not re.fullmatch(r"[a-f0-9]{40}", commit):
         raise ValueError("A stable tag and the tested commit are required")
     stem = "DevAiAye-" + tag
-    names = [stem + ".zip", stem + ".manifest.json", stem + ".guides.zip", "SHA256SUMS"]
+    names = [stem + ".zip", stem + ".manifest.json", stem + ".guides.zip", stem + ".sbom.zip", "SHA256SUMS"]
     hashes = {n: hashlib.sha256((folder / n).read_bytes()).hexdigest() for n in names}
     expected = "".join(f"{hashes[n]}  {n}\n" for n in names[:-1]).encode()
     manifest = json.loads((folder / names[1]).read_bytes())
@@ -76,6 +83,8 @@ def publish(folder, tag, commit):
                 f'<a name="{anchor}"></a>\n<!-- guide: RELEASE_{tag[1:]} -->' not in bundle.read(path).decode()):
             raise ValueError("Changelog and release manifest must identify the same release notes")
         changes = release_links(row.split("|")[3].split(" [Notes]")[0].strip(), tag, bundle.namelist())
+    companion = runpy.run_path(str(Path(__file__).with_name('components.py')))
+    companion['verify'](folder / names[0], folder / names[3])
     if (folder / names[-1]).read_bytes() != expected or (
         manifest["repository"], manifest["version"], manifest["tag"], manifest["commit"]
     ) != (REPO, tag[1:], tag, commit):
@@ -98,7 +107,7 @@ def publish(folder, tag, commit):
             ):
                 raise ValueError("A newer stable release is already public")
         if not release:
-            notes = changes + "\n\nVerified portable source bundle, compact guide pack, file inventory and SHA-256 checksums. " + (
+            notes = changes + "\n\nVerified portable source bundle, compact guide pack, file inventory, CycloneDX and SPDX component inventories, and SHA-256 checksums. " + (
                 f"[Release notes](https://github.com/{REPO}/blob/{tag}/{path}#{anchor}) · "
                 f"[Update instructions](https://github.com/{REPO}/blob/{tag}/docs/RELEASES.md)."
             )
@@ -196,7 +205,8 @@ def publish_tested_run(tag, run_id):
         raise ValueError("The release archive has not passed the platform matrix")
     current_jobs = attempt_jobs(route, attempt)
     if not require_job(current_jobs, "Release archive verified",
-                       ("Record the archive accepted by every test job",), commit, run_id):
+                       ("Verify the tested release digests", "Attest the tested release assets",
+                        "Record the archive accepted by every test job"), commit, run_id):
         raise ValueError("The release archive has not passed the platform matrix")
     with tempfile.TemporaryDirectory() as tmp:
         gh("run", "download", run_id, "-R", REPO, "--name", "release-proof-" + str(attempt), "--dir", tmp)
@@ -212,6 +222,8 @@ def publish_tested_run(tag, run_id):
             raise ValueError("Download differs from the archive used by the platform matrix")
         if hashlib.sha256((folder / ("DevAiAye-" + tag + ".guides.zip")).read_bytes()).hexdigest() != proof["GUIDES_DIGEST"]:
             raise ValueError("Download differs from the guide pack used by the platform matrix")
+        if hashlib.sha256((folder / ("DevAiAye-" + tag + ".sbom.zip")).read_bytes()).hexdigest() != proof["SBOM_DIGEST"]:
+            raise ValueError("Download differs from the component inventory used by the platform matrix")
         latest = api(route)
         if (latest["status"], latest["conclusion"], latest["run_attempt"], latest["head_sha"]) != (
                 "completed", "success", attempt, commit):

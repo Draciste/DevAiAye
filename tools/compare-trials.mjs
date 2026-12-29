@@ -28,6 +28,17 @@ function fields(row, names) {
   requireThat(row && typeof row === 'object' && !Array.isArray(row) &&
     Object.keys(row).every(key => names.includes(key)), 'Unexpected record or field');
 }
+// Describe controlled dimensions separately from the facts to be measured.
+// Values identify conditions (e.g. "signed-out"), never account IDs or profiles on disk.
+function validateContext(value,expected){
+  if(value===undefined)return;
+  fields(value,expected===undefined
+    ? ['engine','browserVersion','language','market','currency','location','account','profile','filter','scenario','platform']
+    : Object.keys(expected));
+  requireThat((expected!==undefined||Object.keys(value).length>0) && Object.values(value).every(s=>
+    (s===null && expected!==undefined) || text(s) && s===s.trim() && s.length<=120 && !/[\x00-\x1f]/.test(s)),
+    'Invalid comparison context');
+}
 function validateFacts(facts,expected){
   if(facts===undefined)return;
   requireThat(facts && typeof facts==='object' && !Array.isArray(facts),'Expected a fact map');
@@ -65,9 +76,11 @@ export function prepare(raw) {
   }
   const tasks=new Set();
   for (const task of plan.tasks) {
-    fields(task,['id','condition','target','result','route','allowedRoutes','writes','dependentCalls','maxEvidenceAgeMs','requireReplyEvidence','family','facts']);
+    fields(task,['id','condition','target','result','route','allowedRoutes','writes','dependentCalls','maxEvidenceAgeMs','requireReplyEvidence','family','facts','context','requireTabCount']);
     requireThat(task.family===undefined||id(task.family),'Invalid task family');
     validateFacts(task.facts);
+    validateContext(task.context);
+    requireThat(task.requireTabCount===undefined||typeof task.requireTabCount==='boolean','Invalid tab count policy');
     requireThat(id(task.id) && [task.condition,task.target,task.result].every(text) &&
       (task.route===undefined || text(task.route)), 'Invalid task, condition, target, result or route');
     if (task.allowedRoutes !== undefined)
@@ -144,7 +157,9 @@ export function compare(raw, runs, observations, options) {
     }
   }
   for(const row of observations.rows) {
-    fields(row,[...identity,'proof','target','result','route','effects','cleanup','supportedAtReply','writes','dependentCalls','evidenceAgeMs','facts']);
+    fields(row,[...identity,'proof','target','result','route','effects','cleanup','supportedAtReply','writes','dependentCalls','evidenceAgeMs','facts','context','tabsLeft']);
+    validateContext(row.context,tasks.get(row.task).context??{});
+    requireThat(row.tabsLeft===undefined||metric(row.tabsLeft),'Invalid tab count');
     validateFacts(row.facts,tasks.get(row.task).facts??{});
     for (const field of ['writes','dependentCalls','evidenceAgeMs'])
       requireThat(row[field]===undefined || metric(row[field]),'Invalid '+field);
@@ -157,12 +172,14 @@ export function compare(raw, runs, observations, options) {
     checks.set(key(row),row);
   }
   for(const row of runs.rows) {
-    fields(row,[...identity,'condition','claim','elapsedMs','humanMs','actions','costMicros','runner','review','tokens','bytesRead','trigger','followedUp']);
+    fields(row,[...identity,'condition','claim','elapsedMs','humanMs','actions','costMicros','runner','review','tokens','bytesRead','bytesTransferred','interventions','trigger','followedUp']);
     if(row.trigger!==undefined||row.followedUp!==undefined){
       requireThat(plan.followUp?.arm===row.arm &&
         (row.trigger==null||row.trigger==='none'||plan.followUp.triggers.includes(row.trigger)) &&
         (row.followedUp==null||typeof row.followedUp==='boolean'),'Unexpected follow-up evidence');
     }
+    for(const field of ['bytesTransferred','interventions'])
+      requireThat(row[field]===undefined||metric(row[field]),'Invalid '+field);
     requireThat(row.bytesRead===undefined||metric(row.bytesRead),'Invalid bytes read');
     requireThat((row.tokens===undefined || metric(row.tokens)) &&
       [undefined,null,'passed','failed','blocked'].includes(row.runner) &&
@@ -174,7 +191,14 @@ export function compare(raw, runs, observations, options) {
     if(check) requireThat(check.ticket===row.ticket,'Observation belongs to another attempt');
     checks.delete(key(row));
     const reasons=[];
-    const drift=task.condition!==row.condition;
+    let drift=task.condition!==row.condition;
+    for(const [name,value] of Object.entries(task.context??{})){
+      const actual=check?.context?.[name];
+      if(actual!==value){
+        drift=true;
+        reasons.push('context-'+name+(actual==null?'-unknown':'-drift'));
+      }
+    }
     if(drift) reasons.push('condition-drift');
     if(!check) reasons.push('missing-observation');
     const assessment=assessTrial(task,row,check,reasons);

@@ -148,7 +148,7 @@ export async function chromeVersion(output, available) {
           '-NoProfile',
           '-NonInteractive',
           '-Command',
-          '[Diagnostics.FileVersionInfo]::GetVersionInfo($env:DEVAIAYE_PROBE_FILE).ProductVersion'
+          '$i=[Diagnostics.FileVersionInfo]::GetVersionInfo($env:DEVAIAYE_PROBE_FILE);$i.ProductName;$i.ProductVersion'
         ],
         { DEVAIAYE_PROBE_FILE: row.source }
       );
@@ -156,13 +156,20 @@ export async function chromeVersion(output, available) {
     row.installed = banner.match(/\b(\d+\.\d+\.\d+\.\d+)\b/)?.[1] ?? null;
     if (!row.installed) throw Error('Browser did not report a four-part version');
     row.presence = 'installed';
+    row.productSource = /Chrome for Testing/i.test(banner)?'chrome-for-testing':
+      /Microsoft Edge|msedge/i.test(banner)?'edge':/\bChromium\b/i.test(banner)?'chromium':
+      /\bGoogle Chrome\b/i.test(banner)?'google-chrome':'unverified';
+    if(row.productSource!=='google-chrome'){
+      row.availability='Check the selected product with its own manager. No consumer Chrome feed comparison.';
+      return row;
+    }
     const channel = process.env.DEVAIAYE_UPDATE_CHROME_CHANNEL || (selected ? null : 'stable');
     row.channel = channel;
     if (!channel) {
       row.availability = 'Set DEVAIAYE_UPDATE_CHROME_CHANNEL for this explicitly selected browser.';
       return row;
     }
-    if (!['stable', 'beta', 'dev', 'canary'].includes(channel)) throw Error('Unknown Chrome channel');
+    if (!['stable', 'extended', 'beta', 'dev', 'canary'].includes(channel)) throw Error('Unknown Chrome channel');
     const code = {
       win32: process.arch === 'arm64' ? 'win_arm64' : process.arch === 'x64' ? 'win64' : 'win',
       darwin: process.arch === 'arm64' ? 'mac_arm64' : 'mac',
@@ -170,6 +177,9 @@ export async function chromeVersion(output, available) {
     }[process.platform];
     if (!code || (process.platform === 'linux' && process.arch !== 'x64'))
       throw Error('No matching Google Chrome version feed for this platform');
+    row.platform=code;
+    row.channelBasis=process.env.DEVAIAYE_UPDATE_CHROME_CHANNEL?'operator-selected':'assumed stable for standard location';
+    row.platformBasis='Node process platform and architecture, not proof of browser architecture';
     row.upstream =
       'https://versionhistory.googleapis.com/v1/chrome/platforms/' +
       code +
@@ -184,9 +194,79 @@ export async function chromeVersion(output, available) {
       throw Error('Chrome version history did not return this channel');
     Object.assign(row, observation);
     row.newer = versionOrder(latest, row.installed) > 0;
-    row.availability = 'Upstream channel version; a staged rollout may reach this installation later.';
+    const url=row.upstream.split('?')[0]+'/all/releases?pageSize=100&filter=endtime=none&order_by=version%20desc';
+    row.distributionSource=url;
+    try{
+      const read=data=>chromeDistribution(data,{platform:code,channel,version:latest});
+      const rollout=available?await available(url,read,x=>x?.version===latest&&x.platform===code&&x.channel===channel):
+        {latest:read(await remoteJson(url)),upstreamObservedAt:Date.now()};
+      if(rollout.diagnostic)row.distributionDiagnostic=rollout.diagnostic;
+      else{
+       row.rollout=rollout.latest;
+       row.rolloutObservedAt=rollout.upstreamObservedAt;
+      }
+    }catch{row.distributionDiagnostic='Current rollout unavailable. Published version retained.';}
+    browserAvailability(row);
   } catch (e) {
     row.diagnostic = e.message;
   }
   return row;
+}
+
+// The published version endpoint is not an entitlement service. Keep the
+// individual groups and their observation times, never add their fractions.
+const chromeNumber=v=>typeof v==='string'&&/^\d{1,8}(?:\.\d{1,8}){3}$/.test(v);
+export function chromeDistribution(data,{platform,channel,version},now=Date.now()){
+ const rows=data?.releases;
+ if(!Array.isArray(rows)||!chromeNumber(version)||!rows.length||rows.length>100||
+   typeof data.nextPageToken!=='string'&&data.nextPageToken!=null)throw Error('Missing or incomplete Chrome rollout data');
+ const groups=new Map();
+ for(const r of rows){
+  const prefix=`chrome/platforms/${platform}/channels/${channel}/versions/${r?.version}/releases/`;
+  const start=r?.serving?.startTime;
+  if(!chromeNumber(r?.version)||typeof r.name!=='string'||!r.name.startsWith(prefix)||!/^\d{1,20}$/.test(r.name.slice(prefix.length))||
+    !Number.isFinite(r.fraction)||r.fraction<0||r.fraction>1||typeof r.fractionGroup!=='string'||!/^\d{1,30}$/.test(r.fractionGroup)||
+    r.serving?.endTime!=null||typeof start!=='string'||!/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?Z$/.test(start)||
+    !Number.isFinite(Date.parse(start))||Date.parse(start)>now+300000||new Date(start).toISOString().slice(0,10)!==start.slice(0,10))
+   throw Error('Inconsistent Chrome rollout metadata');
+  if(r.version!==version)continue;
+  if(groups.has(r.fractionGroup))throw Error('Ambiguous Chrome rollout group');
+  groups.set(r.fractionGroup,{group:r.fractionGroup,fraction:r.fraction,start});
+ }
+ const observations=Array.from(groups.values());
+ const partial=Boolean(data.nextPageToken);
+ const state=partial||!observations.length?'unknown':
+  observations.every(r=>r.fraction===0)?'zero-observed':
+  observations.every(r=>r.fraction===1)?'full-in-observed-groups':'limited';
+ return {version,platform,channel,state,observations,partial};
+}
+
+export function browserAvailability(row,now=Date.now()){
+ const h=row.host;
+ const ts=typeof h?.observedAt==='string'?Date.parse(h.observedAt):NaN;
+ const current=row.productSource==='google-chrome'&&['stable','extended','beta','dev','canary'].includes(row.channel)&&
+   h?.present===true&&chromeNumber(h.installed)&&Number.isFinite(ts)&&ts<=now&&now-ts<=86400000&&
+   h.installed===row.installed&&chromeNumber(h.latest)&&h.channel===row.channel;
+ const authority=current&&h?.source==='installation-manager';
+ row.managerAvailability=authority?(h.available===true&&versionOrder(h.latest,h.installed)>0?'reported-available':
+    h.available===false?'reported-unavailable':'unknown'):'unknown';
+ row.rolloutAssessment='unknown';
+ if(row.productSource==='google-chrome'&&chromeNumber(row.latest)&&
+    ['win','win64','win_arm64','mac','mac_arm64','linux'].includes(row.platform)&&
+    ['stable','extended','beta','dev','canary'].includes(row.channel)&&row.rollout?.version===row.latest&&row.rollout?.platform===row.platform&&row.rollout?.channel===row.channel&&
+    Array.isArray(row.rollout?.observations)&&row.rollout.observations.length<=100&&row.rollout.partial===false&&
+    typeof row.rolloutObservedAt==='number'&&row.rolloutObservedAt<=now&&now-row.rolloutObservedAt<=7*86400000){
+   try{
+    row.rolloutAssessment=chromeDistribution({releases:row.rollout.observations.map((v,i)=>({
+     name:`chrome/platforms/${row.platform}/channels/${row.channel}/versions/${row.latest}/releases/${i}`,
+     version:row.latest,fractionGroup:v.group,fraction:v.fraction,serving:{startTime:v.start}
+    }))},{platform:row.platform,channel:row.channel,version:row.latest},now).state;
+   }catch{/* malformed cached data must not supply a rollout claim */}
+ }
+ row.publishedNewer=chromeNumber(row.latest)&&chromeNumber(row.installed)?versionOrder(row.latest,row.installed)>0:null;
+ row.availability=row.managerAvailability==='reported-available'?'The selected installation manager reports an update. Follow its channel and policy.':
+   row.managerAvailability==='reported-unavailable'?'The selected installation manager reports no update. Respect managed channels and rollback policy.':
+   row.rolloutAssessment==='zero-observed'?'A published build with zero share in the observed groups. Do not force installation.':
+   'Public channel data only. Availability to this device is unknown. Use its normal manager and respect enterprise policy.';
+ return row;
 }

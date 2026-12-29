@@ -928,9 +928,24 @@ export function visibleTextPredicate(root,needle,mode,inspectInk=paintRisk){
   const attribute=request.attribute===undefined?true:root.getAttribute(request.attribute.name)===request.attribute.value;
   const value=request.value===undefined?true:('value' in root?String(root.value):null)===request.value;
   if(changed())return {matched:null,incomplete:true,visible:false,reason:'source-changed',identity:before};
+  const propertyOnly=request.valueMode==='dom-property'&&request.value!==undefined&&request.text===undefined;
+  const sampled=request.value!==undefined;
+  let possibleReplacement=false;
+  if(sampled&&!text.visible&&root.localName==='select'){
+   // An associated sibling is only a lead. Its visible wording or selected
+   // option must be checked separately. Do not copy form values into errors.
+   for(const node of [root.previousElementSibling,root.nextElementSibling]){
+    if(node?.matches?.('[role=combobox],[role=listbox],[aria-haspopup],button,input')&&
+       visibleTextPredicate(node,undefined,undefined,inspectInk).visible)possibleReplacement=true;
+   }
+  }
+  if(changed())return {matched:null,incomplete:true,visible:false,reason:'source-changed',identity:before};
+  const evidence=sampled?{propertyMatched:value,possibleReplacement,visible:text.visible}:{};
+  if(propertyOnly)return {...evidence,valueMode:'dom-property',matched:value&&attribute,incomplete:false,
+    ...(!value?{reason:'value-not-matched'}:!attribute?{reason:'attribute-not-matched'}:{}),identity:before};
   const matched=text.incomplete?null:(request.text===undefined?text.visible:text.matched)&&attribute&&value;
   const reason=matched!==false?text.reason:!text.visible?'not-visible':request.text!==undefined&&!text.matched?'text-not-matched':!attribute?'attribute-not-matched':'value-not-matched';
-  return {...text,matched,...(reason?{reason}:{}),identity:before};
+  return {...text,...evidence,matched,...(reason?{reason}:{}),identity:before};
  }
  const parent=n=>n.assignedSlot||n.parentElement||(n.getRootNode?.().host)||null;
  const renderedMatch=mode==='rendered'||mode==='rendered-equals',equals=mode==='equals'||mode==='rendered-equals';
@@ -1112,7 +1127,7 @@ export function visibleTextPredicate(root,needle,mode,inspectInk=paintRisk){
     tail=equals?(boundary&&tail&&content?tail+'\n'+content:sample):sample.slice(-needle.length);
     boundary=false;
     if(equals&&tail.length>needle.length+(trimEnd?1:0))return {matched:false,incomplete:false,visible:true};
-    if(part.length<raw.length)return {matched:false,incomplete:true,visible:true};
+    if(part.length<raw.length)return {matched:null,incomplete:true,visible:true,sampledUnits:chars,textBound:'characters'};
    }
   }
   if(!skip){
@@ -1125,5 +1140,5 @@ export function visibleTextPredicate(root,needle,mode,inspectInk=paintRisk){
  }
  const incomplete=stack.some(x=>!x.exit)||uncertain;
  if(equals&&trimEnd)tail=tail.replace(/ $/u,'');
- return {matched:equals&&!incomplete&&tail===needle,incomplete,visible:!visibilityOnly};
+ return {matched:equals&&!incomplete&&tail===needle,incomplete,visible:!visibilityOnly,...(incomplete?{sampledUnits:chars,textBound:chars>=100000?'characters':'nodes-or-composition'}:{})};
 }

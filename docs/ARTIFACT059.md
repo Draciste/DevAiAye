@@ -48,13 +48,61 @@ path and the source digest. A partial response retains only whole text
 items. It can contain zero items when even the first item does not fit.
 If the metadata alone exceeds the limit, expect `ANALYSIS_REJECTED`.
 
-The default budget for `pdf-text` is 24 seconds to allow for a cold start of
-PDF.js. Other modes default to 5 seconds. An explicit `timeoutMs` from 100
+The default budget for `pdf-text`, `pdf-image` and OCR runs is 24 seconds
+to allow for cold starts. Other modes default to 5 seconds. An explicit `timeoutMs` from 100
 to 30000 takes precedence, including a shorter deadline. This covers the read,
 worker startup and result check. `ANALYSIS_DEADLINE` does not prove that the
 page was empty. Before retrying, keep the same expected digest and page.
 
-Keep the file digest and page number with any subsequent result. For a scan,
-use an authorized local renderer and OCR on that specific page, then check
-the result against its pixels. The reader does not launch OCR or download
-resources. Do not supply passwords in requests.
+For continuation, keep the same `expectedSha256`, `page` and reader
+and send the returned `continuation` object. Verify the starting item,
+including after a shortened response. The physical page is one-based.
+Optional `reference` fields `printedLabel`, `viewerIndex` and `imageId`
+are caller observations. Check `analysis.citation` for those values and
+the PDF's own label separately. A folio, viewer index and physical page
+can differ. Never supply passwords in requests.
+
+## Local rendering and OCR
+
+In `local.inspectBrowserArtifact` choose `kind:"pdf-image"` with `page`
+and optional `scale` (0.25–4) to render one permitted PDF page, or
+`kind:"local-image"` for a local raster. First verify the original file
+and read the dimensions. Repeat with `expectedSha256`, `dimensions`
+and `region` in source pixels, for example
+
+```json
+{"dimensions":{"width":1280,"height":920},"region":{"x":120,"y":50,"width":470,"height":90}}
+```
+
+Apply PDF page rotation first. Raster coordinates precede EXIF rotation.
+Check the returned crop digest and handoff. `includeImage:true` requests
+the PNG when space permits. A missing or clipped image calls for a smaller
+region or an adequate output budget. Untrusted images and fonts can produce
+wrong results even when a parser succeeds.
+
+For optional local recognition install the pinned engine and selected
+language data **before** the read. The setup commands access npm and the
+official Tesseract tessdata_fast repository respectively.
+
+```sh
+npm run setup:readers
+node tools/install-ocr-data.mjs ces eng
+```
+
+Pass `languages:["ces","eng"]` or one of these languages on the image
+request. Without this option the reader leaves OCR to the caller.
+Recognition uses local models with verified digests. Check `ocr.state`,
+word boxes and the crop against the original. A blank sample, low confidence,
+an unavailable model or zero recognized words cannot establish absence.
+Verify amounts, names and citations visually before using them.
+
+## Map image evidence
+
+Use `kind:"map-image"` on an authorized saved tile or map response.
+Supply optional `requestFacts` such as
+`{"requestedType":"image/png","responseType":"image/jpeg","suffix":"png"}`.
+The reader compares each hint to the actual signature and decoded pixels.
+Check `analysis.decodedType`, dimensions and `rgbaSha256` as well as the
+file digest. Inspect error XML or HTML separately. A valid JPEG could be
+an empty tile or an error graphic. Verify layer, CRS, bounding box, scale,
+style, time, cache and service version independently.

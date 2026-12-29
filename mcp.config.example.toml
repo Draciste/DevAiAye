@@ -2,6 +2,8 @@
 command = "node"
 args = ["/absolute/path/to/DevAiAye/bin/devaiaye-mcp.mjs"]
 env_vars = ["PLAYWRIGHT_MCP_EXTENSION_TOKEN"]
+# Optional after npm run setup:mcp-v2. Reconnect and verify serverRuntime.
+# env = { DEVAIAYE_MCP_SDK = "2" }
 
 # Use your absolute local path. Forward slashes work in Windows paths too.
 # Keep an authorized token in the local process environment.

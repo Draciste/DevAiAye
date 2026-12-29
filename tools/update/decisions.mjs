@@ -67,8 +67,11 @@ export async function notificationStatus(ctx, offers, target, now = Date.now()) 
 // Invoked under the install's writer lock. Never apply a stale request to a newer offer.
 export async function choose(ctx, cmd, opts, status) {
   validateChoice(cmd, opts);
+  const pair = opts.dependency === 'ffprobe' && status.notifications.find(item =>
+    item.kind === 'dependency' && item.name === 'ffmpeg' && item.version === opts.version &&
+    item.components?.includes('ffprobe'));
   const target = opts.dependency === undefined ? productOffer(opts.version)
-    : {kind: 'dependency', name: opts.dependency, version: opts.version};
+    : {kind: 'dependency', name: pair ? pair.name : opts.dependency, version: opts.version};
   const key = identity(target);
   const saved = await readChoices(ctx);
   if (!status.notifications.some(item => identity(item) === key) &&

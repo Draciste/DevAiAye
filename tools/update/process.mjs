@@ -1,12 +1,12 @@
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
-import { access, lstat, open, realpath, readFile, mkdir, copyFile, rename, mkdtemp } from 'node:fs/promises';
+import { lstat, open, realpath, readFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { product } from './product.mjs';
 import { compare, digest, isCurrentVerifier, marker } from './core.mjs';
-import { at, diagnostic, fault, withCleanup } from './diagnostics.mjs';
+import { at, diagnostic, fault, inspectFileIdentity, fileIdentityAdvice } from './diagnostics.mjs';
 export const codeDir = fileURLToPath(new URL('.', import.meta.url));
 export function cleanEnv() {
   return {
@@ -153,30 +153,10 @@ export async function ci(dir, { node = process.execPath, optional = false, scrip
   });
 }
 async function privatePackage(from, cache, opts) {
-  const locked = await readFile(path.join(from, 'package-lock.json'));
-  const dest = path.join(cache, digest(locked).slice(0, 32) + '-' + process.platform + '-' + process.arch);
-  try {
-    await access(path.join(dest, '.ready'));
-    return dest;
-  } catch (e) {
-    if (e.code !== 'ENOENT') throw e;
-  }
-  await mkdir(cache, { recursive: true, mode: 0o700 });
-  const tmp = await mkdtemp(path.join(cache, '.npm-'));
-  // An interrupted install is never selected. Both caches are protected by the installation lock.
-  const { rm } = await import('node:fs/promises');
-  await withCleanup(
-    async () => {
-      for (const file of ['package.json', 'package-lock.json'])
-        await copyFile(path.join(from, file), path.join(tmp, file));
-      await ci(tmp, opts);
-      await (await import('node:fs/promises')).writeFile(path.join(tmp, '.ready'), digest(locked));
-      await rename(tmp, dest);
-    },
-    () => rm(tmp, { recursive: true, force: true }),
-    'remove-verifier-staging'
-  );
-  return dest;
+  const {ensurePackage} = await import('./verifier-cache.mjs');
+  const hash = digest(await readFile(path.join(from, 'package-lock.json')));
+  const dest = path.join(cache, hash.slice(0, 32) + '-' + process.platform + '-' + process.arch);
+  return ensurePackage({from, hash, dest, ci, run, ...opts});
 }
 export async function verifier(state) {
   const cache = path.join(state, 'libraries');
@@ -191,7 +171,7 @@ export async function verifier(state) {
         process.platform === 'darwin' && process.arch === 'arm64'
           ? 'node-bin-darwin-arm64'
           : 'node-' + (process.platform === 'win32' ? 'win' : process.platform) + '-' + process.arch;
-      const dir = await privatePackage(path.join(codeDir, 'portable-node'), cache, { optional: true });
+      const dir = await privatePackage(path.join(codeDir, 'portable-node'), cache, { portable: pkg });
       node = path.join(dir, 'node_modules', pkg, 'bin', process.platform === 'win32' ? 'node.exe' : 'node');
     }
     const ver = (await run(node, ['-p', 'process.versions.node'])).trim();
@@ -251,17 +231,21 @@ function compileToolSchema(schema, compilers, runtime) {
   try { return compilers.get(name).compile(dialect === undefined ? schema : { ...schema, $schema: meta }); }
   catch { return null; }
 }
-function statusWitness(result, version) {
+function statusWitness(result, version, generation) {
   if (result?.isError === true) return false;
   let value = result?.structuredContent;
   if (!value) {
     const content = result?.content?.find?.(entry => entry?.type === 'text');
     try { value = JSON.parse(content?.text); } catch { return false; }
   }
+  if (generation !== undefined && (value?.serverRuntime?.sdkGeneration !== generation ||
+      value.serverRuntime.version !== version || value.serverRuntime.protocolFamily !== 'legacy' ||
+      value.serverRuntime.node !== process.versions.node))
+    throw fault('MCP_SDK_UNVERIFIED', 'The running server did not confirm the requested SDK and runtime.');
   return value?.product === product.name && value.installed === version &&
     value.clientObservation?.version === version;
 }
-async function checkMcp(entry, args, version, options, runtime) {
+async function checkMcp(entry, args, version, options, runtime, generation) {
   let observed, toolCount, functional = false;
   const checkStatus = compare(version, product.updateToolsSince) >= 0;
   const statusParameters = { name: product.updateTool, arguments: {} };
@@ -317,7 +301,7 @@ async function checkMcp(entry, args, version, options, runtime) {
         if (checkStatus) send(stdin, { id: 3, method: 'tools/call', params: statusParameters });
         else stdin.end();
       } else if (reply.id === 3 && toolCount && checkStatus && !functional) {
-        if (!statusWitness(reply.result, version))
+        if (!statusWitness(reply.result, version, generation))
           throw fault('MCP_STATUS_CALL_FAILED', 'The read-only status call did not identify this running version.');
         functional = true;
         stdin.end();
@@ -327,7 +311,7 @@ async function checkMcp(entry, args, version, options, runtime) {
   });
   if (!toolCount || checkStatus && !functional)
     throw fault('MCP_HANDSHAKE_INCOMPLETE', 'MCP exited before completing initialization and tool discovery');
-  return { ...observed, toolCount, statusCall: functional ? 'verified' : 'unavailable-in-this-release' };
+  return { ...observed, toolCount, ...(generation ? { sdkGeneration:generation } : {}), statusCall: functional ? 'verified' : 'unavailable-in-this-release' };
 }
 // Legacy installers predate the doctor field. Check the original release's
 // own guard rather than inferring compatibility from its version number.
@@ -345,9 +329,19 @@ async function checkRegistry(version, report, root, timeout) {
     ], {cwd:root, timeout});
     return { registry: 'legacy-preflight', cli: checks.cli.evidence.installed };
   }
+  if (registry?.evidence?.code==='ATTACH_FILE_IDENTITY'||checks.fileIdentity && checks.fileIdentity.state!=='consistent'){
+    const observed=registry?.evidence?.fileIdentity??checks.fileIdentity?.evidence;
+    throw fault('RUNTIME_FILE_IDENTITY', 'Doctor could not establish consistent local file identity. Review doctor.fileIdentity and doctor.attachRegistry.', {observed});
+  }
   if (registry?.state !== 'compatible' || !registry.evidence?.core ||
       registry.evidence.cli !== checks.cli.evidence.installed || registry.evidence.protocol !== 1)
-    throw fault('ATTACH_REGISTRY_UNVERIFIED', 'The selected Playwright CLI cannot establish registry compatibility. Inspect doctor.attachRegistry.');
+    throw fault('ATTACH_REGISTRY_UNVERIFIED', 'The selected Playwright CLI cannot establish registry compatibility. Inspect doctor.attachRegistry.', {observed:registry?.evidence});
+  if(checks.playwright!==undefined){
+    const missing=['mcp','playwright','devaiayeMcp'].filter(key=>!['matched','mismatch'].includes(checks[key]?.state)||
+      checks[key].evidence?.entry!=='present'||!checks[key].evidence?.installed);
+    if(checks.playwright.evidence?.resolution!=='local'&&!missing.includes('playwright'))missing.push('playwright');
+    if(missing.length)throw fault('BROWSER_COMPONENT_UNAVAILABLE','Missing or displaced direct browser dependencies. Inspect doctor.',{observed:{missing}});
+  }
   return { registry: 'compatible', cli: registry.evidence.cli, core: registry.evidence.core, pin: checks.cli.state };
 }
 
@@ -355,7 +349,7 @@ async function checkRegistry(version, report, root, timeout) {
 export async function probeEntries(dir, version, { launcher = false, timeout = 20000 } = {}) {
   const entry = (component) => path.join(dir, launcher ? 'launch.mjs' : product[component]);
   // Real clients can start from outside the installation.
-  const options = { timeout, launcher };
+  const options = { timeout, launcher, env:probeEnvironment() };
   async function observe(component, probe) {
     const phase = (launcher ? 'launcher-' : 'candidate-') + component;
     try {
@@ -384,6 +378,12 @@ export async function probeEntries(dir, version, { launcher = false, timeout = 2
       return failure;
     }
   }
+  const fileIdentity=await observe('file-identity',async()=>{
+    const root=launcher?path.join(dir,'releases',(await marker(dir)).active??version):dir;
+    const observed=await inspectFileIdentity(path.join(root,product.meta),'verify-release');
+    if(observed.state!=='consistent')throw fault('RUNTIME_FILE_IDENTITY',fileIdentityAdvice(observed),{observed});
+    return {observed};
+  });
   const cli = await observe('cli', async () => {
     const data = JSON.parse(
       await run(process.execPath, [entry('cli'), ...(launcher ? ['cli'] : []), 'version'], options)
@@ -395,7 +395,11 @@ export async function probeEntries(dir, version, { launcher = false, timeout = 2
     // A clean checkout can bootstrap a release before its own runtime exists.
     // An already working installer must not mask a missing candidate module.
     const root = launcher ? path.join(dir, 'releases', (await marker(dir)).active ?? version) : dir;
-    return checkMcp(entry('mcp'), launcher ? ['mcp'] : [], version, options, path.join(root, product.runtime));
+    const runtime=path.join(root,product.runtime);
+    const selection=options.env.DEVAIAYE_MCP_SDK;
+    const generation = product.name==='DevAiAye' && (selection==='2' || compare(version,'0.5.66')>=0 ||
+      await optionalPath(path.join(runtime,'mcp-v2'))) ? Number(selection??1) : undefined;
+    return checkMcp(entry('mcp'), launcher ? ['mcp'] : [], version, options, runtime, generation);
   });
   const runtime = await observe('runtime', async () => {
     const invoke = async command => JSON.parse(await run(process.execPath,
@@ -405,15 +409,82 @@ export async function probeEntries(dir, version, { launcher = false, timeout = 2
     return checkRegistry(version, doctor, root, timeout);
   });
   return {
-    runtime,
-    ok: cli.state === 'verified' && mcp.state === 'verified' && runtime.state === 'verified',
+    runtime, fileIdentity,
+    ok: fileIdentity.state === 'verified' && cli.state === 'verified' && mcp.state === 'verified' && runtime.state === 'verified',
     expected: version,
     via: launcher ? 'managed-launcher' : 'direct-entries',
     cli,
     mcp
   };
 }
-export async function qualify(dir, version, { install = false } = {}) {
+function probeEnvironment(){
+  const env=cleanEnv();
+  if(product.name==='DevAiAye'){
+    for(const key of ['DEVAIAYE_MCP_SDK','DEVAIAYE_MEDIA_PAIR','DEVAIAYE_UPDATE_DIR']){
+      if(process.env[key]!==undefined)env[key]=process.env[key];
+    }
+  }
+  return env;
+}
+async function optionalPath(dir){
+  const stat=await lstat(dir).catch(e=>{if(e.code!=='ENOENT')throw e});
+  if(!stat)return false;
+  if(!stat.isDirectory()||stat.isSymbolicLink()||await realpath(dir)!==dir)
+    throw fault('OPTIONAL_PATH_INVALID','Check the physical optional runtime directory before activation.');
+  return true;
+}
+const optionalGroups={
+  readers:{'@mozilla/readability':'Readability','tesseract.js':'createWorker'},
+  'mcp-v2':{'@modelcontextprotocol/server':'Server','@modelcontextprotocol/core':'JSONRPCMessageSchema'}
+};
+// Select the feature, never copy installed modules between releases or platforms.
+// Read imports in a disposable process rooted at the candidate. A cached import
+// from this maintainer would conceal a broken release-local installation.
+async function optionalCheck(dependencies) {
+  const {createRequire}=await import('node:module');
+  const {readFile,realpath}=await import('node:fs/promises');
+  const {join,relative,isAbsolute,sep}=await import('node:path');
+  const {pathToFileURL}=await import('node:url');
+  const dir=process.cwd();
+  const resolve=createRequire(join(dir,'package.json')).resolve;
+  const read=async p=>JSON.parse(await readFile(p,'utf8'));
+  const [pkg,lock]=await Promise.all(['package.json','package-lock.json'].map(read));
+  for(const [name,key] of Object.entries(dependencies)){
+    const module=join(dir,'node_modules',name);
+    const record=await read(join(module,'package.json'));
+    if(!record.version||record.name!==name||record.version!==pkg.dependencies[name]||
+       record.version!==lock.packages[''].dependencies[name]||record.version!==lock.packages['node_modules/'+name].version||
+       await realpath(module)!==module)throw Error('Optional package mismatch');
+    const entry=await realpath(resolve(name));
+    const distance=relative(module,entry);
+    if(isAbsolute(distance)||distance.split(sep)[0]==='..')throw Error('Displaced optional entry');
+    const api=await import(pathToFileURL(entry).href);
+    const value=api[key]??api.default?.[key];
+    if(key==='JSONRPCMessageSchema'?typeof value?.parse!=='function':typeof value!=='function')
+      throw Error('Optional API not available');
+  }
+}
+export async function qualifyOptions(dir, {previous,install=false}={}){
+  const kept=[];
+  if(product.name!=='DevAiAye')return kept;
+  for(const [group,modules] of Object.entries(optionalGroups)){
+    const relative=path.join(product.runtime,group);
+    const candidate=path.join(dir,relative);
+    const required=group==='mcp-v2'&&process.env.DEVAIAYE_MCP_SDK==='2';
+    const requested=required||!!previous&&await optionalPath(path.join(previous,relative,'node_modules'));
+    const available=await optionalPath(candidate);
+    const present=available&&await optionalPath(path.join(candidate,'node_modules'));
+    if(!requested&&!present)continue;
+    if(!available||!install&&!present)
+      throw fault('OPTIONAL_GROUP_MISSING','Restore the requested '+group+' installation before switching.');
+    if(install)await at('install-'+group,()=>ci(candidate,{optional:true}));
+    await at('import-'+group,()=>run(process.execPath,['--input-type=module','-e',
+      'await ('+optionalCheck.toString()+')('+JSON.stringify(modules)+')'],{cwd:candidate,timeout:30000}));
+    kept.push(group);
+  }
+  return kept;
+}
+export async function qualify(dir, version, { install = false, previous } = {}) {
   if (install) {
     await at('install-private-runtime', () =>
       ci(path.join(dir, product.runtime), {
@@ -431,9 +502,17 @@ export async function qualify(dir, version, { install = false } = {}) {
   }
   const invoke = (entry, args, opts = {}) =>
     run(process.execPath, [path.join(dir, entry), ...args], { cwd: dir, ...opts });
+  const groups=await at('qualify-optional-runtime',()=>qualifyOptions(dir,{previous,install}));
   const health = await probeEntries(dir, version);
   if (!health.ok)
     throw fault('CANDIDATE_ENTRY_FAILED', 'Candidate CLI, MCP or runtime qualification failed.', { health });
+  if(groups.includes('mcp-v2')){
+    const other=health.mcp.sdkGeneration===2?1:2;
+    await at('qualify-alternate-server',()=>checkMcp(path.join(dir,product.mcp),[],version,
+      {cwd:dir,timeout:30000,env:{...probeEnvironment(),DEVAIAYE_MCP_SDK:String(other)}},
+      path.join(dir,product.runtime),other));
+  }
+  if(groups.length)health.optionalGroups=groups;
   await at('qualify-product-runtime', async () => {
     const catalog = JSON.parse(await invoke(product.cli, ['catalog']));
     if (catalog?.ok !== true || !catalog.result?.coverage?.total || catalog.result.kind !== 'function-index')

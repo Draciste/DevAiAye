@@ -1,3 +1,5 @@
+import {popupObservationSchema} from './action-tabs.mjs';
+import {observationSchema} from './browser-collection.mjs';
 import {createRequire} from 'node:module';
 import {inspectData066} from './data-boundary066.mjs';
 import {schemaFailure082} from './schema-feedback082.mjs';
@@ -11,8 +13,8 @@ const locator={
  target:{...target,description:'Takes precedence over the separate selector when both are supplied.'}
 };
 const attribute={type:'object',additionalProperties:false,required:['name','value'],properties:{name:{type:'string',pattern:'^[a-zA-Z_:][a-zA-Z0-9_.:-]{0,127}$'},value:{type:'string',maxLength:4096}}};
-const assertionProperties={selector,text,textMode:{enum:['exact','rendered','equals','rendered-equals'],description:'exact preserves whitespace for substring matching, rendered collapses CSS whitespace for substring matching, equals requires the full selected text. rendered-equals applies full matching after CSS whitespace and case transforms.'},attribute,value:{type:'string',maxLength:4096},count:{type:'integer',minimum:0,maximum:10000},atLeast:integer(10000)};
-const assertionRules=[{if:{required:['textMode']},then:{required:['text']}},{if:{anyOf:[{required:['text']},{required:['attribute']},{required:['value']},{required:['count']},{required:['atLeast']}]},then:{required:['selector']}},{not:{required:['count','atLeast']}},{if:{anyOf:[{required:['count']},{required:['atLeast']}]},then:{not:{anyOf:[{required:['text']},{required:['attribute']},{required:['value']}]}}}];
+const assertionProperties={selector,text,textMode:{enum:['exact','rendered','equals','rendered-equals'],description:'exact preserves whitespace for substring matching, rendered collapses CSS whitespace for substring matching, equals requires the full selected text. rendered-equals applies full matching after CSS whitespace and case transforms.'},attribute,value:{type:'string',maxLength:4096},valueMode:{enum:['dom-property'],description:'Compare a selected control value without requiring visibility. This cannot verify rendered state or persistence.'},count:{type:'integer',minimum:0,maximum:10000},atLeast:integer(10000)};
+const assertionRules=[{if:{required:['valueMode']},then:{required:['value'],not:{required:['text']}}},{if:{required:['textMode']},then:{required:['text']}},{if:{anyOf:[{required:['text']},{required:['attribute']},{required:['value']},{required:['count']},{required:['atLeast']}]},then:{required:['selector']}},{not:{required:['count','atLeast']}},{if:{anyOf:[{required:['count']},{required:['atLeast']}]},then:{not:{anyOf:[{required:['text']},{required:['attribute']},{required:['value']}]}}}];
 export const urlMatchSchema078={enum:['exact','origin-path'],description:'Exact URL by default. origin-path checks a full HTTP(S) origin and pathname, intentionally ignoring query and fragment.'};
 export const postconditionSchema078={type:'object',additionalProperties:false,minProperties:1,properties:{...assertionProperties,url:{type:'string',minLength:1,maxLength:8192},urlMatch:urlMatchSchema078},allOf:[...assertionRules,{if:{required:['urlMatch']},then:{required:['url']}}]};
 const readProperties={exclude:{type:'array',maxItems:50,items:selector},includeFormValues:{type:'boolean'},collectControls:{type:'boolean'},maxNodes:integer(100000),maxChars:integer(100000),maxItems:integer(1000)};
@@ -37,7 +39,7 @@ export const audit078Schemas={
  waitForState:{type:'object',additionalProperties:false,properties:{...assertionProperties,expectedURL:{type:'string',minLength:1,maxLength:8192},ready:selector,empty:selector,error:selector,login:selector,challenge:selector,loading:selector,timeoutMs:integer(30000),pollMs:integer(5000)},anyOf:['selector','expectedURL','ready','empty','error','login','challenge','loading'].map(k=>({required:[k]})),allOf:assertionRules},
  actOn:{type:'object',additionalProperties:false,required:['kind','postcondition'],properties:{...locator,id:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,96}$'},kind:{enum:['click','fill','select','check','scroll']},value:{anyOf:[{type:'string',maxLength:100000},{type:'integer',minimum:0,maximum:100000}]},by:{enum:['valueOrLabel','value','label','index']},keyDelayMs:{...integer(500),description:'Type once into an empty text control. Budget for each code point and verify the suggestion separately.'},
   postcondition:{...postconditionSchema078,properties:{...postconditionSchema078.properties,textMode:{...assertionProperties.textMode,description:'For actOn, exact and the default require full equality like equals. rendered matches a substring. For a full rendered match use rendered-equals. Recheck full text with equals or rendered-equals.'}}},postconditionMode:{enum:['state','transition']},
-  requireUnsatisfiedBaseline:unsatisfiedBaselineSchema078,
+  requireUnsatisfiedBaseline:unsatisfiedBaselineSchema078,observeResults:observationSchema,observePopups:popupObservationSchema,
   timeoutMs:integer(30000),postconditionTimeoutMs:integer(30000),stabilityMs:{...integer(30000),description:"Sample the postcondition repeatedly for this many milliseconds within the observation deadline, without repeating the action."},observeAfter,focusTarget:{type:'boolean'},acknowledgeFocusChange:{type:'boolean'}},anyOf:[{required:['selector']},{required:['target']}],allOf:[
   {if:{required:['keyDelayMs']},then:{properties:{kind:{const:'fill'},value:{type:'string',minLength:1,maxLength:512,pattern:'^[^\\t\\r\\n]+$'}}}},
   {if:{required:['stabilityMs']},then:{required:['postcondition']}},
@@ -54,12 +56,12 @@ export const audit078Schemas={
 const validated=new Set(Object.keys(audit078Schemas));
 const requireRuntime=createRequire(new URL('../runtime/package.json',import.meta.url));
 let ajv;const compiled=new Map();
-export function validateAudit078(name,options){
+export function validateAudit078(name,options,{direct=false}={}){
  if(!validated.has(name))return options;
  try{inspectData066(options,{phase:'input'});}catch(e){e.dispatch='not-attempted';e.effectUnknown=false;throw e;}
  if(!ajv){const Ajv=requireRuntime('ajv');ajv=new Ajv({strict:false,allErrors:true});}
  let check=compiled.get(name);if(!check){check=ajv.compile(audit078Schemas[name]);compiled.set(name,check);}
- if(!check(options))throw schemaFailure082(check.errors,{method:name,code:'INVALID_AUDIT078_INPUT'});
+ if(!check(options))throw schemaFailure082(check.errors,{method:name,schema:audit078Schemas[name],code:direct?'INVALID_ARGUMENT':'INVALID_AUDIT078_INPUT'});
  return options;
 }
 export {scroll078Methods as audit078Methods,scrollContainerRuntime078} from './scroll078.mjs';

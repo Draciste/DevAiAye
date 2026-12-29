@@ -30,7 +30,9 @@ async function npmRows(directory, available) {
           const file = path.join(directory, 'node_modules', name, 'package.json');
           let installed;
           try {
-            installed = (await json(file, null))?.version ?? null;
+            const info=await json(file,null);
+            installed=info?.version??null;
+            if(info && (info.name!==name||!versionText(installed)))throw Error('Installed package identity does not match the direct dependency');
           } catch (e) {
             return {
               name,
@@ -110,6 +112,9 @@ export function hostObservation(entry, observedAt, now=Date.now()) {
   const installed=present ? versionText(entry.installed) : null;
   const latest=present ? versionText(entry.latest) : null;
   const result={present, observedAt, installed, latest};
+  if(entry.source==='installation-manager'&&typeof entry.available==='boolean'&&
+     ['stable','extended','beta','dev','canary'].includes(entry.channel))
+    Object.assign(result,{source:entry.source,available:entry.available,channel:entry.channel});
   if (present && ((entry.installed!=null && !installed) || (entry.latest!=null && !latest)))
     result.diagnostic='Unsupported host version field';
   if (installed && latest) {
@@ -129,6 +134,42 @@ export function versionRelation(actual, reference) {
   const i = [0,1,2,3].find(k => (a[k] ?? 0) !== (b[k] ?? 0));
   return i === undefined ? 'same' : ((a[i] ?? 0) > (b[i] ?? 0) ? 'newer-' : 'older-') +
     ['major','minor','patch','build'][i];
+}
+// Installation requirements and the work that uses a component are distinct.
+// Inventory is read-only. Ownership never grants permission to replace a package.
+const roles = new Map([
+  ['@modelcontextprotocol/sdk', 'devaiaye-mcp'],
+  ['@modelcontextprotocol/server', 'devaiaye-mcp-v2'],
+  ['@modelcontextprotocol/core', 'devaiaye-mcp-v2'],
+  ['@playwright/mcp', 'microsoft-backup-server'],
+  ['@playwright/cli', 'microsoft-bridge'],
+  ['playwright', 'direct-browser-library'],
+  ['playwright-core', 'core-library'],
+  ['Microsoft Playwright Extension', 'existing-chrome-profile'],
+  ['chrome-devtools-mcp', 'chrome-diagnostic-server'],
+  ['Google Chrome and built-in DevTools', 'chrome-including-devtools'],
+  ['DevAiAye Tab Witness', 'native-tab-observation'],
+  ['uBlock', 'profile-filter'],
+  ['ffmpeg', 'media-transform'],
+  ['ffprobe', 'media-inspection'],
+  ['lighthouse', 'browser-audit'],
+  ['axe-core', 'accessibility'],
+  ['@axe-core/playwright', 'accessibility-bridge'],
+  ['tesseract.js', 'local-ocr'],
+  ['@mozilla/readability', 'article-extraction'],
+  ['Node.js', 'execution'],
+  ['npm', 'installation']
+]);
+export function describeDependency(row) {
+  if(product.name!=='DevAiAye')return row;
+  const role=roles.get(row.name)??'library';
+  const scope=row.optionalGroup||row.required===false?'optional'
+    :role==='existing-chrome-profile'?'existing-profile'
+    :role.startsWith('chrome-')?'chrome':'standard';
+  row.purpose={role,scope,activation:'not-checked',
+    maintenance:row.owner==='project lockfile'||row.owner==='release media toolchain'
+      ?'release-owner':'installation-owner'};
+  return row;
 }
 export function annotateVersions(row) {
   if (row.wanted) {
@@ -192,6 +233,16 @@ export async function dependencies(ctx, {now = Date.now(), force = false, prior 
   const available = (url, field, valid = validVersion) => observe(url, () => upstream(url, field, valid), valid);
   const runtime = path.join(ctx.root, product.runtime),
     rows = await npmRows(runtime, available);
+  if(product.name==='DevAiAye'){
+    for(const name of ['readers','mcp-v2']){
+      const dir=path.join(runtime,name);
+      if(!await json(path.join(dir,'package.json'),null))continue;
+      for(const row of await npmRows(dir,available)){
+        rows.push({...row,required:false,optionalGroup:name,owner:'project lockfile',
+          presence:row.installed?'installed':'not installed',activation:'not checked'});
+      }
+    }
+  }
   const versions = await available(
     'https://nodejs.org/dist/index.json',
     (data) =>
@@ -277,14 +328,21 @@ export async function dependencies(ctx, {now = Date.now(), force = false, prior 
     );
   } else {
     const { chromeVersion, mediaUpstream } = await import(product.nativeInventory);
-    const { resolveMediaTool, installedMediaDirectory, mediaPlatform, mediaBuild } = await import(
+    const { resolveMediaTool, configuredMediaPair, installedMediaDirectory, mediaPlatform, mediaBuild } = await import(
       pathToFileURL(path.join(ctx.root, 'tools/media-toolchain.mjs'))
     );
-    let feed;
+    let feed,selection;
+    if (configuredMediaPair) selection = await configuredMediaPair().catch(() => false);
     for (const name of ['ffmpeg', 'ffprobe']) {
       const row = { name, required: true, owner: 'release media toolchain', installed: null, latest: null };
       try {
-        row.source = await resolveMediaTool(null, name, runtime);
+        if (selection === false) {
+          row.owner = 'configured external installation';
+          throw Object.assign(Error('Requalify media pair'), {code:'MEDIA_PAIR_CHANGED'});
+        }
+        row.source = await resolveMediaTool(null, name, runtime, {pair:selection});
+        if (selection) row.qualification = {owner:selection.owner,build:selection.build,
+          checkedAt:selection.checkedAt,sha256:selection.tools[name].sha256};
         if (path.dirname(row.source) !== installedMediaDirectory(runtime))
           row.owner = 'configured external installation';
         row.installed = (await output(row.source, ['-version'])).split(/\r?\n/)[0].slice(0, 200);
@@ -300,7 +358,8 @@ export async function dependencies(ctx, {now = Date.now(), force = false, prior 
     rows.push(
       await chromeVersion(output, available),
       host('Microsoft Playwright Extension', 'selected Chrome profile', true),
-      host('uBlock', 'selected browser profile', false)
+      host('uBlock', 'selected browser profile', false),
+      host('DevAiAye Tab Witness','selected Chrome profile',false)
     );
     const native = host('chrome-devtools-mcp', 'configured MCP host or npm installation', true);
     const detected = await configuredDevtools(process.env,ctx.root) ??
@@ -373,7 +432,11 @@ export async function dependencies(ctx, {now = Date.now(), force = false, prior 
   for (const row of rows) {
     if (validVersion(row.latest) && validVersion(row.installed))
       row.newer = compare(row.latest, row.installed) > 0;
-    annotateVersions(row);
+    annotateVersions(describeDependency(row));
+    if(row.name==='Google Chrome and built-in DevTools'&&row.productSource==='google-chrome'&&row.channel){
+      const {browserAvailability}=await import(product.nativeInventory);
+      browserAvailability(row,now);
+    }
   }
   return rows;
 }

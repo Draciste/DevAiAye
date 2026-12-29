@@ -75,7 +75,12 @@ export async function readText066(file,input={}){
  try{bytes=await readBounded061(file,maxBytes);}
  catch(e){
   if(e.code==='LOCAL_INPUT_REJECTED'||e.code==='ELOOP')
-   throw dataError066(e.reason??'regular-file-required',{phase:'artifact',...(e.reason==='bytes-budget'?{limit:maxBytes}:{})});
+   {
+    const error=dataError066(e.reason??'regular-file-required',{phase:'artifact',...(e.reason==='bytes-budget'?{limit:maxBytes}:{})});
+    if(e.fileIdentity)error.fileIdentity=e.fileIdentity;
+    if(e.closeCode)error.closeCode=e.closeCode;
+    throw error;
+   }
   throw e;
  }
  try{return new TextDecoder('utf-8',{fatal:true}).decode(bytes);}

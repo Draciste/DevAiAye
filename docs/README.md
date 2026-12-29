@@ -1,5 +1,12 @@
 # DevAiAye documentation
 
+[Observe and compare rows or public links](COLLECTIONS.md) ·
+[Scoped AI and article reading](SCOPED_READERS.md) ·
+[Diagnose uncertain tabs](TAB_RECOVERY.md) ·
+[Local rendering and OCR](ARTIFACT059.md#local-rendering-and-ocr) ·
+[Runtime choices and MCP](RUNTIME_CHOICES.md) ·
+[Public Suffix List maintenance](NETWORK_SCOPE.md#public-suffix-list-maintenance)
+
 [Install, check and roll back updates](updates.md) · [Verify and publish releases](RELEASES.md)
 
 Read a specific section with `devaiaye guide ID` or the MCP `devaiaye_artifact`

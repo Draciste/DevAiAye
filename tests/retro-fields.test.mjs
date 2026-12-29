@@ -43,6 +43,7 @@ test('A matching sample one millisecond before, on and after a wait deadline kee
    const receipt=await pollPostcondition(async()=>{clock=budget+delta;return {matched:true};},
     ()=>clock,budget,()=>assert.fail('polling again would hide a late response'));
    assert.equal(!!receipt.matched,delta<0);
+   assert.deepEqual(receipt.sample,{matched:true});
    if(delta>=0)assert.equal(receipt.reason,'observation-after-deadline');
   }
  }
@@ -64,8 +65,9 @@ test('A matching sample one millisecond before, on and after a wait deadline kee
    assert.deepEqual(requested,elapsed===154?[100,1]:[100]);
    assert.equal(reads,elapsed===154?3:delayed==='timer'&&elapsed>=430?1:2);
    assert.equal(clock,Math.max(155,elapsed));
-   assert.deepEqual(result,elapsed<430?{matched:true}:
-    {reason:delayed==='timer'?'stability-window-incomplete':'observation-after-deadline'});
+   // The final sample stays available for diagnosis even on a missed deadline.
+   assert.deepEqual(result,elapsed<430?{matched:true,sample:{matched:true}}:
+    {reason:delayed==='timer'?'stability-window-incomplete':'observation-after-deadline',sample:{matched:true}});
   }
  }
 });

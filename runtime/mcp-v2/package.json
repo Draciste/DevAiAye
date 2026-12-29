@@ -1,0 +1,9 @@
+{
+  "name": "devaiaye-mcp-next",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@modelcontextprotocol/core": "2.6.0",
+    "@modelcontextprotocol/server": "2.6.0"
+  }
+}

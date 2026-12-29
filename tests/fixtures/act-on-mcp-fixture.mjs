@@ -16,8 +16,10 @@ const target={
   count:async()=>{if(selector==='#unknown')throw Error('Fixture observation unavailable');
    if(dispatched&&selector==='#late'){tick+=500;return 1;}
    if(dispatched&&selector==='#transient')return Number(tick>=400);
-   return Number(selector==='#control'||selector==='#already'||selector==='#changed'&&changed);},
-  evaluate:async()=>({matched:true,complete:true}),
+   return Number(selector.startsWith('#sample-')||selector==='#control'||selector==='#already'||selector==='#changed'&&changed);},
+  evaluate:async()=>selector.startsWith('#sample-') ?
+   (selector==='#sample-mismatch' ? {matched:false,incomplete:false,reason:'text-not-matched'} :
+     {matched:null,incomplete:true,reason:selector.slice(8)}) : {matched:true,complete:true},
   click:async()=>{clicks++;changed=true;dispatched=true;}
  })
 };

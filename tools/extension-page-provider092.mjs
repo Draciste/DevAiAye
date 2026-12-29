@@ -145,7 +145,10 @@ export async function extensionPageProvider092(page,{action,binding,tabId,creati
     if(!paired)return /^[a-f0-9-]{72}$/.test(result.handle)&&/^[a-f0-9-]{36}$/.test(result.epoch)?
      {handle:result.handle,id:result.id,epoch:result.epoch}:null;
     if(result.epoch!==paired.epoch||result.id!==paired.id||!['present','removed','replaced','conflict','unverified'].includes(result.state))return null;
-    return {state:result.state,nativeTabId:paired.id,moved:result.moved===true,basis:'paired-tab-witness'};
+    const c=result.childEvents,children=c&&Number.isInteger(c.opened)&&c.opened>=1&&c.opened<=64&&
+     Number.isInteger(c.withoutRemoval)&&c.withoutRemoval>=0&&c.withoutRemoval<=c.opened&&typeof c.incomplete==='boolean'
+      ?{childEvents:{opened:c.opened,withoutRemoval:c.withoutRemoval,incomplete:c.incomplete}}:{};
+    return {...children,state:result.state,nativeTabId:paired.id,moved:result.moved===true,basis:'paired-tab-witness'};
    }finally{await doc.dispose().catch(()=>{});}
   }finally{await p.unroute(url,serve).catch(()=>{});}
  }

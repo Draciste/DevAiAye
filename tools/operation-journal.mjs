@@ -1,3 +1,4 @@
+import {projectPredicateEvidence,projectPostconditionReason} from './error-redaction.mjs';
 import { randomUUID } from 'node:crypto';
 import { link, mkdir, open, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -108,7 +109,7 @@ export async function updateOperation(dir, id, { expectedRevision, state, applic
     if(state==='command-completed'){
       validateApplicationCheck({applicationVerification,postconditionCheck});
       const {mode,reason,baselineSatisfied}=postconditionCheck;
-      Object.assign(next,{applicationVerification,postconditionCheck:{mode,reason,baselineSatisfied}});
+      Object.assign(next,{applicationVerification,postconditionCheck:{mode,reason:projectPostconditionReason(reason,'undetermined'),baselineSatisfied,...projectPredicateEvidence(postconditionCheck)}});
     }
     const data = serializeOperation(next, id);
     tmp = `${path}.${randomUUID()}.tmp`;

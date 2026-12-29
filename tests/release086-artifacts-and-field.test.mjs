@@ -135,7 +135,7 @@ test('CLI and stdio MCP use the bounded PNG worker and return its measured resul
  const {StdioClientTransport}=require('@modelcontextprotocol/sdk/client/stdio.js');
  const client=new Client({name:'visual-regression',version:'1'});
  const entry=fileURLToPath(new URL('../bin/devaiaye-mcp.mjs',import.meta.url));
- const transport=new StdioClientTransport({command:process.execPath,args:[entry],stderr:'pipe'});
+ const transport=new StdioClientTransport({env:{DEVAIAYE_MCP_SDK:process.env.DEVAIAYE_MCP_SDK??'1',DEVAIAYE_UPDATE_MODE:'manual'},command:process.execPath,args:[entry],stderr:'pipe'});
  t.after(()=>client.close());
  await client.connect(transport);
  const raw=await client.callTool({name:'devaiaye_artifact',arguments:{method:'compareVisual',request:{...args,output:path.join(dir,'mcp.png')}}});

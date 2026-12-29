@@ -78,7 +78,18 @@ async function fromConfig(file,selected){
   const {command,args}=candidates[0][1];
   if(typeof command!=='string'||!/^node(?:\.exe)?$/i.test(path.basename(command))||
      !Array.isArray(args)||!local(args[0]))throw Error('Expected direct node package entry');
-  return args[0];
+  const flags=args.slice(1);
+  // Only report the two explicit choices. Never infer the running policy,
+  // explain an absent flag as opt-in, or expose any other argument.
+  const setting=(key)=>{
+   const matches=flags.filter(a=>typeof a==='string'&&
+    new RegExp('^--(?:no-)?'+key+'(?:=|$)','i').test(a.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())));
+   if(!matches.length)return 'unspecified';
+   return !flags.includes('--')&&matches.length===1&&matches[0]==='--no-'+key?'disabled-by-flag':'unverified';
+  };
+  return {entry:args[0],privacyFlags:{
+   usageStatistics:setting('usage-statistics'),performanceCrux:setting('performance-crux')
+  }};
  }finally{await fd.close();}
 }
 
@@ -87,16 +98,17 @@ export async function configuredDevtools(env=process.env,selected){
  if(explicit)return await inspectDevtoolsPackage(explicit,null,'package-directory')??unknown('package-directory');
  const home=env.CODEX_HOME||path.join(homedir(),'.codex');
  if(!local(home))return unknown('codex-config');
- let entry;
- try{entry=await fromConfig(path.join(home,'config.toml'),selected);}
+ let config;
+ try{config=await fromConfig(path.join(home,'config.toml'),selected);}
  catch(e){return e.code==='ENOENT'&&e.path===path.join(home,'config.toml')?null:unknown('codex-config');}
- if(!entry)return null;
+ if(!config)return null;
+ const {entry,privacyFlags}=config;
  // Walk within the selected package, never fall back to an unrelated PATH copy.
  try{
   let dir=path.dirname(await realpath(entry));
   for(let i=0;i<16;i++){
    const pkg=await inspectDevtoolsPackage(dir,entry,'codex-config');
-   if(pkg)return pkg;
+   if(pkg)return {...pkg,privacyFlags};
    const parent=path.dirname(dir);
    if(path.basename(dir)==='node_modules'||parent===dir)break;
    dir=parent;

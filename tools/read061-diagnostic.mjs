@@ -1,4 +1,5 @@
 import {open,lstat,readlink,realpath} from 'node:fs/promises';
+import {inspectFileIdentity} from './update/diagnostics.mjs';
 import {constants} from 'node:fs';
 import {basename,dirname,join,resolve} from 'node:path';
 
@@ -55,6 +56,17 @@ export async function readableLocalOutputPath(file){
  return output;
 }
 
+async function changed(file,phase,message){
+ const error=invalidFile('file-changed',message);
+ error.fileIdentity=await inspectFileIdentity(file,phase);
+ return error;
+}
+async function closePreserving(h,primary){
+ try{await h.close();}catch(e){
+  if(!primary)throw e;
+  primary.closeCode=/^E[A-Z0-9_]{1,39}$/.test(e?.code)?e.code:'UNKNOWN';
+ }
+}
 export async function openLocalRegularFile(file,limit){
  if(!Number.isSafeInteger(limit)||limit<1)throw Error('Invalid local file limit');
  if(!validLocalPath(file))
@@ -65,10 +77,10 @@ export async function openLocalRegularFile(file,limit){
  try{
   const before=await h.stat();
   if(!before.isFile()||!sameFile(before,target)||!sameFile(before,await regularPath(path)))
-   throw invalidFile('file-changed','Input file identity changed before read');
+   throw await changed(path,'input-before-read','Input file identity changed before read');
   if(before.size>limit)throw invalidFile('bytes-budget','File exceeds byte limit');
   return {handle:h,stat:before};
- }catch(error){await h.close();throw error;}
+ }catch(error){await closePreserving(h,error);throw error;}
 }
 
 export function sameLocalFileVersion(before,after){
@@ -78,6 +90,7 @@ export function sameLocalFileVersion(before,after){
 
 export async function readLocalRegularFile(file,limit){
  const {handle,stat}=await openLocalRegularFile(file,limit);
+ let primary;
  try{
   const buffer=Buffer.allocUnsafe(stat.size+1);
   let used=0;
@@ -88,10 +101,11 @@ export async function readLocalRegularFile(file,limit){
   }
   const after=await handle.stat();
   if(used>limit)throw invalidFile('bytes-budget','File exceeds byte limit');
-  if(used!==stat.size||!sameLocalFileVersion(stat,after))
-   throw invalidFile('file-changed','File changed while reading');
+  if(used!==stat.size||!sameLocalFileVersion(stat,after)||
+     !sameLocalFileVersion(stat,await regularPath(await localPath(file))))
+   throw await changed(await localPath(file),'input-after-read','File changed while reading');
   return buffer.subarray(0,used);
- }finally{await handle.close();}
+ }catch(e){primary=e;throw e;}finally{await closePreserving(handle,primary);}
 }
 
 export async function readBounded061(file,limit){

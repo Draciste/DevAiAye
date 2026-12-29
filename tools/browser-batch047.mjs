@@ -203,6 +203,8 @@ function compact(state){
 }
 async function pressure(resources){if(!resources)return null;if(os.freemem()<(resources.minFreeBytes??0))return 'physical-memory-headroom';if(process.memoryUsage().rss>(resources.maxProcessBytes??Infinity))return 'controller-memory-budget';if(resources.minCommitHeadroomBytes){const r=process.platform==='win32'?await windowsSnapshot(process.pid):process.platform==='linux'?await linuxSnapshot(process.pid):null;if(r?.commit?.state!=='observed')return 'commit-headroom-unavailable';if(r.commit.limitBytes-r.commit.committedBytes<resources.minCommitHeadroomBytes)return 'commit-headroom';}return null;}
 
+import {transportDecision} from './command-observation072.mjs';
+
 export const batch047Methods={
  async batchPreflight(tabId,o){o=workflowInput(o);const identity=await this.identity(tabId);if(o.sourcePolicy==='same-origin'&&new URL(identity.url).origin==='null')throw fail('BATCH_OPAQUE_ORIGIN','Same-origin continuity requires a non-opaque origin; use document binding');const source=boundSource(identity,tabId,o),compiled=planCheck({...o.plan,source:o.plan?.source??source},this);if(compiled.plan.source!==source)throw fail('BATCH_SOURCE_CHANGED','Current source does not match plan');for(const id of o.focusSteps||[])if(!compiled.plan.steps.some(s=>s.id===id&&s.method!=='addonOperation'))throw Error('Unknown or unsupported focus step');for(const id of o.acceptPartialSteps||[])if(!compiled.plan.steps.some(s=>s.id===id&&s.kind==='read'))throw Error('Unknown partial read step');return {kind:'batch-preflight047',source,plan:compiled.plan,digest:compiled.digest,steps:compiled.steps.map(s=>({...s,scope:s.method==='addonOperation'||s.method==='addonInventory'?'profile':'tab',foreground:(o.focusSteps||[]).includes(s.id)})),persistence:o.persist===true||compiled.plan.preset==='durable',meaning:'Plan shape and registered methods checked; individual method options, current permissions and runtime effects remain authoritative. No steps executed.'};},
  async runWorkflow(tabId,o,{signal,checkValidatedPlan}={}){
@@ -225,6 +227,11 @@ export const batch047Methods={
    const info=await this.info(),environment={platform:process.platform,node:process.versions.node,extension:info.extensionVersion,connection:hash(info.connectionDocument),revision:o.environmentRevision??'unspecified'};
    const key=step=>fingerprint({environment,source:pre.source,dependencies:{method:step.method,args:hash(step.args??{})}});
    const client=this;
+   let providerHold=false;
+   const checkIdentity=async()=>{
+    try{return await client.identity(tabId);}
+    catch(error){if(transportDecision(error).pause)providerHold=true;throw error;}
+   };
    const sameOrigin=o.sourcePolicy==='same-origin',readinessSources=new Map();
    const readinessSteps=new Set(pre.plan.steps.filter(step=>readinessMethods.has(step.method)).map(step=>step.id));
    const readinessByStep=new Map();
@@ -330,17 +337,18 @@ export const batch047Methods={
      if(sameOrigin)readinessSources.set(record.id,readinessSampleIdentity(evidence));
     }
    },beforeStep:async(step,{signal})=>{
+    if(providerHold)return {ready:false,pause:true,reason:'provider-reconciliation-required'};
     checkClaim();if(signal.aborted)return {ready:false,pause:true,reason:'cancelled'};
     const clock={wall:Date.now(),mono:performance.now()};if(Math.abs((clock.wall-lastClock.wall)-(clock.mono-lastClock.mono))>5000||clock.mono-lastClock.mono>300000){lastClock=clock;return {ready:false,pause:true,reason:'clock-or-suspend-discontinuity'};}lastClock=clock;
     if(clock.mono-lastResourceAt>1000){resourceState=await pressure(o.resources);lastResourceAt=performance.now();}if(resourceState)return {ready:false,pause:true,reason:resourceState};
-    const actual=await client.identity(tabId);checkClaim();if(signal.aborted)return {ready:false,pause:true,reason:'cancelled'};if(boundSource(actual,tabId,o)!==pre.source)return {ready:false,pause:true,reason:'source-changed'};
+    const actual=await checkIdentity();checkClaim();if(signal.aborted)return {ready:false,pause:true,reason:'cancelled'};if(boundSource(actual,tabId,o)!==pre.source)return {ready:false,pause:true,reason:'source-changed'};
     if(step.kind==='action'&&o.auth){const a=await client.sessionAuth(tabId,{selectors:o.auth.selectors});if(a.state!==o.auth.expected)return {ready:false,pause:true,reason:'authentication-state-changed-or-unknown'};}
     if(cache.getCapability(key(step),step.method).status==='unavailable')return {ready:false,pause:true,reason:'cached-capability-unavailable'};
      if((o.focusSteps||[]).includes(step.id)){const f=await client.focusInfo(tabId);if(!f?.targetActive||!f.windowFocused||f.activeTabId!==tabId||f.discarded||f.frozen)return {ready:false,pause:true,reason:'foreground-unavailable'};}
     checkClaim();return signal.aborted?{ready:false,pause:true,reason:'cancelled'}:{ready:true};
    },check:async(c,{signal,step,phase})=>{
     checkClaim();if(signal.aborted)return {ready:false,pause:true,reason:'cancelled'};
-    const actual=await client.identity(tabId);checkClaim();
+    const actual=await checkIdentity();checkClaim();
     if(signal.aborted)return {ready:false,pause:true,reason:'cancelled'};
     if(boundSource(actual,tabId,o)!==pre.source)return {ready:false,pause:true,reason:'source-changed'};
     let expected;
@@ -351,7 +359,7 @@ export const batch047Methods={
     try{
      checkClaim();
      if(signal.aborted)return {ready:false,pause:true,reason:'cancelled',observation,sourceCheck:'unverified'};
-     const after=await client.identity(tabId);
+     const after=await checkIdentity();
      checkClaim();
      same=waitSourceMatches(observation,after,tabId,o,pre.source,expected);
     }catch(e){
@@ -367,6 +375,7 @@ export const batch047Methods={
     const k=key(step);let outcome,actionReceipt,sent=false,methodStart,actionIdentity,readIdentity;
     try{
      const interval=o.minIntervalMs??0;if(interval&&lastDispatch){const remaining=interval-(performance.now()-lastDispatch);if(remaining>0)await delay(remaining,undefined,{signal:ctx.signal});}
+     if(providerHold)throw Object.assign(fail('PROVIDER_RECONCILIATION_REQUIRED','Check the original claim before resuming'),{dispatch:'not-attempted'});
      checkClaim();if(ctx.signal.aborted)throw fail('BATCH_CANCELLED','Cancelled before method dispatch');
      const args={...(step.args??{})};if(o.adaptiveTiming&&args.timeoutMs===undefined&&['actOn','routineAction','fillForm','waitForState'].includes(step.method)){const suggestion=cache.suggestTimeout(k,{floorMs:Math.min(1000,step.timeoutMs??1000),ceilingMs:30000,maxMs:Math.min(30000,step.timeoutMs??30000)});if(suggestion.status==='estimated')args.timeoutMs=suggestion.ms;}if(step.kind==='action')args.id=ctx.operationId??('batch_'+hash([ctx.runId,step.id,ctx.attempt]).slice(0,40));
      // Recheck after the precondition and throttle. A successful wait may itself
@@ -376,13 +385,13 @@ export const batch047Methods={
       if(ctx.signal.aborted)throw fail('BATCH_CANCELLED','Cancelled before offer check');
       await checkPrice(id,ctx.signal);
      }
-     if(step.kind==='action'){actionIdentity=await client.identity(tabId);if(boundSource(actionIdentity,tabId,o)!==pre.source)throw fail('BATCH_SOURCE_CHANGED','Source changed before action');if(o.auth&&(await client.sessionAuth(tabId,{selectors:o.auth.selectors})).state!==o.auth.expected)throw fail('BATCH_AUTH_CHANGED','Authentication changed before action');}
-     if(step.kind==='read'){readIdentity=await client.identity(tabId);if(boundSource(readIdentity,tabId,o)!==pre.source)throw fail('BATCH_SOURCE_CHANGED','Source changed before read');}
+     if(step.kind==='action'){actionIdentity=await checkIdentity();if(boundSource(actionIdentity,tabId,o)!==pre.source)throw fail('BATCH_SOURCE_CHANGED','Source changed before action');if(o.auth&&(await client.sessionAuth(tabId,{selectors:o.auth.selectors})).state!==o.auth.expected)throw fail('BATCH_AUTH_CHANGED','Authentication changed before action');}
+     if(step.kind==='read'){readIdentity=await checkIdentity();if(boundSource(readIdentity,tabId,o)!==pre.source)throw fail('BATCH_SOURCE_CHANGED','Source changed before read');}
      if(focusRequired)focusHandle=await client.acquireFocusLease(tabId,{ttlMs:Math.min(3600000,Math.max(1000,step.timeoutMs??60000))});
      if(focusHandle)await client.checkFocusLease(focusHandle);
      await checkWorkflowScope();
      const usesReadiness=sameOrigin&&(readinessByStep.get(step.id)?.length??0)>0&&!(readinessMethods.has(step.method)&&args.allowNavigation===true);
-     const expected=usesReadiness?pinnedReadiness(step,await client.identity(tabId)):null;
+     const expected=usesReadiness?pinnedReadiness(step,await checkIdentity()):null;
      if(expected){
       if(step.kind==='action')actionIdentity=expected;
       if(step.kind==='read')readIdentity=expected;
@@ -417,15 +426,15 @@ export const batch047Methods={
         outcome.results.length>0&&outcome.results.every(field=>field.commandState==='completed'))
       actionReceipt={dispatch:'completed',applicationVerification:'not-checked'};
      if(step.method==='addonOperation'&&!['confirmed','removed'].includes(outcome.state))throw Object.assign(fail('BATCH_ADDON_UNRESOLVED','Add-on outcome unconfirmed'),{effectUnknown:true});
-     if(step.kind==='action'&&boundSource(await client.identity(tabId),tabId,o)!==pre.source)throw fail('BATCH_SOURCE_CHANGED_AFTER_ACTION','Source changed after action');
+     if(step.kind==='action'&&boundSource(await checkIdentity(),tabId,o)!==pre.source)throw fail('BATCH_SOURCE_CHANGED_AFTER_ACTION','Source changed after action');
      if(focusHandle)await client.checkFocusLease(focusHandle);
       if(step.method==='waitForState'&&outcome.state==='ready'){
-       const after=await client.identity(tabId);checkClaim();
+       const after=await checkIdentity();checkClaim();
        if(!waitSourceMatches(outcome,after,tabId,o,pre.source,expected))
         throw Object.assign(fail('BATCH_WAIT_SOURCE_CHANGED','Wait evidence is outside the workflow source'),{waitState:'source-changed',effectUnknown:false});
       }
       if(step.kind==='wait'&&outcome.state!=='ready')throw Object.assign(fail('BATCH_WAIT_NOT_READY','Requested application state not ready'),{waitState:outcome.state,...(outcome.observationTiming?{failureReceipt:outcome}:{}),...(step.method==='waitForState'&&waitReasons.has(outcome.reason)?{waitReason:outcome.reason}:{})});
-     if(expected&&step.kind==='wait')pinnedReadiness(step,await client.identity(tabId));
+     if(expected&&step.kind==='wait')pinnedReadiness(step,await checkIdentity());
      checkClaim();if(ctx.signal.aborted)throw fail('BATCH_CANCELLED','Cancelled after method dispatch; reconcile effects');
      if((checkValidatedPlan||capturedGuard)&&step.kind==='action')validatedActionReturned=true;
       const qualifiedRead=()=>{cache.recordLatency(k,performance.now()-methodStart);cache.putCapability(k,step.method,'available');breaker.success(route,admission.probe);ctx.progress();};
@@ -436,7 +445,7 @@ export const batch047Methods={
      // Registered result envelopes carry completeness; row/model fields are data.
      // Explicit data-gap acceptance never waives auth/source/claim/cancel guards.
      if(step.kind==='read'){
-      let after=null;try{after=await client.identity(tabId);}catch{}checkClaim();if(ctx.signal.aborted)throw fail('BATCH_CANCELLED','Cancelled after read');
+      let after=null;try{after=await checkIdentity();}catch{}checkClaim();if(ctx.signal.aborted)throw fail('BATCH_CANCELLED','Cancelled after read');
       const temporal=temporalMethods.has(step.method),readiness=readinessMethods.has(step.method);
       let gaps,diagnostic;try{
        inspectData066(outcome,{phase:'output'});
@@ -492,8 +501,9 @@ export const batch047Methods={
      return actionReceipt?{...outcome,...actionReceipt}:outcome;
      }catch(e){
       const cancelled=ctx.signal.aborted||e.code==='BATCH_CANCELLED'||e.name==='AbortError';
-      if(!cancelled&&sent&&(e.code==='TRANSPORT_RESULT_UNAVAILABLE'||
-         e.code==='READ_OPERATION_FAILED'&&e.cause?.code==='TRANSPORT_RESULT_UNAVAILABLE'))breaker.failure(route,'transport',admission.probe);
+      const decision=transportDecision(e);
+      if(!cancelled&&decision.pause)providerHold=true;
+      if(!cancelled&&sent&&decision.countFailure)breaker.failure(route,'transport',admission.probe);
       else if(!cancelled&&sent&&['PROVIDER_CAPABILITY_UNAVAILABLE','CDP_UNAVAILABLE'].includes(e.code)){
        cache.putCapability(k,step.method,'unavailable');breaker.abandon(route,admission.probe);
       }else breaker.abandon(route,admission.probe);

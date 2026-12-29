@@ -1,3 +1,4 @@
+import {loadDirectPlaywright} from './direct-playwright.mjs';
 import path from 'node:path';
 import {Worker} from 'node:worker_threads';
 import {randomUUID} from 'node:crypto';
@@ -34,10 +35,10 @@ function options084(options) {
  return {scenario,engine,mode,timeoutMs,executablePath};
 }
 
-import {expectedBuild} from './portable-provider.mjs';
+import {launchBuild} from './portable-provider.mjs';
 export async function startDisposableScenario084(options, dependencies={}) {
  const selected=options084(options);
- const load=dependencies.load??(()=>import('../runtime/node_modules/playwright/index.mjs'));
+ const load=dependencies.load??(loadDirectPlaywright);
  const WorkerType=dependencies.WorkerType??Worker;
  const playwright=await load();
  let server;
@@ -45,7 +46,7 @@ export async function startDisposableScenario084(options, dependencies={}) {
   timeout:selected.timeoutMs,...(selected.executablePath?{executablePath:selected.executablePath}:{})});
  }catch(error){
   if(!/executable doesn't exist|executable not found|executable doesn’t exist/i.test(error?.message??''))throw error;
-  const build=selected.executablePath?'explicit executable':expectedBuild(playwright,selected.engine)??'unknown revision';
+  const build=selected.executablePath?'explicit executable':launchBuild(playwright,selected.engine,true)??'unknown revision';
   throw Object.assign(Error('Missing '+selected.engine+' executable ('+build+'). Check the browser cache and install the matching engine from this installation’s runtime. Other revisions are not interchangeable.'),
    {code:'ENGINE_UNAVAILABLE',dispatch:'not-attempted',effectUnknown:false});
  }

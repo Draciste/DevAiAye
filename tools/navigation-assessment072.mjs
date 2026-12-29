@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {dataProperty066,inspectData066} from './data-boundary066.mjs';
 import {projectCommandObservation072} from './command-observation072.mjs';
-import {navigationOutcomes072,navigationTargetStates072,projectNavigationWarnings072,challengeHeaderStates072,validWafAction072,redirectCount072} from './navigation-receipt072.mjs';
+import {projectTransfer,navigationOutcomes072,navigationTargetStates072,projectNavigationWarnings072,challengeHeaderStates072,validWafAction072,redirectCount072} from './navigation-receipt072.mjs';
 import {parseRetryAfterValue} from './retry-after.mjs';
 const origin = value => { try { const u=new URL(value); return ['http:','https:'].includes(u.protocol)?u.origin:u.protocol; } catch { return null; } };
 const hashURL=value=>{try{return createHash('sha256').update(new URL(value).href).digest('hex');}catch{return null;}};
@@ -37,9 +37,12 @@ export function receiptAssessment(receipt,context,identity,frame,requestedUrl,re
  if(typeof r!=='object'||Array.isArray(r)||r.kind!=='navigation-receipt072'||r.version!==1||!str(r.attemptId)||!str(r.session)||!Number.isSafeInteger(r.tabId)||!str(r.connectionDocument)||!hex(r.requestedUrlHash)||!iso(r.startedAtUTC)||!iso(r.finishedAtUTC)||Date.parse(r.finishedAtUTC)<Date.parse(r.startedAtUTC)||!navigationOutcomes072.includes(r.commandOutcome)||(r.snapshotState!==undefined&&r.snapshotState!=='unavailable')||!(r.committedDocument===null||str(r.committedDocument))||!(r.committedUrlHash===null||hex(r.committedUrlHash))||!(r.requestedOrigin===null||typeof r.requestedOrigin==='string'&&r.requestedOrigin.length<=8192)||!(v===null||v&&typeof v==='object'&&!Array.isArray(v)&&(v.status===null||Number.isInteger(v.status)&&v.status>=100&&v.status<=599)&&(v.fromServiceWorker===null||typeof v.fromServiceWorker==='boolean')&&(v.urlHash===null||hex(v.urlHash))&&(v.urlOrigin===null||typeof v.urlOrigin==='string'&&v.urlOrigin.length<=8192)&&(v.challengeHeader===undefined||challengeHeaderStates072.includes(v.challengeHeader))&&(v.wafAction===undefined||validWafAction072(v.wafAction,v.status))&&(v.retryAfter===undefined||v.retryAfter===null||typeof v.retryAfter==='string'&&v.retryAfter.length<=256)&&(v.retryAfterTruncated===undefined||typeof v.retryAfterTruncated==='boolean')&&!(v.retryAfterTruncated===true&&(v.retryAfter===null||v.retryAfter===undefined)))||!(o===null||o&&typeof o==='object'&&!Array.isArray(o)&&typeof o.resultEnvelopeReceived==='boolean'&&(o.commandErrorObserved===null||typeof o.commandErrorObserved==='boolean')&&(o.navigationErrorCode===null||typeof o.navigationErrorCode==='string'&&/^ERR_[A-Z0-9_]{1,100}$/.test(o.navigationErrorCode))&&o.cancellationUnknown===true))return {state:'invalid',source:receiptSource};
  if(!context||!str(context.session)||!str(context.connectionDocument)||!Number.isSafeInteger(context.tabId)||!str(context.attemptId)||r.session!==context.session||r.tabId!==context.tabId||r.connectionDocument!==context.connectionDocument||r.attemptId!==context.attemptId)return {state:'foreign-or-stale',source:receiptSource};
  if(requestedUrl!==null&&hashURL(requestedUrl)!==r.requestedUrlHash)return {state:'request-mismatch',source:receiptSource};
- const targetAccess=r.targetAccess===undefined?{}:{targetAccess:r.targetAccess};
+ const transfer=projectTransfer(r.transfer,v);
+ if(r.transfer!==undefined&&(!transfer||r.commandOutcome==='not-dispatched'))return {state:'invalid',source:receiptSource};
+ const targetAccess={...(r.targetAccess===undefined?{}:{targetAccess:r.targetAccess}),...(transfer?{transfer}:{})};
  if(r.targetAccess!==undefined&&(!navigationTargetStates072.includes(r.targetAccess)||r.commandOutcome==='not-dispatched'))return {state:'invalid',source:receiptSource};
- if(v?.source!==undefined&&(v.source!=='same-page-navigation-event'||r.commandOutcome!=='reported-error'||!(v.status>=400&&v.status<=599||r.targetAccess==='provider-page-lost'&&Number.isInteger(v.status)&&v.status>=200&&v.status<=299)))
+ if(v?.source!==undefined&&(v.source!=='same-page-navigation-event'||r.commandOutcome!=='reported-error'||!(v.status>=400&&v.status<=599||(r.targetAccess==='provider-page-lost'||v.contentType==='application/pdf'||transfer?.disposition==='attachment'||
+    transfer?.correlation==='response-url-match'||o?.downloadCandidate===true)&&Number.isInteger(v.status)&&v.status>=200&&v.status<=299)))
   return {state:'invalid',source:receiptSource};
  if(v?.redirectCount!==undefined&&(v.source!=='same-page-navigation-event'||!redirectCount072(v.redirectCount)))
   return {state:'invalid',source:receiptSource};
@@ -72,6 +75,14 @@ export function receiptAssessment(receipt,context,identity,frame,requestedUrl,re
 }
 export function downloadHandoff072(attempt,receipt){
  const observed=attempt?.commandObservation;
+ const event=projectTransfer(receipt?.transfer,receipt?.response);
+ const hasMatch=event&&['request-url-match','response-url-match'].includes(event.correlation);
+ if(hasMatch&&attempt?.source!=='caller-supplied'&&attempt?.attemptId===receipt.attemptId&&
+    ['attempt-only','document-correlated','document-mismatch','partial-error-frame-match',undefined].includes(attempt?.state)&&
+    ['reported-error','completed'].includes(receipt.commandOutcome)&&hex(receipt.requestedUrlHash)&&iso(receipt.startedAtUTC)&&iso(receipt.finishedAtUTC)){
+  return {state:'event-observed',completion:'unobserved',correlation:event.correlation,requestUrlHash:receipt.requestedUrlHash,
+   startedAtUTC:receipt.startedAtUTC,observedAtUTC:receipt.finishedAtUTC,next:event.next};
+ }
  if(observed?.downloadCandidate!==true||observed.resultEnvelopeReceived!==true||observed.commandErrorObserved!==true||
     !hex(receipt?.requestedUrlHash)||!iso(receipt.startedAtUTC)||!iso(receipt.finishedAtUTC))return null;
  return {state:'start-reported',completion:'unobserved',requestUrlHash:receipt.requestedUrlHash,

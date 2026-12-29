@@ -1,5 +1,7 @@
 import {projectWatchIdentity,watchIdentityFields} from './watch-identity.mjs';
-import {projectFailedPreflight} from './error-redaction.mjs';
+import {actionCollectionSummary} from './collection-feedback.mjs';
+import {surfaceSummary,outcomeSurface} from './document-surface.mjs';
+import {projectFailedPreflight,projectPostconditionReason,projectPredicateEvidence} from './error-redaction.mjs';
 import {stringifyData066,dataError066} from './data-boundary066.mjs';
 import {types} from 'node:util';
 import {open,lstat,unlink} from 'node:fs/promises';
@@ -56,7 +58,7 @@ export function projectRecovery075(raw){
  const dispatch=get(raw,'dispatch');if(['not-attempted','not-dispatched','partial','attempted','completed','command-completed','loader-response-observed','attempted-effect-unknown','attempted-result-unusable'].includes(dispatch))result.dispatch=dispatch;
  for(const key of ['creationDispatch','navigationDispatch']){const value=get(raw,key);if(['not-attempted','command-completed','attempted-effect-unknown'].includes(value))result[key]=value;}
  const check=get(raw,'postconditionCheck');const mode=get(check,'mode'),reason=get(check,'reason'),baseline=get(check,'baselineSatisfied');
- if(['state','transition'].includes(mode)&&typeof reason==='string'&&/^[a-z-]{1,48}$/.test(reason)&&(baseline===null||typeof baseline==='boolean'))result.postconditionCheck={mode,reason,baselineSatisfied:baseline};
+ if(['state','transition'].includes(mode)&&typeof reason==='string'&&/^[a-z-]{1,48}$/.test(reason)&&(baseline===null||typeof baseline==='boolean'))result.postconditionCheck={mode,reason:projectPostconditionReason(reason,'undetermined'),baselineSatisfied:baseline,...projectPredicateEvidence(check)};
  const application=get(raw,'applicationVerification');if(['not-observed','transition-baseline-unknown'].includes(application))result.applicationVerification=application;
  if(get(raw,'progressiveClaimState')==='changed')result.progressiveClaimState='changed';
  const navigationSourceChange=projectNavigationSourceChange072(get(raw,'navigationSourceChange'));
@@ -118,7 +120,7 @@ export function projectRecovery075(raw){
  return result;
 }
 const report=()=>({state:'partial',reason:'unsafe-or-oversized-error-metadata-omitted'});
-const errorFields=['code','effectUnknown','dispatch','applicationVerification','postcheckReason','commandState','allowedSources','progressiveNavigation','progressiveNavigationPersistence','setupNavigationReceipt','setupNavigationReceiptPersistence','phase','setupEffects','targetNavigationDispatch','originCode','closureState','retryAllowed','stage','causeCode','pointerProgress','release','validationErrors','connectionDiagnostic','ownedCloseReceipt','commandObservation','navigationReceipt','navigationReceiptPersistence','defense','providerRecovery','reservationPath','viewport','diagnostic','effectDiagnostic','uploadHandle','targetDiagnostic','lock','operation','journalError','operationId','effectReceipt','failurePhase','recovery','preflight','tabId','lease','navigation','creationId','warnings','handle','focusEmulationHandle','printMediaHandle','cleanup','environmentHandle','uncertainSetting','partial','effect','output','checks','actual','status','creationState','leasePersistence','readerFailure','readerCleanup'];
+const errorFields=['code','surface','afterAction','resultsObservation','effectUnknown','dispatch','applicationVerification','postcheckReason','commandState','allowedSources','progressiveNavigation','progressiveNavigationPersistence','setupNavigationReceipt','setupNavigationReceiptPersistence','phase','setupEffects','targetNavigationDispatch','originCode','closureState','retryAllowed','stage','causeCode','pointerProgress','release','validationErrors','connectionDiagnostic','ownedCloseReceipt','commandObservation','navigationReceipt','navigationReceiptPersistence','defense','providerRecovery','reservationPath','viewport','diagnostic','effectDiagnostic','uploadHandle','targetDiagnostic','lock','operation','journalError','operationId','effectReceipt','failurePhase','recovery','preflight','tabId','lease','navigation','creationId','warnings','handle','focusEmulationHandle','printMediaHandle','cleanup','environmentHandle','uncertainSetting','partial','effect','output','checks','actual','status','creationState','leasePersistence','readerFailure','readerCleanup'];
 function safeCopy(value,budget){
  if(value===undefined)return undefined;
  const text=stringifyData066(value,{maxBytes:Math.min(262144,Math.max(1,budget.left)),maxNodes:20000,maxDepth:32,phase:'output'});
@@ -140,7 +142,7 @@ export function cleanCliError(raw){
  }
  const e=Object.create(null);try{e.message=safeCopy(message??'Operation failed; error details unavailable. Reconcile any potentially completed effect before retry.',budget);}catch{e.message='Operation failed; error details unavailable. Reconcile any potentially completed effect before retry.';partial=true;}
  for(const key of errorFields){const p=property(raw,key);if(p.unsafe){partial=true;continue;}if(p.value===undefined)continue;
-  try{const copy=safeCopy(p.value,budget);e[key]=key==='preflight'?projectFailedPreflight(copy):copy;}catch{partial=true;}
+  try{const copy=safeCopy(p.value,budget);e[key]=key==='preflight'?projectFailedPreflight(copy):key==='surface'?surfaceSummary(copy):key==='afterAction'?outcomeSurface(copy):key==='resultsObservation'?actionCollectionSummary(copy):copy;}catch{partial=true;}
  }
  for(const key of ['diagnosticsReceipt','watchReceipt','recoveryCleanup','operationVerification','batchLockCleanup','traceStopped','temporaryPath','temporaryDirectory','temporaryCleanup','markerCleared','registryCleanup','registryPath']){
   const p=property(raw,key);if(p.unsafe){partial=true;continue;}if(p.value===undefined)continue;

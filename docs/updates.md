@@ -22,7 +22,7 @@ node bin/devaiaye.mjs update check --fresh
 node bin/devaiaye.mjs update plan
 ```
 
-`status` reads the last observation offline. `check --only product` and `check --only dependencies` select a scope. Results are JSON and include the installed version, source of an observation, available version, timestamp and errors. A failed refresh retains the last successful observation. Use `--fresh` to bypass normal expiry. Rate-limit backoff still applies. Routine checks normally run at most once per day for the product and once a week for dependencies, per installation. The CLI writes notices to stderr and keeps stdout for results. MCP supplies cached notices at initialize, fresh notices through protocol logging and a read-only `devaiaye_update_status` tool.
+`status` reads the last observation offline. `check --only product` and `check --only dependencies` select a scope. Results are JSON and include the installed version, source of an observation, available version, timestamp and errors. A failed refresh retains the last successful observation. Use `--fresh` to bypass normal expiry. Rate-limit backoff still applies. Routine checks normally run at most once per day for the product and once a week for dependencies, per installation. The CLI writes notices to stderr and keeps stdout for results. MCP exposes the read-only `devaiaye_update_status` tool. Legacy connections support cached notices at initialize and fresh notices through protocol logging. Modern SDK 2 connections report changes on stderr. [Verify the selected server](RUNTIME_CHOICES.md#select-the-devaiaye-mcp-implementation).
 
 Inspect each dependency offer's `origins` for the channel, installed version,
 observation time and age. Host and local installations can differ. The same
@@ -30,6 +30,14 @@ offer can have more than one origin. Dismissing a specific version leaves
 other versions eligible. A valid but unordered build or prerelease label can
 stay in inventory across restarts without implying a known upgrade order.
 Repeat a fresh check when the configured server changes.
+
+## Public Suffix List
+
+`update status` includes the list in use. `update psl` checks the official
+data source subject to a rolling daily limit. Automatic public data refresh
+is independent of release installation and never changes the signed release.
+For offline operation, cache recovery and provenance see
+[Public Suffix List maintenance](NETWORK_SCOPE.md#public-suffix-list-maintenance).
 
 ## Respond to one offer
 
@@ -119,7 +127,21 @@ Point the AI host at the stable `SKILL.md` and the MCP command `node /absolute/p
 
 Browser session origins remain tied to their creating release. Retained tabs and ownership records can be recovered through that version. Candidate qualification loads the catalogue and initializes MCP without opening user tabs. Private npm dependencies include the platform packages required by Sharp. The installation also sets up FFmpeg and ffprobe and carries forward an existing external media selection. Conflicting local selections are reported for review. The independently signed release digest covers the matching compact guide pack. `launch.mjs locate` returns its path as `guideArchive` when present. Pass this path to `guide ID --archive PATH` to read guides from that release.
 
+In a managed update the new installer detects existing `readers` and
+`mcp-v2` groups and installs them from the candidate's lockfiles. It checks
+their imports, the chosen MCP and any installed alternative before switching.
+A retained release lacking a requested group needs attention. Bring its
+runtime into agreement or choose an appropriate SDK for that release.
+For a source or external installation run the optional setup commands
+separately. Check the actual host's SDK choice after reconnecting.
+
 ## Trust, recovery and tools
+
+The installer rechecks the private verifier's library files and portable
+Node executable against independent pins even when a ready marker exists.
+Corrupt contents require a clean rebuild. If recovery is interrupted, keep the
+working selection. Review diagnostics for the affected directory and retry
+after fixing permissions, disk space or incompatible runtime selection.
 
 The update client fetches the named ZIP and manifest over HTTPS and verifies GitHub’s immutable release attestation, signer, signed timestamp, repository ID, tag object, commit and asset digests. Extraction checks every listed file and rejects duplicate, missing, oversized or nonportable entries. The old selection stays available after an interrupted download, failed candidate test or incompatible state contract. A private npm lock selects the verifier libraries. On older Node.js the apply operation can install a pinned verifier-only Node in user storage. Set `DEVAIAYE_VERIFIER_NODE` to an absolute compatible local Node if desired, for example on a musl system. The application keeps its original Node. The bundled GitHub TUF bootstrap root comes from [GitHub CLI](https://github.com/cli/cli/blob/529111a21612ff1e29dc45e567a157df24e0e243/pkg/cmd/attestation/verification/embed/tuf-repo.github.com/root.json). [GitHub release verification](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/verify-release-integrity)
 
@@ -158,7 +180,7 @@ declared and installed in that release. If the reader is missing, point
 checking again. The launcher leaves the selection unverified in the
 meantime. It does not import a parser from a parent installation.
 
-FFmpeg and ffprobe use the same local paths as the application. For release-managed builds, the checker compares the pinned build with its upstream source for that OS, architecture and build flavor. An externally selected executable identifies its own installation channel. Media files are installed as part of a qualified product release.
+FFmpeg and ffprobe use the same local paths as the application. For release-managed builds, the checker compares the pinned build with its upstream source for that OS, architecture and build flavor. An externally selected executable identifies its own installation channel. The release installs the pair together. When both components have the same managed build and update, status lists both executable observations and one `ffmpeg + ffprobe` offer. Use `--dependency ffmpeg` or `--dependency ffprobe` for that offer. Separate sources and different builds keep their own decisions.
 
 To check while the agent is closed, `update schedule` prints a daily current-user Task Scheduler action on Windows, a LaunchAgent on macOS, or systemd user unit templates on Linux. Register them only if desired. All invoke `update tick` and honor the selected policy.
 

@@ -35,7 +35,9 @@ export function makeNavigationReceipt072({session,lease,requestedUrl,startedAtUT
  const retryAfter=typeof response?.retryAfter==='string'?response.retryAfter.slice(0,256):null;
  const eventResponse=error&&response?.source===errorResponseSource;
  const redirects=eventResponse&&redirectCount072(response.redirectCount)?{redirectCount:response.redirectCount}:{};
- return {kind:'navigation-receipt072',version:1,attemptId:lease.creationId,session,tabId:lease.tabId,connectionDocument:lease.connectionDocument,requestedOrigin:origin(requestedUrl),requestedUrlHash:digest(requestedUrl),startedAtUTC,finishedAtUTC,commandOutcome:notDispatched?'not-dispatched':error?(commandObservation?.commandErrorObserved===true?'reported-error':'unknown'):'completed',committedDocument:typeof doc?.document==='string'&&doc.document.length<=128?doc.document:null,committedUrlHash:committedHash,response:!response?null:{status,fromServiceWorker:typeof response.fromServiceWorker==='boolean'?response.fromServiceWorker:null,urlOrigin:origin(response.url),urlHash:responseHash,retryAfter,retryAfterTruncated:typeof response.retryAfter==='string'&&response.retryAfter.length>256,...(response.contentType==='application/pdf'?{contentType:'application/pdf'}:{}),...(challengeHeaderStates072.includes(response.challengeHeader)?{challengeHeader:response.challengeHeader}:{}),...(validWafAction072(response.wafAction,status)?{wafAction:response.wafAction}:{}),...(eventResponse?{source:errorResponseSource,...redirects}:{})},commandObservation:commandObservation??null,...(result?.snapshotUnavailable===true?{snapshotState:'unavailable'}:{}),...(navigationTargetStates072.includes(result?.targetAccess)?{targetAccess:result.targetAccess}:{}),metadataWarnings,responseBinding:eventResponse?'Same-page navigation response event linked to the failed original command. Current document binding is unavailable.':'Response returned by goto. No loader/document binding is asserted.'};
+ const receipt={kind:'navigation-receipt072',version:1,attemptId:lease.creationId,session,tabId:lease.tabId,connectionDocument:lease.connectionDocument,requestedOrigin:origin(requestedUrl),requestedUrlHash:digest(requestedUrl),startedAtUTC,finishedAtUTC,commandOutcome:notDispatched?'not-dispatched':error?(commandObservation?.commandErrorObserved===true?'reported-error':'unknown'):'completed',committedDocument:typeof doc?.document==='string'&&doc.document.length<=128?doc.document:null,committedUrlHash:committedHash,response:!response?null:{status,fromServiceWorker:typeof response.fromServiceWorker==='boolean'?response.fromServiceWorker:null,urlOrigin:origin(response.url),urlHash:responseHash,retryAfter,retryAfterTruncated:typeof response.retryAfter==='string'&&response.retryAfter.length>256,...(response.contentType==='application/pdf'?{contentType:'application/pdf'}:{}),...(challengeHeaderStates072.includes(response.challengeHeader)?{challengeHeader:response.challengeHeader}:{}),...(validWafAction072(response.wafAction,status)?{wafAction:response.wafAction}:{}),...(eventResponse?{source:errorResponseSource,...redirects}:{})},commandObservation:commandObservation??null,...(result?.snapshotUnavailable===true?{snapshotState:'unavailable'}:{}),...(navigationTargetStates072.includes(result?.targetAccess)?{targetAccess:result.targetAccess}:{}),metadataWarnings,responseBinding:eventResponse?'Same-page navigation response event linked to the failed original command. Current document binding is unavailable.':'Response returned by goto. No loader/document binding is asserted.'};
+ const transfer=notDispatched?undefined:projectTransfer(result?.transfer,receipt.response);
+ return transfer?{...receipt,transfer}:receipt;
 }
 export async function saveNavigationReceipt072(client,receipt){
  const filename=path.join(client.dir,'navigation-'+receipt.tabId+'.json');
@@ -63,5 +65,33 @@ export function projectNavigationReceipt072(value){
   if(redirectCount072(p('redirectCount')))out.response.redirectCount=p('redirectCount');
  }
  if(out.response&&p('contentType')==='application/pdf')out.response.contentType='application/pdf';
+ const transfer=projectTransfer(get('transfer'),out.response);
+ if(transfer&&out.commandOutcome!=='not-dispatched')out.transfer=transfer;
  return out;
+}
+
+const mediaTypes=['unavailable','other','application/pdf','application/zip','application/xml','text/xml',
+ 'text/html','application/xhtml+xml','image/jpeg','image/webp','image/png','application/octet-stream','text/plain','text/csv','application/json'];
+const dispositions=['attachment','inline','other','not-observed','unavailable'];
+const correlations=['ambiguous','response-url-match','request-url-match','unmatched','not-observed'];
+const destinations=['same','changed','unknown'];
+export function projectTransfer(t,response){
+ const get=k=>dataProperty066(t,k),integer=n=>Number.isSafeInteger(n)&&n>=0&&n<=1000;
+ const mediaType=get('mediaType'),disposition=get('disposition'),correlation=get('correlation');
+ const redirects=get('redirects'),destination=get('destination'),downloadCount=get('downloadCount'),popupCount=get('popupCount');
+ if(!mediaTypes.includes(mediaType)||!dispositions.includes(disposition)||!correlations.includes(correlation)||
+    !destinations.includes(destination)||!integer(downloadCount)||!integer(popupCount)||
+    !(redirects===null||Number.isInteger(redirects)&&redirects>=0&&redirects<=12))return;
+ if((downloadCount===0)!==(correlation==='not-observed')||
+    ['request-url-match','response-url-match'].includes(correlation)&&downloadCount!==1)return;
+ if(!response&&(destination!=='unknown'||mediaType!=='unavailable'||disposition!=='unavailable'||redirects!==null)||
+    response&&correlation==='request-url-match'||correlation==='response-url-match'&&
+    (!dataProperty066(response,'urlHash')||redirects===null||destination==='unknown')||
+    (mediaType==='application/pdf')!==(dataProperty066(response,'contentType')==='application/pdf'))return;
+ const matching=correlation==='request-url-match'||correlation==='response-url-match';
+ const candidate=matching||disposition==='attachment'||mediaType==='application/pdf';
+ return {mediaType,disposition,destination,redirects,downloadCount,popupCount,correlation,
+  scope:'original Page during goto',completion:'unobserved',bytes:'unverified',automaticReplay:false,
+  ...(candidate?{next:'Inspect the matching download or viewer and verify the actual bytes with inspectBrowserArtifact or inspectFieldDownload069. No new request was made by this observation.'}:{}),
+  meaning:'A match relates one Page event by URL and time. It does not identify a saved file or a live viewer. No event does not establish absence.'};
 }

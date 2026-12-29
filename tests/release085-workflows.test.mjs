@@ -23,7 +23,7 @@ async function withMcp(callSequence) {
   const {Client}=require('@modelcontextprotocol/sdk/client/index.js');
   const {StdioClientTransport}=require('@modelcontextprotocol/sdk/client/stdio.js');
   const client=new Client({name:'release085',version:'1'});
-  const transport=new StdioClientTransport({command:process.execPath,
+  const transport=new StdioClientTransport({env:{DEVAIAYE_MCP_SDK:process.env.DEVAIAYE_MCP_SDK??'1',DEVAIAYE_UPDATE_MODE:'manual'},command:process.execPath,
     args:[fileURLToPath(new URL('../bin/devaiaye-mcp.mjs',import.meta.url))],stderr:'pipe'});
   const call=async(name,args)=>JSON.parse((await client.callTool({name,arguments:args})).content[0].text);
   try {

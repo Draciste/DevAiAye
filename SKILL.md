@@ -13,6 +13,16 @@ Check `contentCheck` and completeness. For ranked lists set `requireOrder`
 and check `orderCheck` against the same snapshot. A UI acknowledgement cannot prove
 exactly one server write. Reconcile the operation by ID before any retry.
 
+After an uncertain navigation, read `reconcileTab` on the original claim.
+Check provider, document, marker, downloads and native cleanup separately.
+For repeated links use `observeCollection` with stable row keys. Distinguish
+works, files and displayed paths. Check the exact destination and goal.
+For missing content compare `readScoped` with the original. Authorize
+descendant frames separately. Use `publicServiceHints` on public pages.
+Bind `pdf-image` or `local-image` and any OCR to the source digest and crop.
+Check the suffix list used by `networkSummary` in `update status`.
+[Runtime choices](docs/RUNTIME_CHOICES.md) cover the MCP generations and backups.
+
 In long sessions check `discover` for `creationCapacity`. The scoped provider
 tracks up to 128 creation IDs per connection, including closed tabs.
 Reconcile work before reconnecting. Never infer ownership by URL.

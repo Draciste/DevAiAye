@@ -1,26 +1,26 @@
 {
   "format": 1,
-  "version": "0.5.65",
+  "version": "0.5.66",
   "files": {
     "CATALOG.md": {
-      "bytes": 10985,
-      "sha256": "0f3fccfda1ef9962d0e76b44624d98b1df3ab40f61dd6c6401035fd4fb62e91d"
+      "bytes": 11695,
+      "sha256": "bc2fb6026cc8bda8910e242a533935c16289d48dabeb4a91ef340e4deabf8c1d"
     },
     "CHANGELOG.md": {
-      "bytes": 31137,
-      "sha256": "50421c962ffd3cd274c4a32921e3d6b3e1c7bec45ed23078f30e5d938624a0e8"
+      "bytes": 31399,
+      "sha256": "2a97c9c07a0fbb765460255d1c2dfcf955482f76f582dab25558ea9b48ff8f06"
     },
     "DEVAIAYE_BATTLEGROUND.md": {
-      "bytes": 264397,
-      "sha256": "9fbf037b7b918a80f2266d4153252c0fc4839ac319885b45758ccd3ad50ea543"
+      "bytes": 269586,
+      "sha256": "5b0000be2d0fa6522601eb8b1c44cc5261b0df51742efa0152d7ddba0c1a7690"
     },
     "README.md": {
-      "bytes": 25282,
-      "sha256": "e51f3c20a4b8b5b495ef14a68d9f6f5d4001023a5e3cc086c96ca13b1ad9baaf"
+      "bytes": 27369,
+      "sha256": "a3f4f44eb6e67f6b133db6654cf9c21317acaac46e577439c7e8ebfadb84f42a"
     },
     "SKILL.md": {
-      "bytes": 8422,
-      "sha256": "ff5569b5125d7d534ed9f1aeb567067a6e89e32d1c47963f214b85929e4fd45c"
+      "bytes": 9089,
+      "sha256": "00755d5da647ef2478c7b09b2c5243669b89cdfc753d94a53d38412d3f3d8894"
     },
     "docs/ACCESS_WORKFLOWS.md": {
       "bytes": 34163,
@@ -35,8 +35,8 @@
       "sha256": "b26a351064329c4ec8e5aba19fecded53e6cffe04291c79eead37c5ed8da96ff"
     },
     "docs/ARTIFACT059.md": {
-      "bytes": 6601,
-      "sha256": "0ab7db68a4d3e5f25e5a228dabb58e6550ba13565dd3914d94e500e803b03caf"
+      "bytes": 8869,
+      "sha256": "5224cef56d925ce7a3b1c54966d585ff9c2645395fddcd6a26e9fcdb80acd2fe"
     },
     "docs/ATTACK067.md": {
       "bytes": 10330,
@@ -53,6 +53,10 @@
     "docs/CATALOGUE081.md": {
       "bytes": 3898,
       "sha256": "a509768bd004e188510caf6a633a007f12fc226a6c6211be4ef8d9dd7de1110a"
+    },
+    "docs/COLLECTIONS.md": {
+      "bytes": 7268,
+      "sha256": "244eea8f9477752aa91750f4628d3b9f6418356cf871eb4adcc7f0596d1de7fa"
     },
     "docs/COMMUNITY030_WORKFLOWS.md": {
       "bytes": 21483,
@@ -175,8 +179,8 @@
       "sha256": "bfe0ecc6da85db35fb858df5f2df3378ccb04f2a34fd7a33fc0e7428620e001a"
     },
     "docs/NETWORK_SCOPE.md": {
-      "bytes": 11393,
-      "sha256": "a02218257b62626d7e36e8d5a5830b46e87124ace74c62aa25de724c8bf7d74a"
+      "bytes": 13926,
+      "sha256": "e0650ea90b5a032bba9f2fcefa45e182570799c91745ce62a60fce9878dc3fbe"
     },
     "docs/OPENCLI073.md": {
       "bytes": 11507,
@@ -223,8 +227,8 @@
       "sha256": "1ce703d594bbc174224adab8007c55a9bea9b3edf8679a357530b69da49f89ad"
     },
     "docs/PORTABILITY.md": {
-      "bytes": 12719,
-      "sha256": "b0a2de94ddb26d90d3555d070dea589bd03a2666b3325aadf943ef70bd9c7b9b"
+      "bytes": 14235,
+      "sha256": "c1ed41637838b5ef5c3f72e964d2ec94d4044f78e6e8dccb4f1a0c39a7a9f703"
     },
     "docs/READERS082.md": {
       "bytes": 8386,
@@ -247,16 +251,16 @@
       "sha256": "6befd1a1766f8f61c463eb3310c33654c5e0db7682e89b56fa8cd9fd6b2bd585"
     },
     "docs/README.md": {
-      "bytes": 1874,
-      "sha256": "2641c2aff1244bcb0d38cf4ff4c0248149a313a347f0bc3dd9259cb15b148cb3"
+      "bytes": 2237,
+      "sha256": "855ed933f76bab172e39b8ef9a0b5015ed801fcdcfde094d8780a08ddb8e890d"
     },
     "docs/REFINEMENTS058.md": {
       "bytes": 968,
       "sha256": "c586047e5da819d086f7b793125de85440506fcc8818e73fd2c19a409e61044b"
     },
     "docs/RELEASES.md": {
-      "bytes": 8585,
-      "sha256": "cebb51185236dc981ab2aee27735c05b02337192442c3cd6a83606ebe46840bd"
+      "bytes": 10351,
+      "sha256": "e9d8ec582e0f0f2b7eaf23784a440a224e0adfd11f47375c3d2a91fdb4a4794c"
     },
     "docs/REPAIRS050.md": {
       "bytes": 9260,
@@ -267,16 +271,24 @@
       "sha256": "b4e996d0fbc011cd938df422bd453dc3544f3ae0e46a52c7491d051c965f20d0"
     },
     "docs/REPOSITORY_CHECKS.md": {
-      "bytes": 51917,
-      "sha256": "8a64f8b7d54350e54299746e60da86cbbf5240cb0ee4d762322856390e6bd3cc"
+      "bytes": 55154,
+      "sha256": "bb48f80fc8b925320c7c7a0283798d76c661f97bca268fc65cea340178136e2d"
     },
     "docs/RICH040_WORKFLOWS.md": {
       "bytes": 27823,
       "sha256": "d5b4a90de035952dd0b3519337f08f0f5b2ef1764bdcdf54717b3bfd11643faf"
     },
+    "docs/RUNTIME_CHOICES.md": {
+      "bytes": 7523,
+      "sha256": "a8ccc9763955d2c5f56a31fb68707153414ac0260fca101dfcd46593481c9cd6"
+    },
     "docs/SAFETY108.md": {
       "bytes": 4272,
       "sha256": "2af8c2cbc0a63c46a25b5e8be7de41d1d8f241248ee58903d8f3f6c0c5327488"
+    },
+    "docs/SCOPED_READERS.md": {
+      "bytes": 2784,
+      "sha256": "631a4029a311b21db4e49fb4c52653fc1ec82238865a0577a5a992c917156bcc"
     },
     "docs/SERVICE046_WORKFLOWS.md": {
       "bytes": 8313,
@@ -285,6 +297,10 @@
     "docs/SURFACES081.md": {
       "bytes": 2812,
       "sha256": "e0e166ee50bf36595fad8e233160ea43630dd008dcbebea37e1a0d5a276f297e"
+    },
+    "docs/TAB_RECOVERY.md": {
+      "bytes": 4408,
+      "sha256": "30626cfb889531d728d3cb111f3bc97ef1b71de0c520aaabe4c38b96cb8f9384"
     },
     "docs/TEMPORAL084.md": {
       "bytes": 6709,
@@ -497,476 +513,483 @@
       ]
     },
     "docs/releases/0.5.md": {
-      "bytes": 67142,
-      "sha256": "842d9add8f11941a26aa77f48d3e322491549fdb7fe7e55fb08cb2fafd273f83",
+      "bytes": 69399,
+      "sha256": "5b96a620daa3e7e29e043e3b7ce4e837c100297c92928bce99ef8372a3334e29",
       "sections": [
+        {
+          "id": "RELEASE_0.5.66",
+          "anchor": "v0-5-66",
+          "start": 85,
+          "bytes": 2202,
+          "sha256": "7bf419ab43736216b01311b21dab46da1d8ce9c9efbd0e31d482577bad976df1"
+        },
         {
           "id": "RELEASE_0.5.65",
           "anchor": "v0-5-65",
-          "start": 85,
+          "start": 2342,
           "bytes": 2920,
           "sha256": "1b8c7ab3976dc0cea0e18f589f10afb27da957c5fd5108f3ded00e51ff62064e"
         },
         {
           "id": "RELEASE_0.5.64",
           "anchor": "v0-5-64",
-          "start": 3060,
+          "start": 5317,
           "bytes": 1273,
           "sha256": "2d238e07fe211c0f48eba1db5a2fcea562f5c669090cfc1fff28527169437593"
         },
         {
           "id": "RELEASE_0.5.63",
           "anchor": "v0-5-63",
-          "start": 4388,
+          "start": 6645,
           "bytes": 1028,
           "sha256": "4165fe2504e44dc5b80eb8ad921d4188d4966040a335e99102fc0fbee90dd629"
         },
         {
           "id": "RELEASE_0.5.62",
           "anchor": "v0-5-62",
-          "start": 5471,
+          "start": 7728,
           "bytes": 1014,
           "sha256": "3ab8ae08757f4fc24e2a1d2679af94f50b0bc619710b165587078128469db1bc"
         },
         {
           "id": "RELEASE_0.5.61",
           "anchor": "v0-5-61",
-          "start": 6540,
+          "start": 8797,
           "bytes": 620,
           "sha256": "9c50adb48b8847f5404543266ab78b420386e5d46bd05798e36e918377cf5fce"
         },
         {
           "id": "RELEASE_0.5.60",
           "anchor": "v0-5-60",
-          "start": 7215,
+          "start": 9472,
           "bytes": 1031,
           "sha256": "3dee4724c7c42ebdffbf6225eecf3fe166100b00ae0046e55eb028022a315745"
         },
         {
           "id": "RELEASE_0.5.59",
           "anchor": "v0-5-59",
-          "start": 8301,
+          "start": 10558,
           "bytes": 771,
           "sha256": "f8fb7b5dc85105cfd4346c2b9e10eecad1158eb65020af1098a1a2f77f9abc4b"
         },
         {
           "id": "RELEASE_0.5.58",
           "anchor": "v0-5-58",
-          "start": 9127,
+          "start": 11384,
           "bytes": 1006,
           "sha256": "10148669a51038fc36cd564b836d09883e05ac57e2702ea2f910c5314fe67ac6"
         },
         {
           "id": "RELEASE_0.5.57",
           "anchor": "v0-5-57",
-          "start": 10188,
+          "start": 12445,
           "bytes": 1204,
           "sha256": "c26552e2ed7fbc55fd9b6f54434c670f361f9fc09565b4e7e8fc3fb236e440fa"
         },
         {
           "id": "RELEASE_0.5.56",
           "anchor": "v0-5-56",
-          "start": 11447,
+          "start": 13704,
           "bytes": 1109,
           "sha256": "95077a0a9c83a672ec6da6da50c244f609921f59f57541e67f076da14de5f39c"
         },
         {
           "id": "RELEASE_0.5.55",
           "anchor": "v0-5-55",
-          "start": 12611,
+          "start": 14868,
           "bytes": 1281,
           "sha256": "da9a6db756f248d00331865ae8970fbb313ffed0d87e7d3abfd818ec1fabbf58"
         },
         {
           "id": "RELEASE_0.5.54",
           "anchor": "v0-5-54",
-          "start": 13947,
+          "start": 16204,
           "bytes": 903,
           "sha256": "723eb2bbf581f2c34d97694050bf95535fa9430ac6bb24a7ff038c4f330f91a5"
         },
         {
           "id": "RELEASE_0.5.53",
           "anchor": "v0-5-53",
-          "start": 14905,
+          "start": 17162,
           "bytes": 629,
           "sha256": "8a871c60fe6d0118bd678317936bafa05fb5860b47f6263150c17f363b1ee05f"
         },
         {
           "id": "RELEASE_0.5.52",
           "anchor": "v0-5-52",
-          "start": 15589,
+          "start": 17846,
           "bytes": 879,
           "sha256": "97b4fd81b3ee0acb440146bb8473cfb8ebef0efe22263980251115462a96cccf"
         },
         {
           "id": "RELEASE_0.5.51",
           "anchor": "v0-5-51",
-          "start": 16523,
+          "start": 18780,
           "bytes": 1242,
           "sha256": "50e6bc2430d53d35007271536f942fc4b3225c95bb7a69a1be1b3ff0e92875ea"
         },
         {
           "id": "RELEASE_0.5.50",
           "anchor": "v0-5-50",
-          "start": 17820,
+          "start": 20077,
           "bytes": 589,
           "sha256": "90a1c3c410ff16b72e24e10e200d031e23b4f67bc6545106037cc54e1b2a4890"
         },
         {
           "id": "RELEASE_0.5.49",
           "anchor": "v0-5-49",
-          "start": 18464,
+          "start": 20721,
           "bytes": 683,
           "sha256": "d8dfeb1f370048a146ed4ad143d77267e3f878a7a8a14ad5a57810a94419ef82"
         },
         {
           "id": "RELEASE_0.5.48",
           "anchor": "v0-5-48",
-          "start": 19202,
+          "start": 21459,
           "bytes": 1236,
           "sha256": "e663d85fa5c59b2fbe83cf4eb3984dcc82823b0e932c27b0148000e849b27719"
         },
         {
           "id": "RELEASE_0.5.47",
           "anchor": "v0-5-47",
-          "start": 20493,
+          "start": 22750,
           "bytes": 1156,
           "sha256": "3360a597014f2e0f6b8220c20a4d3c17397657e29991aab4e9a9866a040b3c88"
         },
         {
           "id": "RELEASE_0.5.46",
           "anchor": "v0-5-46",
-          "start": 21704,
+          "start": 23961,
           "bytes": 1076,
           "sha256": "58083d24b76750f2d19eca2e99bc343dc0fe4a7aaffa0971d5d75ae2ec3f99f2"
         },
         {
           "id": "RELEASE_0.5.45",
           "anchor": "v0-5-45",
-          "start": 22835,
+          "start": 25092,
           "bytes": 871,
           "sha256": "9417a71a9be77d0a0d891553b0a25b4c860889f5d07f7d23c15b867835367270"
         },
         {
           "id": "RELEASE_0.5.44",
           "anchor": "v0-5-44",
-          "start": 23761,
+          "start": 26018,
           "bytes": 786,
           "sha256": "98fa96a3b149296ae0bb11304d8b89ede753481340c850e8b4dd9f74e23f0a7e"
         },
         {
           "id": "RELEASE_0.5.43",
           "anchor": "v0-5-43",
-          "start": 24602,
+          "start": 26859,
           "bytes": 470,
           "sha256": "793287f1a61d8ade51011143ede4276d61eeb452bae12f168c6a9051fa5f34bf"
         },
         {
           "id": "RELEASE_0.5.42",
           "anchor": "v0-5-42",
-          "start": 25127,
+          "start": 27384,
           "bytes": 993,
           "sha256": "d2bab8550d0c3da1b15781ce09c963e9c952bcd9a25bfb47baf43c1b4a66c5f1"
         },
         {
           "id": "RELEASE_0.5.41",
           "anchor": "v0-5-41",
-          "start": 26175,
+          "start": 28432,
           "bytes": 908,
           "sha256": "c604175d3b550334e01b61075b8e58132f7736d841d77e9b51ee87072bff9b2c"
         },
         {
           "id": "RELEASE_0.5.40",
           "anchor": "v0-5-40",
-          "start": 27138,
+          "start": 29395,
           "bytes": 1113,
           "sha256": "7053fb6d04206c4e8a4833d749360811f6b8b78d9d4fad0ac46a89a684b541bc"
         },
         {
           "id": "RELEASE_0.5.39",
           "anchor": "v0-5-39",
-          "start": 28306,
+          "start": 30563,
           "bytes": 695,
           "sha256": "b24e62126f9570dd9a8ed52acd294abc50678737b2d0b01cdd4b27ad94a10d25"
         },
         {
           "id": "RELEASE_0.5.38",
           "anchor": "v0-5-38",
-          "start": 29056,
+          "start": 31313,
           "bytes": 1053,
           "sha256": "e1bb2ebd49644ab79aa73fa1c609b410111306e73f018c8b723ea6b7bb33f2b4"
         },
         {
           "id": "RELEASE_0.5.37",
           "anchor": "v0-5-37",
-          "start": 30164,
+          "start": 32421,
           "bytes": 870,
           "sha256": "1fd91e02979f9958306a06df399091f3a7237722aaeb24c5b7fd6ea444a610ea"
         },
         {
           "id": "RELEASE_0.5.36",
           "anchor": "v0-5-36",
-          "start": 31089,
+          "start": 33346,
           "bytes": 982,
           "sha256": "ede8cd2f66245a53b18c5bb7f76ffc4e9dbe63197623059185e55d83e85b43b5"
         },
         {
           "id": "RELEASE_0.5.35",
           "anchor": "v0-5-35",
-          "start": 32126,
+          "start": 34383,
           "bytes": 310,
           "sha256": "c9ab585a68ad8d5c778747680ace1c4506df3246627607410e6b4a99571ad940"
         },
         {
           "id": "RELEASE_0.5.34",
           "anchor": "v0-5-34",
-          "start": 32491,
+          "start": 34748,
           "bytes": 351,
           "sha256": "ccadcb4812deb61f994d3ed32c2aad28a237c5b7d5f752032003ca6c187adccc"
         },
         {
           "id": "RELEASE_0.5.33",
           "anchor": "v0-5-33",
-          "start": 32897,
+          "start": 35154,
           "bytes": 473,
           "sha256": "c1f795b40d17b0c3289527b3daf2dfba6149b50641e06885141cab9474a4d90f"
         },
         {
           "id": "RELEASE_0.5.32",
           "anchor": "v0-5-32",
-          "start": 33425,
+          "start": 35682,
           "bytes": 1107,
           "sha256": "9c5925cdc60905dabe2f3f1ae9162f1aad7fc1d9cace652752c4d5f68ef5ed51"
         },
         {
           "id": "RELEASE_0.5.31",
           "anchor": "v0-5-31",
-          "start": 34587,
+          "start": 36844,
           "bytes": 1064,
           "sha256": "81f7b96bd922468d3914b7343fbf13a3d5f1a13751058003603c864058c77615"
         },
         {
           "id": "RELEASE_0.5.30",
           "anchor": "v0-5-30",
-          "start": 35706,
+          "start": 37963,
           "bytes": 267,
           "sha256": "8336369f7a709337dc96514d21b7b4c0257bea514e7af993eb5ec7772d2dad2f"
         },
         {
           "id": "RELEASE_0.5.29",
           "anchor": "v0-5-29",
-          "start": 36028,
+          "start": 38285,
           "bytes": 754,
           "sha256": "661beae078ee7fed82f62c43cc02a2ae4d95d475e3d5e9e6fb47334d0eaf7296"
         },
         {
           "id": "RELEASE_0.5.28",
           "anchor": "v0-5-28",
-          "start": 36837,
+          "start": 39094,
           "bytes": 308,
           "sha256": "b42a06efbe8de8a43cd9916149dcd102eae3a9a71f4949f10a864e817319566d"
         },
         {
           "id": "RELEASE_0.5.27",
           "anchor": "v0-5-27",
-          "start": 37200,
+          "start": 39457,
           "bytes": 926,
           "sha256": "3be23d77e70d943153269ba5b57d5e09ffdeaa3228735bc20fd3244470d5a6f6"
         },
         {
           "id": "RELEASE_0.5.26",
           "anchor": "v0-5-26",
-          "start": 38181,
+          "start": 40438,
           "bytes": 643,
           "sha256": "11987114f44afdf3dc02e0ea578ae79a71385a551af0c8d53ba680a6aba88497"
         },
         {
           "id": "RELEASE_0.5.25",
           "anchor": "v0-5-25",
-          "start": 38879,
+          "start": 41136,
           "bytes": 220,
           "sha256": "0289b0f2a0c304e703e378ea1837e6b59a89a2965d51f7ad5aa6fd4123bde34a"
         },
         {
           "id": "RELEASE_0.5.24",
           "anchor": "v0-5-24",
-          "start": 39154,
+          "start": 41411,
           "bytes": 341,
           "sha256": "e115170bfa9044ee03068a29e9108b89010d9f06d7b8badb9f053931b4abe246"
         },
         {
           "id": "RELEASE_0.5.23",
           "anchor": "v0-5-23",
-          "start": 39550,
+          "start": 41807,
           "bytes": 805,
           "sha256": "0a19982604f01415c499ac79b7d9cc422a7aa49504891e4df99b7980cc14ede3"
         },
         {
           "id": "RELEASE_0.5.22",
           "anchor": "v0-5-22",
-          "start": 40410,
+          "start": 42667,
           "bytes": 803,
           "sha256": "14cfb9074e3c61835eaf59ec6fc7c15b83b24be6fd19c923fc0f1a0298f9298c"
         },
         {
           "id": "RELEASE_0.5.21",
           "anchor": "v0-5-21",
-          "start": 41268,
+          "start": 43525,
           "bytes": 798,
           "sha256": "4f99856dd34cce79bc5f5e089a3e77dedbcf280e71ab76301ee3f74b2d2efb8e"
         },
         {
           "id": "RELEASE_0.5.20",
           "anchor": "v0-5-20",
-          "start": 42121,
+          "start": 44378,
           "bytes": 696,
           "sha256": "0a6a62c7143a47f8c69c6ae3f0707028b395f392af7fbb861687753e907e1b9c"
         },
         {
           "id": "RELEASE_0.5.19",
           "anchor": "v0-5-19",
-          "start": 42872,
+          "start": 45129,
           "bytes": 1188,
           "sha256": "c8e7efbababf270d233650c247460259c89caaa03a477d3a184eb0a8cc3de81f"
         },
         {
           "id": "RELEASE_0.5.18",
           "anchor": "v0-5-18",
-          "start": 44115,
+          "start": 46372,
           "bytes": 587,
           "sha256": "a93f5af6a194d7aac81cbd0f9d503ebb33fbec1af6e11ec3148ee65fb7fab519"
         },
         {
           "id": "RELEASE_0.5.17",
           "anchor": "v0-5-17",
-          "start": 44757,
+          "start": 47014,
           "bytes": 574,
           "sha256": "548b9b97deec3e813b1399fbfb3a9fc0683133d8c54433da6c41de70b63b1356"
         },
         {
           "id": "RELEASE_0.5.16",
           "anchor": "v0-5-16",
-          "start": 45386,
+          "start": 47643,
           "bytes": 1874,
           "sha256": "388ce72d67beaf23976aa47f2b47062dafe87887302721b44bf9b79c354093ba"
         },
         {
           "id": "RELEASE_0.5.15",
           "anchor": "v0-5-15",
-          "start": 47315,
+          "start": 49572,
           "bytes": 1533,
           "sha256": "2996eb8f4db0674a631f9d27a736136a720bd36c542a08ddf1ea94c6e043ab81"
         },
         {
           "id": "RELEASE_0.5.14",
           "anchor": "v0-5-14",
-          "start": 48903,
+          "start": 51160,
           "bytes": 1873,
           "sha256": "2cb1b3af73a7c7930619944db1ae180579cfdd36096b4454937aa81059247e84"
         },
         {
           "id": "RELEASE_0.5.13",
           "anchor": "v0-5-13",
-          "start": 50831,
+          "start": 53088,
           "bytes": 1567,
           "sha256": "30935ef01cf35552ba1b8ebf658a6dd271fb8aa6d5392c1981a44b11182079d0"
         },
         {
           "id": "RELEASE_0.5.12",
           "anchor": "v0-5-12",
-          "start": 52453,
+          "start": 54710,
           "bytes": 1327,
           "sha256": "1a9ab0aeef722f8134e91fc802150b0d36b0e76162e18fde18e94899900593bf"
         },
         {
           "id": "RELEASE_0.5.11",
           "anchor": "v0-5-11",
-          "start": 53835,
+          "start": 56092,
           "bytes": 1224,
           "sha256": "6808d035403f37c76b66eb88699c670af6b7f4e3c00db59a6b63abddc4f7bfd5"
         },
         {
           "id": "RELEASE_0.5.10",
           "anchor": "v0-5-10",
-          "start": 55114,
+          "start": 57371,
           "bytes": 1326,
           "sha256": "221cc2d7628e7c155f1e5ecff9f35cb5fe7e74f45420f603fcfb6a8b57885b46"
         },
         {
           "id": "RELEASE_0.5.9",
           "anchor": "v0-5-9",
-          "start": 56493,
+          "start": 58750,
           "bytes": 748,
           "sha256": "ee9216b69c78afe77113c942161aa3bac2f6f2110df695fa95ad7bac1af1ddf5"
         },
         {
           "id": "RELEASE_0.5.8",
           "anchor": "v0-5-8",
-          "start": 57294,
+          "start": 59551,
           "bytes": 778,
           "sha256": "cc968eaf621ea2a344909adc7207fbb5f5e929aeec70cc5d098fa6ffc4966609"
         },
         {
           "id": "RELEASE_0.5.7",
           "anchor": "v0-5-7",
-          "start": 58125,
+          "start": 60382,
           "bytes": 735,
           "sha256": "927c2949ef4e7a649587754b1f11efaec0cb38e9e6c9a20f681cf3177e73645c"
         },
         {
           "id": "RELEASE_0.5.6",
           "anchor": "v0-5-6",
-          "start": 58913,
+          "start": 61170,
           "bytes": 462,
           "sha256": "4cb8da49d5fd34cf4ea8712eb1df6c508f8a9fcdc0e495b7b39413aa022fa558"
         },
         {
           "id": "RELEASE_0.5.5",
           "anchor": "v0-5-5",
-          "start": 59428,
+          "start": 61685,
           "bytes": 1214,
           "sha256": "59cc23e5a4ba5336cad3c3c4c05ae908ff9b9d9c22bd7c690066f59696d14c50"
         },
         {
           "id": "RELEASE_0.5.4",
           "anchor": "v0-5-4",
-          "start": 60695,
+          "start": 62952,
           "bytes": 1707,
           "sha256": "78fc6da939edaddc88f6e8230c350eb23a75dc97f0b7a01f80c755c1352c39e6"
         },
         {
           "id": "RELEASE_0.5.3",
           "anchor": "v0-5-3",
-          "start": 62455,
+          "start": 64712,
           "bytes": 1357,
           "sha256": "1aeb9845318f66d1085814abd9f6670376ab7207906a94e894419a34dd1f6069"
         },
         {
           "id": "RELEASE_0.5.2",
           "anchor": "v0-5-2",
-          "start": 63865,
+          "start": 66122,
           "bytes": 2159,
           "sha256": "25602142e753c5de79252f24247a1cdfc955949ff7668c70d842e2c9fbe2b573"
         },
         {
           "id": "RELEASE_0.5.1",
           "anchor": "v0-5-1",
-          "start": 66077,
+          "start": 68334,
           "bytes": 421,
           "sha256": "172d9589f42047257505115880f0c78e938543593c70ac6ed425b19d4dc0ecf0"
         },
         {
           "id": "RELEASE_0.5.0",
           "anchor": "v0-5-0",
-          "start": 66551,
+          "start": 68808,
           "bytes": 591,
           "sha256": "fb8d232e07512b3794277984ba67fdfa4dbbba3d6ae7d9e89a384b5e3aa7ffb2"
         }
       ]
     },
     "docs/updates.md": {
-      "bytes": 22203,
-      "sha256": "e16ddcc9d6319f57eb93b68db4c17a26d38826402b101baa38b45abe950252a7"
+      "bytes": 23883,
+      "sha256": "506294ea01840f1c15f1290c2802e542c05a8ec9d75f09deba673372ba207383"
     }
   }
 }

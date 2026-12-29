@@ -4,6 +4,7 @@ import os from 'node:os';
 import {createRequire} from 'node:module';
 import path from 'node:path';
 import {assertLocalDirectoryRoute} from './read061-diagnostic.mjs';
+import {inspectFileIdentity,fileIdentityAdvice} from './update/diagnostics.mjs';
 import {readBoundedJSON} from './bounded-json.mjs';
 import {acquireSessionFlight,inspectSessionFlight,reconcileSessionFlight} from './session-flight.mjs';
 
@@ -36,11 +37,23 @@ async function registryContract(root){
   return name;
  };
  const req=createRequire(await file(entry));
+ const identity=await inspectFileIdentity(entry,'playwright-cli-registry');
+ if(identity.state!=='consistent')throw Object.assign(fault('ATTACH_FILE_IDENTITY',fileIdentityAdvice(identity)),{fileIdentity:identity});
  const pkg=await file(req.resolve('playwright-core/package.json'));
  const packageRoot=path.dirname(pkg);
  if(![path.join(cli,'node_modules','playwright-core'),path.join(modules,'playwright-core')].includes(packageRoot))
   throw unsupported('resolved outside the runtime');
- const metadata=p=>readBoundedJSON(p,{maxBytes:262144});
+ const metadata=async p=>{
+  try{return await readBoundedJSON(p,{maxBytes:262144});}
+  catch(e){
+   if(e.code==='LOCAL_JSON_CHANGED'){
+    const identity=e.fileIdentity??await inspectFileIdentity(p,'playwright-metadata');
+    throw Object.assign(fault('ATTACH_FILE_IDENTITY','Local metadata changed. '+fileIdentityAdvice(identity)),
+     {fileIdentity:identity,causeCode:e.code,...(e.closeCode&&{closeCode:e.closeCode})});
+   }
+   throw e;
+  }
+ };
  const manifest=await metadata(await file(path.join(cli,'package.json'))),meta=await metadata(pkg);
  if(manifest.name!=='@playwright/cli'||meta.name!=='playwright-core'||typeof meta.version!=='string'||
     !/^1\.\d{1,8}\.\d{1,8}(?:-[a-zA-Z0-9.-]{1,80})?$/.test(meta.version)||
@@ -51,7 +64,7 @@ async function registryContract(root){
  const expected=path.join(packageRoot,'lib','tools','cli-client');
  if(program!==path.join(expected,'program.js')||registry!==path.join(expected,'registry.js'))
   throw unsupported('layout changed');
- const handle=await open(registry,'r');
+ const handle=await open(registry,'r');let primary;
  try{
   const size=(await handle.stat()).size;
   if(!size||size>262144)throw unsupported('size changed unexpectedly');
@@ -63,7 +76,9 @@ async function registryContract(root){
   }
   if(used!==size||!matchesRegistry(bytes.subarray(0,size).toString('utf8').replace(/\r\n/g,'\n')))
    throw unsupported('implementation changed for core '+meta.version);
- }finally{await handle.close();}
+ }catch(e){primary=e;throw e;}finally{
+  try{await handle.close();}catch(e){if(!primary)throw e;primary.closeCode=e?.code??'UNKNOWN';}
+ }
  return {packageRoot,core:meta.version,cli:manifest.version,layout:packageRoot.startsWith(cli+path.sep)?'nested':'hoisted'};
 }
 export async function inspectRegistryCompatibility(root){
@@ -71,8 +86,12 @@ export async function inspectRegistryCompatibility(root){
   const {core,cli,layout}=await registryContract(root);
   return {state:'compatible',evidence:{core,cli,layout,protocol:1,basis:'CLI resolution and registry implementation only. No browser call.'}};
  }catch(e){
+  if(e.code==='ATTACH_FILE_IDENTITY')return {state:'unavailable',evidence:{code:e.code,reason:e.message,
+   fileIdentity:e.fileIdentity,...(e.causeCode&&{cause:e.causeCode}),...(e.closeCode&&{closeCode:e.closeCode})}};
+  const cause=['ENOENT','EACCES','EPERM','ELOOP','ENOTDIR','MODULE_NOT_FOUND','ERR_PACKAGE_PATH_NOT_EXPORTED',
+   'DATA_INVALID','LOCAL_JSON_CHANGED','LOCAL_INPUT_REJECTED'].includes(e.code)?e.code:null;
   return {state:e.code==='ATTACH_REGISTRY_UNSUPPORTED'?'unsupported':'unavailable',evidence:{
-   code:e.code==='ATTACH_REGISTRY_UNSUPPORTED'?e.code:'ATTACH_REGISTRY_UNKNOWN',
+   ...(cause&&{cause}),...(e.closeCode&&{closeCode:e.closeCode}),code:e.code==='ATTACH_REGISTRY_UNSUPPORTED'?e.code:'ATTACH_REGISTRY_UNKNOWN',
    reason:e.code==='ATTACH_REGISTRY_UNSUPPORTED'?e.message:'CLI registry components could not be resolved. Check the installed runtime.'}};
  }
 }

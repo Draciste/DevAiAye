@@ -1840,3 +1840,53 @@ and report native tab closure separately.
 | Clean managed install | Start from an unpacked release with no source runtime. Try the inverse with the validator missing only from the candidate. | Require MCP validation from the candidate. Check the fresh launcher, interrupt staging with a changed guide, restore the previous release, then check both clients again. |
 | Maintenance | Terminate the refresh owner during a check and interrupt recovery after reserving a directory. | Compare a live competitor, passive restart, a stale receipt and a changed owner token. Require fresh product and dependency results. |
 | Reviewer scoring | Alternate pass, failure and pass. Remove reviewed pairs asymmetrically. | Compare first, final and uninterrupted results, shared errors and each denominator. Keep genuine failures in the report. |
+
+## Archive, maps and live reference checks
+
+Use a disposable session for controlled actions. For external sites, read
+only public records. Record when a service, filter, login or browser warning
+changes the test. Never manufacture a successful live run from a saved page.
+The sample counts below describe **fixture contrasts**, not expected totals
+on today's websites.
+
+| Exercise | What to compare | Failure that should stay visible |
+| --- | --- | --- |
+| [ANNO](https://anno.onb.ac.at/) and [Trove](https://trove.nla.gov.au/) | Search result, same-tab navigation, child with an opener and a second unrelated tab. Try a resize that completes just after a local deadline. | A child without an authorized claim, a changed identity or a late marker cannot turn the first receipt into success. |
+| [NPMK](https://www.npmk.cz/), [National Library of Technology](https://www.techlib.cz/) and [Kramerius](https://www.digitalniknihovna.cz/) | Work grid, authority, downloadable item and selected record. Compare a five-entry suggestion list with a 31-result grid. Place two language variants under one URL and change the order. | Count and compare work IDs, attachment occurrences and exact targets separately. Retain the last partial page after a run of full pages. |
+| [Masaryk University](https://is.muni.cz/) and [Theses](https://theses.cz/) | Two authorized public URLs for one file and two different files with the same displayed path. Save and hash the permitted originals independently of the viewer. | A download can succeed as the Page disappears. Compare final bytes before deduplication and check native cleanup separately. |
+| [ČÚZK](https://www.cuzk.cz/) and [Geoportal](https://geoportal.gov.cz/) | Type a place name shared by two countries. Contrast a filled control with the correct option, its locality and a refreshed map. Check an authorized nearby public layer while the viewer is still loading. | Five visible choices need not mean a choice was selected. Check CRS, layer and tile pixels, including a JPEG returned for a PNG request. |
+| [ČHMÚ](https://www.chmi.cz/) and [gov.cz](https://portal.gov.cz/) | Compare a short placeholder, unchanged common navigation, a genuine reading and a technical error inside a successful HTTP response. | A transport timeout on one product leaves that reading unknown. Do not mark the entire service unavailable. |
+| [eBadatelna](https://www.ebadatelna.cz/) and [ABS](https://www.abscr.cz/) | Long results, a later login, a framed subject in an otherwise empty help page, ten embeds with the same label. | Verify each record, frame and public video ID separately. An oEmbed answer establishes metadata only. |
+| [Accessible combobox examples](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/) | Nested links, collapsed lists, duplicate labels, a second hidden template, SVG controls with an overlay and a hidden native select behind a visible widget. | A DOM property, a matched locator and a visible accepted choice are separate observations. |
+| [Books to Scrape](https://books.toscrape.com/) | Inspect a listing with `observeCollection` and follow a selected public title with `followCollectionLink`. In a local copy reorder or replace the source row before the action. | The original reference must fail before navigation on a changed sample. Verify the opened record independently. |
+
+Use [the collection guide](docs/COLLECTIONS.md),
+[scoped readings](docs/SCOPED_READERS.md), [tab recovery](docs/TAB_RECOVERY.md)
+and [artifact inspection](docs/ARTIFACT059.md) to choose individual checks.
+
+### Comparing readers and automation providers
+
+Predeclare the same condition, goal and independent verifier for each
+[paired trial](docs/REPOSITORY_CHECKS.md#control-the-comparison). Repeat with
+a missing profile, a filter enabled or disabled, a document replaced at the
+same URL, a stable price on a changed variant and a currency switch.
+Count the first attempt, retries, incorrect claims, human interventions,
+bytes read and transferred, tokens, total cost, p50, p95 and leftover tabs.
+Missing measurements stay unknown.
+
+* Compare ordinary Playwright accessibility snapshots, `readScoped` AI
+  trees, article extraction and the visible original. Separately change
+  text, transient references, a frame and a target address.
+* For an available independent provider, compare the actual goal and
+  cleanup on an isolated browser. Puppeteer or WebDriver BiDi can supply
+  another observation on compatible targets. An agent-browser, Stagehand
+  or Browser Use trial needs its own declared decision cost. Keep a
+  lightweight reader such as Lightpanda distinct from a rendered browser.
+  These alternatives are comparison candidates and require separate setup.
+* For domain grouping, compare two PSL generations that disagree about
+  a private suffix. Repeat across UTC midnight, after a failed transfer,
+  with damaged data, a stale bundled copy and a manual override.
+* Run both MCP implementations against an independent client, cancel
+  one delayed read, recheck the session and verify update notices. A
+  Microsoft Playwright MCP fallback must prove its own connection.
+  Never replay an uncertain write as a provider comparison.

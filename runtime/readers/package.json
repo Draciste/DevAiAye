@@ -1,0 +1,9 @@
+{
+  "name": "devaiaye-local-readers",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@mozilla/readability": "0.6.0",
+    "tesseract.js": "7.0.0"
+  }
+}

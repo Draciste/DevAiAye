@@ -1,9 +1,13 @@
 import {checkFieldValue} from './field-value.mjs';
 import {targetClock as actionClockCode} from './target-clock.mjs';
 import {scriptValue} from './script-data.mjs';
-import {projectFailedPreflight,projectPostconditionReason} from './error-redaction.mjs';
+import {projectFailedPreflight,projectPostconditionReason,projectPredicateEvidence} from './error-redaction.mjs';
 import {mapVisualInput084,visualGeometry084,visualInput084Schema} from './visual-input084.mjs';
 import {requireCodePointText,withinCodePoints} from './utf16-slice.mjs';
+import {beginCollectionObservation} from './browser-collection.mjs';
+import {documentSurface,surfaceSummary,outcomeSurface} from './document-surface.mjs';
+import {popupCommand,projectActionTabs,formRoute} from './action-tabs.mjs';
+import {actionContext,projectContext,targetEvidence} from './action-evidence.mjs';
 import {interactionHints063} from './interaction-hints063.mjs';
 import {domNative057} from './dom-native057.mjs';
 import {unambiguousOption,select057,selectReceiptCode057,selectBySchema057,selectValueSchema057} from './browser-select057.mjs';
@@ -99,7 +103,7 @@ export function pointerHitRuntime082(el,x,y){
  while(top?.shadowRoot&&depth<16){const root=top.shadowRoot;if(typeof root.elementFromPoint!=='function'){unknown=true;break;}const next=root.elementFromPoint(x,y);if(!next||next===top){unknown=true;break;}top=next;depth++;}
  if(depth===16&&top?.shadowRoot)unknown=true;
  const matched=!!top&&contains(el,top),retargeted=!matched&&top&&contains(top,el);
- return {centerHit:matched?true:unknown||retargeted?null:false,overlay:top&&!matched&&!unknown&&!retargeted?{tag:top.tagName.toLowerCase(),id:top.id||null}:null,hitTest:{openShadowDepth:depth,state:matched?'matched':unknown||retargeted?'unknown-retargeted':'observed-other',scope:'Main-frame center point; open shadow roots only; closed roots and unavailable nested hit testing remain unknown'}};
+ return {centerHit:matched?true:unknown||retargeted?null:false,overlay:top&&!matched&&!unknown&&!retargeted?{tag:String(top.tagName).toLowerCase(),id:typeof top.id==='string'&&top.id||null}:null,hitTest:{openShadowDepth:depth,state:matched?'matched':unknown||retargeted?'unknown-retargeted':'observed-other',scope:'Main-frame center point; open shadow roots only; closed roots and unavailable nested hit testing remain unknown'}};
 }
 import {describeTarget} from './target-description.mjs';
 import {postActionCode} from './post-action.mjs';
@@ -178,23 +182,27 @@ export async function pollPostcondition(matches,now,deadline,pause,stabilityMs=0
  while(now()<deadline){
   observed=await matches();
   const current=now(),left=deadline-current;
-  if(left<=0)return {reason:'observation-after-deadline'};
+  if(left<=0)return {reason:'observation-after-deadline',sample:observed};
   if(observed.matched===true){
    since??=current;
-   if(current-since>=stabilityMs)return {matched:true};
+   if(current-since>=stabilityMs)return {matched:true,sample:observed};
   }else since=undefined;
   await pause(Math.min(100,left,since===undefined?100:stabilityMs-(current-since)));
  }
- return {reason:since!==undefined?'stability-window-incomplete':observed?.reason??'observation-deadline'};
+ return {sample:observed,reason:since!==undefined?'stability-window-incomplete':observed?.reason??'observation-deadline'};
 }
 function checkPostconditionResult(result,receipt,mode){
  if(result?.postconditionReceipt!==receipt)return;
  const {baselineSatisfied}=result;
  if(!(baselineSatisfied===null||typeof baselineSatisfied==='boolean'))return;
- const reason=projectPostconditionReason(result.reason,'predicate-not-matched');
+ const sample=projectPredicateEvidence(result.sample);
+ const reason=projectPostconditionReason(result.reason,sample.complete===false?'visible-text-incomplete':'predicate-not-matched');
+ const evidence={...sample,...projectPredicateEvidence({sampleReason:result.sample?.reason,baselineReason:result.baselineReason}),
+   ...(reason==='observation-after-deadline'?{late:true}:{}),
+   ...(reason==='stability-window-incomplete'?{stabilityIncomplete:true}:{})};
  const unknown=reason==='baseline-unknown';
  const message=reason==='already-satisfied'?'The condition already held before the command; a new transition was not verified':unknown?'The final condition held and its baseline was unavailable':reason==='stability-window-incomplete'?'The condition was observed but the stability window did not finish before the deadline':reason==='observation-after-deadline'?'Application postcondition observation returned after the deadline':'Application postcondition not observed before deadline';
- throw Object.assign(Error(message),{code:unknown?'ACTION_TRANSITION_BASELINE_UNKNOWN':'ACTION_POSTCONDITION_NOT_OBSERVED',stage:'application-verification',dispatch:'completed',effectUnknown:false,outcomeEvidence:{command:'completed',ui:'unconfirmed',serverCommit:'unverified',exactlyOnce:'unverified',automaticReplay:false,next:'Reconcile by operation ID before any replay. A completed command does not prove a durable result.'},applicationVerification:unknown?'transition-baseline-unknown':'not-observed',postconditionCheck:{reason,baselineSatisfied,mode}});
+ throw Object.assign(Error(message),{code:unknown?'ACTION_TRANSITION_BASELINE_UNKNOWN':'ACTION_POSTCONDITION_NOT_OBSERVED',stage:'application-verification',dispatch:'completed',effectUnknown:false,outcomeEvidence:{command:'completed',ui:'unconfirmed',serverCommit:'unverified',exactlyOnce:'unverified',automaticReplay:false,next:'Reconcile by operation ID before any replay. A completed command does not prove a durable result.'},applicationVerification:unknown?'transition-baseline-unknown':'not-observed',postconditionCheck:{reason,baselineSatisfied,mode,...evidence},afterAction:outcomeSurface(result.afterAction)});
 }
 // Serialized with its predicate: failed/truncated observation is never negative evidence.
 export async function observePostcondition075(target,p,predicate){
@@ -222,8 +230,12 @@ export async function observePostcondition075(target,p,predicate){
   // visible text, attribute and value without another asynchronous locator read.
   const sample=await loc.evaluate(predicate,{...p,...(before?{source:before}:{})});
   if(!await unchanged())return {matched:null,complete:false,reason:'source-changed'};
-  if(sample.incomplete)return {matched:null,complete:false,reason:sample.reason||'text-read-incomplete'};
-  return sample.matched===true?{matched:true,complete:true}:{matched:false,complete:true,reason:sample.reason||'predicate-not-matched'};
+  const property=p.value===undefined?{}:{propertyMatched:sample.propertyMatched,visible:sample.visible,possibleReplacement:sample.possibleReplacement,
+     ...(p.valueMode?{valueMode:p.valueMode}:{})};
+   if(Number.isSafeInteger(sample.sampledUnits)&&sample.sampledUnits>=0&&sample.sampledUnits<=100000)property.sampledUnits=sample.sampledUnits;
+   if(sample.textBound==='characters'||sample.textBound==='nodes-or-composition')property.textBound=sample.textBound;
+   if(sample.incomplete||typeof sample.matched!=='boolean')return {...property,matched:null,complete:false,reason:sample.reason||'text-read-incomplete'};
+  return sample.matched===true?{...property,matched:true,complete:true}:{...property,matched:false,complete:true,reason:sample.reason||'predicate-not-matched'};
  }catch{return {matched:null,complete:false,reason:'observation-failed'};}
 }
 function locatorSpec(spec, fallback){
@@ -242,7 +254,7 @@ function locatorSpec(spec, fallback){
 function postcondition(p){
  if(!p||typeof p!=='object'||Array.isArray(p))throw new Error('Explicit postcondition required');
  const keys=Object.keys(p);
- if(!keys.length||keys.some(k=>!['selector','text','textMode','url','urlMatch','attribute','value','count','atLeast'].includes(k)))throw new Error('Invalid postcondition');
+ if(!keys.length||keys.some(k=>!['selector','text','textMode','url','urlMatch','attribute','value','valueMode','count','atLeast'].includes(k)))throw new Error('Invalid postcondition');
  if(p.selector!==undefined)selector(p.selector,'postcondition selector');
  if(p.text!==undefined&&(typeof p.text!=='string'||!p.text||!withinCodePoints(p.text,4096)||!p.selector))throw new Error('Postcondition text requires selector');
  assertions(p);
@@ -255,6 +267,7 @@ function postcondition(p){
  }
 }
 function assertions(p){
+ if(p.valueMode!==undefined&&(p.valueMode!=='dom-property'||p.value===undefined||p.text!==undefined))throw Error('Property-only observation requires a value and cannot include text');
  if(p.textMode!==undefined&&(!p.text||!['exact','rendered','equals','rendered-equals'].includes(p.textMode)))throw Error('Invalid text mode');
  if(p.attribute!==undefined){const a=p.attribute;if(!a||typeof a!=='object'||Array.isArray(a)||Object.keys(a).some(k=>!['name','value'].includes(k))||typeof a.name!=='string'||! /^[a-zA-Z_:][a-zA-Z0-9_.:-]{0,127}$/.test(a.name)||typeof a.value!=='string'||!withinCodePoints(a.value,4096)||!p.selector)throw new Error('Invalid attribute assertion');}
  if(p.value!==undefined&&(typeof p.value!=='string'||!withinCodePoints(p.value,4096)||!p.selector))throw new Error('Invalid value assertion');
@@ -263,10 +276,10 @@ function assertions(p){
 }
 export function validateWaitForState(options={}){
   validateAudit078('waitForState',options);
-  const {selector:sel,text,textMode,attribute,value,count,atLeast,expectedURL,ready,empty,error,login,challenge,loading,timeoutMs=10000,pollMs=200}=options;
+  const {selector:sel,text,textMode,attribute,value,valueMode,count,atLeast,expectedURL,ready,empty,error,login,challenge,loading,timeoutMs=10000,pollMs=200}=options;
   if(sel!==undefined)selector(sel);for(const [name,s] of Object.entries({ready,empty,error,login,challenge,loading}))if(s!==undefined)selector(s,name);
-  assertions({selector:sel,text,textMode,attribute,value,count,atLeast});if(text!==undefined&&(typeof text!=='string'||!text||!withinCodePoints(text,4096)||!sel))throw new Error('Text requires a selector');if(expectedURL!==undefined&&(typeof expectedURL!=='string'||!expectedURL||!withinCodePoints(expectedURL,8192)))throw new Error('Invalid expectedURL');if(!sel&&!expectedURL&&!ready&&!empty&&!error&&!login&&!challenge&&!loading)throw new Error('At least one predicate required');positive(timeoutMs,'timeoutMs',30000);positive(pollMs,'pollMs',5000);
-  return {selector:sel,text,textMode,attribute,value,count,atLeast,expectedURL,ready,empty,error,login,challenge,loading,timeoutMs,pollMs};
+  assertions({selector:sel,text,textMode,attribute,value,valueMode,count,atLeast});if(text!==undefined&&(typeof text!=='string'||!text||!withinCodePoints(text,4096)||!sel))throw new Error('Text requires a selector');if(expectedURL!==undefined&&(typeof expectedURL!=='string'||!expectedURL||!withinCodePoints(expectedURL,8192)))throw new Error('Invalid expectedURL');if(!sel&&!expectedURL&&!ready&&!empty&&!error&&!login&&!challenge&&!loading)throw new Error('At least one predicate required');positive(timeoutMs,'timeoutMs',30000);positive(pollMs,'pollMs',5000);
+  return {selector:sel,text,textMode,attribute,value,valueMode,count,atLeast,expectedURL,ready,empty,error,login,challenge,loading,timeoutMs,pollMs};
 }
 export const workflowSchemas={scrollPage:{type:'object',additionalProperties:false,properties:{id:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,96}$'},selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},rowWitness:{type:'object',additionalProperties:false,required:['selector','keyAttribute'],properties:{selector:{type:'string',minLength:1,maxLength:4096,pattern:'\\S'},keyAttribute:{type:'string',pattern:'^(?:id|aria-rowindex|data-[a-zA-Z0-9_-]{1,64})$'}}},deltaX:{type:'integer',minimum:-100000,maximum:100000},deltaY:{type:'integer',minimum:-100000,maximum:100000},timeoutMs:{type:'integer',minimum:1,maximum:30000},postcondition:postconditionSchema078},anyOf:[{required:['deltaX'],properties:{deltaX:{not:{const:0}}}},{required:['deltaY'],properties:{deltaY:{not:{const:0}}}}]}};
 export function validateReadPageOptions(options={}){
@@ -304,8 +317,12 @@ export const workflowMethods={
   const locator=locatorSpec(spec,sel);positive(maxCandidates,'maxCandidates',100);if(typeof describe!=='boolean')throw new Error('Invalid describe');
   let result=await read(this,tabId,`const identify=${guard?'readTrustedTarget':'async()=>null'};
    const before=${Boolean(guard)}?await identify():null;
-   const loc=${locator};const count=await loc.count(),candidates=[];for(let i=0;i<Math.min(count,${maxCandidates});i++){const item=loc.nth(i);const visible=await item.isVisible(),enabled=await item.isEnabled().catch(()=>null),editable=await item.isEditable().catch(()=>false),box=await item.boundingBox();const hit=await item.evaluate(el=>{const access=(${domNative057.toString()})();const detail=${describe}?{description:(${describeTarget.toString()})(el,access)}:{};detail.domTree=access.prop(access.rootOf(el),'nodeType')===11?'shadow-root':'document';detail.interactionHints=(${interactionHints063.toString()})(el,access);const r=access.boxOf(el);if(!(r.width>0&&r.height>0))return {...detail,inViewport:null,centerHit:null,hitTest:{state:'no-layout-box'}};const x=r.left+r.width/2,y=r.top+r.height/2;if(x<0||y<0||x>=innerWidth||y>=innerHeight)return {...detail,inViewport:false,centerHit:null};return {...detail,inViewport:true,...(${pointerHitRuntime082.toString()})(el,x,y)};});candidates.push({index:i,visible,enabled,disabled:enabled===null?null:!enabled,editable,box,...hit,...(enabled===null?{actionabilityFeedback:{state:'provider-enabled-check-unavailable',next:'Verify the selected control with an independent locator or DOM diagnostics before acting.'}}:{}),...(hit.interactionHints?.inputCapabilities?{inputCapabilities:hit.interactionHints.inputCapabilities}:{})});}const after=before?await identify():null;
+   const loc=${locator};const count=await loc.count(),candidates=[];for(let i=0;i<Math.min(count,${maxCandidates});i++){const item=loc.nth(i);const visible=await item.isVisible(),enabled=await item.isEnabled().catch(()=>null),editable=await item.isEditable().catch(()=>false),box=await item.boundingBox();const hit=await item.evaluate(el=>{const access=(${domNative057.toString()})();const detail=${describe}?{description:(${describeTarget.toString()})(el,access)}:{};detail.context=(${actionContext.toString()})(el,access);detail.domTree=access.prop(access.rootOf(el),'nodeType')===11?'shadow-root':'document';detail.interactionHints=(${interactionHints063.toString()})(el,access);const r=access.boxOf(el);if(!(r.width>0&&r.height>0))return {...detail,inViewport:null,centerHit:null,hitTest:{state:'no-layout-box'}};const x=r.left+r.width/2,y=r.top+r.height/2;if(x<0||y<0||x>=innerWidth||y>=innerHeight)return {...detail,inViewport:false,centerHit:null};return {...detail,inViewport:true,...(${pointerHitRuntime082.toString()})(el,x,y)};});candidates.push({index:i,visible,enabled,disabled:enabled===null?null:!enabled,editable,box,...hit,...(enabled===null?{actionabilityFeedback:{state:'provider-enabled-check-unavailable',next:'Verify the selected control with an independent locator or DOM diagnostics before acting.'}}:{}),...(hit.interactionHints?.inputCapabilities?{inputCapabilities:hit.interactionHints.inputCapabilities}:{})});}const after=before?await identify():null;
    return {kind:'preflight',source:after,sourceChanged:!!before&&(before.document!==after.document||before.url!==after.url),count,candidates,truncated:count>${maxCandidates},url:target.url(),meaning:'Point-in-time evidence; Playwright checks actionability at dispatch.'};`,guard?{admissionGuard:guard.check,sensitiveCode:true}:undefined,guard?{trustedDocument:true}:undefined);
+  if(Array.isArray(result?.candidates)){
+   for(const candidate of result.candidates)if(candidate?.context)candidate.context=projectContext(candidate.context);
+   result.targetEvidence=targetEvidence(result);
+  }
   if(result?.count===0&&!result.sourceChanged){
    const simpleSelector=spec===undefined||(spec.selector!==undefined&&spec.within===undefined&&spec.nth===undefined);
    return {...result,nextStep:{
@@ -347,7 +364,7 @@ export const workflowMethods={
    const startedAt=timing?Date.now():null;
    const page=${fieldRuntimeSource}(req,root);
    const readiness=${readinessHint}?(${sampleReadiness084.toString()})({markers:{},goal:null,maxNodes:3000,budgetMs:50},
-    ${visibleTextSource},${verificationControl081.toString()},${prefixUTF16.toString()},(${verificationSignals107.toString()})()):null;
+    ${visibleTextSource},${verificationControl081.toString()},${prefixUTF16.toString()},(${verificationSignals107.toString()})(),(${documentSurface.toString()})):null;
    return {page,sources:[before,source()],...(readiness?{readiness}:{}),...(timing?{rendererCapture:{startedAt,endedAt:Date.now()}}:{})};
   }` : `(root,{req})=>${fieldRuntimeSource}(req,root)`;
   const acquired=await read(this,tabId,`
@@ -362,11 +379,12 @@ export const workflowMethods={
     if(${defaultScope}&&root.exists&&root.body===null){loc=target.locator(':root');count=await loc.count();scopeChoice='document-root';}
     else if(root.body==='FRAMESET')scopeChoice='frameset';
    }
+   const fallbackSurface=async()=>{try{return await target.evaluate(${documentSurface.toString()});}catch{return null;}};
    if(count!==1){
     const bodyProbe=count>1&&(${defaultScope}||${scriptValue(options?.target===undefined&&['body','html > body'].includes(options?.selector?.trim()))});
     const mainBody=bodyProbe&&await target.evaluate(()=>document.contentType==='text/html'&&document.body?.tagName==='BODY')
      &&await target.locator(':root > body').count()===1;
-    return {mainBody,error:count?'scope_ambiguous':'scope_not_found',matches:count,childFrames:target.frames().length-1,scopeChoice};
+    return {mainBody,...(!count&&!${publicResearch}?{surface:await fallbackSurface()}:{}),error:count?'scope_ambiguous':'scope_not_found',matches:count,childFrames:target.frames().length-1,scopeChoice};
    }
    try{
     const page=await loc.evaluate(${evaluate},${scriptValue({req,timing})},{timeout:2000});
@@ -388,6 +406,10 @@ export const workflowMethods={
       required.fields.label=reference.labelEvidence==='exact-role-locator-matched';
      }
     }
+    if(${defaultScope&&!timing&&!publicResearch}&&typeof data.text==='string'&&data.text.trim().length<128){
+     const surface=page.readiness?.surface??await fallbackSurface();
+     if(surface?.document&&surface.document===data.identity?.document)page.fallbackSurface=surface;
+    }
     return {...page,scopeChoice};
    }catch(error){
     if(error.name!=='TimeoutError')throw error;
@@ -400,21 +422,24 @@ export const workflowMethods={
   const page=dataProperty066(acquired,'page');
   const result=page??acquired;
   if(result?.error){
+   const surface=surfaceSummary(result.surface);
    const frameHint=result.error==='scope_not_found'&&acquired.scopeChoice==='frameset'&&result.childFrames>0?
     'Use frameSummary with includeReadTargets and readFrame050 for a selected child document.':null;
    const bodyHint=result.error==='scope_ambiguous'&&(acquired.mainBody===true)?
     'Check :root > body for a unique main HTML body after mounting components. Confirm the result before using it. For XML select its verified data element with visibility dom on this same page.':null;
    const e=new Error('Read failed: '+result.error+(frameHint||bodyHint?'. '+(frameHint||bodyHint):''));
+   if(surface)e.surface=surface;
+   const shadowHint=surface?.counts.contentHosts>0?'Inspect the visible open components in the intended region. Use a composed read and verify the service identifier, heading and body together.':null;
    Object.assign(e,{code:'READ_PAGE_'+result.error.toUpperCase(),effectUnknown:false,dispatch:'attempted-result-unusable',
     diagnostic:{kind:'semantic-scope',reason:result.error,scope:acquired.scopeChoice,matches:result.matches,field:result.selectorField,
      ...(result.error==='invalid_selector'?{phase:'locator-resolution',selectorDialect:'playwright'}:{}),
      ...(result.error==='scope_not_found'?{childFrames:result.childFrames}:{}),
      ...(result.stage?{phase:result.stage,matchesAfter:result.matchesAfter}:{}),
      ...(bodyHint?{nextStep:{method:'browser.readPage',options:{selector:':root > body'}}}:{}),
-     ...(frameHint?{nextStep:{method:'browser.frameSummary',options:{includeReadTargets:true}}}:{}),next:frameHint??bodyHint??(
+     ...(frameHint?{nextStep:{method:'browser.frameSummary',options:{includeReadTargets:true}}}:{}),next:frameHint??shadowHint??bodyHint??(
      result.error==='invalid_selector'?'Correct the Playwright locator in the indicated field. Confirm a unique match before reading.':
      result.error==='scope_evaluation_timeout'?'The selector initially had one match. Recheck the target and current document before retrying; matchesAfter is a separate observation.':
-     result.error==='scope_ambiguous'?'Narrow the selector within the current document or choose an explicit nth match after verifying the intended element.':
+     result.error==='scope_ambiguous'?'For a set use observeCollection with a single enclosing region and a row selector. For one element verify the target independently in the current document before narrowing.':
       Object.hasOwn(gridReadRecovery,result.error)?gridReadRecovery[result.error]:
        result.error==='scope_not_found'?'Verify the current document and selector on the same tab. Inspect a frame only if the intended content is known to be embedded.':'Check the explicit selector and the current document.')}});
    throw e;
@@ -452,6 +477,17 @@ export const workflowMethods={
   if(coverage?.representations?.links?.complete===false)nextSteps.push({method:'browser.readPage',reason:'The selected link inventory is incomplete. Refine the scope to the intended file or result list and compare returned targets and observed identifiers before drawing conclusions.'});
   if(result?.visualInventory?.items?.length)nextSteps.push({method:'browser.captureVisual',reason:'Capture the current viewport or target for pixel evidence. Use diagnoseRoutes for passive resource observations.'});
   const output={kind:'page-read',...result,scopeChoice:acquired.scopeChoice,contentTrust:pageContentTrust108(result.text),...(nextSteps.length?{coverage:{...coverage,nextSteps}}:{})};
+  if(acquired.fallbackSurface){
+   delete output.fallbackSurface;
+   const surface=surfaceSummary(acquired.fallbackSurface);
+   if(surface){
+    output.surface=surface;
+    if(surface.counts.frames)nextSteps.push({method:'browser.frameSummary',options:{includeReadTargets:true,preview:{}},
+     reason:'Compare frame title, region, path and sampled controls. A donation frame may be unrelated.'});
+    if(surface.counts.canvas)nextSteps.push({method:'browser.captureVisual',reason:'Inspect the visible canvas. Text coverage does not establish pixel content.'});
+    if(nextSteps.length)output.coverage={...coverage,nextSteps};
+   }
+  }
   if(publicResearch)output.publicResearch={scope:'explicit content locator with navigation exclusions and no form values',personalizedContent:'possible',
    followUp:'Before sharing, check the selected content and link targets for profile-specific history or identifiers.'};
   if(readinessHint){
@@ -459,7 +495,7 @@ export const workflowMethods={
    if(sample&&orig?.document===sample.before?.document&&end?.document===sample.after?.document&&
       orig?.url===sample.before?.url&&end?.url===sample.after?.url&&orig?.url===end?.url&&result.identity?.document===end?.document){
     const observed=assessReadiness084(sample);
-    output.readinessHint={state:observed.state,hints:observed.hints,coverage:observed.coverage,
+    output.readinessHint={state:observed.state,evidence:observed.evidence,...(observed.interstitial?{interstitial:observed.interstitial}:{}),...(observed.accessRoute?{accessRoute:observed.accessRoute}:{}),hints:observed.hints,coverage:observed.coverage,
      http:observed.navigationTiming??result.navigationTiming??{status:null,source:'unavailable'},
      document:{readyState:sample.readyState??null,coverage:coverage?.endReason??null,textObserved:!!result.text?.trim()},
      task:{state:'not-checked',next:{method:'browser.pageReadiness',reuseClaim:true,requires:'Set a goal for the intended content.'}},
@@ -517,7 +553,7 @@ while(now()<end){
    }
   }
  }
- let selected=false,textIncomplete=false,selectedCount=null;
+ let predicateSample,selected=false,textIncomplete=false,selectedCount=null;
  if(p.selector){
   const loc=target.locator(p.selector);
   selectedCount=await loc.count();
@@ -529,6 +565,9 @@ while(now()<end){
     const result=await loc.evaluate(${visibleTextSource},{...p,source:before});
     if(now()>=end)return late('selector-sample');
     selected=result.matched===true;textIncomplete=result.incomplete;
+    predicateSample={matched:result.incomplete?null:selected,complete:!result.incomplete,
+     ...(result.reason?{reason:result.reason}:{}),...(p.value===undefined?{}:{propertyMatched:result.propertyMatched,
+     visible:result.visible,possibleReplacement:result.possibleReplacement,...(p.valueMode?{valueMode:p.valueMode}:{})})};
     if(result.reason==='source-changed')return {kind:'state',state:'source-changed',before,observed:result,coverage};
    }catch{
     if(now()>=end)return late('selector-sample');
@@ -537,7 +576,7 @@ while(now()<end){
   }
  }
  const after=await identity();
- const sample={marker,selected,selectedCount,textIncomplete,markerIncomplete,...(p.text?{textMode:p.textMode??'exact',matchKind:p.textMode?.endsWith('equals')?'equality':'substring',tree:'open-shadow-slots'}:{}),...after};
+ const sample={marker,selected,selectedCount,textIncomplete,markerIncomplete,...(predicateSample?{predicate:predicateSample}:{}),...(p.text?{textMode:p.textMode??'exact',matchKind:p.textMode?.endsWith('equals')?'equality':'substring',tree:'open-shadow-slots'}:{}),...after};
  if(now()>=end)return late('final-identity',{...sample,sourceRelation:before.document===after.document&&before.url===after.url?'same-url-and-document':'source-changed'});
  last=sample;
  if(before.document!==after.document||before.url!==after.url)return {kind:'state',state:'source-changed',observed:last,before,coverage};
@@ -555,7 +594,9 @@ while(now()<end){
 }
 return {kind:'state',state:last?.textIncomplete?'incomplete':'timeout',...(last?.textIncomplete?{reason:'visible-text-incomplete'}:{}),observed:last,coverage};`,{timeoutMs:req.timeoutMs+5000});
  },
- async actOn(tabId,{id,kind,selector:sel,target:spec,value,by,keyDelayMs,postcondition:post,postconditionMode='state',requireUnsatisfiedBaseline=false,timeoutMs=10000,postconditionTimeoutMs,stabilityMs,observeAfter,focusTarget=false,acknowledgeFocusChange=false}={}){
+ async actOn(tabId,options={}){
+  validateAudit078('actOn',options,{direct:true});
+  let {id,kind,selector:sel,target:spec,value,by,keyDelayMs,postcondition:post,postconditionMode='state',requireUnsatisfiedBaseline=false,timeoutMs=10000,postconditionTimeoutMs,stabilityMs,observeAfter,focusTarget=false,acknowledgeFocusChange=false}=options;
   if(!['state','transition'].includes(postconditionMode)||typeof requireUnsatisfiedBaseline!=='boolean')throw Error('Invalid postcondition mode or admission policy');
   if(keyDelayMs!==undefined&&(kind!=='fill'||typeof value!=='string'||!value||value.length>512||!value.isWellFormed()||/[\r\n\t]/.test(value)||!Number.isSafeInteger(keyDelayMs)||keyDelayMs<1||keyDelayMs>500||value.length*keyDelayMs>=timeoutMs))
    throw Object.assign(Error('keyDelayMs requires a short fill and sufficient timeout'),{code:'INVALID_ARGUMENT',dispatch:'not-attempted',effectUnknown:false});
@@ -571,7 +612,7 @@ return {kind:'state',state:last?.textIncomplete?'incomplete':'timeout',...(last?
   if(typeof focusTarget!=='boolean'||typeof acknowledgeFocusChange!=='boolean'||focusTarget&&!acknowledgeFocusChange)throw Error('Focus change requires explicit focusTarget and acknowledgeFocusChange');if(focusTarget)this.warn?.('FOCUS CHANGE: target will be brought to foreground for this action.');
   if(kind==='select')select057(value,by);else if(by!==undefined||(kind==='fill'?typeof value!=='string'||value.length>100000:value!==undefined))throw Error('Invalid action value');const selection=kind==='select'?select057(value,by):null;
   const guard=originalClaimGuard083(this,tabId);
-  const diagnosis=await this.preflight(tabId,{selector:sel,target:spec,maxCandidates:1},guard);
+  const diagnosis=await this.preflight(tabId,{selector:sel,target:spec,maxCandidates:8},guard);
   guard.check();
   const candidate=diagnosis.candidates?.[0];
   const original=diagnosis.source;
@@ -581,8 +622,9 @@ return {kind:'state',state:last?.textIncomplete?'incomplete':'timeout',...(last?
     targetDiagnostic:{stage:'preflight',reason:'explicit-inert-subtree'}
    });
   if(diagnosis.sourceChanged||typeof original?.document!=='string'||typeof original.url!=='string'||diagnosis.count!==1||!candidate||!candidate.visible||(kind!=='scroll'&&!candidate.enabled)||(kind==='fill'&&!candidate.editable)){
-   const e=new Error('Action preflight did not identify one actionable control; no operation was dispatched.');e.code='ACTION_PREFLIGHT_FAILED';e.dispatch='not-attempted';e.effectUnknown=false;e.preflight=projectFailedPreflight(diagnosis);throw e;
+   const e=new Error('Action preflight did not identify one actionable control; no operation was dispatched.');e.code='ACTION_PREFLIGHT_FAILED';e.dispatch='not-attempted';e.effectUnknown=false;e.preflight=projectFailedPreflight(diagnosis);e.stage='preflight';throw e;
   }
+  const observeResults=await beginCollectionObservation(this,tabId,options.observeResults,guard,original.url);
   // Only a returned receipt for this call can establish command completion.
   const receipt='DEVAIAYE_DISPATCH_'+randomUUID().replaceAll('-','');
   const operation=kind==='click'?`await loc.click({timeout:${timeoutMs}})` :kind==='fill'?keyDelayMs?`
@@ -633,10 +675,30 @@ return {kind:'state',state:last?.textIncomplete?'incomplete':'timeout',...(last?
  if(!await intact())return stop('field-focus-or-value-changed');
  }finally{await guard.evaluate(clear=>clear()).catch(()=>{});await guard.dispose().catch(()=>{});}
 `:`await field.fill(${scriptValue(value)},{timeout:budget()})`:kind==='select'?`await loc.selectOption(${scriptValue(selection.argument)},{timeout:Math.max(1,deadline-now())})`:kind==='check'?`await loc.check({timeout:${timeoutMs}})`:`await loc.scrollIntoViewIfNeeded({timeout:${timeoutMs}})`;
-  const code=`async target=>{${actionClockCode}let deadline=now()+${timeoutMs};const loc=${locator};const count=await loc.count();if(count!==1)return {verified:false,preActionReceipt:${scriptValue(receipt)},targetCount:count};const p=${scriptValue(post)};
-const matches=()=>(${observePostcondition075.toString()})(target,p,${visibleTextSource});
+  const beforeSubmit=formRoute(candidate.context);
+  let popupResult;
+  const actionCode=`async ${options.observePopups?'(target,begin)':'target'}=>{${actionClockCode}let deadline=now()+${timeoutMs};const loc=${locator};const count=await loc.count();if(count!==1)return {verified:false,preActionReceipt:${scriptValue(receipt)},targetCount:count};const p=${scriptValue(post)};
+const operationStart=now();
+const matches=async()=>{
+ const sample=await (${observePostcondition075.toString()})(target,p,${visibleTextSource});
+ sample.observedAfterMs=Math.max(0,Math.round(now()-operationStart));
+ return sample;
+};
 const baseline=await matches();if(${requireUnsatisfiedBaseline}&&baseline.matched!==false)return {verified:false,preActionReceipt:${scriptValue(receipt)},baselineSatisfied:baseline.matched};
 const original=${scriptValue(original)},sameSource=async()=>{try{const current=await readTrustedTarget();return current.document===original.document&&current.url===original.url;}catch{return false;}};
+const readAfterFailure=async()=>{
+ let timer;
+ const attempt=async()=>{
+  const before=await readTrustedTarget();
+  const surface=await target.evaluate(${documentSurface.toString()});
+  const after=await readTrustedTarget();
+  if(before.document!==after.document||before.url!==after.url||typeof surface.document!=='string')return {state:'changed'};
+  return {state:'observed',origin:new URL(after.url).origin,previousOrigin:new URL(original.url).origin,
+   documentChanged:after.document!==original.document,urlChanged:after.url!==original.url,surface};
+ };
+ try{return await Promise.race([attempt(),new Promise(resolve=>{timer=setTimeout(()=>resolve({state:'unavailable'}),450);})]);}
+ catch{return {state:'unavailable'};}finally{clearTimeout(timer);}
+};
 const sourceRefusal=()=>({verified:false,preActionReceipt:${scriptValue(receipt)},sourceChanged:true});
 if(!await sameSource())return sourceRefusal();
 if(${focusTarget}){await target.bringToFront();if(!await sameSource())return {verified:false,preActionReceipt:${scriptValue(receipt)},sourceChanged:true,focusChanged:true};}
@@ -654,10 +716,10 @@ for(;;){
  if(status!=='disabled'||now()>=until)return {verified:false,fieldReceipt:${scriptValue(receipt)},issue:status==='disabled'?'field-option-disabled':status?'field-admission-expired':'field-option-not-unique'};
  await pause(Math.min(50,until-now()));
 }`:''}
-try{${operation};}catch(error){
+try{${options.observePopups?'begin();':''}${operation};}catch(error){
  if(error?.name!=='TimeoutError')throw error;
  const log=typeof error.message==='string'?error.message.slice(0,16384):'';
- return {verified:false,commandTimeoutReceipt:${scriptValue(receipt)},
+ return {verified:false,afterAction:await readAfterFailure(),commandTimeoutReceipt:${scriptValue(receipt)},
   interceptionReported:/ intercepts pointer events(?:\\x1b\\[\\d+m)*(?:\\r?\\n|$)/.test(log)};
 }
 ${kind==='fill'?`const mismatch=await field.evaluate(${checkFieldValue.toString()},${scriptValue({value,after:true,sequential:!!keyDelayMs})}).catch(()=>'field-detached');
@@ -666,7 +728,7 @@ ${kind==='fill'?`const mismatch=await field.evaluate(${checkFieldValue.toString(
 ${selection?selectReceiptCode057('loc',selection.mode,value):''}
 ${postconditionTimeoutMs===undefined?'':`deadline=now()+${postconditionTimeoutMs};`}
 const check=await (${pollPostcondition.toString()})(matches,now,deadline,pause,${stabilityMs??0});
-const postFailure=reason=>({verified:false,postconditionReceipt:${scriptValue(receipt)},baselineSatisfied:baseline.matched,reason});
+const postFailure=async reason=>({verified:false,afterAction:await readAfterFailure(),postconditionReceipt:${scriptValue(receipt)},baselineSatisfied:baseline.matched,reason,sample:check.sample,baselineReason:baseline.reason});
 if(!check.matched)return postFailure(check.reason);
 ${selection?`if(selection.match!=='match'||!await loc.evaluate(${unambiguousOption.toString()},${scriptValue({mode:selection.mode,value,selected:true})},{timeout:Math.max(1,Math.floor(deadline-now()))}).catch(()=>false))return postFailure('selection-changed');`:''}
 ${kind==='fill'?`const fieldState=await loc.evaluate((n,expected)=>({
@@ -676,9 +738,11 @@ ${kind==='fill'?`const fieldState=await loc.evaluate((n,expected)=>({
 }),${scriptValue(value)},{timeout:budget()}).catch(()=>null);
 if(fieldState?.valueRetained===false||(${Boolean(keyDelayMs)}&&!fieldState))return {verified:false,fieldReceipt:${scriptValue(receipt)},started:true,issue:'field-value-reverted'};`:''}
 if(${scriptValue(postconditionMode)}==='transition'&&baseline.matched!==false)return postFailure(baseline.matched===null?'baseline-unknown':'already-satisfied');
-return {${selection?'selection,':kind==='fill'?'fieldState,':''}verified:true,dispatch:'completed',postcondition:'observed',outcomeEvidence:{command:'completed',ui:'observed',stabilityMs:${stabilityMs??0},serverCommit:'unverified',exactlyOnce:'unverified',automaticReplay:false},${stabilityMs?`sampledStabilityMs:${stabilityMs},`:''}verificationMode:${scriptValue(postconditionMode)},baselineSatisfied:baseline.matched,baselineObservation:baseline,observedTransition:baseline.matched===null?null:baseline.matched===false,verificationScope:{command:'completed',predicate:'observed-at-check',effectiveTextMode:p.textMode??null,${post.text!==undefined&&(post.textMode??'exact')==='exact'?"textMatch:'substring-preserving-whitespace',advice:'For the entire state use equals or rendered-equals. A negative phrase can contain the desired word.',":''}${kind==='fill'?"inputScope:'Value only. Verify popup opening and committed selection separately before any keyboard input.',":''}mode:${scriptValue(postconditionMode)},transition:baseline.matched===false?'observed':baseline.matched===true?'not-observed-already-satisfied':'unknown',causality:'not-established'},causality:'not-established',coverage:{selectorEngine:'playwright-locator',frame:'main',openShadowRoots:'included by Playwright CSS selectors',closedShadowRoots:'not covered',childFrames:'not covered'},observation:${observation}};}`;
-  const transport=postconditionTimeoutMs===undefined&&timeoutMs<=25000?{}:{timeoutMs:Math.max(30000,timeoutMs+(postconditionTimeoutMs??0)+5000)};
-  try{return await this.effect(tabId,{...(id===undefined?{}:{id}),summary:`${kind} on selected control`,code,...(kind==='fill'?{sensitiveCode:true}:{}),...transport},guard,{effectDocument:original.document,url:original.url},{checkActionResult:result=>{
+return {${selection?'selection,':kind==='fill'?'fieldState,':''}verified:true,dispatch:'completed',postcondition:'observed',outcomeEvidence:{command:'completed',ui:p.valueMode?'unverified':'observed',stabilityMs:${stabilityMs??0},serverCommit:'unverified',exactlyOnce:'unverified',automaticReplay:false},${stabilityMs?`sampledStabilityMs:${stabilityMs},`:''}verificationMode:${scriptValue(postconditionMode)},baselineSatisfied:baseline.matched,baselineObservation:baseline,observedTransition:baseline.matched===null?null:baseline.matched===false,verificationScope:{command:'completed',predicate:'observed-at-check',...(p.valueMode?{valueMode:p.valueMode,visible:check.sample?.visible,propertyMatched:check.sample?.propertyMatched,renderedState:'unverified'}:{}),effectiveTextMode:p.textMode??null,${post.text!==undefined&&(post.textMode??'exact')==='exact'?"textMatch:'substring-preserving-whitespace',advice:'For the entire state use equals or rendered-equals. A negative phrase can contain the desired word.',":''}${kind==='fill'?"inputScope:'Value only. Verify popup opening and committed selection separately before any keyboard input.',":''}mode:${scriptValue(postconditionMode)},transition:baseline.matched===false?'observed':baseline.matched===true?'not-observed-already-satisfied':'unknown',causality:'not-established'},causality:'not-established',coverage:{selectorEngine:'playwright-locator',frame:'main',openShadowRoots:'included by Playwright CSS selectors',closedShadowRoots:'not covered',childFrames:'not covered'},observation:${observation}};}`;
+  const code=popupCommand(actionCode,options.observePopups,guard,tabId);
+  const transport=options.observePopups?{timeoutMs:Math.max(30000,timeoutMs+(postconditionTimeoutMs??0)+(options.observePopups.windowMs??300)+6500)}:postconditionTimeoutMs===undefined&&timeoutMs<=25000?{}:{timeoutMs:Math.max(30000,timeoutMs+(postconditionTimeoutMs??0)+5000)};
+  try{const action=await this.effect(tabId,{...(id===undefined?{}:{id}),summary:`${kind} on selected control`,code,...(kind==='fill'?{sensitiveCode:true}:{}),...transport},guard,{effectDocument:original.document,url:original.url},{checkActionResult:result=>{
+    if(options.observePopups)popupResult=projectActionTabs(result?.actionTabs);
     if(result?.fieldReceipt===receipt){
      const sent=result.started===true;
      throw Object.assign(Error(sent?'The entered value was not confirmed. Read the field again before more input.':'Input refused before writing. Check value, type, editability and initial content.'),{
@@ -687,7 +751,7 @@ return {${selection?'selection,':kind==='fill'?'fieldState,':''}verified:true,di
     }
     checkPostconditionResult(result,receipt,postconditionMode);
     if(result?.commandTimeoutReceipt===receipt)throw Object.assign(Error('Provider action timed out before it supplied a completion receipt.'),{
-     code:'ACTION_COMMAND_TIMEOUT',tabId,effectUnknown:true,dispatch:'attempted-effect-unknown',
+     code:'ACTION_COMMAND_TIMEOUT',tabId,afterAction:outcomeSurface(result.afterAction),effectUnknown:true,dispatch:'attempted-effect-unknown',
      diagnostic:{kind:'action-command',phase:'browser-command',reason:result.interceptionReported===true?'pointer-interception-reported':'provider-timeout',
       ...(candidate.centerHit===false?{preflightCenterHit:false}:{}),
       next:'Read the original tab and verify the intended change. Inspect a fresh locator and possible overlay before issuing more input.'}
@@ -702,8 +766,19 @@ return {${selection?'selection,':kind==='fill'?'fieldState,':''}verified:true,di
     if(!requireUnsatisfiedBaseline)return;
     const reason=result.baselineSatisfied===true?'already-satisfied':'baseline-unknown';
     throw Object.assign(Error('Action skipped because baseline was '+reason),{code:'ACTION_BASELINE_GATE',dispatch:'not-attempted',effectUnknown:false,postconditionCheck:{reason,baselineSatisfied:result.baselineSatisfied,mode:postconditionMode}});
-   }});}
-  catch(e){
+   }});
+   if(popupResult)action.actionTabs=popupResult;
+   if(beforeSubmit)action.formSubmission=beforeSubmit;
+   if(observeResults)action.resultsObservation=await observeResults();
+   return action;
+  }catch(e){
+   if(popupResult)e.actionTabs=popupResult;
+   if(beforeSubmit)e.formSubmission=beforeSubmit;
+   if(observeResults&&((e?.stage==='application-verification'&&e.dispatch==='completed')||e?.code==='ACTION_COMMAND_TIMEOUT'))
+    e.resultsObservation=(await observeResults()).summary;
+   else if(observeResults&&e?.effectUnknown===true)
+    e.resultsObservation=(await observeResults({unconfirmed:true})).summary;
+   if(e?.stage==='application-verification'||e?.code==='ACTION_COMMAND_TIMEOUT')e.preflight=projectFailedPreflight(diagnosis);
    if(e?.stage==='application-verification'&&e.dispatch==='completed'&&e.effectUnknown===false&&e.postconditionCheck){
     if(post.text!==undefined)e.postconditionCheck.effectiveTextMode=post.textMode;
     if(kind==='fill'&&keyDelayMs&&/[^\x20-\x7e]/u.test(value)){
@@ -793,7 +868,7 @@ return {${selection?'selection,':kind==='fill'?'fieldState,':''}verified:true,di
     }
     if(!p)return base;
     if(check.matched)return {...base,applicationPostcondition:'observed',causality:'not-established',coverage:{frame:'main',openShadowRoots:'included by Playwright CSS selectors',closedShadowRoots:'not covered',childFrames:'not covered'}};
-    return {...base,verified:false,postconditionReceipt:receipt,baselineSatisfied:null,reason:check.reason};
+    return {...base,verified:false,postconditionReceipt:receipt,baselineSatisfied:null,reason:check.reason,sample:check.sample};
    }finally{if(element)await element.dispose().catch(()=>{});}}`;
   try{return await this.effect(tabId,{...(id===undefined?{}:{id}),summary:'Scroll selected container or viewport',code,...(!post&&!rowWitness?{}:{timeoutMs:Math.max(30000,timeoutMs+5000)})},undefined,undefined,{checkActionResult:result=>{
    if(result?.preScrollReceipt===receipt&&['container-not-found','container-ambiguous','no-layout-box','invalid-selector','deadline-before-scroll','container-gone','source-changed'].includes(result.reason))throw Object.assign(Error('Scroll was not dispatched: '+result.reason+'. Use findScrollContainers078 to inspect the current scope.'),{code:'SCROLL_PRECONDITION_FAILED',dispatch:'not-attempted',effectUnknown:false,targetDiagnostic:{stage:'target-before-action',reason:result.reason,count:result.count}});

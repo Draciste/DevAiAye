@@ -1,19 +1,19 @@
-import { execFile } from 'node:child_process';
+import {checkMediaArchives,extractMediaArchive} from './media-archive.mjs';
 import { createHash } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { chmod, lstat, mkdir, mkdtemp, realpath, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { promisify } from 'node:util';
 import { loadLighthouse064 } from './lighthouse/plan.mjs';
 import { installedMediaDirectory, mediaBuild, mediaFileName, mediaRoot, mediaToolNames, resolveMediaTool } from './media-toolchain.mjs';
 import { createAtomicReplacer } from './atomic-replace.mjs';
 import { probeMediaBinary as checkTool } from './media-probe.mjs';
+import {mediaDigests} from './media-digests.mjs';
+import {inspectMediaBinary} from './media-integrity.mjs';
+import {mediaPlatform} from './media-toolchain.mjs';
 import { openNodeAsset } from './asset-transfer.mjs';
 
-const exec = promisify(execFile);
-const processOptions = { windowsHide: true, timeout: 10_000, maxBuffer: 64 * 1024 };
 const maxArchiveBytes = 256 * 1024 * 1024;
 
 async function download({ url, sha256 }, output) {
@@ -41,6 +41,12 @@ async function download({ url, sha256 }, output) {
 
 async function checkPair(directory, options) {
   // Both probes must finish before cleanup can remove a staged executable.
+  // Check BOTH native payloads against independently pinned bytes before starting either.
+  for(const name of mediaToolNames){
+    const pinned=mediaDigests[mediaPlatform]?.[name];
+    if(!pinned)throw Error('Missing media payload digest for '+mediaPlatform);
+    await inspectMediaBinary(path.join(directory,mediaFileName(name)),pinned);
+  }
   const checks = await Promise.allSettled(mediaToolNames.map(name => checkTool(name, path.join(directory, mediaFileName(name)), options)));
   const failed = checks.find(result => result.status === 'rejected');
   if (failed) throw failed.reason;
@@ -65,12 +71,14 @@ async function installPair(destination) {
   try {
     await mkdir(payload);
     const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+    const formats = await checkMediaArchives(tar, staging, mediaBuild.archives);
+    console.log('Verified local tar extraction of '+formats.join(', '));
     for (const archive of mediaBuild.archives) {
       const file = path.join(staging, path.basename(new URL(archive.url).pathname));
       const members = archive.tools.map(name => path.posix.join(mediaBuild.folder, mediaFileName(name)));
       console.log(`Downloading ${path.basename(file)}`);
       await download(archive, file);
-      await exec(tar, ['-xf', file, '-C', staging, '--', ...members], { ...processOptions, timeout: 120_000 });
+      await extractMediaArchive(tar, file, staging, members);
       for (const member of members) {
         const extracted = path.join(staging, member);
         if (!(await lstat(extracted)).isFile()) throw new Error(`Unexpected archive member: ${member}`);
@@ -100,6 +108,10 @@ try {
   const { version } = await loadLighthouse064();
   console.log(`Lighthouse ${version}`);
   const destination = installedMediaDirectory();
+  // Validate an explicit external selection before downloading anything. The
+  // private release pair stays installed and is never replaced by that selection.
+  if(process.env.DEVAIAYE_MEDIA_PAIR&&process.env.DEVAIAYE_MEDIA_PAIR!=='managed')
+    await resolveMediaTool(undefined,'ffprobe');
   const installedVersions = destination ? await installPair(destination) : [];
   const effectivePaths = await Promise.all(mediaToolNames.map(name => resolveMediaTool(undefined, name)));
   const versions = await Promise.all(mediaToolNames.map((name, index) => {

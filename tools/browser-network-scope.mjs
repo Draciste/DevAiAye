@@ -1,4 +1,5 @@
-import {loadPublicSuffix} from './public-suffix.mjs';
+import {activeSuffix} from './public-suffix-cache.mjs';
+import {inspectSuffixAge} from './public-suffix.mjs';
 import {summarizeNetwork} from './network-scope.mjs';
 import {explainNetworkTrace,traceSourceIdentity} from './trace-explanation.mjs';
 import {watchSetupFailure} from './browser-diagnostics.mjs';
@@ -28,10 +29,11 @@ export const networkScopeMethods={
   if(!handle||!Number.isSafeInteger(handle.tabId)||!this.leases.has(handle.tabId))throw Error('Claimed observer handle required');
   const before=await this.identity(handle.tabId),observed=await this.readResponses(handle,{limit:1000,hostOnly:true});
   if(observed.state!=='observing')return {kind:'network-summary',state:'unavailable',reason:observed.reason||'observer-unavailable',counts:null,coverage:{complete:false,meaning:'Unavailable observation is not zero traffic'}};
+  const loaded=await activeSuffix(this.root,{refresh:true});
   const after=await this.identity(handle.tabId);if(before.url!==after.url||before.document!==after.document)throw Error('Network summary document changed');
-  const loaded=await loadPublicSuffix(this.root),result=summarizeNetwork(observed.records,{pageURL:before.url,resolver:loaded,maxGroups,maxBytes:maxBytes-2048,coverage:observed});
+  const result=summarizeNetwork(observed.records,{pageURL:before.url,resolver:loaded,maxGroups,maxBytes:maxBytes-2048,coverage:observed});
   const w=observed.window||{},f=w.filters||{};
-  const out={...result,state:'observed',source:{tabId:handle.tabId,document:before.document},suffixSource:loaded.source,observation:{startedAt:w.startedAt??null,endedAt:w.endedAt??null,expiresAt:w.expiresAt??null,capacity:w.capacity??null,retainedRecords:w.retainedRecords??null,acknowledgedTotal:w.acknowledgedTotal??null,urlDetail:w.urlDetail??'unknown',networkOnly:w.networkOnly??false,ignoredNonNetwork:w.ignoredNonNetwork??0,includeSubframes:w.includeSubframes??false,includeWebSockets:w.includeWebSockets??false,filters:{urlConfigured:typeof f.url==='string',prefixConfigured:typeof f.urlPrefix==='string',method:f.method??null,resourceTypes:f.resourceTypes??null},dropped:observed.dropped,next:observed.next,cursor:observed.cursor},delivery:{mode:'domain-summary',rawURLsIncluded:false,pathsTransferred:false,headersIncluded:false,bodiesIncluded:false}};
+  const out={...result,state:'observed',source:{tabId:handle.tabId,document:before.document},suffixSource:loaded.source,suffixStatus:{storage:loaded.storage,maintenance:loaded.maintenance,...inspectSuffixAge(loaded.source)},observation:{startedAt:w.startedAt??null,endedAt:w.endedAt??null,expiresAt:w.expiresAt??null,capacity:w.capacity??null,retainedRecords:w.retainedRecords??null,acknowledgedTotal:w.acknowledgedTotal??null,urlDetail:w.urlDetail??'unknown',networkOnly:w.networkOnly??false,ignoredNonNetwork:w.ignoredNonNetwork??0,includeSubframes:w.includeSubframes??false,includeWebSockets:w.includeWebSockets??false,filters:{urlConfigured:typeof f.url==='string',prefixConfigured:typeof f.urlPrefix==='string',method:f.method??null,resourceTypes:f.resourceTypes??null},dropped:observed.dropped,next:observed.next,cursor:observed.cursor},delivery:{mode:'domain-summary',rawURLsIncluded:false,pathsTransferred:false,headersIncluded:false,bodiesIncluded:false}};
   if(Buffer.byteLength(JSON.stringify(out))>maxBytes)throw Error('Network summary envelope exceeds maxBytes');return out;
  },
  async networkScope(tabId,{responseHandle,...options}={}){if(responseHandle?.tabId!==tabId)throw Error('Same-target response handle required');return this.networkSummary(responseHandle,options);},

@@ -79,6 +79,41 @@ export function createSuffixResolver(text) {
 
 const MAX_METADATA_BYTES = 16 * 1024;
 const SOURCE_URL = 'https://publicsuffix.org/list/public_suffix_list.dat';
+export function sourceTime(version) {
+  const match = /^(\d{4}-\d\d-\d\d)_(\d\d)-(\d\d)-(\d\d)_UTC$/.exec(version);
+  if (!match) return null;
+  const iso = `${match[1]}T${match[2]}:${match[3]}:${match[4]}.000Z`;
+  const time = Date.parse(iso);
+  return Number.isFinite(time) && new Date(time).toISOString() === iso ? time : null;
+}
+
+export function inspectSuffixAge(source, maximumAgeDays = 7, now = Date.now()) {
+  const published = sourceTime(source.version);
+  const downloaded = Date.parse(source.downloadedAt);
+  const day = 86400000;
+  const classify = when => when === null || !Number.isFinite(when) ? 'unknown'
+    : now < when ? 'future' : now - when > maximumAgeDays * day ? 'stale' : 'within-advisory-age';
+  const days = when => when === null || !Number.isFinite(when) || now < when ? null : Math.round((now - when) / day * 100) / 100;
+  const freshness = classify(downloaded);
+  const sourceFreshness = classify(published);
+  return {freshness, ageDays: days(downloaded), maximumAgeDays, sourceFreshness,
+    sourceAgeDays: days(published), reviewRecommended: [freshness, sourceFreshness].some(v => v !== 'within-advisory-age')};
+}
+
+export function checkSuffixHeaders(text, source) {
+  const one = (name, value) => {
+    const found = text.split(/\r?\n/).filter(s => s.startsWith('// ' + name + ':'));
+    if (found.length !== 1 || found[0] !== '// ' + name + ': ' + value) throw Error('PSL ' + name + ' mismatch');
+  };
+  one('VERSION', source.version);
+  one('COMMIT', source.commit);
+  if (!source.commit || sourceTime(source.version) === null ||
+      sourceTime(source.version) > Date.parse(source.downloadedAt) + 300000 ||
+      !text.includes('License, v. 2.0.') || !text.includes('https://mozilla.org/MPL/2.0/')) {
+    throw Error('Invalid PSL provenance or clock');
+  }
+}
+
 function signature(s) { return `${s.dev}:${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`; }
 
 // Limit allocations and reads even when a file grows after the initial stat.
@@ -105,7 +140,7 @@ export function validatePublicSuffixSource(source) {
   if (!source || typeof source !== 'object' || Array.isArray(source) || source.url !== SOURCE_URL ||
       typeof source.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(source.sha256) ||
       typeof source.downloadedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(source.downloadedAt) ||
-      !Number.isFinite(Date.parse(source.downloadedAt)) || !optionalString(source.version) ||
+      !Number.isFinite(Date.parse(source.downloadedAt)) || new Date(source.downloadedAt).toISOString() !== source.downloadedAt || !optionalString(source.version) ||
       !(source.commit === null || (typeof source.commit === 'string' && /^[a-f0-9]{40}$/.test(source.commit))) ||
       source.license !== 'MPL-2.0' || !Number.isSafeInteger(source.ruleCount) || source.ruleCount < 1 || source.ruleCount > MAX_PSL_RULES) throw new Error('Invalid PSL source metadata');
   const { url, downloadedAt, sha256, version, commit, license, ruleCount } = source;
@@ -145,9 +180,11 @@ export async function loadPublicSuffix(root) {
     signatures = `legacy:${data.signature}|${metadata.signature}`;
   }
   if (source.sha256 !== createHash('sha256').update(bytes).digest('hex')) throw new Error('PSL source hash mismatch');
-  const resolver = createSuffixResolver(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  if (installed || source.commit || source.version) checkSuffixHeaders(text, source);
+  const resolver = createSuffixResolver(text);
   if (resolver.ruleCount !== source.ruleCount) throw new Error('PSL source rule count mismatch');
-  const result = Object.freeze({ ...resolver, source });
+  const result = Object.freeze({ ...resolver, source, storage: installed ? 'generation' : 'legacy' });
   cache.delete(base);
   cache.set(base, { signatures, result });
   if (cache.size > 4) cache.delete(cache.keys().next().value);

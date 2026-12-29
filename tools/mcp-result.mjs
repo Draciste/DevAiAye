@@ -65,7 +65,7 @@ export function mcpErrorResult(raw){
    out.next='Check sessionStatus for the in-flight call, then reconcile effects before an explicit retry. The gate covers every tab in this session.';
   }
  }
- for(const key of ['preflight','pointerProgress','release','validationErrors','reporting','setupEffects','targetNavigationDispatch','allowedSources'])if(details[key]!==undefined)out[key]=details[key];
+ for(const key of ['preflight','surface','afterAction','resultsObservation','pointerProgress','release','validationErrors','reporting','setupEffects','targetNavigationDispatch','allowedSources'])if(details[key]!==undefined)out[key]=details[key];
  const readerCleanup=fields(get(raw,'readerCleanup'),['state','reason'],64);
  if(['not-opened','close-returned','registry-entry-removed','unverified'].includes(readerCleanup.state))out.readerCleanup=readerCleanup;
  if(details.retryAfter)out.retryAfter=details.retryAfter;
