@@ -195,7 +195,10 @@ describe the document, even with a narrower region. No form is submitted.
   `paging.positionTotal.current` and `declared`. Additional `current`
   or `declared` selectors must agree. Check `observed.viewer.positionEvidence`
   for a conflict or incomplete reading. No next address is inferred.
-* For either method `recheckAfterMs` (50–15000) takes one more passive sample.
+* For either method `recheckAfterMs` (50–15000) sets the minimum interval
+  after the first read before a single passive second sample. The host checks
+  elapsed monotonic time even if a timer wakes early. `elapsedToRecheckMs`
+  reports whole milliseconds spent waiting. Scheduling can make it longer.
   Keep `recheck.first` when the second read fails. Never repeat an action to
   fill the gap. A failed provider call can supply `recheck.commandSummary`
   and `lastConfirmed`. When `pauseDependentCalls` is true, stop this chain.

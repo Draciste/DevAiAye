@@ -33,3 +33,15 @@ export function checkReadOptions(method,schema,options){
  }
  throw error;
 }
+
+// Called with a validated positive interval. A timer callback can arrive
+// early. Measure the gap, sleep only the remainder and sample just once more.
+export async function waitForReadInterval(ms){
+ const started=performance.now();
+ let elapsed=0;
+ while(elapsed<ms){
+  await new Promise(resolve=>setTimeout(resolve,Math.ceil(ms-elapsed)));
+  elapsed=performance.now()-started;
+ }
+ return Math.floor(elapsed);
+}

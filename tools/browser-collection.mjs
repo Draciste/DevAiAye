@@ -1,6 +1,6 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {collectRows,collectionProvider} from './collection-runtime.mjs';
-import {checkReadOptions} from './read-contract.mjs';
+import {checkReadOptions,waitForReadInterval} from './read-contract.mjs';
 import {scriptValue} from './script-data.mjs';
 import {runTargetRead,passiveReadGap} from './browser-read-failure.mjs';
 import {originalClaimGuard083} from './claim-guard083.mjs';
@@ -38,7 +38,7 @@ import {inspectResearchSurface,researchSchema} from './research-surface.mjs';
 export const collectionSchemas={
  inspectResearchSurface:researchSchema,
  observeCollection:{type:'object',additionalProperties:false,
-  properties:{...queryProperties,limit,recheckAfterMs:{...natural(50,15000),description:'Wait once and repeat only this read. Preserve the first measurement. Not available on a cursor or compareTo call.'},compareTo:snapshot,cursor:{type:'string',pattern:'^'+uuid+'\\.[1-9][0-9]{0,3}$'}},
+  properties:{...queryProperties,limit,recheckAfterMs:{...natural(50,15000),description:'Wait at least this many milliseconds, then repeat only this read. Preserve the first measurement. Not available on a cursor or compareTo call.'},compareTo:snapshot,cursor:{type:'string',pattern:'^'+uuid+'\\.[1-9][0-9]{0,3}$'}},
   oneOf:[{required:['selector','rows'],not:{anyOf:[{required:['cursor']},{required:['compareTo','recheckAfterMs']}]}},{required:['cursor'],maxProperties:2,
     not:{anyOf:[...Object.keys(queryProperties),'compareTo','recheckAfterMs'].map(k=>({required:[k]}))}}]},
  followCollectionLink:{type:'object',additionalProperties:false,required:['linkRef','expectedOrigin','confirmPublicNavigation','goal'],
@@ -89,9 +89,8 @@ export const collectionMethods={
   if(first.state!=='observed')return first;
   const step=item=>({state:item.state,window:item.window,disposition:item.disposition,metrics:item.metrics,
     links:item.counts?.linkOccurrences,distinct:item.counts?.distinctExactTargets});
-  const started=performance.now();
-  await new Promise(resolve=>setTimeout(resolve,recheckAfterMs));
-  const evidence={requestedDelayMs:recheckAfterMs,elapsedToRecheckMs:Math.round(performance.now()-started),
+  const elapsedToRecheckMs=await waitForReadInterval(recheckAfterMs);
+  const evidence={requestedDelayMs:recheckAfterMs,elapsedToRecheckMs,
    first:step(first),action:'none',current:'unverified'};
   let after;
   try{

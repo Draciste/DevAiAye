@@ -3,7 +3,7 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {verificationFactorySource107,describeAccess} from './verification-signals107.mjs';
 import {scriptValue} from './script-data.mjs';
-import {checkReadOptions} from './read-contract.mjs';
+import {checkReadOptions,waitForReadInterval} from './read-contract.mjs';
 import {originalClaimGuard083} from './claim-guard083.mjs';
 import {runTargetRead,passiveReadGap} from './browser-read-failure.mjs';
 
@@ -30,7 +30,7 @@ export const researchSchema={
   paging:{...selectorMap(['declared','linked','current','bookPages','pdfPages','positionTotal']),
    description:'Independent selectors for a total, page links, current position, printed extent and file page count. Use a single numeric label or data-page per element. For an explicit combined label such as Page 205 / 206, use positionTotal. Conflicting or incomplete counters do not resolve a position.'},
   compareTo:{type:'string',pattern:'^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$'},
-  recheckAfterMs:{type:'integer',minimum:50,maximum:15000}
+  recheckAfterMs:{type:'integer',minimum:50,maximum:15000,description:'Minimum delay before a single passive second read. Preserve the first measurement.'}
  },not:{required:['compareTo','recheckAfterMs']}
 };
 
@@ -478,10 +478,9 @@ export async function inspectResearchSurface(tabId,options={}){
  };
  const a=await once(compareTo);
  if(!recheckAfterMs||a.state!=='observed')return a;
- const started=performance.now();
- await new Promise(resolve=>setTimeout(resolve,recheckAfterMs));
+ const elapsedToRecheckMs=await waitForReadInterval(recheckAfterMs);
  const {snapshot,...first}=a;
- const recheck={requestedDelayMs:recheckAfterMs,elapsedToRecheckMs:Math.round(performance.now()-started),first,action:'none'};
+ const recheck={requestedDelayMs:recheckAfterMs,elapsedToRecheckMs,first,action:'none'};
  let b;
  try{b=await once(snapshot);}catch(error){
   Object.assign(recheck,passiveReadGap(error));

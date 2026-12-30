@@ -138,7 +138,9 @@
     ],
     "tests/delivery-continuity.test.mjs": [
       "0 D64 a navigation and a closed page interrupt actual reads without dispatching the previous action again",
-      "0 D64 D67 both passive second reads preserve the evidence gap and the correct stop or recovery instruction"
+      "0 D64 D67 both passive second reads preserve the evidence gap and the correct stop or recovery instruction",
+      "0 D59 collection cannot sample before its measured delay even after two early timers",
+      "0 D59 research surface uses the same lower bound and reports real overshoot"
     ],
     "tests/delivery-contract.test.mjs": [
       "0 L01 request containers, handle routes, legitimate zero and false remain distinct before dispatch",

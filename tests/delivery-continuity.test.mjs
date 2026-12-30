@@ -1,3 +1,4 @@
+import {collectionMethods} from '../tools/browser-collection.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setup,disposable} from './fixtures/isolated-page.mjs';
@@ -96,3 +97,43 @@ test('D64 D67 both passive second reads preserve the evidence gap and the correc
  assert.deepEqual(failures,[]);
  assert.equal(await page.locator('a').count(),1);
 });
+
+// A timer can wake before the requested interval. Check the dispatch clock
+// independently of the reported integer and preserve a late wake as measured.
+async function exerciseReadClock(t,method){
+ let now=1234.125;
+ const wakes=[],delays=[],starts=[];
+ t.mock.method(performance,'now',()=>now);
+ t.mock.method(globalThis,'setTimeout',(resolve,ms)=>{
+  assert.ok(wakes.length,'unexpected timer');
+  delays.push(ms);
+  now+=wakes.shift();
+  queueMicrotask(resolve);
+ });
+ const target={session:'clock',leases:new Map([[1,{owned:true,connectionDocument:'doc',claimGeneration:'a'}]]),
+  async targetCode(_id,body){return body;},
+  async run(_body,request){
+   request.admissionGuard();
+   starts.push(now);
+   return {state:'observed',snapshot:'7078248f-4198-4a2a-a61c-d7b461667790',regions:{},paging:{},items:[]};
+  }};
+ for(const [ms,ticks,wanted]of [
+  [85,[84.25,0.5,0.375],[85,1,1]],
+  [50,[50],[50]],
+  [50,[65.25],[50]],
+  [15000,[14997.75,2.25],[15000,3]]
+ ]){
+  starts.length=0;delays.length=0;wakes.push(...ticks);
+  const x=await collectionMethods[method].call(target,1,{...options(method),recheckAfterMs:ms});
+  assert.equal(starts.length,2);
+  assert.ok(starts[1]-starts[0]>=ms,method+' sampled at '+(starts[1]-starts[0])+' ms, before '+ms+' ms');
+  assert.deepEqual(delays,wanted);
+  assert.equal(wakes.length,0);
+  assert.equal(x.recheck.action,'none');
+  assert.equal(x.recheck.current,'second-sample');
+  assert.equal(x.recheck.requestedDelayMs,ms);
+  assert.equal(x.recheck.elapsedToRecheckMs,Math.floor(starts[1]-starts[0]));
+ }
+}
+test('D59 collection cannot sample before its measured delay even after two early timers',t=>exerciseReadClock(t,'observeCollection'));
+test('D59 research surface uses the same lower bound and reports real overshoot',t=>exerciseReadClock(t,'inspectResearchSurface'));
