@@ -37,11 +37,17 @@ export function checkReadOptions(method,schema,options){
 // Called with a validated positive interval. A timer callback can arrive
 // early. Measure the gap, sleep only the remainder and sample just once more.
 export async function waitForReadInterval(ms){
- const started=performance.now();
- let elapsed=0;
+ // Also sent as source to the Playwright provider. A restricted provider
+ // may only supply Date. Never keep rearming against a stalled clock.
+ const now=typeof globalThis.performance?.now==='function'?()=>performance.now():()=>Date.now();
+ const started=now();
+ let elapsed=0,stalls=0;
  while(elapsed<ms){
   await new Promise(resolve=>setTimeout(resolve,Math.ceil(ms-elapsed)));
-  elapsed=performance.now()-started;
+  const next=now()-started;
+  stalls=next===elapsed?stalls+1:0;
+  if(!Number.isFinite(next)||next<elapsed||stalls>=32)throw Error('Read interval clock unavailable');
+  elapsed=next;
  }
  return Math.floor(elapsed);
 }

@@ -1,3 +1,4 @@
+import {waitForReadInterval} from './read-contract.mjs';
 // Called once after selection. Read only the chosen files. Do not construct
 // FormData here, since constructing it can itself call application handlers.
 export function fileInputState(el){
@@ -69,7 +70,7 @@ export function selectionCode(o,files,folder){
  `:folder?directoryCommand(o,folder,ms):`
   const f=${J(files.map(({name,size,base64})=>({name,size,base64})))};
   await input.setInputFiles(f.map(x=>({name:x.name,mimeType:'application/octet-stream',buffer:Buffer.from(x.base64,'base64')})));
-  if(${(o.settleMs??180)>0})await new Promise(r=>setTimeout(r,${o.settleMs??180}));
+  if(${(o.settleMs??180)>0})await (${waitForReadInterval.toString()})(${o.settleMs??180});
  `;
  return `
   const blocked=reason=>({verified:false,dispatch:'not-attempted',reason});

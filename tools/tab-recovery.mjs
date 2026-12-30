@@ -2,7 +2,7 @@ import {documentMarkerSource,markerSchema} from './document-marker.mjs';
 import {originalClaimGuard083} from './claim-guard083.mjs';
 import {commandSummary} from './command-observation072.mjs';
 import {scriptValue} from './script-data.mjs';
-import {checkReadOptions} from './read-contract.mjs';
+import {checkReadOptions,waitForReadInterval} from './read-contract.mjs';
 import {dataProperty066} from './data-boundary066.mjs';
 
 export const reconciliationBudget=Symbol('shared observation deadline');
@@ -27,7 +27,7 @@ export function noteAttempt(lease,error,stage){
 
 // Runs in the provider. Only examine the specific Page known to this binding.
 // Never send a Page, tab list, query string or a provider handle to the caller.
-export async function inspectBoundTab(page,opt,legacy,sampleDocument){
+export async function inspectBoundTab(page,opt,legacy,sampleDocument,wait=waitForReadInterval){
  const {tabId,binding,budgetMs,settleMs,marker,expectedTitle}=opt;
  const start=Date.now(),out={access:'unverified',page:'unverified',document:'unverified',marker:'not-checked'};
  let target=legacy,entry;
@@ -59,7 +59,7 @@ export async function inspectBoundTab(page,opt,legacy,sampleDocument){
  const a=await one();
  let b=a;
  if(a&&a!==deadline&&settleMs&&Date.now()-start+settleMs+25<budgetMs){
-  await new Promise(resolve=>setTimeout(resolve,settleMs));
+  await wait(settleMs);
   b=await one();
  }
  Object.assign(out,snapshot());
@@ -108,8 +108,8 @@ export const reconciliationMethods={
     for(const k of Object.keys(opt))if(opt[k]===undefined)delete opt[k];
     if(binding&&binding!==guard.connection)sample={access:'connection-changed',page:'unverified',document:'unverified'};
     else{
-     input=binding?`async page=>await (${inspectBoundTab.toString()})(page,${scriptValue(opt)},null,${documentMarkerSource})`:
-      await this.targetCode(tabId,`return await (${inspectBoundTab.toString()})(null,${scriptValue(opt)},target,${documentMarkerSource});`);
+     input=binding?`async page=>await (${inspectBoundTab.toString()})(page,${scriptValue(opt)},null,${documentMarkerSource},${waitForReadInterval.toString()})`:
+      await this.targetCode(tabId,`return await (${inspectBoundTab.toString()})(null,${scriptValue(opt)},target,${documentMarkerSource},${waitForReadInterval.toString()});`);
      guard.check();
      const timeoutMs=Math.floor(until-performance.now());
      if(timeoutMs<=0)sample={access:'budget-exhausted',page:'unverified',document:'unverified'};

@@ -1,3 +1,4 @@
+import {waitForReadInterval} from './read-contract.mjs';
 import {scriptValue} from './script-data.mjs';
 import {validateMapTransition,permitsMapURL,map054GuardRuntime,mapTransitionSchema} from './map054-transition.mjs';
 // Explicit DOM observations composed with the existing journalled routine action.
@@ -102,7 +103,7 @@ export const map053Methods={
    return client.effect(id,{...o,code:`async target=>{if(target.url()!==${scriptValue(trusted.url)})throw Error('Stale map source before dispatch');${guardCode}return (${o.code})(target);}`},undefined,{effectDocument:trusted.document,url:trusted.url});
   };
   let dispatch;try{dispatch=await this.routineAction.call(proxy,tabId,input);}catch(e){e.replay='Reconcile operation journal and current state before retry';throw e;}
-  if(settleMs)await new Promise(r=>setTimeout(r,settleMs));let after;
+  if(settleMs)await waitForReadInterval(settleMs);let after;
   const uncertain=reason=>({kind:'map053-action',action,dispatch,state:'unknown',reason,replay:'Reconcile before retry',...(after?{after}:{}),...(detail==='full'?{before:initial}:{}),rendering:'unknown'});
   try{
    const postBefore=await this.effectIdentity(tabId);

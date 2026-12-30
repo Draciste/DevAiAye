@@ -1,3 +1,4 @@
+import {waitForReadInterval} from './read-contract.mjs';
 import {scriptValue} from './script-data.mjs';
 import {randomUUID,createHash} from 'node:crypto';
 import {debugDevRuntime} from './debug-dev-runtime.mjs';
@@ -137,7 +138,7 @@ export const debugDevMethods={
   try{
    await this.cdp(tabId,'Debugger.enable',{maxScriptsCacheSize:2097152},target);
    const observationWaitMs=expiresAt===null?observationMs:Math.min(observationMs,Math.max(0,expiresAt-Date.now()));
-   if(observationWaitMs)await new Promise(resolve=>setTimeout(resolve,observationWaitMs));
+   if(observationWaitMs)await waitForReadInterval(observationWaitMs);
    const r=await this.readWatch(w.handle,{limit:maxScripts}),readAt=Date.now();
    if(!same(before,await this.identity(tabId)))throw error('DEBUG_SOURCE_CHANGED','Document changed');
    guard.check();

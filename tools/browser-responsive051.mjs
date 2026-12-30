@@ -1,3 +1,4 @@
+import {waitForReadInterval} from './read-contract.mjs';
 import {scriptValue} from './script-data.mjs';
 import {withinCodePoints} from './utf16-slice.mjs';
 import {resolveDisplayProfile,displayProfile051Schema} from './browser-display051.mjs';
@@ -33,7 +34,7 @@ export const responsive051Methods={
    for(let index=0;index<profiles.length;index++){
     const current=await this.identity(tabId);if(current.document!==source.document||current.url!==source.url)throw Error('Responsive source changed');
     let applied;try{applied=await this.setDisplayProfile(tabId,{...profiles[index],acknowledge:true,acknowledgeReset:true,expectedDocument:source.document,...(handle?{replaceHandle:handle}:{})});}catch(e){if(e.environmentHandle)handle=e.environmentHandle;throw e;}
-    handle=applied.handle;if(settleMs)await new Promise(r=>setTimeout(r,settleMs));
+    handle=applied.handle;if(settleMs)await waitForReadInterval(settleMs);
     if(ready){const r=await this.waitForState(tabId,{ready,timeoutMs:5000});if(r.state!=='ready')throw Error('Responsive readiness: '+r.state);}
     const layout=await this.run(await this.targetCode(tabId,`return target.evaluate(${responsiveLayout051.toString()},${scriptValue({checks,queries,maxNodes})});`));
     if(layout.identity.document!==source.document||layout.identity.url!==source.url)throw Error('Responsive document changed during sample');

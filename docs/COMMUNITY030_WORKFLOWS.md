@@ -337,9 +337,13 @@ async function transfer(client, tabId, options) {
   dependent values. When more than one field operation is requested in this
   mode, `finalVerification` defaults to true. Enable it explicitly for one
   field. `finalDelayMs` defaults to the smaller of 180 ms and a fifth of
-  the timeout. Check `finalRead.state` and each field's last intended value
-  and owner. A mismatch after a later write can stop the batch. Inspect the
-  form before retrying. Previous changes have not been undone.
+  the timeout. The final read waits for that interval after the writes.
+  If the timer fires early, DevAiAye waits out the remainder. A late wake
+  can exhaust the timeout and leave the result unverified. A point-in-time
+  match cannot establish later persistence. Check `finalRead.state` and each
+  field's last intended value and owner. A mismatch after a later write can
+  stop the batch. Inspect the form before retrying. DevAiAye does not undo
+  previous changes.
   The last write to a repeated locator determines its final expectation.
   Different locator descriptions remain separate checks. In a saved
   workflow, missing or conflicting required rows block dependent steps.
@@ -360,7 +364,8 @@ async function transfer(client, tabId, options) {
   and change events fit the page. Check `nativeEvents` and the final values.
   A site can require real keyboard interaction.
 * With `uploadFiles` a disabled input can stop dispatch. For ordinary files
-  `settleMs` defaults to 180 and accepts 0 to 5000. Check `metadataMatched`,
+  `settleMs` defaults to 180 and accepts 0 to 5000. It delays the readback
+  without sending the files again. Check `metadataMatched`,
   `bytesMatched` and `selectionIntact`. Folder checks need browser support
   for a secure digest. Choose `verification:"metadata"` only if names, sizes
   and any relative paths suffice. Null byte evidence is inconclusive.

@@ -1,3 +1,4 @@
+import {waitForReadInterval} from './read-contract.mjs';
 import {finalFieldOrdinals} from './workflow-result-contract.mjs';
 import {actionEligibility,checkFieldValueSource,guardProviderSource} from './field-value.mjs';
 import {playwrightSelectorSyntaxError} from './feedback076.mjs';
@@ -155,7 +156,8 @@ async function finalFormCheck(client,tabId,options){
  const {guard,ops,indices,scopeMode,scope,trusted,original,end,delay}=options;
  const remaining=()=>Math.floor(end-performance.now());
  if(remaining()<=delay)return {state:'unavailable',reason:'deadline'};
- if(delay)await new Promise(r=>setTimeout(r,delay));
+ if(delay)await waitForReadInterval(delay);
+ if(remaining()<1)return {state:'unavailable',reason:'deadline'};
  const plan=indices.map(i=>ops[i]);
  const requests=plan.map(x=>({kind:x.kind,expected:x.value,mode:x.selection?.mode,nth:x.nth??null}));
  const expressions=plan.map(x=>scopeMode==='form-associated'?x.associatedExpr:x.expr);

@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
+import {runInNewContext} from 'node:vm';
 import {fixture,disposable} from './retro-browser-fixture.mjs';
 import {readOperation} from '../tools/operation-journal.mjs';
 import {cleanCliError,projectRecovery075} from '../tools/cli-output.mjs';
 import {mcpErrorResult} from '../tools/mcp-result.mjs';
-import {pollPostcondition,validateWaitForState} from '../tools/browser-workflow.mjs';
+import {pollPostcondition,validateWaitForState,workflowMethods} from '../tools/browser-workflow.mjs';
 
 // The final sample may straddle a deadline. Test the actual predicate on
 // either path, then test both clock branches independently.
@@ -25,6 +26,34 @@ test('D29 D51 timing separates a sample completed in time, an exact deadline and
   assert.equal(res.sample,sample);
  }
 });
+// A provider can run out of time before returning its first full sample.
+// Exercise the same wait command and keep a late match out of observed.
+async function checkLateProperty(value){
+ const stages=['initial-identity','selector-count','selector-sample','final-identity'];
+ for(const [late,stage] of stages.entries()){
+  let clock=0,step=0;
+  const deliver=result=>{
+   if(step++===late)clock=400;
+   return result;
+  };
+  const target={
+   evaluate:async()=>deliver({url:'https://state.invalid/',document:'one'}),
+   locator:selector=>{
+    assert.equal(selector,value.selector);
+    return {count:async()=>deliver(1),evaluate:async()=>deliver({matched:true,propertyMatched:true,incomplete:false})};
+   }
+  };
+  const run=body=>runInNewContext('(async target=>{'+body+'})',{performance:{now:()=>clock}})(target);
+  const state=await workflowMethods.waitForState.call({targetCode:async(_,code)=>code,run},1,{...value,timeoutMs:400});
+  assert.equal(step,late+1);
+  assert.equal(state.state,'timeout');
+  assert.equal(state.reason,'observation-after-deadline');
+  assert.equal(state.observationTiming.stage,stage);
+  assert.equal(state.observed,null);
+  if(stage==='final-identity')assert.equal(state.lateObservation.predicate.propertyMatched,true);
+  else assert.equal(state.lateObservation,undefined);
+ }
+}
 test('D34 hidden selection, visible substitute, unchanged value and explicit property-only checks',disposable,async t=>{
  const {c,page,set}=await fixture(t);
  const setup=()=>set('<select style="opacity:0" id=where><option value=x>1</option><option value=ZZZ>2</option></select>'+
@@ -51,7 +80,12 @@ test('D34 hidden selection, visible substitute, unchanged value and explicit pro
  assert.throws(()=>validateWaitForState({...value,text:'Praha'}));
  assert.equal((await c.waitForState(1,{...value,timeoutMs:1000})).state,'ready');
  const wrong=await c.waitForState(1,{...value,value:'bad',timeoutMs:400});
+ const detail=['D34 property read',wrong.state,wrong.reason,wrong.observationTiming?.stage].filter(Boolean).join(' / ');
+ assert.equal(wrong.state,'timeout',detail);
+ assert.ok(wrong.observed?.predicate,'No complete selector sample. '+detail);
+ assert.equal(wrong.observed.predicate.complete,true,detail);
  assert.equal(wrong.observed.predicate.propertyMatched,false);
+ await checkLateProperty(value);
  await setup();
  const confirmed=await c.actOn(1,{...args,id:'property',postcondition:value,postconditionMode:'transition'});
  const result=confirmed.result??confirmed;

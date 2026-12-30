@@ -140,7 +140,13 @@
       "0 D64 a navigation and a closed page interrupt actual reads without dispatching the previous action again",
       "0 D64 D67 both passive second reads preserve the evidence gap and the correct stop or recovery instruction",
       "0 D59 collection cannot sample before its measured delay even after two early timers",
-      "0 D59 research surface uses the same lower bound and reports real overshoot"
+      "0 D59 research surface uses the same lower bound and reports real overshoot",
+      "0 A07 final form sampling respects the requested delay and the original budget",
+      "0 Settlement waits for the map observation without dispatching the control twice",
+      "0 Settlement samples a responsive profile after its delay and restores it once",
+      "0 Settlement observes scripts through the requested interval bounded by the watch lifetime",
+      "0 Settlement checks file selection through the serialized provider after a late change",
+      "0 Settlement checks a changed document on both serialized tab providers without an action"
     ],
     "tests/delivery-contract.test.mjs": [
       "0 L01 request containers, handle routes, legitimate zero and false remain distinct before dispatch",
@@ -152,7 +158,8 @@
     ],
     "tests/delivery-files.test.mjs": [
       "0 PDF item limits cancel cleanly and every resumed fragment reconstructs the original page",
-      "0 portable bundles retain case-sensitive ids and bytes across collisions and pre-existing targets"
+      "0 portable bundles retain case-sensitive ids and bytes across collisions and pre-existing targets",
+      "0 PDF text limits cancel the producer cleanly before releasing the reader"
     ],
     "tests/delivery-guard.test.mjs": [
       "0 Access evidence and both readiness views distinguish goals, title-only hints and visible barriers",
