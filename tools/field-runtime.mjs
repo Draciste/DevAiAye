@@ -1,3 +1,4 @@
+import {domReader} from './dom-native057.mjs';
 import {paintRisk} from './text-paint.mjs';
 export function projectFieldPathURL(value,base=value){
  if(value.length>8192||base.length>8192)return null;
@@ -7,10 +8,10 @@ export function projectFieldPathURL(value,base=value){
  }catch{return '';}
 }
 
-export const fieldRuntimeSource=`((request,root)=>(${fieldRuntime.toString()})(request,root,${projectFieldPathURL.toString()},{},${paintRisk.toString()}))`;
+export const fieldRuntimeSource=`((request,root)=>(${fieldRuntime.toString()})(request,root,${projectFieldPathURL.toString()},{},${paintRisk.toString()},(${domReader.toString()})()))`;
 
 // Runs in the page: never builds whole-region text before applying bounds.
-export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectInk=paintRisk) {
+export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectInk=paintRisk,domView=domReader()) {
  const {selector,exclude,maxNodes,maxChars,maxItems,includeFormValues,collectControls=true,independentBudgets=false,gridStructure=false,visibility='dom',frameOwnerHint=false,visualContentHint=false,visualInventory=0,visualTypes,gridPage=null,gridBinding,widgetState=false,listboxOptions=false,activeOptionId=null,activeOptionElement=null,controlledGridSource=null,relatedContext=false,maxContextNodes=1000,maxContextChars=4000,urlMode='raw',composed=false,textBlocks=false,textSegments=0,compactWhitespace=false,requireResolved=[],tableInventory=false,linkContext=false}=request;
  let root=suppliedRoot;
  if(!root)try{root=document.querySelector(selector);}catch{return {error:'invalid_selector',selectorField:'selector'};}
@@ -43,10 +44,10 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
   }
   item[key]=value;chars+=length;controlChars+=length;
  };
- const skip=node=>node.nodeType===1&&(exclude.some(s=>node.matches(s))||
-  /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(node.tagName)||
-  (node.namespaceURI==='http://www.w3.org/2000/svg'||node.namespaceURI==='http://www.w3.org/1999/xhtml')&&/^(script|style|noscript|template)$/.test(node.localName));
- const parent=n=>n.assignedSlot||n.parentElement||n.getRootNode?.().host||null;
+ const skip=node=>domView(node).nodeType===1&&(exclude.some(s=>domView(node).matches(s))||
+  /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(domView(node).tagName)||
+  (node.namespaceURI==='http://www.w3.org/2000/svg'||node.namespaceURI==='http://www.w3.org/1999/xhtml')&&/^(script|style|noscript|template)$/.test(domView(node).localName));
+ const parent=n=>domView(n).assignedSlot||domView(n).parentElement||domView(n).getRootNode?.().host||null;
  const fullyClipped=(clip,node)=>{
   if(!clip||clip==='none')return false;
   if(/^(?:circle|ellipse)\(0(?:%|px)?(?:\s|\))/u.test(clip))return true;
@@ -56,7 +57,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
   }
   const args=/^inset\(([^)]+)\)/u.exec(clip)?.[1]?.split(' round ')[0].trim().split(/\s+/u);
   if(!args||args.length>4||!args.every(v=>/^-?(?:\d*\.)?\d+(?:px|%)?$/u.test(v)))return false;
-  const [t,r=t,b=t,l=r]=args,box=node.getBoundingClientRect();
+  const [t,r=t,b=t,l=r]=args,box=domView(node).getBoundingClientRect();
   const px=(v,n)=>v.endsWith('%')?parseFloat(v)*n/100:parseFloat(v);
   return px(l,box.width)+px(r,box.width)>=box.width-1e-6||px(t,box.height)+px(b,box.height)>=box.height-1e-6;
  };
@@ -101,7 +102,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
   if(/^(?:rgba\(.*,\s*0\)|transparent)$/iu.test(ink.webkitTextFillColor||ink.color))return false;
   let left=r.left,right=r.right,top=r.top,bottom=r.bottom,pending=null;
   for(let n=owner;n;n=parent(n)){
-   if(n.nodeType!==1)continue;
+   if(domView(n).nodeType!==1)continue;
    const s=getComputedStyle(n);
    pending=clipContext(pending,s);
    if(obscured(s)||Number(s.opacity)<.01||s.clipPath&&s.clipPath!=='none'){
@@ -113,7 +114,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
     const paint=paintClip(s);
     const x=paint||cuts(s.overflowX)&&!viewportOverflow(n),y=paint||cuts(s.overflowY)&&!viewportOverflow(n);
     if(x||y){
-     const b=n.getBoundingClientRect();
+     const b=domView(n).getBoundingClientRect();
      if(x){left=Math.max(left,b.left);right=Math.min(right,b.right);}
      if(y){top=Math.max(top,b.top);bottom=Math.min(bottom,b.bottom);}
      if(right-left<r.width/2||bottom-top<r.height/2)return false;
@@ -124,25 +125,25 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
   return true;
  });
  const clippedAxis=(n,s)=>s.display!=='contents'&&!viewportOverflow(n)&&
-  (['hidden','clip'].includes(s.overflowX)&&n.getBoundingClientRect().width===0||
-   ['hidden','clip'].includes(s.overflowY)&&n.getBoundingClientRect().height===0);
+  (['hidden','clip'].includes(s.overflowX)&&domView(n).getBoundingClientRect().width===0||
+   ['hidden','clip'].includes(s.overflowY)&&domView(n).getBoundingClientRect().height===0);
  const rendered=(e,branch=false)=>{if(!e)return false;let pending=null;
   for(let n=e;n;n=parent(n)){const s=getComputedStyle(n);pending=clipContext(pending,s);
    if(s.display==='none'||s.display!=='contents'&&(s.contentVisibility==='hidden'||s.opacity==='0')||s.display!=='contents'&&fullyClipped(s.clipPath,n)||/^rect\(0px, 0px, 0px, 0px\)$/u.test(s.clip)||!branch&&!pending&&clippedAxis(n,s))return false;
    pending=nextContext(pending,s);
-   if(s.display!=='contents'&&typeof n.checkVisibility==='function'&&!n.checkVisibility({contentVisibilityAuto:true,visibilityProperty:false,opacityProperty:false}))return false;if(n!==e&&n.tagName==='DETAILS'&&!n.open){let child=e;while(child&&parent(child)!==n)child=parent(child);if(!child||child!==Array.from(n.children||[]).find(c=>c.tagName==='SUMMARY'))return false;}}return true;};
- const layoutVisible=el=>{if(!el||!rendered(el))return false;const style=getComputedStyle(el),r=el.getBoundingClientRect();return style.visibility!=='hidden'&&style.visibility!=='collapse'&&(style.display==='contents'||r.width>0&&r.height>0);};
- const excludedAncestor=start=>{let n=start;const seen=new Set();while(n&&!seen.has(n)){seen.add(n);if(n.nodeType===1&&exclude.some(s=>n.matches(s)))return true;n=n.assignedSlot||n.parentNode||(n.getRootNode?.().host)||null;}return false;};
+   if(s.display!=='contents'&&typeof domView(n).checkVisibility==='function'&&!domView(n).checkVisibility({contentVisibilityAuto:true,visibilityProperty:false,opacityProperty:false}))return false;if(n!==e&&domView(n).tagName==='DETAILS'&&!n.open){let child=e;while(child&&parent(child)!==n)child=parent(child);if(!child||child!==Array.from(domView(n).children||[]).find(c=>domView(c).tagName==='SUMMARY'))return false;}}return true;};
+ const layoutVisible=el=>{if(!el||!rendered(el))return false;const style=getComputedStyle(el),r=domView(el).getBoundingClientRect();return style.visibility!=='hidden'&&style.visibility!=='collapse'&&(style.display==='contents'||r.width>0&&r.height>0);};
+ const excludedAncestor=start=>{let n=start;const seen=new Set();while(n&&!seen.has(n)){seen.add(n);if(domView(n).nodeType===1&&exclude.some(s=>domView(n).matches(s)))return true;n=domView(n).assignedSlot||domView(n).parentNode||(domView(n).getRootNode?.().host)||null;}return false;};
  let linkContextSamples=0,linkCount=0,linkTargetsReturned=0;
  // This hint is attached to one observed anchor. It never substitutes for
  // its browser-derived accessible name or a verified item association.
  function sampleLinkContext(item,node){
-  if(linkContextSamples>=16||item['aria-label']||item.title||node.firstChild?.nodeType===3&&
-     node.firstChild.nodeValue.slice(0,160).trim()||!layoutVisible(node))return;
+  if(linkContextSamples>=16||item['aria-label']||item.title||domView(node).firstChild?.nodeType===3&&
+     domView(node).firstChild.nodeValue.slice(0,160).trim()||!layoutVisible(node))return;
   linkContextSamples++;
-  const image=node.querySelector('img[alt]');
-  const owner=node.closest('article,li,[data-item-id],[data-product-id],[data-offer-id]');
-  const heading=owner&&root.contains(owner)?owner.querySelector('h2,h3,h4,[role=heading]'):null;
+  const image=domView(node).querySelector('img[alt]');
+  const owner=domView(node).closest('article,li,[data-item-id],[data-product-id],[data-offer-id]');
+  const heading=owner&&domView(root).contains(owner)?domView(owner).querySelector('h2,h3,h4,[role=heading]'):null;
   for(const [key,element,value] of [
    ['imageAltHint',image,image?.getAttribute('alt')],
    ['enclosingHeadingHint',heading,heading?.firstChild?.nodeValue],
@@ -159,7 +160,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
  const roles=new Set('alert alertdialog application article banner blockquote button caption cell checkbox code columnheader combobox complementary contentinfo definition deletion dialog directory document emphasis feed figure form generic grid gridcell group heading img insertion link list listbox listitem log main marquee math menu menubar menuitem menuitemcheckbox menuitemradio meter navigation none note option paragraph presentation progressbar radio radiogroup region row rowgroup rowheader scrollbar search searchbox separator slider spinbutton status strong subscript superscript switch tab table tablist tabpanel term textbox time timer toolbar tooltip tree treegrid treeitem'.split(' '));
  const roleCache=new WeakMap();
  function declaredRole(node){
-  if(!roleCache.has(node))roleCache.set(node,node.getAttribute('role')?.trim().toLowerCase().split(/[ \t\n\f\r]+/).find(role=>roles.has(role))??null);
+  if(!roleCache.has(node))roleCache.set(node,domView(node).getAttribute('role')?.trim().toLowerCase().split(/[ \t\n\f\r]+/).find(role=>roles.has(role))??null);
   return roleCache.get(node);
  }
  if(excludedAncestor(root)){
@@ -171,20 +172,20 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
   const required=Object.fromEntries(requireResolved.map(name=>[name,{state:'unresolved'}]));
   return {identity:identity(),text:'',items:[],coverage:{visited:0,chars:0,tree:composed?'open-shadow-slots':'light-dom',textComplete:false,truncated:false,endReason:'scope-excluded',representations,...(requireResolved.length?{required}:{}),omissions:['scope excluded'],formValues:'omitted',...urlCoverage}};
  }
- const isRow=node=>{const role=declaredRole(node);return role?role==='row':node.matches('tr');};
- const isCell=node=>{const role=declaredRole(node);return role?['cell','gridcell','columnheader','rowheader'].includes(role):node.matches('td,th');};
- const isGrid=node=>{const role=declaredRole(node);return role?['grid','treegrid','table','listbox'].includes(role):node.matches('table');};
+ const isRow=node=>{const role=declaredRole(node);return role?role==='row':domView(node).matches('tr');};
+ const isCell=node=>{const role=declaredRole(node);return role?['cell','gridcell','columnheader','rowheader'].includes(role):domView(node).matches('td,th');};
+ const isGrid=node=>{const role=declaredRole(node);return role?['grid','treegrid','table','listbox'].includes(role):domView(node).matches('table');};
  function closest(node,predicate){
-  for(let parent=node;parent;parent=parent.parentElement)if(predicate(parent))return parent;
+  for(let parent=node;parent;parent=domView(parent).parentElement)if(predicate(parent))return parent;
   return null;
  }
- const meta=el=>{const value=el.getAttribute('aria-rowindex');return value!==null&&/^[0-9]{1,9}$/.test(value)?Number(value):null;};
+ const meta=el=>{const value=domView(el).getAttribute('aria-rowindex');return value!==null&&/^[0-9]{1,9}$/.test(value)?Number(value):null;};
  const pagedOwner=gridPage?closest(root,isGrid):null;
  const isListbox=node=>declaredRole(node)==='listbox';
  const isOption=node=>declaredRole(node)==='option';
  const wantsActiveOption=requireResolved.includes('active-option');
  const listbox=(pagedOwner&&isListbox(pagedOwner))||(listboxOptions||wantsActiveOption)&&isListbox(root);
- if(gridPage&&(!pagedOwner||root!==pagedOwner&&(listbox||!isRow(root)&&declaredRole(root)!=='rowgroup'&&!root.matches('thead,tbody,tfoot'))))return {error:'grid_scope_required'};
+ if(gridPage&&(!pagedOwner||root!==pagedOwner&&(listbox||!isRow(root)&&declaredRole(root)!=='rowgroup'&&!domView(root).matches('thead,tbody,tfoot'))))return {error:'grid_scope_required'};
  const boundedId=id=>id&&id.length<=128&&id.isWellFormed()?id:null;
  const findReference=(tree,id)=>{
   if(!id)return {state:'not-declared',matches:0};
@@ -194,9 +195,9 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
   return {state:found.length===1?'unique':found.length?'ambiguous':'not-found',matches:found.length,target:found.length===1?found[0]:null};
  };
  const deliveredId=element=>{
-  const raw=element.getAttribute('id'),id=boundedId(raw);
+  const raw=domView(element).getAttribute('id'),id=boundedId(raw);
   if(!id)return {state:raw?'id-over-limit':'not-declared',matches:null};
-  const {state,matches,target}=findReference(element.getRootNode(),id);
+  const {state,matches,target}=findReference(domView(element).getRootNode(),id);
   return {state:state==='unique'&&target!==element?'different-target':state,matches};
  };
  // A bare Playwright CSS locator searches the current frame's document and
@@ -208,19 +209,19 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
    const walker=document.createTreeWalker(tree,1);
    for(let element=walker.nextNode();element;element=walker.nextNode()){
     if(scanned++===limit)return {ids,complete:false};
-    const id=boundedId(element.getAttribute('id'));
+    const id=boundedId(domView(element).getAttribute('id'));
     if(id){
      const entry=ids.get(id);
      if(entry)entry.matches++;
      else ids.set(id,{element,matches:1});
     }
-    if(element.shadowRoot)trees.push(element.shadowRoot);
+    if(domView(element).shadowRoot)trees.push(domView(element).shadowRoot);
    }
   }
   return {ids,complete:true};
  }
  function idLocator(element){
-  const scope='document-open-shadow-roots',raw=element.getAttribute('id'),id=boundedId(raw);
+  const scope='document-open-shadow-roots',raw=domView(element).getAttribute('id'),id=boundedId(raw);
   if(!id||id.includes('\0'))return {scope,state:raw?'id-over-limit':'not-declared',matches:null};
   const {ids,complete}=shared.locatorIds??=indexLocatorIds();
   const entry=ids.get(id),matches=entry?.matches??0;
@@ -229,7 +230,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
   if(entry?.element!==element)return {scope,state:entry?'different-target':'not-found',matches};
   const nativeSelector='[id="'+CSS.escape(id)+'"]';
   return {scope,state:'unique',matches,selector:'css='+nativeSelector,
-   ...(element.getRootNode()===document?{nativeSelector}: {})};
+   ...(domView(element).getRootNode()===document?{nativeSelector}: {})};
  }
  const optionRows=[],optionElements=new Map();
  const listOwner=listbox?(pagedOwner??root):null;
@@ -238,7 +239,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
  const nativeActive=activeOptionElement??(listOwner&&activeOptionId===null&&!declaredActive?reflected(listOwner,'ariaActiveDescendantElement'):null);
  let activeReference,activeTarget;
  if(listOwner){
-  const {state,matches,target}=nativeActive?{state:'unique',matches:1,target:nativeActive}:findReference(listOwner.getRootNode(),declaredActive);
+  const {state,matches,target}=nativeActive?{state:'unique',matches:1,target:nativeActive}:findReference(domView(listOwner).getRootNode(),declaredActive);
   activeTarget=target;
   const inside=target&&isOption(target)&&closest(target,isListbox)===listOwner;
   let resolution=state;
@@ -247,7 +248,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
    else if(excludedAncestor(target))resolution='excluded';
    else if(visibility==='css-visible'&&!layoutVisible(target))resolution='layout-hidden';
   }
-  activeReference={id:boundedId(nativeActive?nativeActive.getAttribute('id'):declaredActive),state:resolution,matches,
+  activeReference={id:boundedId(nativeActive?domView(nativeActive).getAttribute('id'):declaredActive),state:resolution,matches,
    ...(target?{idResolution:nativeActive?deliveredId(target):{state:'unique',matches:1}}:{}),
    ...(resolution==='unique'?{idLocator:idLocator(target)}:{}),
    ...(nativeActive?{source:'ariaActiveDescendantElement'}:declaredActive?{source:'aria-activedescendant'}:{})};
@@ -260,7 +261,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
   const visibility=getComputedStyle(element).visibility;
   for(let ancestor=element;ancestor;ancestor=parent(ancestor)){
    const style=getComputedStyle(ancestor);
-   if(style.display==='none'||style.contentVisibility==='hidden'||ancestor.getAttribute('aria-hidden')==='true')return true;
+   if(style.display==='none'||style.contentVisibility==='hidden'||domView(ancestor).getAttribute('aria-hidden')==='true')return true;
   }
   return visibility==='hidden'||visibility==='collapse';
  }
@@ -268,12 +269,12 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
   const includeHidden=referenced&&nameHidden(element);
   const walker=document.createTreeWalker(element,NodeFilter.SHOW_ALL);
   let value='',chars=0,visited=0;
-  if(element.shadowRoot||element.matches('input,select,textarea,img,svg,[contenteditable]'))return null;
+  if(domView(element).shadowRoot||domView(element).matches('input,select,textarea,img,svg,[contenteditable]'))return null;
   if(!referenced&&nameHidden(element))return null;
   for(let child=walker.nextNode();child;child=walker.nextNode()){
    if(++visited>128)return null;
-   if(child.nodeType===1&&(includeHidden||!nameHidden(child))&&(child.shadowRoot||child.matches('input,select,textarea,img,svg,slot,br,script,style,[aria-label],[role],[contenteditable]')))return null;
-   if(child.nodeType===3&&(includeHidden||!nameHidden(child.parentElement)))for(const ch of child.nodeValue){
+   if(domView(child).nodeType===1&&(includeHidden||!nameHidden(child))&&(domView(child).shadowRoot||domView(child).matches('input,select,textarea,img,svg,slot,br,script,style,[aria-label],[role],[contenteditable]')))return null;
+   if(domView(child).nodeType===3&&(includeHidden||!nameHidden(domView(child).parentElement)))for(const ch of child.nodeValue){
     if(++chars>limit)return null;
     value+=ch;
    }
@@ -281,14 +282,14 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
   return flatName(value);
  }
  function optionName(node){
-  const raw=node.getAttribute('aria-label'),refs=node.getAttribute('aria-labelledby');
+  const raw=domView(node).getAttribute('aria-label'),refs=domView(node).getAttribute('aria-labelledby');
   if(refs&&refs.length>1024)return {source:'aria-labelledby',unavailable:true};
   if(refs){
    const ids=flatName(refs).split(' ').filter(Boolean);
    if(ids.length>8)return {source:'aria-labelledby',unavailable:true};
    const parts=[];
    for(const id of new Set(ids)){
-    const ref=findReference(node.getRootNode(),id);
+    const ref=findReference(domView(node).getRootNode(),id);
     if(ref.state==='not-found')continue;
     if(ref.state!=='unique')return {source:'aria-labelledby',unavailable:true};
     if(excludedAncestor(ref.target))return {source:'aria-labelledby',unavailable:true};
@@ -305,7 +306,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
  function separateActiveOption(){
   if(gridPage||!activeReference||activeReference.state!=='unique'||optionRows.some(row=>row.active===true))return null;
   if(!wantsActiveOption&&!activeOptionId&&!activeOptionElement)return null;
-  if(!root.contains(activeTarget))return null;
+  if(!domView(root).contains(activeTarget))return null;
   const name=optionName(activeTarget),limit=Math.min(maxChars,512);
   const value=name.source==='dom-text'?shortNameText(activeTarget,limit):name.value;
   const labelAvailable=typeof value==='string'&&value.length<=limit&&value.isWellFormed();
@@ -350,17 +351,17 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
   let current=element;
   const chain=[];
   while(current&&current!==root&&!blockOwners.has(current)&&!blockBoundary(current)){
-   chain.push(current);current=current.parentElement;
+   chain.push(current);current=domView(current).parentElement;
   }
   const owner=blockOwners.get(current)??current??root;
   for(const entry of chain)blockOwners.set(entry,owner);
   return owner;
  }
  function blockBoundary(node){
-  if(visibility!=='css-visible'||typeof getComputedStyle!=='function')return blockTags.test(node.tagName);
+  if(visibility!=='css-visible'||typeof getComputedStyle!=='function')return blockTags.test(domView(node).tagName);
   const display=getComputedStyle(node).display;
   return /^(block|flow-root|flex|grid|table|list-item)(?:$|[- ])/u.test(display)||
-   /^(BUTTON|SUMMARY)$/u.test(node.tagName)&&display!=='contents';
+   /^(BUTTON|SUMMARY)$/u.test(domView(node).tagName)&&display!=='contents';
  }
  // A bounded DOM fingerprint, for revision drift rather than authentication.
  const fingerprint=(hash,value)=>{
@@ -391,16 +392,16 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
   let node=root,address=2166136261,steps=0;
   while(node){
    if(++steps>128){witnessComplete=false;break;}
-   if(node.nodeType===11&&node.host){address=fingerprint(address,'shadow-root');node=node.host;continue;}
+   if(domView(node).nodeType===11&&node.host){address=fingerprint(address,'shadow-root');node=node.host;continue;}
    let index=0;
-   for(let prev=node.previousElementSibling;prev;prev=prev.previousElementSibling){
+   for(let prev=domView(node).previousElementSibling;prev;prev=domView(prev).previousElementSibling){
     if(++steps>128){witnessComplete=false;break;}index++;
    }
    if(!witnessComplete)break;
-   const id=node.getAttribute?.('id')??null;
+   const id=domView(node).getAttribute?.('id')??null;
    if(id?.length>1024){witnessComplete=false;break;}
-   address=fingerprint(address,JSON.stringify([node.namespaceURI,node.localName,id,index]));
-   node=node.parentNode;
+   address=fingerprint(address,JSON.stringify([node.namespaceURI,domView(node).localName,id,index]));
+   node=domView(node).parentNode;
   }
   let scopeSuffix=(address>>>0).toString(16);
   if(listbox&&witnessComplete){
@@ -450,31 +451,31 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
  const visualTag=/^(?:canvas|svg|video|embed|object|iframe|frame)$/;
  const boundedLabel=value=>typeof value==='string'?value.slice(0,128).toWellFormed():null;
  const ownerHeading=owner=>{
-  let child=owner.firstElementChild;
-  for(let i=0;child&&i<8;i++,child=child.nextElementSibling){
-   if(!/^h[1-6]$/.test(child.localName)||excludedAncestor(child)||!layoutVisible(child))continue;
-   let text='',node=child.firstChild;
-   for(let j=0;node&&j<8&&text.length<128;j++,node=node.nextSibling){
-    if(node.nodeType===3)text+=CharacterData.prototype.substringData.call(node,0,128-text.length);
+  let child=domView(owner).firstElementChild;
+  for(let i=0;child&&i<8;i++,child=domView(child).nextElementSibling){
+   if(!/^h[1-6]$/.test(domView(child).localName)||excludedAncestor(child)||!layoutVisible(child))continue;
+   let text='',node=domView(child).firstChild;
+   for(let j=0;node&&j<8&&text.length<128;j++,node=domView(node).nextSibling){
+    if(domView(node).nodeType===3)text+=CharacterData.prototype.substringData.call(node,0,128-text.length);
    }
    if(text.trim())return text.trim().toWellFormed();
   }
   return null;
  };
  const visualOwnerHint=node=>{
-  for(let parent=node.parentElement,depth=1;parent&&root.contains(parent)&&depth<=4;parent=parent.parentElement,depth++){
+  for(let parent=domView(node).parentElement,depth=1;parent&&domView(root).contains(parent)&&depth<=4;parent=domView(parent).parentElement,depth++){
    const role=declaredRole(parent);
-   if(!['region','tabpanel','dialog','figure'].includes(role)&&!['section','figure','article'].includes(parent.localName))continue;
-   const id=parent.getAttribute('id'),label=parent.getAttribute('aria-label')??parent.getAttribute('title');
+   if(!['region','tabpanel','dialog','figure'].includes(role)&&!['section','figure','article'].includes(domView(parent).localName))continue;
+   const id=domView(parent).getAttribute('id'),label=domView(parent).getAttribute('aria-label')??domView(parent).getAttribute('title');
    const heading=ownerHeading(parent);
-   return {depth,tag:parent.localName,role,id:boundedId(id),label:boundedLabel(label),box:box(parent),
+   return {depth,tag:domView(parent).localName,role,id:boundedId(id),label:boundedLabel(label),box:box(parent),
     ...(heading?{heading,headingBasis:'bounded direct heading text'}:{}),
     ...(id&&!boundedId(id)?{idOmitted:true}:{}),...(label!==boundedLabel(label)?{labelTruncated:true}:{})};
   }
   return null;
  };
  const box=el=>{
-  const {x,y,width,height}=el.getBoundingClientRect();
+  const {x,y,width,height}=domView(el).getBoundingClientRect();
   return [x,y,width,height].every(Number.isFinite)?{x,y,width,height}:null;
  };
  let headerIncomplete=false,refCount=0;
@@ -482,24 +483,24 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
  function tableRelations(node){
   const attributes={};
   for(const name of ['id','scope','rowspan','colspan','aria-colindex','aria-rowindex','aria-colspan','aria-rowspan']){
-   const raw=node.getAttribute(name);
+   const raw=domView(node).getAttribute(name);
    if(raw==null)continue;
    if(raw.length>128){headerIncomplete=true;continue;}
    attributes[name]=raw.toWellFormed();
   }
-  const raw=node.getAttribute('headers');
+  const raw=domView(node).getAttribute('headers');
   if(raw!=null){
    const list=raw.length<=1024?raw.trim().split(/[\t\n\f\r ]+/u).filter(Boolean):[];
    attributes.headers=[];
    if(raw.length>1024||list.length>16){headerIncomplete=true;attributes.headersTruncated=true;}
-   const owner=node.closest('table');
+   const owner=domView(node).closest('table');
    for(const id of list.slice(0,16)){
     let state='lookup-limit';
     if(boundedId(id)&&refCount<256){
      refCount++;
      let ref=headerLookup.get(id);
      if(!ref&&headerLookup.size<64){
-      ref=findReference(node.getRootNode(),id);
+      ref=findReference(domView(node).getRootNode(),id);
       headerLookup.set(id,ref);
      }
      if(ref)state=ref.state==='unique'?
@@ -517,18 +518,18 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
   const row=gridRows.get(rowElement);
   if(!row)return;
   if(gridCells.size>=maxItems){gridOmitted=true;return;}
-  const cell={role:node.getAttribute('role')?.slice(0,32)??node.tagName.toLowerCase(),text:'',
+  const cell={role:domView(node).getAttribute('role')?.slice(0,32)??domView(node).tagName.toLowerCase(),text:'',
    ...tableRelations(node),...(subtreeOnly?{textScope:'selected-subtree'}:{})};
   row.cells.push(cell);
   gridCells.set(node,cell);
  };
  let activeReferenceLookups=0;
  const rememberActive=(node,verifiedOwner=null)=>{
-  const id=node.getAttribute('aria-activedescendant');
+  const id=domView(node).getAttribute('aria-activedescendant');
   const native=!id?reflected(node,'ariaActiveDescendantElement'):null;
   if(!id&&!native)return;
   if(activeReferenceLookups++>=32){activeItemsOmitted=true;return;}
-  const tree=node.getRootNode?.()??document;
+  const tree=domView(node).getRootNode?.()??document;
   const {state,target:option}=native?{state:'unique',target:native}:findReference(tree,id);
   if(state==='ambiguous'||state==='id-over-limit')activeReferenceUnresolved=true;
   const owner=closest(option,isGrid);
@@ -537,18 +538,18 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
   if(verifiedOwner&&!gridCells.has(option)&&!gridRows.has(option)){
    activeItemsOmitted=true;return;
   }
-  const listed=(attr,value)=>{const raw=node.getAttribute(attr);return !!value&&!!raw&&raw.length<=4096&&raw.split(/[\t\n\f\r ]+/u).includes(value);};
-  const ownerId=owner.getAttribute('id');
+  const listed=(attr,value)=>{const raw=domView(node).getAttribute(attr);return !!value&&!!raw&&raw.length<=4096&&raw.split(/[\t\n\f\r ]+/u).includes(value);};
+  const ownerId=domView(owner).getAttribute('id');
   const relation=verifiedOwner?'aria-controls-grid':node===owner?'grid-owner':closest(node,isGrid)===owner?'same-grid-dom'
    :listed('aria-controls',ownerId)?'aria-controls-grid':listed('aria-owns',ownerId)||listed('aria-owns',id)?'aria-owns-reference':null;
   if(!relation)return;
   rememberGrid(owner);
   const grid=gridOwners.get(owner);
   if(!grid||activeItems.length>=Math.min(maxItems,32)){activeItemsOmitted=true;return;}
-  const rawTargetId=native?native.getAttribute('id'):id;
+  const rawTargetId=native?domView(native).getAttribute('id'):id;
   const resolution=native?deliveredId(native):{state:'unique',matches:1};
   const targetId=resolution.state==='unique'?boundedId(rawTargetId):null;
-  activeItems.push({grid:grid.index,sourceId:boundedId(node.getAttribute('id')),sourceRole:boundedId(node.getAttribute('role')),
+  activeItems.push({grid:grid.index,sourceId:boundedId(domView(node).getAttribute('id')),sourceRole:boundedId(domView(node).getAttribute('role')),
    targetId,...(rawTargetId&&targetId===null?{targetIdOmitted:true}:{}),
    ...(targetId?{targetIdLocator:idLocator(option)}:{}),
    ...(native?{targetIdResolution:resolution}:{}),relation,focused:tree.activeElement===node});
@@ -565,12 +566,12 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
  // Keep lazy child iterators, so a wide subtree cannot expand the traversal stack.
  const path=[],seen=composed?new Set():null;
  function* composedChildren(n){
-  if(n.nodeType===1&&n.shadowRoot)n=n.shadowRoot;
-  else if(n.tagName==='SLOT'&&typeof n.assignedNodes==='function'){
+  if(domView(n).nodeType===1&&domView(n).shadowRoot)n=domView(n).shadowRoot;
+  else if(domView(n).tagName==='SLOT'&&typeof n.assignedNodes==='function'){
    const assigned=n.assignedNodes();
    if(assigned.length){yield* assigned;return;}
   }
-  for(let c=n.firstChild;c;c=c.nextSibling)yield c;
+  for(let c=domView(n).firstChild;c;c=domView(c).nextSibling)yield c;
  }
  let node=root,openShadowHosts=0,sampledFrames=0,sampledControls=0;
  while(node){
@@ -579,37 +580,37 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
    seen.add(node);
   }
   if(visited>=maxNodes){truncated=true;endReason='maxNodes';break;}visited++;
-  const omitted=skip(node)||!!(exclude.length&&node.assignedSlot&&excludedAncestor(node))||(visibility==='css-visible'&&(node.nodeType===1&&!rendered(node,true)||
-   node.nodeType===3&&node.parentElement?.tagName==='DETAILS'&&!node.parentElement.open));
-  if(!omitted&&node.nodeType===1){
-   if(!composed&&node.shadowRoot)openShadowHosts++;
-   if(/^(IFRAME|FRAME)$/.test(node.tagName))sampledFrames++;
-   if(/^(INPUT|SELECT|BUTTON|TEXTAREA)$/.test(node.tagName))sampledControls++;
+  const omitted=skip(node)||!!(exclude.length&&domView(node).assignedSlot&&excludedAncestor(node))||(visibility==='css-visible'&&(domView(node).nodeType===1&&!rendered(node,true)||
+   domView(node).nodeType===3&&domView(node).parentElement?.tagName==='DETAILS'&&!domView(node).parentElement.open));
+  if(!omitted&&domView(node).nodeType===1){
+   if(!composed&&domView(node).shadowRoot)openShadowHosts++;
+   if(/^(IFRAME|FRAME)$/.test(domView(node).tagName))sampledFrames++;
+   if(/^(INPUT|SELECT|BUTTON|TEXTAREA)$/.test(domView(node).tagName))sampledControls++;
   }
-  if(visualInventory&&!omitted&&node.nodeType===1&&visualTag.test(node.localName)&&(!visualTypes||visualTypes.includes(node.localName))){
+  if(visualInventory&&!omitted&&domView(node).nodeType===1&&visualTag.test(domView(node).localName)&&(!visualTypes||visualTypes.includes(domView(node).localName))){
    const visible=layoutVisible(node);
    if(visibility==='dom'||visible){
     if(visuals.length===visualInventory)visualOmitted=true;
     else {
-     const id=node.getAttribute('id'),label=node.getAttribute('aria-label')??node.getAttribute('title');
+     const id=domView(node).getAttribute('id'),label=domView(node).getAttribute('aria-label')??domView(node).getAttribute('title');
      const emittedId=boundedId(id),emittedLabel=boundedLabel(label);
      const omittedFields=[...(id&&emittedId===null?['id']:[]),...(emittedLabel!==label?['label']:[])];
      const ownerHint=visualOwnerHint(node);
-     visuals.push({tag:node.localName,id:emittedId,label:emittedLabel,box:box(node),layoutVisible:visible,
+     visuals.push({tag:domView(node).localName,id:emittedId,label:emittedLabel,box:box(node),layoutVisible:visible,
       ...(ownerHint?{ownerHint}:{}),
-      ...(omittedFields.length?{omittedFields}:{}),...(node.localName==='canvas'?{backingSize:{width:node.width,height:node.height}}:{})});
+      ...(omittedFields.length?{omittedFields}:{}),...(domView(node).localName==='canvas'?{backingSize:{width:node.width,height:node.height}}:{})});
     }
    }
   }
-  if(visualContentHint&&!omitted&&node.nodeType===1){const tag=node.tagName.toLowerCase();if(Object.hasOwn(visualElements,tag)&&(visibility==='dom'||layoutVisible(node)))visualElements[tag]++;}
-  if(frameOwnerHint&&!omitted&&node.nodeType===1&&/^(IFRAME|FRAME)$/.test(node.tagName)){frameOwners++;if(layoutVisible(node))visibleFrameOwners++;}
-  if(!omitted&&node.nodeType===1&&(node.tagName==='BR'||node.localName==='br'&&node.namespaceURI==='http://www.w3.org/1999/xhtml')&&(visibility==='dom'||layoutVisible(node.parentElement)&&getComputedStyle(node).display!=='none'&&getComputedStyle(node).visibility==='visible')){
+  if(visualContentHint&&!omitted&&domView(node).nodeType===1){const tag=domView(node).tagName.toLowerCase();if(Object.hasOwn(visualElements,tag)&&(visibility==='dom'||layoutVisible(node)))visualElements[tag]++;}
+  if(frameOwnerHint&&!omitted&&domView(node).nodeType===1&&/^(IFRAME|FRAME)$/.test(domView(node).tagName)){frameOwners++;if(layoutVisible(node))visibleFrameOwners++;}
+  if(!omitted&&domView(node).nodeType===1&&(domView(node).tagName==='BR'||domView(node).localName==='br'&&node.namespaceURI==='http://www.w3.org/1999/xhtml')&&(visibility==='dom'||layoutVisible(domView(node).parentElement)&&getComputedStyle(node).display!=='none'&&getComputedStyle(node).visibility==='visible')){
    pendingBreaks=Math.min(pendingBreaks+1,maxChars+1);
    const entry=gridCells.get(closest(node,isCell))??optionElements.get(closest(node,isOption));
    if(entry)scopedBreaks.set(entry,Math.min((scopedBreaks.get(entry)??0)+1,maxChars+1));
   }
-  if(!omitted&&node.nodeType===3){
-   const p=composed?parent(node):node.parentElement;
+  if(!omitted&&domView(node).nodeType===3){
+   const p=composed?parent(node):domView(node).parentElement;
    let visible=visibility==='dom'||layoutVisible(p);
    if(visible&&visibility==='css-visible'&&typeof document.createRange==='function'){
     const range=document.createRange();range.selectNodeContents(node);
@@ -648,13 +649,13 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
     }
    }
   }
-  if(listbox&&!omitted&&node.nodeType===1&&isOption(node)&&closest(node,isListbox)===listOwner&&(visibility==='dom'||layoutVisible(node))&&(!gridPage||pagedEntry())){
+  if(listbox&&!omitted&&domView(node).nodeType===1&&isOption(node)&&closest(node,isListbox)===listOwner&&(visibility==='dom'||layoutVisible(node))&&(!gridPage||pagedEntry())){
    if(optionRows.length>=maxItems)gridOmitted=true;
    else{
-    const state=key=>{const value=node.getAttribute(key);return value==='true'?true:value==='false'?false:null;};
-    const rawId=node.getAttribute('id'),id=boundedId(rawId),name=optionName(node);
+    const state=key=>{const value=domView(node).getAttribute(key);return value==='true'?true:value==='false'?false:null;};
+    const rawId=domView(node).getAttribute('id'),id=boundedId(rawId),name=optionName(node);
     const activeMatch=nativeActive?node===activeTarget:!!declaredActive&&rawId===declaredActive;
-    const rawLabelRef=node.getAttribute('aria-labelledby');
+    const rawLabelRef=domView(node).getAttribute('aria-labelledby');
     let label='',labelTruncated=false;
     if(name.value!==undefined)for(const ch of name.value){if(gridChars===maxChars){gridTextOmitted=true;labelTruncated=true;break;}label+=ch;gridChars++;}
     const option={id,label,labelSource:name.source,labelEvidence:'dom-derived',...(name.unavailable?{labelUnverified:true}:{}),
@@ -668,7 +669,7 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
     optionRows.push(option);optionElements.set(node,option);
    }
   }
-  if(gridStructure&&!listbox&&!omitted&&node.nodeType===1&&(visibility==='dom'||layoutVisible(node))){
+  if(gridStructure&&!listbox&&!omitted&&domView(node).nodeType===1&&(visibility==='dom'||layoutVisible(node))){
    if(!gridPage&&isGrid(node))rememberGrid(node);
    if(isRow(node))rememberRow(node);
    else if(isCell(node))rememberCell(node);
@@ -676,9 +677,9 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
   }
   if(moreRows){endReason='grid-page-boundary';break;}
   if(gridScope&&witnessComplete&&!omitted){
-   const eligibility=node.nodeType===1&&visibility==='css-visible'&&(listbox?isOption(node):isRow(node)||isCell(node))?layoutVisible(node):null;
-   const fields=node.nodeType===1?[node.localName,eligibility,...witnessAttributes.map(attr=>{
-    const v=node.getAttribute(attr);
+   const eligibility=domView(node).nodeType===1&&visibility==='css-visible'&&(listbox?isOption(node):isRow(node)||isCell(node))?layoutVisible(node):null;
+   const fields=domView(node).nodeType===1?[domView(node).localName,eligibility,...witnessAttributes.map(attr=>{
+    const v=domView(node).getAttribute(attr);
     if(attr!=='href'||!v||v.length>4096)return v;
     try{
      const url=new URL(v,document.baseURI);
@@ -686,32 +687,32 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
      return url.href;
     }catch{return v;}
    })]:null;
-   if(fields&&includeFormValues&&/^(INPUT|SELECT|TEXTAREA)$/.test(node.tagName)&&!['password','file'].includes(node.type))
+   if(fields&&includeFormValues&&/^(INPUT|SELECT|TEXTAREA)$/.test(domView(node).tagName)&&!['password','file'].includes(node.type))
     fields.push(node.value,node.checked??null,node.selectedIndex??null);
    if(fields?.some(value=>typeof value==='string'&&value.length>1024))witnessComplete=false;
-   const value=fields?(witnessComplete?JSON.stringify(fields):''):node.nodeType===3?node.nodeValue:'';
+   const value=fields?(witnessComplete?JSON.stringify(fields):''):domView(node).nodeType===3?node.nodeValue:'';
    witnessChars+=value.length;
    // Large tables need a cumulative prefix well beyond the first few pages.
    // The existing traversal cap still bounds each acquisition.
    if(++witnessNodes>32768||witnessChars>786432)witnessComplete=false;
    else prefix=fingerprint(prefix,value);
   }
-  if(collectControls&&!omitted&&node.nodeType===1&&(/^(A|INPUT|TEXTAREA|SELECT|BUTTON)$/.test(node.tagName)||node.isContentEditable===true&&node.hasAttribute('contenteditable'))&&(visibility==='dom'||layoutVisible(node))){
-   const link=linkContext&&node.tagName==='A'&&node.hasAttribute('href');
+  if(collectControls&&!omitted&&domView(node).nodeType===1&&(/^(A|INPUT|TEXTAREA|SELECT|BUTTON)$/.test(domView(node).tagName)||domView(node).isContentEditable===true&&domView(node).hasAttribute('contenteditable'))&&(visibility==='dom'||layoutVisible(node))){
+   const link=linkContext&&domView(node).tagName==='A'&&domView(node).hasAttribute('href');
    if(link)linkCount++;
    if(items.length>=maxItems){truncated=true;controlsOmitted=true;controlsCountOmitted=true;if(!independentBudgets){endReason='maxItems';break;}}else{
-   const o={tag:node.tagName.toLowerCase(),...(node.isContentEditable===true&&node.hasAttribute('contenteditable')?{contentEditable:true}:{})};
+   const o={tag:domView(node).tagName.toLowerCase(),...(domView(node).isContentEditable===true&&domView(node).hasAttribute('contenteditable')?{contentEditable:true}:{})};
    for(const key of ['id','name','type','role','aria-label','href','title']){
-    const value=node.getAttribute(key);if(value===null)continue;
+    const value=domView(node).getAttribute(key);if(value===null)continue;
     if(key==='aria-label'||key==='title')o[key]=clip(value);
     else controlField(o,key,key==='href'?urlValue(value,document.baseURI||location.href):value);
    }
-   if(node.tagName==='A'&&node.href){
+   if(domView(node).tagName==='A'&&node.href){
     controlField(o,'resolvedHref',urlValue(node.href));
     if(linkContext)sampleLinkContext(o,node);
    }
    if(link&&typeof o.resolvedHref==='string')linkTargetsReturned++;
-   if(includeFormValues&&/^(INPUT|TEXTAREA|SELECT)$/.test(node.tagName)&&!['password','file'].includes(String(node.type||node.getAttribute('type')||'').toLowerCase()))o.value=clip(node.value);
+   if(includeFormValues&&/^(INPUT|TEXTAREA|SELECT)$/.test(domView(node).tagName)&&!['password','file'].includes(String(node.type||domView(node).getAttribute('type')||'').toLowerCase()))o.value=clip(node.value);
    items.push(o);}
   }
   // At exact exhaustion, scan within maxNodes until an eligible value actually
@@ -723,9 +724,9 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
    while(path.length){const step=path.at(-1).next();if(!step.done){node=step.value;break;}path.pop();}
    continue;
   }
-  if(!omitted&&node.firstChild){node=node.firstChild;continue;}
-  while(node&&node!==root&&!node.nextSibling)node=node.parentNode;
-  if(node===root)break;node=node?.nextSibling;
+  if(!omitted&&domView(node).firstChild){node=domView(node).firstChild;continue;}
+  while(node&&node!==root&&!domView(node).nextSibling)node=domView(node).parentNode;
+  if(node===root)break;node=node?domView(node).nextSibling:null;
  }
  if(textBlocks&&!gridPage&&pendingBreaks){
   appendText(clip('\n'.repeat(pendingBreaks),true));
@@ -737,14 +738,14 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
  let widget;
  let widgetSourcesAdmitted=true;
  if(widgetState){
-  const tree=root.getRootNode();
-  const raw=root.getAttribute('aria-controls')??'';
+  const tree=domView(root).getRootNode();
+  const raw=domView(root).getAttribute('aria-controls')??'';
   const refs=raw.length<=4096?[...new Set(raw.split(/[\t\n\f\r ]+/u).filter(Boolean))]:[];
   const nativeControls=raw===''?reflected(root,'ariaControlsElements'):null;
   const sources=nativeControls?.length?
-   [...new Set(nativeControls.slice(0,4))].map(target=>({target,state:target.getRootNode()===tree?'unique':'outside-tree',matches:1,id:target.getAttribute('id')})):
+   [...new Set(nativeControls.slice(0,4))].map(target=>({target,state:domView(target).getRootNode()===tree?'unique':'outside-tree',matches:1,id:domView(target).getAttribute('id')})):
    refs.slice(0,4).map(id=>({...findReference(tree,id),id}));
-  const rootActiveId=root.getAttribute('aria-activedescendant');
+  const rootActiveId=domView(root).getAttribute('aria-activedescendant');
   const rootActiveElement=!rootActiveId?reflected(root,'ariaActiveDescendantElement'):null;
   const controls=[];
   for(const {state,matches,target:element,id} of sources){
@@ -755,14 +756,14 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
    if(requireResolved.includes('widget')&&!rendered(element))widgetSourcesAdmitted=false;
    const value=fieldRuntime({exclude,maxNodes:Math.min(maxNodes,300),maxChars:Math.min(maxChars,512),maxItems:Math.min(maxItems,16),
     includeFormValues:false,collectControls:false,gridStructure:true,listboxOptions:true,activeOptionId:rootActiveId||null,activeOptionElement:rootActiveElement,
-    controlledGridSource:element.contains(root)?null:root,independentBudgets:true,visibility:'css-visible',urlMode:'path'},element,projectPath,shared,inspectInk);
+    controlledGridSource:domView(element).contains(root)?null:root,independentBudgets:true,visibility:'css-visible',urlMode:'path'},element,projectPath,shared,inspectInk,domView);
    controls.push({id:displayId,state:value.error?'unavailable':'observed',layoutVisible:layoutVisible(element),box:box(element),
     ...(value.error?{reason:value.error}:{text:value.text,grid:value.grid,options:value.listboxOptions,activeReference:value.listboxActiveReference,
      ...(value.activeOption?{activeOption:value.activeOption}:{}),coverage:value.coverage})});
   }
-  const valueAllowed=includeFormValues&&/^(INPUT|TEXTAREA|SELECT)$/.test(root.tagName)&&root.type!=='password';
-  widget={relatesBy:nativeControls?.length?'same-tree ariaControlsElements':'same-tree aria-controls ID refs',id:boundedId(root.getAttribute('id')),
-   expanded:root.getAttribute('aria-expanded')==='true'?true:root.getAttribute('aria-expanded')==='false'?false:null,
+  const valueAllowed=includeFormValues&&/^(INPUT|TEXTAREA|SELECT)$/.test(domView(root).tagName)&&root.type!=='password';
+  widget={relatesBy:nativeControls?.length?'same-tree ariaControlsElements':'same-tree aria-controls ID refs',id:boundedId(domView(root).getAttribute('id')),
+   expanded:domView(root).getAttribute('aria-expanded')==='true'?true:domView(root).getAttribute('aria-expanded')==='false'?false:null,
    focused:tree.activeElement===root,layoutVisible:layoutVisible(root),controls,refsOmitted:raw.length>4096||refs.length>4||(nativeControls?.length??0)>4,
    ...(valueAllowed?{value:boundedLabel(root.value),valueTruncated:typeof root.value==='string'&&(root.value.length>128||!root.value.isWellFormed())}:{}),
    scope:'Local UI state and bounded declared targets. Does not verify the cause or server effect of a previous action.'};
@@ -771,16 +772,16 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
  if(relatedContext){
   let contextNodes=0,contextChars=0,contextTruncated=false;
   const bounded=value=>{let out='';for(const ch of String(value??'')){if(contextChars>=maxContextChars){contextTruncated=true;break;}out+=ch;contextChars++;}return out;};
-  const title=root.nodeType===1?root.getAttribute('title'):null;
+  const title=domView(root).nodeType===1?domView(root).getAttribute('title'):null;
   const titleText=title===null?null:bounded(title);
-  const tree=root.getRootNode?.()??document;
+  const tree=domView(root).getRootNode?.()??document;
   function collectReferences(rawIds,nativeTargets=null){
    let rawPrefix=rawIds?.slice(0,4096)||'';
    if(rawIds&&rawIds.length>4096){contextTruncated=true;rawPrefix=rawPrefix.replace(/[^\t\n\f\r ]+$/u, '');}
    const ids=rawPrefix.split(/[\t\n\f\r ]+/u).filter(Boolean);
    if(ids.length>32||(nativeTargets?.length??0)>32)contextTruncated=true;
    const sources=nativeTargets?.length?[...new Set(nativeTargets.slice(0,32))].map(target=>({
-    id:boundedId(target.getAttribute('id')),target,state:target.getRootNode()===tree?'unique':'outside-tree',matches:1,
+    id:boundedId(domView(target).getAttribute('id')),target,state:domView(target).getRootNode()===tree?'unique':'outside-tree',matches:1,
     source:'ariaDescribedByElements'
    })):ids.slice(0,32).map(id=>({id,...findReference(tree,id)}));
    const descriptions=[];
@@ -788,31 +789,31 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
    if(contextNodes>=maxContextNodes||contextChars>=maxContextChars){contextTruncated=true;break;}
    if(state!=='unique'){descriptions.push({id,state,matches,complete:false,...(source?{source}:{})});continue;}
    let ancestor=ref,blocked=false;
-   while(ancestor){if(contextNodes>=maxContextNodes){contextTruncated=true;break;}contextNodes++;if(skip(ancestor)){blocked=true;break;}ancestor=ancestor.parentNode;}
+   while(ancestor){if(contextNodes>=maxContextNodes){contextTruncated=true;break;}contextNodes++;if(skip(ancestor)){blocked=true;break;}ancestor=domView(ancestor).parentNode;}
    if(ancestor&&!blocked){descriptions.push({id,state:'ancestor-check-incomplete'});break;}
    if(blocked){descriptions.push({id,state:'excluded'});continue;}
    let n=ref,parts=[],complete=true;
    while(n){
     if(contextNodes>=maxContextNodes){contextTruncated=true;complete=false;break;}contextNodes++;
     const omitted=skip(n)||!!(exclude.length&&excludedAncestor(n));
-    if(!omitted&&n.nodeType===3&&!n.parentElement?.closest('input,textarea,select,option')){
+    if(!omitted&&domView(n).nodeType===3&&!domView(n).parentElement?.closest('input,textarea,select,option')){
      const part=bounded(n.nodeValue);if(part)parts.push(part);
      if(contextTruncated&&contextChars===maxContextChars){complete=false;break;}
     }
-    if(!omitted&&n.firstChild){n=n.firstChild;continue;}
-    while(n&&n!==ref&&!n.nextSibling)n=n.parentNode;
-    if(n===ref)break;n=n?.nextSibling;
+    if(!omitted&&domView(n).firstChild){n=domView(n).firstChild;continue;}
+    while(n&&n!==ref&&!domView(n).nextSibling)n=domView(n).parentNode;
+    if(n===ref)break;n=n?domView(n).nextSibling:null;
    }
    descriptions.push({id,state:'found',text:parts.join(''),complete,...(source?{source}:{})});
   }
    return descriptions;
   }
-  const descriptionIds=root.getAttribute?.('aria-describedby');
+  const descriptionIds=domView(root).getAttribute?.('aria-describedby');
   const descriptions=collectReferences(descriptionIds,descriptionIds===''?reflected(root,'ariaDescribedByElements'):null);
   descriptionCoverageComplete=!contextTruncated;
-  const label=root.getAttribute?.('aria-label')??null;
+  const label=domView(root).getAttribute?.('aria-label')??null;
   const declaredLabel=label===null?null:bounded(label);
-  const labelledBy=collectReferences(root.getAttribute?.('aria-labelledby'));
+  const labelledBy=collectReferences(domView(root).getAttribute?.('aria-labelledby'));
   context={relation:'selected root only',title:titleText,descriptions,nameSources:{declaredLabel,labelledBy,browserAccessibleName:'not-observed'},
    coverage:{visited:contextNodes,chars:contextChars,truncated:contextTruncated,maxNodes:maxContextNodes,maxChars:maxContextChars,maxReferences:32,referenceAttributeChars:4096,policy:'Direct same-tree aria-describedby and aria-labelledby ID references, up to 32 per attribute, including outside the selected element and hidden text. Ambiguous references have a match count and no assigned text. Excluded and script/style/template subtrees are skipped. Other trees and child frames are not followed.'}};
  }
@@ -901,9 +902,9 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
   ...(!text||noSubstantiveText?{emptyScope:{sampledFrames,sampledControls,openShadowHosts,scope:'visited non-excluded nodes only',absenceProven:false,
    next:openShadowHosts?'readPage composed:true':sampledFrames?'frameSummary':sampledControls?'semanticControls':'check scope and readiness'}}:{}),
   ...(visibility==='css-visible'&&(!text||noSubstantiveText)?{emptyTextHint:openShadowHosts?'Open shadow roots were outside this sample. Compare the same scope using composed:true.':'No text in this CSS sample. Check the same scope using controlCandidates, frames, or visibility dom. DOM text can be hidden.'}:{}),
-  ...(!composed&&!gridPage&&!['OPTION','SELECT'].includes(root.tagName)&&!text.trim()?{readHint:'Empty light DOM scope. Check the same document with composed:true or inspect frameSummary.'}:{}),
-  ...(gridPage||textOmitted||endReason!=='end-of-scope'||root.tagName==='OPTION'||root.tagName==='SELECT'?{absenceUnverified:true}:{}),
-  ...(root.tagName==='OPTION'||root.tagName==='SELECT'?{optionText:'Option labels omitted from page text. Use semanticOptions on the select for labels, values and selected state.'}:{}),chars,scopeEnded:endReason==='end-of-scope',
+  ...(!composed&&!gridPage&&!['OPTION','SELECT'].includes(domView(root).tagName)&&!text.trim()?{readHint:'Empty light DOM scope. Check the same document with composed:true or inspect frameSummary.'}:{}),
+  ...(gridPage||textOmitted||endReason!=='end-of-scope'||domView(root).tagName==='OPTION'||domView(root).tagName==='SELECT'?{absenceUnverified:true}:{}),
+  ...(domView(root).tagName==='OPTION'||domView(root).tagName==='SELECT'?{optionText:'Option labels omitted from page text. Use semanticOptions on the select for labels, values and selected state.'}:{}),chars,scopeEnded:endReason==='end-of-scope',
   ...(endReason!=='end-of-scope'?{next:!independentBudgets?'Narrow the selector or use independentBudgets:true on the same document. Check textComplete separately.':'Narrow the selector and check the exhausted budget before continuing.'}:{}),
   ...(typeof document.contentType==='string'&&/pdf|xml/i.test(document.contentType)?{documentType:document.contentType.slice(0,96),documentHint:/pdf/i.test(document.contentType)
     ?'Viewer DOM text does not establish original file contents. Inspect authorized original PDF bytes with a PDF reader. A screenshot or a PDF printed from this view is not the original.'
@@ -913,30 +914,30 @@ export function fieldRuntime(request,suppliedRoot,projectPath,shared={},inspectI
 }
 
 // Serialized into the page. Conservative rendered-text policy, not an accessibility tree.
-export const visibleTextSource=`((root,needle,mode)=>(${visibleTextPredicate.toString()})(root,needle,mode,${paintRisk.toString()}))`;
-export function visibleTextPredicate(root,needle,mode,inspectInk=paintRisk){
+export const visibleTextSource=`((root,needle,mode)=>(${visibleTextPredicate.toString()})(root,needle,mode,${paintRisk.toString()},(${domReader.toString()})()))`;
+export function visibleTextPredicate(root,needle,mode,inspectInk=paintRisk,domView=domReader()){
  // A structured request samples every selected-element assertion synchronously.
  // Playwright's strict Locator.evaluate resolves one current element for this
  // callback; no element handle is retained across polls or assertion reads.
  if(needle&&typeof needle==='object'){
   const request=needle,identity=()=>({url:location.href,document:String(performance.timeOrigin)}),before=identity();
-  const connected=()=>root.isConnected!==false&&(!root.ownerDocument||root.ownerDocument===document);
+  const connected=()=>domView(root).isConnected!==false&&(!domView(root).ownerDocument||domView(root).ownerDocument===document);
   const changed=()=>{const after=identity();return !connected()||before.url!==after.url||before.document!==after.document||(request.source&&(request.source.url!==after.url||request.source.document!==after.document));};
   if(changed())return {matched:null,incomplete:true,visible:false,reason:'source-changed',identity:before};
-  const text=visibleTextPredicate(root,request.text,request.textMode,inspectInk);
+  const text=visibleTextPredicate(root,request.text,request.textMode,inspectInk,domView);
   if(request.text!==undefined)text.textMode=request.textMode??'exact';
-  const attribute=request.attribute===undefined?true:root.getAttribute(request.attribute.name)===request.attribute.value;
+  const attribute=request.attribute===undefined?true:domView(root).getAttribute(request.attribute.name)===request.attribute.value;
   const value=request.value===undefined?true:('value' in root?String(root.value):null)===request.value;
   if(changed())return {matched:null,incomplete:true,visible:false,reason:'source-changed',identity:before};
   const propertyOnly=request.valueMode==='dom-property'&&request.value!==undefined&&request.text===undefined;
   const sampled=request.value!==undefined;
   let possibleReplacement=false;
-  if(sampled&&!text.visible&&root.localName==='select'){
+  if(sampled&&!text.visible&&domView(root).localName==='select'){
    // An associated sibling is only a lead. Its visible wording or selected
    // option must be checked separately. Do not copy form values into errors.
-   for(const node of [root.previousElementSibling,root.nextElementSibling]){
+   for(const node of [domView(root).previousElementSibling,domView(root).nextElementSibling]){
     if(node?.matches?.('[role=combobox],[role=listbox],[aria-haspopup],button,input')&&
-       visibleTextPredicate(node,undefined,undefined,inspectInk).visible)possibleReplacement=true;
+       visibleTextPredicate(node,undefined,undefined,inspectInk,domView).visible)possibleReplacement=true;
    }
   }
   if(changed())return {matched:null,incomplete:true,visible:false,reason:'source-changed',identity:before};
@@ -947,7 +948,7 @@ export function visibleTextPredicate(root,needle,mode,inspectInk=paintRisk){
   const reason=matched!==false?text.reason:!text.visible?'not-visible':request.text!==undefined&&!text.matched?'text-not-matched':!attribute?'attribute-not-matched':'value-not-matched';
   return {...text,...evidence,matched,...(reason?{reason}:{}),identity:before};
  }
- const parent=n=>n.assignedSlot||n.parentElement||(n.getRootNode?.().host)||null;
+ const parent=n=>domView(n).assignedSlot||domView(n).parentElement||(domView(n).getRootNode?.().host)||null;
  const renderedMatch=mode==='rendered'||mode==='rendered-equals',equals=mode==='equals'||mode==='rendered-equals';
  let boundary=false;
  const whitespace=/[ \t\r\n\f]+/gu;
@@ -960,7 +961,7 @@ export function visibleTextPredicate(root,needle,mode,inspectInk=paintRisk){
   }
   const args=/^inset\(([^)]+)\)/u.exec(clip)?.[1]?.split(' round ')[0].trim().split(/\s+/u);
   if(!args||args.length>4||!args.every(v=>/^-?(?:\d*\.)?\d+(?:px|%)?$/u.test(v)))return false;
-  const [t,r=t,b=t,l=r]=args,box=node.getBoundingClientRect();
+  const [t,r=t,b=t,l=r]=args,box=domView(node).getBoundingClientRect();
   const px=(v,n)=>v.endsWith('%')?parseFloat(v)*n/100:parseFloat(v);
   return px(l,box.width)+px(r,box.width)>=box.width-1e-6||px(t,box.height)+px(b,box.height)>=box.height-1e-6;
  };
@@ -1007,7 +1008,7 @@ export function visibleTextPredicate(root,needle,mode,inspectInk=paintRisk){
   if(/^(?:rgba\(.*,\s*0\)|transparent)$/iu.test(ink.webkitTextFillColor||ink.color))return false;
   let left=r.left,right=r.right,top=r.top,bottom=r.bottom,pending=null;
   for(let n=owner;n;n=parent(n)){
-   if(n.nodeType!==1)continue;
+   if(domView(n).nodeType!==1)continue;
    const s=getComputedStyle(n);
    pending=clipContext(pending,s);
 
@@ -1016,7 +1017,7 @@ export function visibleTextPredicate(root,needle,mode,inspectInk=paintRisk){
     const paint=paintClip(s);
     const x=paint||cuts(s.overflowX)&&!viewportOverflow(n),y=paint||cuts(s.overflowY)&&!viewportOverflow(n);
     if(x||y){
-     const b=n.getBoundingClientRect();
+     const b=domView(n).getBoundingClientRect();
      if(x){left=Math.max(left,b.left);right=Math.min(right,b.right);}
      if(y){top=Math.max(top,b.top);bottom=Math.min(bottom,b.bottom);}
      if(right-left<r.width/2||bottom-top<r.height/2)return false;
@@ -1027,49 +1028,49 @@ export function visibleTextPredicate(root,needle,mode,inspectInk=paintRisk){
   return true;
  });
  const clippedAxis=(n,s)=>s.display!=='contents'&&!viewportOverflow(n)&&
-  (['hidden','clip'].includes(s.overflowX)&&n.getBoundingClientRect().width===0||
-   ['hidden','clip'].includes(s.overflowY)&&n.getBoundingClientRect().height===0);
+  (['hidden','clip'].includes(s.overflowX)&&domView(n).getBoundingClientRect().width===0||
+   ['hidden','clip'].includes(s.overflowY)&&domView(n).getBoundingClientRect().height===0);
  const unhidden=(e,branch=false)=>{
   if(!e)return false;
   let pending=null;
   for(let n=e;n;n=parent(n)){
-   if(n.nodeType!==1)continue;
+   if(domView(n).nodeType!==1)continue;
    const style=getComputedStyle(n);pending=clipContext(pending,style);
-   if(/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(n.tagName)||
-      (n.namespaceURI==='http://www.w3.org/2000/svg'||n.namespaceURI==='http://www.w3.org/1999/xhtml')&&/^(script|style|noscript|template)$/.test(n.localName)||
+   if(/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(domView(n).tagName)||
+      (n.namespaceURI==='http://www.w3.org/2000/svg'||n.namespaceURI==='http://www.w3.org/1999/xhtml')&&/^(script|style|noscript|template)$/.test(domView(n).localName)||
       !branch&&!pending&&clippedAxis(n,style)||
       style.display==='none'||style.display!=='contents'&&(style.contentVisibility==='hidden'||style.opacity!==''&&Number(style.opacity)===0)||style.display!=='contents'&&fullyClipped(style.clipPath,n)||/^rect\(0px, 0px, 0px, 0px\)$/u.test(style.clip))return false;
    pending=nextContext(pending,style);
-   if(style.display!=='contents'&&typeof n.checkVisibility==='function'&&!n.checkVisibility({contentVisibilityAuto:true,visibilityProperty:false,opacityProperty:false}))return false;
-   if(n!==e&&n.tagName==='DETAILS'&&!n.open){let child=e;while(child&&parent(child)!==n)child=parent(child);if(!child||child.tagName!=='SUMMARY'||child!==Array.from(n.children||[]).find(x=>x.tagName==='SUMMARY'))return false;}
+   if(style.display!=='contents'&&typeof domView(n).checkVisibility==='function'&&!domView(n).checkVisibility({contentVisibilityAuto:true,visibilityProperty:false,opacityProperty:false}))return false;
+   if(n!==e&&domView(n).tagName==='DETAILS'&&!n.open){let child=e;while(child&&parent(child)!==n)child=parent(child);if(!child||domView(child).tagName!=='SUMMARY'||child!==Array.from(domView(n).children||[]).find(x=>x.tagName==='SUMMARY'))return false;}
   }
   return true;
  };
  if(!unhidden(root,needle!==undefined))return {matched:false,incomplete:false,visible:false};
  const visibilityOnly=needle===undefined;
- if(visibilityOnly){const r=root.getBoundingClientRect?.(),s=getComputedStyle(root);if(s.display!=='contents'){const visible=s.visibility!=='hidden'&&s.visibility!=='collapse'&&(!r||!!(r.width&&r.height));return {matched:visible,incomplete:false,visible};}needle='';}
+ if(visibilityOnly){const r=domView(root).getBoundingClientRect?.(),s=getComputedStyle(root);if(s.display!=='contents'){const visible=s.visibility!=='hidden'&&s.visibility!=='collapse'&&(!r||!!(r.width&&r.height));return {matched:visible,incomplete:false,visible};}needle='';}
  let visited=0,chars=0,tail='',uncertain=false,trimEnd=false;
  const block=e=>e.nodeType===1&&/^(block|flow-root|flex|grid|table|table-row|table-cell|list-item)/.test(getComputedStyle(e).display);
  // Traverse the rendered open-shadow/slot tree once. Closed roots cannot be
  // inspected here; limits below describe this selected accessible tree only.
  const children=n=>{
-  if(n.nodeType===1&&n.shadowRoot)return {first:n.shadowRoot.firstChild,slot:false};
-  if(n.nodeType===1&&n.tagName==='SLOT'&&typeof n.assignedNodes==='function'){
+  if(domView(n).nodeType===1&&domView(n).shadowRoot)return {first:domView(n).shadowRoot.firstChild,slot:false};
+  if(domView(n).nodeType===1&&domView(n).tagName==='SLOT'&&typeof n.assignedNodes==='function'){
    try{const assigned=n.assignedNodes({flatten:true});if(assigned.length)return {assigned};}catch{uncertain=true;}
   }
-  return {first:n.firstChild};
+  return {first:domView(n).firstChild};
  };
  const stack=[{node:root,exit:false}],seen=new Set();
  while(stack.length&&visited<10000&&chars<100000){
   const entry=stack.pop(),node=entry.node;
   if(entry.exit){if(equals)boundary=true;else tail='';continue;}
   if(seen.has(node)){uncertain=true;continue;}seen.add(node);visited++;
-  const skip=node.nodeType===1&&!unhidden(node,true)||node.nodeType===3&&node.parentElement?.tagName==='DETAILS'&&!node.parentElement.open,isBlock=node.nodeType===1&&block(node);
-  if(!skip&&equals&&node.nodeType===1&&unhidden(node)){
+  const skip=domView(node).nodeType===1&&!unhidden(node,true)||domView(node).nodeType===3&&domView(node).parentElement?.tagName==='DETAILS'&&!domView(node).parentElement.open,isBlock=domView(node).nodeType===1&&block(node);
+  if(!skip&&equals&&domView(node).nodeType===1&&unhidden(node)){
    const conflict=reason=>({matched:null,incomplete:true,visible:true,reason});
    const style=getComputedStyle(node);
    if(style.visibility!=='hidden'&&style.visibility!=='collapse'){
-    if(node.getAttribute?.('aria-busy')?.toLowerCase()==='true')return conflict('busy-indicator');
+    if(domView(node).getAttribute?.('aria-busy')?.toLowerCase()==='true')return conflict('busy-indicator');
     if(/\blist-item\b/u.test(style.display)){
      const marker=getComputedStyle(node,'::marker'),value=marker?.content;
      // Keep ordinary decorative bullets. Counters, custom list styles, images
@@ -1079,14 +1080,14 @@ export function visibleTextPredicate(root,needle,mode,inspectInk=paintRisk){
      }else if(value!=='none'&&(!['none','disc','circle','square','disclosure-open','disclosure-closed'].includes(style.listStyleType)||
        style.listStyleImage&&style.listStyleImage!=='none'))return conflict('list-style-unverified');
     }
-    const ids=node.getAttribute?.('aria-labelledby')?.trim().split(/\s+/u)??[];
+    const ids=domView(node).getAttribute?.('aria-labelledby')?.trim().split(/\s+/u)??[];
     if(ids.length>16)return conflict('label-budget');
-    const refs=ids.map(id=>node.getRootNode()?.getElementById?.(id));
-    const labels=[node.getAttribute?.('aria-label'),node.getAttribute?.('alt'),
+    const refs=ids.map(id=>domView(node).getRootNode()?.getElementById?.(id));
+    const labels=[domView(node).getAttribute?.('aria-label'),domView(node).getAttribute?.('alt'),
      ...(refs.length?[refs.map(el=>el?.textContent??'').join(' ')]:[])];
     if(refs.some(el=>!el)||labels.some(label=>label?.trim()&&label.trim().replace(whitespace,' ')!==needle.trim().replace(whitespace,' ')))
       return conflict('label-conflict');
-    if(node.matches?.('input:not([type="hidden"]),textarea,select')&&node.value)
+    if(domView(node).matches?.('input:not([type="hidden"]),textarea,select')&&node.value)
      return conflict('embedded-value-unverified');
    }
    for(const pseudo of ['::before','::after']){
@@ -1095,9 +1096,9 @@ export function visibleTextPredicate(root,needle,mode,inspectInk=paintRisk){
      return {matched:null,incomplete:true,visible:true,reason:'generated-text-unverified'};
    }
   }
-  if(!skip&&(isBlock||node.nodeType===1&&node.tagName==='BR')){if(equals)boundary=true;else tail='';}
-  if(!skip&&node.nodeType===3){
-   const owner=node.assignedSlot||node.parentElement||node.parentNode?.host||root;
+  if(!skip&&(isBlock||domView(node).nodeType===1&&domView(node).tagName==='BR')){if(equals)boundary=true;else tail='';}
+  if(!skip&&domView(node).nodeType===3){
+   const owner=domView(node).assignedSlot||domView(node).parentElement||domView(node).parentNode?.host||root;
    const style=getComputedStyle(owner);let rendered=unhidden(owner)&&style.visibility!=='hidden'&&style.visibility!=='collapse';
    if(rendered&&style.contentVisibility==='auto'){rendered=false;uncertain=true;}
    if(typeof document.createRange==='function'){const range=document.createRange();range.selectNodeContents(node);rendered=rendered&&readableInk(range,owner);range.detach?.();}
@@ -1112,7 +1113,7 @@ export function visibleTextPredicate(root,needle,mode,inspectInk=paintRisk){
     const collapse=renderedMatch&&(preLine||!/^(pre|break-spaces)/u.test(style.whiteSpace));
     let content=!collapse?part:preLine?part.replace(/\r\n?/gu,'\n').replace(/[ \t\f]+/gu,' '):part.replace(whitespace,' ');
     if(renderedMatch&&['uppercase','lowercase'].includes(style.textTransform)){
-     const language=node.parentElement?.closest('[lang]')?.lang||undefined;
+     const language=domView(node).parentElement?.closest('[lang]')?.lang||undefined;
      try{content=style.textTransform==='uppercase'?content.toLocaleUpperCase(language):content.toLocaleLowerCase(language);}
      catch{uncertain=true;continue;}
     }
@@ -1135,7 +1136,7 @@ export function visibleTextPredicate(root,needle,mode,inspectInk=paintRisk){
    const c=children(node);
    const room=Math.max(0,10000-visited-stack.length);
    if(c.assigned){if(c.assigned.length>room)uncertain=true;for(let i=Math.min(c.assigned.length,room)-1;i>=0;i--)stack.push({node:c.assigned[i],exit:false});}
-   else {const list=[];for(let n=c.first;n;n=n.nextSibling){if(list.length>=room){uncertain=true;break;}list.push(n);}for(let i=list.length-1;i>=0;i--)stack.push({node:list[i],exit:false});}
+   else {const list=[];for(let n=c.first;n;n=domView(n).nextSibling){if(list.length>=room){uncertain=true;break;}list.push(n);}for(let i=list.length-1;i>=0;i--)stack.push({node:list[i],exit:false});}
   }
  }
  const incomplete=stack.some(x=>!x.exit)||uncertain;

@@ -11,7 +11,7 @@ export function interactionHints063(el,access){
  for(let i=0;current&&i<64;i++){
   if(has(current,'inert')){flags.push('explicit-inert-subtree');break;}
   if(current.matches(':modal'))break;
-  current=current.assignedSlot??prop(current,'parentElement')??access.rootOf(current)?.host??null;
+  current=prop(current,'assignedSlot')??prop(current,'parentElement')??access.rootOf(current)?.host??null;
  }
  if(style.clip&&style.clip!=='auto'||style.clipPath&&style.clipPath!=='none')flags.push('css-clipping-observed');if(style.opacity==='0')flags.push('transparent-control');
  const related=[],referenceIssues=[];let referencesTruncated=false;

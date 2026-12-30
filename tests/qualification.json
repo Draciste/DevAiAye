@@ -122,6 +122,111 @@
       "0 native request syntaxes and ambiguous options stay unverified",
       "0 result budgets and unknown methods are explicit"
     ],
+    "tests/delivery-archive.test.mjs": [
+      "0 A15 same labels, changed namespace, revision, datestamp and continuation scope at the record consumer",
+      "0 A15 pinned format evidence must bind to the same endpoint, item and prefix through the worker",
+      "0 D63 HTML with a successful status is not a PDF, and lookup uses only a public parent reference"
+    ],
+    "tests/delivery-collection.test.mjs": [
+      "0 Column cutoffs describe a mounted scan, reply windows and site paging independently",
+      "0 Read-only recheck preserves a busy zero, later rows and failed follow-up without resubmitting",
+      "0 Table rows, alternative layouts and exact identifiers retain their positions and punctuation",
+      "0 Repeated labels retain branch, route and position independently of a later view change",
+      "0 D72 an identical public ID and path do not erase other route differences or imply a click",
+      "0 A visible table heading or a neighboring link cannot witness a visible data row",
+      "0 Nested records retain their own DOM table and header scope even inside outer headings"
+    ],
+    "tests/delivery-continuity.test.mjs": [
+      "0 D64 a navigation and a closed page interrupt actual reads without dispatching the previous action again",
+      "0 D64 D67 both passive second reads preserve the evidence gap and the correct stop or recovery instruction"
+    ],
+    "tests/delivery-contract.test.mjs": [
+      "0 L01 request containers, handle routes, legitimate zero and false remain distinct before dispatch",
+      "0 L01 public CLI and MCP reject invalid options before trying an unattached session"
+    ],
+    "tests/delivery-directory.test.mjs": [
+      "0 A07 directory input preparation failures have a bounded reason and release their slot",
+      "0 A07 bind directory selection and final verification to the original input across the CDP boundary"
+    ],
+    "tests/delivery-files.test.mjs": [
+      "0 PDF item limits cancel cleanly and every resumed fragment reconstructs the original page",
+      "0 portable bundles retain case-sensitive ids and bytes across collisions and pre-existing targets"
+    ],
+    "tests/delivery-guard.test.mjs": [
+      "0 Access evidence and both readiness views distinguish goals, title-only hints and visible barriers",
+      "0 A form naming collisions cannot turn a readable goal or a verification indicator into missing content"
+    ],
+    "tests/delivery-guides.test.mjs": [
+      "0 B03 the drag guide and contract expose a full ordered witness",
+      "0 A06 the close and verification guides distinguish provider and native state",
+      "0 A07 A14 B04 the method guides identify the actual result and scope control",
+      "0 B02 the responsive and media method guides separate completion from the requested outcome",
+      "0 A05 A15 D63 the local artifact guide covers continuation, archive evidence and attachment identity"
+    ],
+    "tests/delivery-input.test.mjs": [
+      "0 A03 Lighthouse and page tools reject missing or incoherent observation budgets before execution",
+      "0 A03 a raw substring cannot approve a negative, hidden or transient result. A delayed result needs only one drop",
+      "0 A04 prevent hidden target dispatch and recheck the selected control after preflight",
+      "0 A07 disabled file inputs never receive bytes. A different file with equal length does not establish a match",
+      "0 A07 batch reconciliation reads all current values together without additional input or exposing values",
+      "0 A03 A07 A14 a form with named fields still exposes its status, input, ancestry and mask geometry",
+      "0 A07 distinguish a provider name collision before input and exercise explicit native form recovery",
+      "0 Drop preflight keeps one recipient across the baseline and reports zero events on an invalid source or target",
+      "0 A07 scoped Playwright selects the entire staged folder once and retains copies through confirmed or uncertain effects",
+      "0 A04 the source read just before delivery cannot substitute a different control under the same selector",
+      "0 A04 A07 batch and native field writes respect the actual control and a narrowly scoped transparent proxy",
+      "0 A07 a form budget ending between writes or at the last read must never authorize replay or completion",
+      "0 A07 only complete, owned final values can authorize work, including repeated targets and explicit observation modes",
+      "0 A07 compaction and resume preserve partial form evidence without replay or hidden dependent reads"
+    ],
+    "tests/delivery-lifecycle.test.mjs": [
+      "0 PDF handoff decisions distinguish skipped close, Page, native identity and children",
+      "0 Interrupted reads preserve observations across provider, client, public feedback and MCP"
+    ],
+    "tests/delivery-market.test.mjs": [
+      "0 amount purpose and local availability gate the real dependent read",
+      "0 same quote with a changed label cannot authorize a resumed workflow",
+      "0 yen and the converted currency remain separate candidates",
+      "0 merchant wall timestamps preserve midnight and unequal offsets at a repeated time",
+      "0 a clock limit during fresh stock verification cannot spend a previous approval",
+      "0 merchant day records rule provenance, midnight and an unavailable future floor",
+      "0 Form controls with DOM API names do not change the market, collection, surface or target observation",
+      "0 A12 a missing or duplicated offer field calls for identity checks instead of a locale retry"
+    ],
+    "tests/delivery-order.test.mjs": [
+      "0 B03 ordered drag requires a real permutation of distinct labels and reports its extra reads in the plan",
+      "0 B03 a passing first column alone cannot approve a missing, repeated, invisible or extra destination",
+      "0 B03 preflight, the first move and the release are different input boundaries",
+      "0 B04 a row limit in nested open roots is not absence and a focused read recovers the inner button"
+    ],
+    "tests/delivery-publication.test.mjs": [
+      "0 An interrupted export exposes its phase to CLI and preserves preexisting files and final byte mismatches",
+      "0 MCP returns a local publication receipt and a forged lookalike is ignored",
+      "0 Legacy v1 names with the same digest need two physical directory entries"
+    ],
+    "tests/delivery-revisit.test.mjs": [
+      "0 A13 all command help has syntax and both version spellings work without a session",
+      "0 B01 revisiting observed windows exposes drift even with identical keys and revision",
+      "0 B01 distinguish a stale start from losing a generation after the first actual scroll"
+    ],
+    "tests/delivery-surface.test.mjs": [
+      "0 Data and obstacles, map markers, suggestions and form declarations remain distinct without dispatch",
+      "0 HTTP observations, user verification and the intended public portion are orthogonal",
+      "0 Viewer navigation, book and PDF extents, text layers and decoded object IDs are independent",
+      "0 A later missing view does not erase the first measurement or turn partial state into present data",
+      "0 Layout comparison, capped images and changing subject text survive unchanged counts",
+      "0 D73 a combined current and total label is checked against independent links without predicting a missing page"
+    ],
+    "tests/delivery-traversal.test.mjs": [
+      "0 Form controls cannot hijack native traversal, route declarations, roles or the last sibling",
+      "0 Isolated CDP traversal can read the original three records through a form with named children",
+      "0 A04 separate competing names, missing and duplicate references, and read-only state from a candidate label",
+      "0 A04 watch a form through an attribute mutation and a detach even if named children shadow DOM members"
+    ],
+    "tests/delivery-visual.test.mjs": [
+      "0 A14 a missing, boxless, overflowing, moved or unpainted mask cannot publish a required PNG",
+      "0 A14 B02 a capture identifies scroll movement and checks the requested PNG coordinates"
+    ],
     "tests/dom-identity109.test.mjs": [
       "0 DOM naming diagnostics are discoverable and failed preflight feedback retains ambiguity",
       "0 Chrome naming evidence separates real lookup conflicts, ordinary repeated labels and independent trees",
@@ -270,7 +375,10 @@
     ],
     "tests/public-services.test.mjs": [
       "0 Public embed titles are opt-in, corroborated, bounded and never treated as playback proof",
-      "0 Do not infer a map failure from a loading card or merge repeated player labels"
+      "0 Do not infer a map failure from a loading card or merge repeated player labels",
+      "0 Service hints survive a partial layout sample without claiming the rest of the surface",
+      "0 Service candidate union counts each DOM element once even with encoded keys and repeated URLs",
+      "0 Form names cannot prevent a public service read or substitute a short text sample"
     ],
     "tests/read-recovery.test.mjs": [
       "0 passive failure preserves the original matching navigation without claiming a mutation",
@@ -693,7 +801,10 @@
       "0 D12 real Chromium attachment without suffix and HTML behind .pdf, original bytes verified separately",
       "0 D11 D41 Q5 an HTTP 200 attempt is not a readable document. Recover on the original tab without repeating navigation",
       "0 D17 D48 different public links can return one PDF and the same latest link can later serve a different issue",
-      "0 D12 D17 delayed same-page transfers survive goto rejection without counting unrelated downloads or replay"
+      "0 D12 D17 delayed same-page transfers survive goto rejection without counting unrelated downloads or replay",
+      "0 D12 a delayed transfer can use time left by navigation without extending the command deadline",
+      "0 D12 residual time in a command realm without global timers cannot join a foreign download to this request",
+      "0 D12 duplicate attachment notifications require one Request identity and identical bounded response evidence"
     ],
     "tests/trial-conditions.test.mjs": [
       "0 independent context can invalidate a nominal match at the same address",

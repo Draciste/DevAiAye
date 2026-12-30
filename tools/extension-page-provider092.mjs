@@ -84,7 +84,10 @@ export async function extensionPageProvider092(page,{action,binding,tabId,creati
    finally{observed.closing=false;}
    if(!child.isClosed())return fail('POPUP_CLOSE_UNCONFIRMED','Popup closure remains unverified',true);
    state.popups.delete(popupRef);
-   return {ok:true,result:{closed:true,tabId:popupTabId,openerTabId:tabId,
+   return {ok:true,result:{closureDecision:{state:'review-required',nativeClosed:null,providerPage:'closure-observed',
+    nativeTab:'unverified',group:'unverified',requiresReview:true,automaticReplay:false,
+    summary:'Popup Page closed. Verify the original native tab independently.'},
+    closed:true,closedScope:'provider-page',nativeReconciliationRequired:true,tabId:popupTabId,openerTabId:tabId,
     providerPageClosure:'observed',nativeTabClosure:'unverified'}};
   }
   return {ok:true,result:{tabId:popupTabId,openerTabId:tabId,connectionDocument:binding}};

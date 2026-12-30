@@ -42,6 +42,14 @@ A new client cannot reconstruct a full session from an empty history.
   can supply independent native state when paired. Creation hints and a
   disappearing Page alone leave native closure unresolved.
 
+Use `closureDecision.nativeClosed` for the paired tab. An unknown value
+(null), a surviving tab and a removed tab require different follow-up.
+No result here grants permission to close a sibling. If the read lost its
+execution context after input, inspect the new document without resending
+the input. If the original session claim expired, stop using that claim.
+Establish a fresh authorized connection before relying on another read.
+Reconcile an earlier action with a separate observation.
+
 ## Actions and transfers
 
 Use `preflight` and inspect `targetEvidence` before choosing between
@@ -64,10 +72,16 @@ before any new action. Changing focus requires an explicit request.
 
 Compare the navigation receipt, response type, disposition, redirects
 and download events. An interrupted navigation can start a download.
-When the browser signals a possible transfer, DevAiAye listens on the
-original page for up to two more seconds within the receipt allowance.
-It never repeats the navigation to obtain a missing event. Competing
-events or conflicting final responses leave the association ambiguous.
+When the browser signals a possible transfer, DevAiAye can listen for
+the event on the original page for up to five seconds. It uses time
+left by navigation plus up to two seconds from the receipt allowance.
+The command deadline stays the same. A later event may go unobserved.
+DevAiAye never repeats navigation to obtain a missing event. Some providers
+can report an attachment twice for one request. Matching response notices
+can count as one only for the same browser request, URL, status, redirect
+count, service worker flag and complete set of observed headers within
+the comparison limits. Separate requests, conflicting final responses and
+multiple download events leave the association ambiguous.
 An extension, suggested name, status code or event says little about
 the final bytes. Verify the actual saved artifact, size, digest and reader
 outcome. Keep [tab identity](EXTENSION092.md) separate from file identity.

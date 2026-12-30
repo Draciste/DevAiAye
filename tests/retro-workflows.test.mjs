@@ -59,7 +59,9 @@ function actionProof(method,id){
  switch(method){
   case 'actOn':return {operation,result:{verified:true,dispatch:'completed',postcondition:'observed'}};
   case 'routineAction':return {operation,result:{verified:true,dispatch:'command-completed',applicationPostcondition:'not-checked'}};
-  case 'fillForm':return {kind:'form-batch',batchId:id,status:'completed',results:[0,1,2].map((n)=>({
+  case 'fillForm':return {kind:'form-batch',batchId:id,status:'completed',valueVerification:'require-match',finalVerification:true,
+   finalRead:{state:'match',rows:[0,1,2].map(index=>({index,valueMatch:'match',ownership:'observed',disabled:false}))},
+   results:[0,1,2].map((n)=>({
    stage:n===2?1:0,index:n===2?0:n,state:'completed',commandState:'completed',valueMatch:'match',operationId:id+'_'+n
   }))};
   case 'addonOperation':return {state:'confirmed',addonId:'a'.repeat(32),enabled:true,operationId:id};
@@ -71,9 +73,10 @@ test('browser action evidence must identify the actual attempt and every request
  const dir=await sandbox(t);
  const examples=[];
  for(const method of ['routineAction','actOn','fillForm','addonOperation']){
-  for(const mode of ['clean','old-id','omitted',...(method==='fillForm'?['reordered','other-field','missing-field','mistaken-value','field-index']:
+  for(const mode of ['clean','old-id','omitted',...(method==='fillForm'?['reordered','other-field','missing-field','mistaken-value','field-index',
+    'no-final','omitted-final-row','duplicate-final-row','changed-final','owner-unknown','row-disabled','verification-downgrade','immediate-downgrade','final-read-disabled']:
     method==='addonOperation'?['other-addon','opposite']:['other-state','unverified'])]){
-   const args=method==='fillForm'?{stages:[[{kind:'fill'},{kind:'check'}],[{kind:'select'}]],valueVerification:'require-match'}:
+   const args=method==='fillForm'?{stages:[[{kind:'fill',target:{selector:'#a'},value:'x'},{kind:'check',target:{selector:'#b'}}],[{kind:'select',target:{selector:'#c'},value:'y'}]],valueVerification:'require-match'}:
     method==='addonOperation'?{operation:'enable',addonId:'a'.repeat(32)}:{};
    const spec={source:'test',preset:'durable',steps:[
     {id:'operation',kind:'action',method,args,postcondition:{}},
@@ -92,6 +95,15 @@ test('browser action evidence must identify the actual attempt and every request
      if(mode==='missing-field')v.results.pop();
      if(mode==='mistaken-value')v.results[0].valueMatch='mismatch';
      if(mode==='field-index')v.results[1].index=0;
+     if(mode==='no-final')delete v.finalRead;
+     if(mode==='omitted-final-row')v.finalRead.rows.pop();
+     if(mode==='duplicate-final-row')v.finalRead.rows[1].index=0;
+     if(mode==='changed-final')v.finalRead.rows[0].valueMatch='mismatch';
+     if(mode==='owner-unknown')v.finalRead.rows[1].ownership='unverified';
+     if(mode==='row-disabled')v.finalRead.rows[2].disabled=true;
+     if(mode==='verification-downgrade'){v.finalVerification=false;v.finalRead={state:'not-requested'};}
+     if(mode==='immediate-downgrade')v.valueVerification='observe';
+     if(mode==='final-read-disabled')v.finalRead.state='not-requested';
      if(mode==='other-addon')v.addonId='b'.repeat(32);
      if(mode==='opposite')v.enabled=false;
      return v;

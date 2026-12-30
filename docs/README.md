@@ -1,6 +1,9 @@
 # DevAiAye documentation
 
 [Observe and compare rows or public links](COLLECTIONS.md) ·
+[Inspect a public research view](COLLECTIONS.md#check-a-public-research-view) ·
+[Check a market date or price](FIELD100.md#market-dates-and-price-roles) ·
+[Verify an OAI-PMH record](FIELD100.md#verify-an-archive-record) ·
 [Scoped AI and article reading](SCOPED_READERS.md) ·
 [Diagnose uncertain tabs](TAB_RECOVERY.md) ·
 [Local rendering and OCR](ARTIFACT059.md#local-rendering-and-ocr) ·

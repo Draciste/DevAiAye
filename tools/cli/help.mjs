@@ -1,4 +1,5 @@
 export const cliHelp={usage:'node tools/devaiaye.mjs --session UNIQUE [--state-root auto|ABSOLUTE_NATIVE_PATH] COMMAND ...',commands:[
+ 'version | --version (local release manifest, no session required)',
  'update OPERATION [OPTIONS] (installation maintenance without a browser session; update status reads cached versions, notification decisions and the installation receipt; update help explains skip, snooze and remind for individual offers; update verify [--to ABSOLUTE_MANAGED_HOME] [--expect X.Y.Z] starts fresh CLI and MCP clients offline)',
  'catalog [--query TEXT] [--family NAME] [--surface dev|parity|library|cli|mcp] [--method ID] [--provider playwright-extension-pages] [--recipe NAME [--recipe-surface mcp]] [--offset N --limit N] [--full] [--minimal] [--runtime] [--output FRESH_JSON] (offline generated function catalogue; minimal exact method detail omits redundant family/depth; runtime identity only on request)',
  'guide ID [--full] [--archive ABSOLUTE_ZIP] [--output FRESH_JSON] (read one indexed documentation section or the entire document)',
@@ -53,7 +54,7 @@ export const cliHelp={usage:'node tools/devaiaye.mjs --session UNIQUE [--state-r
  'act TABID --operation UNIQUE_ID --summary TEXT --code-file TRUSTED_FILE [--diagnostic-output FRESH_JSON --diagnostic-max-bytes N] [--diagnostic-reason]',
  'operation --operation ID | reconcile TABID --operation ID --code-file TRUSTED_CHECK_FILE',
  'close TABID [--verify-absent] [--control-tab-index INDEX] [--dialog-ref ID --dialog-decision keep|discard] | release TABID | detach'],notes:[
- 'No companion extension. Native APIs use existing declared/granted permissions; CDP uses connected claimed tabs.',
+ 'The basic Playwright connection does not require Tab Witness. This optional companion extension can independently observe a paired native tab. Native APIs require existing grants. CDP uses connected claimed tabs.',
  'Page download completion has no actual saved path, pause/resume or detailed failure cause. Observe before action.',
  'High-cost/intrusive methods warn before dispatch. An explicit caller flag is a deliberate choice, not another human approval prompt.',
  'Request JSON: native {args:[],mode:"promise|callback|sync",scope?,acknowledgeImpact?}; CDP {params:{},childSession?}. Native event JSON supplies scope/profile or tabId.',

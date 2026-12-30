@@ -3,7 +3,7 @@ export function domNative057(){
  // Fallback supports synthetic fixtures lacking browser constructors; hostile prototype patching is outside scope.
  const ep=globalThis.Element?.prototype,np=globalThis.Node?.prototype,hp=globalThis.HTMLElement?.prototype,dp=globalThis.Document?.prototype;
  const getter=(proto,key)=>{for(let x=proto;x;x=Object.getPrototypeOf(x)){const d=Object.getOwnPropertyDescriptor(x,key);if(d?.get)return d.get;}return null;};
- const getters=Object.fromEntries(['tagName','localName','namespaceURI','parentElement','previousElementSibling','attributes','children','classList','isConnected','ownerDocument','firstChild','nextSibling','firstElementChild','nextElementSibling','parentNode','nodeType','textContent','isContentEditable','innerText','baseURI','shadowRoot'].map(k=>[k,getter(ep,k)||getter(np,k)||getter(hp,k)]));
+ const getters=Object.fromEntries(['tagName','localName','namespaceURI','assignedSlot','parentElement','previousElementSibling','attributes','children','classList','isConnected','ownerDocument','firstChild','nextSibling','firstElementChild','nextElementSibling','parentNode','nodeType','textContent','isContentEditable','innerText','baseURI','shadowRoot'].map(k=>[k,getter(ep,k)||getter(np,k)||getter(hp,k)]));
  const prop=(e,k)=>{if((k==='isContentEditable'||k==='innerText')&&hp&&!Object.prototype.isPrototypeOf.call(hp,e))return k==='isContentEditable'?false:undefined;return getters[k]?getters[k].call(e):e[k];};
  const attr=(e,k)=>ep?.getAttribute?ep.getAttribute.call(e,k):e.getAttribute(k);
  const has=(e,k)=>ep?.hasAttribute?ep.hasAttribute.call(e,k):e.hasAttribute(k);
@@ -127,4 +127,55 @@ export function domNative057(){
  return {prop,attr,has,matches,boxOf,check,query,closest,tree,dp,formElements,formOwner,labelControl,
   labelledByElements,reflectedReference,rootOf,textPrefix,idReference,referenceTokens,referencedName,nameContent,contains};
 
+}
+
+// HTMLFormElement exposes controls by name ahead of native DOM members.
+// In particular an input named parentElement can cycle an ancestor walk.
+// Retrieve DOM members from the prototype for forms only. The reader runs
+// in the page, including inside serialized browser samplers.
+export function domReader(){
+ const views=new WeakMap();
+ const read=node=>{
+  if(typeof HTMLFormElement!=='function'||node===null||typeof node!=='object')return node;
+  if(!(node instanceof HTMLFormElement)){
+   if(node instanceof Node)return node;
+   // A parent sampled from another frame can belong to a different realm.
+   try{if(Object.getOwnPropertyDescriptor(Element.prototype,'localName').get.call(node)!=='form')return node;}
+   catch{return node;}
+  }
+  let view=views.get(node);
+  if(!view){
+   // A view is for reading members only. Keep the actual node for identity,
+   // browser API arguments, traversal, and evaluation across realms.
+   view=new Proxy(Object.create(null),{get(_,key){
+    const value=Reflect.get(HTMLFormElement.prototype,key,node);
+    return typeof value==='function'?value.bind(node):value;
+   }});
+   views.set(node,view);
+  }
+  return view;
+ };
+ // Ancestor matching in a provider can itself be shadowed by form controls.
+ // Prefer a simple tag only if the same node is unique in the document.
+ // No IDs or hidden form data are added to the selector.
+ read.path=(el,parts)=>{
+  if(parts.some(part=>part.startsWith('form:'))){
+   const key=read(el).localName;
+   if(/^[a-z][a-z0-9-]*$/.test(key)){
+    const tags=document.getElementsByTagName(key);
+    if(tags[0]===el&&!tags[1])return key;
+   }
+  }
+  return parts.join(' > ');
+ };
+ return read;
+}
+
+// Playwright serializes the function it receives, discarding outer closures.
+// Append a form-safe reader in the evaluated realm, after the declared arguments.
+export function withDOMReader(fn,arity){
+ // Some node callbacks receive an unused second argument. Other readers
+ // omit optional arguments. Preserve the position of the final parameter.
+ const params=Array.from({length:arity},(_,i)=>`args[${i}]`).join(',');
+ return `(...args)=>(${fn.toString()})(${params},(${domReader.toString()})())`;
 }

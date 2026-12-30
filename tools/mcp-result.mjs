@@ -193,6 +193,16 @@ export function mcpErrorResult(raw){
  if(Object.keys(recovery).length)out.reconciliation=recovery;
  const targetDiagnostic=targetFailure050(e.message)||targetFailure050(e.cause?.message);if(targetDiagnostic)out.targetDiagnostic=targetDiagnostic;
  const sample=fields(get(raw,'targetDiagnostic'),['stage','reason','count','visible','enabled','inViewport','centerHit','documentFocused','width','height','sentCodePoints'],96);
+ if((e.code==='ACTION_INPUT_BLOCKED'&&sample.stage==='input-preflight'||e.code==='ACTION_POSTCONDITION_NOT_OBSERVED'&&sample.stage==='input-readback')&&
+    ['directory-bridge-unavailable','directory-target-unavailable','directory-budget','directory-empty','file-readback-unavailable','file-input-disabled','input-not-unique','input-disabled','file-byte-budget','file-not-found','file-source-unavailable','unsupported-file-input','baseline-already-matched','baseline-unavailable','document-changed','input-unavailable',
+     'file-bytes-unavailable','file-bytes-mismatch','file-metadata-mismatch','input-replaced','input-changed-or-disabled','file-selection-unverified','text-not-matched','source-changed'].includes(sample.reason)){
+  const input=get(raw,'targetDiagnostic');
+  out.targetDiagnostic={stage:sample.stage,reason:sample.reason};
+  for(const key of ['metadataMatched','bytesMatched','selectionIntact','sameDocument']){
+   const v=get(input,key);if(v===null||typeof v==='boolean')out.targetDiagnostic[key]=v;
+  }
+  const n=get(input,'samples');if(Number.isSafeInteger(n)&&n>=0)out.targetDiagnostic.samples=n;
+ }
  const commandStage=get(get(raw,'targetDiagnostic'),'providerStage');
  if(sample.stage==='semantic-action'&&['pointer-interception-reported','provider-timeout','command-error'].includes(commandStage))sample.providerStage=commandStage;
  if(['ACTION_FIELD_BLOCKED','ACTION_FIELD_UNCONFIRMED'].includes(e.code)&&['field-preflight','field-readback'].includes(sample.stage)

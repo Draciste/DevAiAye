@@ -1,3 +1,4 @@
+import {withDOMReader} from './dom-native057.mjs';
 import {hasIdentityText} from './utf16-slice.mjs';
 import {scriptValue} from './script-data.mjs';
 import {jsonSnapshot086,equalJSONSnapshots086} from './json-equality086.mjs';
@@ -20,6 +21,7 @@ export const virtualTraversalSchema={
   versionPath:{type:'array',minItems:1,maxItems:12,items:{type:'string',pattern:'^[$A-Z_a-z][$\\w]*$',not:{enum:['__proto__','prototype','constructor']}}},
   expectedDocument:{type:'string',minLength:1},expectedVersion:{anyOf:[{type:'null'},{type:'boolean'},{type:'number'},{type:'string',maxLength:4096}]},
   acknowledgeScroll:{const:true},includeText:{type:'boolean',default:true},maxTextChars:{...integer(0,10000),default:2000,description:'Returned text prefix in UTF-16 code units.'},
+  recheckWindows:{...integer(0,8),default:0,description:'Revisit up to this many representative windows including the first, in reverse order. Uses the same maxWindows and timeoutMs. Does not prove a simultaneous snapshot.'},
   maxWindows:{...integer(1,1000),default:50},maxRows:{...integer(1,100000),default:5000},
   timeoutMs:{...integer(1,120000),default:30000},settleMs:{...integer(0,5000),default:100},stepFraction:{type:'number',exclusiveMinimum:0,maximum:1,default:0.8},
   rowMode:{enum:['dom','visible'],description:'Count DOM matches or only CSS-visible rows. Visibility does not require viewport intersection.'},
@@ -108,12 +110,13 @@ export const richAppMethods={
  },
  async traverseVirtualList(tabId,options={}){
   knownOptions(options,virtualOptions);
-  const q={maxWindows:50,maxRows:5000,timeoutMs:30000,settleMs:100,stepFraction:0.8,maxTextChars:2000,includeText:true,endMarkerMode:'visible',...options};
+  const q={recheckWindows:0,maxWindows:50,maxRows:5000,timeoutMs:30000,settleMs:100,stepFraction:0.8,maxTextChars:2000,includeText:true,endMarkerMode:'visible',...options};
   if(!this.leases?.get(tabId)?.owned||q.acknowledgeScroll!==true)throw Error('Owned target and acknowledgeScroll:true required');
   if(!['visible','dom'].includes(q.endMarkerMode)||!['visible','dom'].includes(q.rowMode??'dom')||typeof q.includeText!=='boolean')throw Error('Invalid virtual visibility options');
   const versionValid=q.expectedVersion===null||typeof q.expectedVersion==='boolean'||Number.isFinite(q.expectedVersion)||withinCodePoints(q.expectedVersion,4096);
   const validText=(value,max)=>withinCodePoints(value,max)&&value.length>0;
   if(!pathOK(q.versionPath)||!versionValid||typeof q.expectedDocument!=='string'||!q.expectedDocument||!['containerSelector','rowSelector','idAttribute'].every(k=>validText(q[k],512))||q.endSelector!==undefined&&!validText(q.endSelector,512)||q.valueAttribute!==undefined&&!validText(q.valueAttribute,128)||!Number.isSafeInteger(q.maxWindows)||q.maxWindows<1||q.maxWindows>1000||!Number.isSafeInteger(q.maxRows)||q.maxRows<1||q.maxRows>100000||!Number.isSafeInteger(q.timeoutMs)||q.timeoutMs<1||q.timeoutMs>120000||!Number.isSafeInteger(q.settleMs)||q.settleMs<0||q.settleMs>5000||!Number.isFinite(q.stepFraction)||q.stepFraction<=0||q.stepFraction>1||!Number.isSafeInteger(q.maxTextChars)||q.maxTextChars<0||q.maxTextChars>10000||q.expectedCount!==undefined&&(!Number.isSafeInteger(q.expectedCount)||q.expectedCount<0||q.expectedCount>q.maxRows))throw Error('Invalid bounded virtual traversal');
+  if(!Number.isSafeInteger(q.recheckWindows)||q.recheckWindows<0||q.recheckWindows>8)throw Error('recheckWindows must be an integer from 0 to 8');
   if(q.requireStableContent!==undefined&&typeof q.requireStableContent!=='boolean')throw Error('Invalid requireStableContent');
   if(q.requireOrder!==undefined&&typeof q.requireOrder!=='boolean')throw Error('Invalid requireOrder');
   if(q.requireOrder&&q.expectedRows===undefined&&q.expectedIds===undefined)
@@ -158,7 +161,20 @@ export const richAppMethods={
    q.expectedCount=expected.size;
    q.requireScrollEnd=true;
   }
-  if(q.output!==undefined&&(!Number.isSafeInteger(q.maxBytes)||q.maxBytes<1||q.maxBytes>67108864))throw Error('output requires maxBytes 1..67108864');if((await this.identity(tabId)).document!==q.expectedDocument)throw Error('Document changed');const code=`async target=>target.evaluate(${traverseVirtualRuntime.toString()},${scriptValue(q)})`;const run=await this.effect(tabId,{...(q.id?{id:q.id}:{}),summary:'Bounded virtual list scroll and extraction',code});
+  if(q.output!==undefined&&(!Number.isSafeInteger(q.maxBytes)||q.maxBytes<1||q.maxBytes>67108864))throw Error('output requires maxBytes 1..67108864');
+  const refused=(reason,count)=>Object.assign(Error('Virtual list not scrolled: '+reason+'. Read the current document, revision and container before trying again.'),{
+   code:'SCROLL_PRECONDITION_FAILED',dispatch:'not-attempted',effectUnknown:false,
+   targetDiagnostic:{stage:'target-before-action',reason,...(Number.isSafeInteger(count)?{count}:{})}
+  });
+  if((await this.identity(tabId)).document!==q.expectedDocument)throw refused('source-changed');
+  const receipt=randomUUID();
+  const code=`async target=>target.evaluate(${withDOMReader(traverseVirtualRuntime,1)},${scriptValue({...q,preScrollReceipt:receipt})})`;
+  const run=await this.effect(tabId,{...(q.id?{id:q.id}:{}),summary:'Bounded virtual list scroll and extraction',code},undefined,undefined,{
+   checkActionResult:result=>{
+    if(result?.preScrollReceipt===receipt&&['source-changed','version-changed','version-unavailable','container-ambiguous','container-not-found','invalid-selector'].includes(result.reason))
+     throw refused(result.reason,result.count);
+   }
+  });
   if(expected){
    const observed=run.result.rows.map(row=>row.id),ids=new Set(observed);
    let matched=0;

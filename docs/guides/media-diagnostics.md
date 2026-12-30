@@ -29,6 +29,11 @@ network destination and may apply service-worker behavior.
   transport failures. Playwright locator extensions such as `>> nth=0` are not
   native CSS. The same selection rule applies to media observers and frame capture.
 
+`mediaInfo` can report `assessment.source` as `source-not-supported` even
+when a browser advertises the format as `probably` in `assessment.support`.
+Verify the selected source and its response. Compare actual decoded frames
+with a known-good local sample in the same engine before claiming playback.
+
 HLS inspection reports `programTimeline` separately from resource inventory.
 It preserves declared time anchors and UTC when the offset is known, flags
 contradictory or invalid declarations, including explicit intervals that

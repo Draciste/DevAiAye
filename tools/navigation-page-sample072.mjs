@@ -2,13 +2,14 @@ import {verificationSignals107} from './verification-signals107.mjs';
 
 // One bounded main-document sample. Only booleans/counts cross the boundary.
 export function sampleNavigationPage072(input,verification=verificationSignals107()) {
+ const {domView}=verification;
  const {goal,shadowPath=[]}=typeof input==='string'||input==null?{goal:input}:input;
  const source=()=>({url:location.href,document:String(performance.timeOrigin)});
  const before=source();
  const root=document.body||document.documentElement;
  const rendered=el=>{
-  const rect=el.getBoundingClientRect();
-  return rect.width>0&&rect.height>0&&el.checkVisibility?.({opacityProperty:true,visibilityProperty:true,contentVisibilityAuto:true})!==false;
+  const rect=domView(el).getBoundingClientRect();
+  return rect.width>0&&rect.height>0&&domView(el).checkVisibility?.({opacityProperty:true,visibilityProperty:true,contentVisibilityAuto:true})!==false;
  };
  let task=null;
  if(goal){
@@ -19,12 +20,12 @@ export function sampleNavigationPage072(input,verification=verificationSignals10
    for(let index=0;index<shadowPath.length;index++){
     if(performance.now()>=deadline){task={state:'incomplete',count:0,reason:'goal-query-budget',countComplete:false};break;}
     const hosts=context.querySelectorAll(shadowPath[index]);
-    if(hosts.length!==1||!hosts[0].shadowRoot){
+    if(hosts.length!==1||!domView(hosts[0]).shadowRoot){
      task={state:'context-unavailable',count:0,countComplete:false,
       reason:hosts.length>1?'host-ambiguous':hosts.length===0?'host-not-observed':'open-root-not-observed',hostDepth:index};
      break;
     }
-    context=hosts[0].shadowRoot;
+    context=domView(hosts[0]).shadowRoot;
    }
    if(!task){
     const matches=context.querySelectorAll(goal);
@@ -47,19 +48,19 @@ export function sampleNavigationPage072(input,verification=verificationSignals10
  let node=root,visited=0,length=0,visibleText='',warningControl=false,passwordInputs=0,frameElements=0,verificationLanguage=null;
  while(node&&visited<1500&&performance.now()<budget){
   ++visited;
-  if(node.nodeType===3){
+  if(domView(node).nodeType===3){
    length+=Math.min(node.length,4096);
-   if(visibleText.length<2048&&node.parentElement&&rendered(node.parentElement))visibleText+=' '+node.substringData(0,2048-visibleText.length);
+   if(visibleText.length<2048&&domView(node).parentElement&&rendered(domView(node).parentElement))visibleText+=' '+node.substringData(0,2048-visibleText.length);
   }else{
-   if(node.matches('input[type="password"]'))passwordInputs=1;
-   if(node.matches('frame,iframe')){
+   if(domView(node).matches('input[type="password"]'))passwordInputs=1;
+   if(domView(node).matches('frame,iframe')){
     frameElements=1;
     const signature=verification.frame(node,before.url);
     if(signature&&signature.surface!=='background'&&verification.visible(node))verificationProviders.add(signature.provider);
    }
    if(!verificationLanguage)verificationLanguage=verification.statusElement(node,budget);
-   if(node.matches('button,a,[role="button"]')&&rendered(node)){
-    const label=(node.getAttribute('aria-label')??(node.childElementCount===0&&node.firstChild?.nodeType===3?node.firstChild.substringData(0,100):'')).trim();
+   if(domView(node).matches('button,a,[role="button"]')&&rendered(node)){
+    const label=(domView(node).getAttribute('aria-label')??(domView(node).childElementCount===0&&domView(node).firstChild?.nodeType===3?domView(node).firstChild.substringData(0,100):'')).trim();
     if(/^(back to safety|go back to safety|zpátky do bezpečí|zpet do bezpeci|zpět do bezpečí)$/i.test(label))warningControl=true;
    }
   }

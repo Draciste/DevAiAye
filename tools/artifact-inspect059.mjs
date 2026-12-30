@@ -13,18 +13,72 @@ function unchanged(before,after,bytes){
 }
 async function fingerprint(file,before,deadline){
  const buffer=Buffer.allocUnsafe(65536), hash=createHash('sha256');
+ const first=Buffer.alloc(4096);let end=Buffer.alloc(0);
  let position=0,signature='unknown';
  while(position<before.size){
   if(performance.now()>=deadline)throw analysisDeadline();
   const {bytesRead}=await file.read(buffer,0,Math.min(buffer.length,before.size-position),position);
   if(!bytesRead)break;
   const part=buffer.subarray(0,bytesRead);
-  if(position===0&&part.subarray(0,5).equals(Buffer.from('%PDF-')))signature='pdf-header';
+  if(position<first.length)part.copy(first,position);
+  end=Buffer.concat([end,part.subarray(-1024)]).subarray(-1024);
   hash.update(part);position+=bytesRead;
  }
  unchanged(before,await file.stat(),position);
  if(performance.now()>=deadline)throw analysisDeadline();
- return {bytes:position,sha256:hash.digest('hex'),signature};
+ const head=first.subarray(0,Math.min(position,first.length));
+ if(head.subarray(0,5).equals(Buffer.from('%PDF-')))signature='pdf-header';
+ return {bytes:position,sha256:hash.digest('hex'),signature,head,end};
+}
+// A bounded clue from bytes, independent of status, media type and suffix.
+function attachmentReceipt({head,end},request){
+ const utf16=head[0]===255&&head[1]===254?'utf-16le':head[0]===254&&head[1]===255?'utf-16be':'utf-8';
+ const text=new TextDecoder(utf16).decode(head).trimStart().replace(/^(?:<!--(?:(?!-->)[\s\S])*-->\s*)+/u,'');
+ const observed=head.subarray(0,5).toString('latin1')==='%PDF-'?'pdf':
+  /^(?:<!doctype\s+html\b|<(?:html|head|body|title|meta|script|form|main|div|h1|p)(?:\s|>))/iu.test(text)?'html':
+  /^(?:<\?xml[\s?]|<OAI-PMH\b)/u.test(text)?'xml':
+  /^(?:ffd8ff|89504e470d0a1a0a|474946383[79]61|52494646[0-9a-f]{8}57454250)/.test(head.subarray(0,12).toString('hex'))?'image':'unknown';
+ const endMarker=observed==='pdf'?/%%EOF[\0\s]*$/.test(end.toString('latin1')):null;
+ const state=observed==='unknown'?'unknown':request.expected!==observed?'unexpected-type':
+  endMarker===false?'end-marker-not-observed':'type-hint-matches';
+ const {parent,expected,status,document,record}=request;
+ return {expected,observed,endMarker,state,...(status!==undefined?{reportedStatus:status}:{}),
+  lookup:{parent:new URL(parent).origin,record,document,basis:'caller-public-reference'},
+  content:'unverified',expiry:'unverified',automaticReplay:false,
+  next:state==='unexpected-type'&&observed==='html'?'Return to the public parent and locate the matching record, document number and title. Do not retry a saved temporary URL.':
+   state==='type-hint-matches'?'Verify the intended document separately from its signature.':'Check the source and completeness before using the attachment.'};
+}
+async function readFormatList(meta,deadline){
+ if(!meta||typeof meta!=='object'||Array.isArray(meta)||Object.keys(meta).sort().join(',')!=='path,sha256'||
+   typeof meta.path!=='string'||!isAbsolute(meta.path)||process.platform==='win32'&&/^[\\/]{2}/.test(meta.path)||
+   typeof meta.sha256!=='string'||!/^[\da-f]{64}$/.test(meta.sha256))throw Error('Use an absolute local format-list path and its lowercase SHA-256');
+ const f=await open(meta.path,constants.O_RDONLY|(constants.O_NONBLOCK||0));
+ try{
+  const stat=await f.stat();
+  if(!stat.isFile()||stat.size<1||stat.size>524288)throw Error('Expected a local ListMetadataFormats file of 1–524288 bytes');
+  const bytes=Buffer.alloc(stat.size+1);let n=0;
+  while(n<bytes.length){
+   if(performance.now()>=deadline)throw analysisDeadline();
+   const r=await f.read(bytes,n,bytes.length-n,n);if(!r.bytesRead)break;n+=r.bytesRead;
+  }
+  unchanged(stat,await f.stat(),n);
+  const data=bytes.subarray(0,n),formatsSha256=createHash('sha256').update(data).digest('hex');
+  if(formatsSha256!==meta.sha256)throw Object.assign(Error('Format-list bytes do not match the recorded digest'),{code:'ARTIFACT_IDENTITY_MISMATCH'});
+  return {formatsText:new TextDecoder('utf-8',{fatal:true}).decode(data),formatsSha256};
+ }finally{await f.close();}
+}
+const publicLabel={type:'string',minLength:1,maxLength:96,pattern:"^[\\p{L}\\p{M}\\p{N} ()_.,/'–-]+$"};
+const attachmentFields={expected:{enum:['pdf','image','html','xml']},
+ parent:{type:'string',minLength:8,maxLength:384,pattern:'^https?://[^@/?#\\\\\\s]+/?$'},
+ record:publicLabel,document:publicLabel,status:{type:'integer',minimum:100,maximum:599}};
+function checkAttachment(x){
+ const fail=()=>{throw Error('Use a public parent origin, record key, document reference and expected type. Omit temporary URLs and session details.');};
+ if(!x||typeof x!=='object'||Array.isArray(x)||Object.keys(x).some(k=>!Object.hasOwn(attachmentFields,k))||
+  !attachmentFields.expected.enum.includes(x.expected)||typeof x.parent!=='string'||x.parent.length>384||
+  !new RegExp(attachmentFields.parent.pattern,'u').test(x.parent)||x.status!==undefined&&!integer(x.status,100,599)||
+  [x.record,x.document].some(v=>typeof v!=='string'||v.length>96||!v.trim()||!new RegExp(publicLabel.pattern,'u').test(v)))fail();
+ let parent;try{parent=new URL(x.parent);}catch{fail();}
+ if(!parent.hostname||parent.username||parent.password||parent.pathname!=='/'||parent.search||parent.hash)fail();
 }
 const mediaTypes=['image/jpeg','image/webp','image/png','application/octet-stream','text/html','application/xml','text/xml','other'];
 const label={type:'string',minLength:1,maxLength:96};
@@ -54,8 +108,8 @@ function validMetadata(data,fields){
 export async function inspectBrowserArtifact(request={}) {
  if(!request||typeof request!=='object'||Array.isArray(request))throw Error('Invalid bounded artifact inspection request');
  request=Object.assign(Object.create(null),request);
- const {path,kind='auto',region,dimensions,languages,includeImage,scale,page,reference,continuation,requestFacts:mapFacts,expectedSha256,sourceType='script',maxInputBytes=2097152,maxOutputBytes=262144,maxItems=100,timeoutMs=kind==='pdf-text'||kind==='pdf-image'||languages?24000:5000}=request;
- if(Object.keys(request).some(k=>!['path','kind',...Object.keys(imageFields),'scale','page','reference','continuation','requestFacts','expectedSha256','sourceType','maxInputBytes','maxOutputBytes','maxItems','timeoutMs'].includes(k))||typeof path!=='string'||!isAbsolute(path)||(process.platform==='win32'&&/^[\\/]{2}/.test(path))||!artifactKinds.includes(kind)||!['script','module'].includes(sourceType)||!integer(maxInputBytes,1,kind==='fingerprint'?fingerprintLimit:parseLimit)||!integer(maxOutputBytes,1024,1048576)||!integer(maxItems,1,1000)||!integer(timeoutMs,100,30000))throw Error('Invalid bounded artifact inspection request');
+ const {path,kind='auto',region,dimensions,languages,includeImage,scale,page,reference,continuation,requestFacts:mapFacts,formatList,attachment,expectedSha256,sourceType='script',maxInputBytes=2097152,maxOutputBytes=262144,maxItems=100,timeoutMs=kind==='pdf-text'||kind==='pdf-image'||languages?24000:5000}=request;
+ if(Object.keys(request).some(k=>!['path','kind',...Object.keys(imageFields),'scale','page','reference','continuation','requestFacts','formatList','attachment','expectedSha256','sourceType','maxInputBytes','maxOutputBytes','maxItems','timeoutMs'].includes(k))||typeof path!=='string'||!isAbsolute(path)||(process.platform==='win32'&&/^[\\/]{2}/.test(path))||!artifactKinds.includes(kind)||!['script','module'].includes(sourceType)||!integer(maxInputBytes,1,kind==='fingerprint'?fingerprintLimit:parseLimit)||!integer(maxOutputBytes,1024,1048576)||!integer(maxItems,1,1000)||!integer(timeoutMs,100,30000))throw Error('Invalid bounded artifact inspection request');
  const pdf=kind==='pdf-text'||kind==='pdf-image',image=kind==='pdf-image'||kind==='local-image';
  if(scale!==undefined&&(kind!=='pdf-image'||!Number.isFinite(scale)||scale<0.25||scale>4)||
     Object.keys(imageFields).some(k=>request[k]!==undefined&&!image)||
@@ -80,6 +134,9 @@ export async function inspectBrowserArtifact(request={}) {
  const checkHash=sha=>{if(expectedSha256&&expectedSha256.toLowerCase()!==sha)
   throw Object.assign(Error('Artifact SHA-256 differs from the selected source'),{code:'ARTIFACT_IDENTITY_MISMATCH'});};
  const deadline=performance.now()+timeoutMs;
+ if(attachment!==undefined){if(kind!=='fingerprint')throw Error('Attachment hints require fingerprint');checkAttachment(attachment);}
+ if(formatList!==undefined&&kind!=='oai-pmh')throw Error('Format evidence requires oai-pmh');
+ const formats=formatList===undefined?undefined:await readFormatList(formatList,deadline);
  const publish=result=>{
   const output=boundedOutput(result,maxOutputBytes);
   if(performance.now()>=deadline)throw analysisDeadline();
@@ -106,7 +163,7 @@ export async function inspectBrowserArtifact(request={}) {
  if(identity){
   const {bytes,sha256,signature}=identity;checkHash(sha256);
   return publish({kind:'local-browser-artifact-inspection',source:{path,bytes,sha256},
-   analysis:{kind:'fingerprint',state:'observed',signature},
+   analysis:{kind:'fingerprint',state:'observed',signature,...(attachment?{attachment:attachmentReceipt(identity,attachment)}:{})},
    limits:'Byte identity and a header hint only. Format validity and document content were not inspected. Same-handle stat checks do not prove an atomic snapshot.'});
  }
  const source={path,bytes:b.length,sha256:createHash('sha256').update(b).digest('hex')};
@@ -121,7 +178,7 @@ export async function inspectBrowserArtifact(request={}) {
  if(readerBudget<2)throw Object.assign(Error('Source metadata exceeds the configured output bound'),{code:'ANALYSIS_REJECTED'});
  const remaining=deadline-performance.now();
  if(remaining<=0)throw analysisDeadline();
- const worker=new Worker(new URL('./artifact-worker059.mjs',import.meta.url),{stdout:true,stderr:true,workerData:{bytes:b,kind,region,dimensions,languages,includeImage,scale,page,reference,continuation,mapFacts,fileHash:source.sha256,sourceType,maxItems,maxOutputBytes:readerBudget},transferList:[b.buffer],resourceLimits:{maxOldGenerationSizeMb:image?192:96,maxYoungGenerationSizeMb:16,stackSizeMb:2},execArgv:[]});
+ const worker=new Worker(new URL('./artifact-worker059.mjs',import.meta.url),{stdout:true,stderr:true,workerData:{bytes:b,kind,formats,region,dimensions,languages,includeImage,scale,page,reference,continuation,mapFacts,fileHash:source.sha256,sourceType,maxItems,maxOutputBytes:readerBudget},transferList:[b.buffer],resourceLimits:{maxOldGenerationSizeMb:image?192:96,maxYoungGenerationSizeMb:16,stackSizeMb:2},execArgv:[]});
  worker.stdout.resume();worker.stderr.resume();
  const analysis=await new Promise((resolve,reject)=>{
   let settled=false;
@@ -149,13 +206,19 @@ function boundedOutput(result,maxOutputBytes){
  return result;
 }
 export const artifact059Schemas={inspectBrowserArtifact:{type:'object',additionalProperties:false,required:['path'],properties:{path:{type:'string',minLength:1},kind:{enum:artifactKinds,description:'pdf checks metadata. pdf-text reads embedded text on one page. Use local-image or pdf-image with languages for optional offline OCR.'},page:{type:'integer',minimum:1,maximum:100000,default:1},
+ attachment:{type:'object',additionalProperties:false,required:['expected','parent','record','document'],properties:attachmentFields,
+  description:'Optional download check. Supply a public parent origin and public record/document identifiers only. No temporary URLs.'},
+ formatList:{...geometry({path:{type:'string',minLength:1},sha256:{type:'string',pattern:'^[a-f0-9]{64}$'}}),
+  description:'Bind GetRecord or ListRecords to a pinned, local, UTF-8 ListMetadataFormats response of at most 512 KiB.'},
  ...imageFields,scale:{type:'number',minimum:0.25,maximum:4},
  reference:{type:'object',additionalProperties:false,properties:referenceFields,description:'Request citation context. Printed labels, image ID and viewer index are caller observations only.'},
  continuation:{type:'object',additionalProperties:false,required:['reader','page','item','sha256'],properties:{
   reader:{type:'string',maxLength:17},page:{type:'integer',minimum:1,maximum:100000},item:{type:'integer',minimum:1,maximum:1000000},sha256:{type:'string',pattern:'^[a-f0-9]{64}$'}}},
  requestFacts:{type:'object',additionalProperties:false,properties:requestFacts,description:'Caller-observed suffix, map request format and response type. Raster decoding is independent.'},
  expectedSha256:{type:'string',pattern:'^[a-fA-F0-9]{64}$'},sourceType:{enum:['script','module']},maxInputBytes:{type:'integer',minimum:1,maximum:fingerprintLimit},maxOutputBytes:{type:'integer',minimum:1024,maximum:1048576},maxItems:{type:'integer',minimum:1,maximum:1000},timeoutMs:{type:'integer',minimum:100,maximum:30000,description:'Total deadline in ms. Defaults to 24000 for PDF text, PDF rendering or OCR, 5000 otherwise.'}},
- allOf:[{if:{required:['requestFacts']},then:{required:['kind'],properties:{kind:{const:'map-image'}}}},
+ allOf:[{if:{required:['formatList']},then:{required:['kind'],properties:{kind:{const:'oai-pmh'}}}},
+ {if:{required:['attachment']},then:{required:['kind'],properties:{kind:{const:'fingerprint'}}}},
+ {if:{required:['requestFacts']},then:{required:['kind'],properties:{kind:{const:'map-image'}}}},
  {if:{anyOf:[{required:['page']},{required:['reference']}]},then:{required:['kind'],properties:{kind:{enum:['pdf-text','pdf-image']}}}},
  {if:{required:['continuation']},then:{required:['kind'],properties:{kind:{const:'pdf-text'}}}},
  {if:{required:['scale']},then:{required:['kind'],properties:{kind:{const:'pdf-image'}}}},

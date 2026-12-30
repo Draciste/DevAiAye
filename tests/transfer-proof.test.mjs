@@ -157,7 +157,9 @@ test('D17 D48 different public links can return one PDF and the same latest link
 });
 
 test('D12 D17 delayed same-page transfers survive goto rejection without counting unrelated downloads or replay',async()=>{
- const isolated=runInNewContext('('+openResponse072.toString()+')',{URL});
+ // Exercise the original two-second allowance when goto has spent its full budget.
+ let clock=0;
+ const isolated=runInNewContext('('+openResponse072.toString()+')',{URL,performance:{now:()=>clock}});
  for(const mode of ['redirect','no-headers','aborted','overlap','duplicate-response','lost','missing','ordinary-error']){
   const page=new EventEmitter(),frame={};
   const request=(u,from)=>({isNavigationRequest:()=>true,frame:()=>frame,method:()=> 'GET',url:()=>u,redirectedFrom:()=>from});
@@ -167,7 +169,7 @@ test('D12 D17 delayed same-page transfers survive goto rejection without countin
   const event=(u,p=page)=>({url:()=>u,page:()=>p});
   let lost=false,calls=0,waits=0,pending,watch;
   Object.assign(page,{mainFrame:()=>frame,isClosed:()=>lost,goto:async()=>{
-   calls++;
+   calls++;clock+=5000;
    if(mode==='ordinary-error')throw Error('page.goto: arbitrary error');
    if(mode==='overlap')page.emit('download',event(requested+'-foreign'));
    if(mode==='duplicate-response')page.emit('response',response);
@@ -212,5 +214,102 @@ test('D12 D17 delayed same-page transfers survive goto rejection without countin
    }
    assert.equal(calls,1);assert.deepEqual(page.eventNames(),[]);
   }finally{clearTimeout(pending);}
+ }
+});
+
+test('D12 a delayed transfer can use time left by navigation without extending the command deadline',async()=>{
+ for(const [budget,spent,expected] of [
+  [5000,350,5000],[5000,2000,5000],[5000,3050.25,3949],[5000,5000,2000],
+  [5000,5001,1999],[5000,6999,1],[5000,7000,null],[5000,8123,null],
+  [5000,-32,2000],[5000,NaN,2000],[undefined,20,2000],[0,20,2000]
+ ]){
+  let clock=30,calls=0,waits=[];
+  const isolated=runInNewContext('('+openResponse072.toString()+')',{URL,performance:{now:()=>clock}});
+  const target=new EventEmitter();
+  Object.assign(target,{isClosed:()=>false,goto:async()=>{
+   calls++;clock+=spent;throw Error('page.goto: Download is starting');
+  },waitForEvent:async(name,options)=>{
+   waits.push([name,options.timeout]);
+   if(options.timeout<2700)throw Error('deadline');
+   const d={url:()=>requested,page:()=>target};
+   if(options.predicate(d))target.emit(name,d);
+   return d;
+  }});
+  const raw=await isolated(target,requested,{timeout:budget});
+  const r=receipt(structuredClone(raw));
+  assert.deepEqual(waits,expected===null?[]:[['download',expected]],String(spent));
+  assert.equal(r.transfer.downloadCount,expected>=2700?1:0);
+  assert.equal(r.transfer.correlation,expected>=2700?'request-url-match':'not-observed');
+  assert.equal(r.transfer.bytes,'unverified');
+  assert.equal(r.transfer.automaticReplay,false);
+  assert.equal(calls,1);assert.deepEqual(target.eventNames(),[]);
+ }
+});
+
+test('D12 residual time in a command realm without global timers cannot join a foreign download to this request',async()=>{
+ for(const mode of ['unrelated','different-page','matched','ordinary-error','closed']){
+  const target=new EventEmitter();
+  let elapsed=0,waits=[],calls=0;
+  const isolated=runInNewContext('('+openResponse072.toString()+')',{URL,Date:{now:()=>elapsed}});
+  const item={url:()=>mode==='unrelated'?dest:requested,page:()=>mode==='different-page'?{}:target};
+  Object.assign(target,{isClosed:()=>mode==='closed',goto:async()=>{
+   calls++;elapsed=750;
+   if(mode==='ordinary-error')throw Error('ordinary timeout');
+   throw Error('page.goto: Download is starting');
+  },waitForEvent:async(name,opts)=>{
+   waits.push(opts.timeout);
+   if(opts.timeout>=2200){
+    target.emit(name,item);
+    if(opts.predicate(item))return item;
+   }
+   throw Error('deadline');
+  }});
+  if(mode==='ordinary-error')await assert.rejects(isolated(target,requested,{timeout:1700}),/ordinary timeout/);
+  else{
+   const r=receipt(structuredClone(await isolated(target,requested,{timeout:1700})));
+   assert.equal(r.transfer.correlation,mode==='matched'?'request-url-match':mode==='unrelated'?'unmatched':'not-observed',mode);
+   const hint=downloadHandoff072(receiptAssessment(r,context,null,null,requested),r);
+   assert.equal(hint.state,mode==='matched'?'event-observed':'start-reported',mode);
+   assert.equal(hint.completion,'unobserved');
+   assert.equal(hint.correlation,mode==='matched'?'request-url-match':undefined);
+   assert.equal(r.transfer.bytes,'unverified');
+  }
+  assert.equal(calls,1);assert.deepEqual(target.eventNames(),[]);
+  assert.deepEqual(waits,['closed','ordinary-error'].includes(mode)?[]:[2950]);
+ }
+});
+
+test('D12 duplicate attachment notifications require one Request identity and identical bounded response evidence',async()=>{
+ for(const mode of ['same','reordered','other-request','status','disposition','field','worker','unavailable','large','late-conflict','two-events']){
+  const page=new EventEmitter(),frame={};
+  const rq={isNavigationRequest:()=>true,frame:()=>frame,method:()=> 'GET',url:()=>requested,redirectedFrom:()=>null};
+  const header={'content-type':'application/pdf','content-disposition':'attachment','x-example':'secret-marker'};
+  const response={request:()=>rq,status:()=>200,headers:()=>({...header}),url:()=>requested,fromServiceWorker:()=>false};
+  const replica={...response};
+  if(mode==='reordered')replica.headers=()=>Object.fromEntries(Object.entries(header).reverse());
+  if(mode==='other-request')replica.request=()=>({...rq});
+  if(mode==='status')replica.status=()=>206;
+  if(mode==='disposition')replica.headers=()=>({...header,'content-disposition':'inline'});
+  if(mode==='field')replica.headers=()=>({...header,'x-example':'new'});
+  if(mode==='worker')replica.fromServiceWorker=()=>true;
+  if(mode==='unavailable')replica.headers=()=>{throw Error('missing');};
+  if(mode==='large')replica.headers=response.headers=()=>({...header,large:'x'.repeat(70000)});
+  let calls=0;
+  Object.assign(page,{mainFrame:()=>frame,isClosed:()=>false,goto:async()=>{
+   calls++;
+   page.emit('response',response);page.emit('response',replica);
+   if(mode==='late-conflict')page.emit('response',{...response,request:()=>({...rq})});
+   page.emit('download',{url:()=>requested,page:()=>page});
+   if(mode==='two-events')page.emit('download',{url:()=>requested,page:()=>page});
+   throw Error('page.goto: Download is starting');
+  }});
+  const raw=await openResponse072(page,requested,{timeout:5000});
+  const r=receipt(raw),hit=mode==='same'||mode==='reordered';
+  assert.equal(r.transfer.downloadCount,mode==='two-events'?2:1,mode);
+  assert.equal(r.transfer.correlation,hit?'response-url-match':'ambiguous',mode);
+  assert.equal(r.transfer.bytes,'unverified');
+  assert.equal(r.transfer.completion,'unobserved');
+  assert.equal(downloadHandoff072(receiptAssessment(r,context,null,null,requested),r).state,hit?'event-observed':'start-reported',mode);
+  assert.equal(calls,1);assert.deepEqual(page.eventNames(),[]);
  }
 });

@@ -54,6 +54,7 @@ node bin/devaiaye.mjs catalog --surface mcp --family gateway
 node bin/devaiaye.mjs catalog --method browser.readPage --minimal
 node bin/devaiaye.mjs catalog --method browser.readScoped
 node bin/devaiaye.mjs catalog --method browser.observeCollection
+node bin/devaiaye.mjs catalog --method browser.inspectResearchSurface
 node bin/devaiaye.mjs catalog --method browser.followCollectionLink
 node bin/devaiaye.mjs catalog --method browser.reconcileTab
 node bin/devaiaye.mjs catalog --method browser.publicServiceHints
@@ -146,6 +147,18 @@ returns `RESULT_OFFSET_SPLITS_SURROGATE` and a safe boundary. Release only
 after checking the assembled result. For freshness, canonical UTC with
 milliseconds must pass a real calendar check. A reference preceding the
 observation is invalid. An age equal to `maxAgeMs` is still within the limit.
+
+For [public tables and image viewers](docs/COLLECTIONS.md), combine
+`browser.observeCollection` (positions, ordered rows and exact column checks)
+with `browser.inspectResearchSurface` (result regions, form declarations,
+alternate layouts, image identity, changes and page counts). Supply options
+as an object when the method uses it. Omit optional fields instead of sending
+`null`. A numeric zero or Boolean false has its own meaning where supported.
+For handle operations use the handle field shown by the catalogue.
+For `action:"dev"` pass the original `request.handle` together with
+its matching `tabId`. A placeholder such as `{"tabId":1}` only illustrates
+the shape. A different target produces `handle-tab-mismatch` before a
+claim. Matching the number does not establish that the handle is live.
 
 ## Choosing a command family
 

@@ -10,12 +10,20 @@ export function checkReadOptions(method,schema,options){
  catch(error){throw Object.assign(error,{dispatch:'not-attempted',effectUnknown:false});}
  if(!checks.has(schema)){
   const Ajv=requireRuntime('ajv');
-  ajv??=new Ajv({strict:false,ownProperties:true,allErrors:true});
+  ajv??=new Ajv({strict:false,ownProperties:true,allErrors:true,formats:{
+   // The only date-time field here requires UTC seconds or milliseconds.
+   // The schema also validates the syntax. Reject rollover calendar dates.
+   'date-time':text=>{
+    if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(text))return false;
+    const time=Date.parse(text);
+    return Number.isFinite(time)&&new Date(time).toISOString()===(text.length===20?text.slice(0,-1)+'.000Z':text);
+   }
+  }});
   checks.set(schema,ajv.compile(schema));
  }
  const check=checks.get(schema);
  if(check(options))return;
- const error=schemaFailure082(check.errors,{method,schemaId:'browser.'+method});
+ const error=schemaFailure082(check.errors,{method,schema,schemaId:'browser.'+method});
  const key=error.validationErrors[0]?.field;
  const hint=method==='frameSummary'?key==='limit'?'maxFrames':key==='selector'?'ownerSelector':null:
   method==='controlCandidates'&&key==='limit'?'maxRows':null;

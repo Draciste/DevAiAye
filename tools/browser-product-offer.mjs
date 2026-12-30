@@ -1,3 +1,4 @@
+import {merchantClock} from './market-clock.mjs';
 import {paintRisk} from './text-paint.mjs';
 import {createHash} from 'node:crypto';
 import {createRequire} from 'node:module';
@@ -10,7 +11,7 @@ import {pageContentTrust108} from './page-safety108.mjs';
 import {inspectObservationSource} from './observation-source.mjs';
 import {projectedReadSources} from './result-completeness086.mjs';
 
-import {currencyCode,priceCandidates,resolveIskUnit} from './offer-money.mjs';
+import {currencyCode,decimalEvidence,priceCandidates,resolveIskUnit} from './offer-money.mjs';
 
 const priceKinds=['current-price','former-price'];
 const selectorText={type:'string',description:'Unique DOM CSS selector in the indicated scope. Playwright engines and >> nth= are unsupported.',minLength:1,maxLength:512,pattern:'\\S'};
@@ -42,7 +43,8 @@ export const productOfferSchema=typedObject({
    expected:{type:'string',minLength:1,maxLength:256,pattern:'\\S'}
   },['attribute','expected']),description:'Match an independent public selection generation on each current price and, with minimumStock, its stock record. Supply the intended turn before reading. A stable SKU or quote alone cannot distinguish A to B to A.'},
   expectedPublicVariant:{type:'string',minLength:1,maxLength:256,description:'Expected value of the explicitly selected public variant query key. It may differ from the displayed variant value.'},
-  validTodayIn:{type:'string',minLength:1,maxLength:96,description:'Require an observed validity field equal to today (YYYY-MM-DD) at this IANA time zone on the host. A day label, not an expiry interval. Rechecked before dependent steps.'},
+  minimumTzdb:{type:'string',minLength:5,maxLength:5,pattern:'^[0-9]{4}[a-z]$',description:'With validTodayIn only. Withhold a decision below this local IANA rules release.'},
+  validTodayIn:{type:'string',minLength:1,maxLength:96,description:'Require an observed validity field equal to today (YYYY-MM-DD) in this IANA zone using the host instant and newer available local rules. A day label, not an expiry interval. Rechecked before dependent steps.'},
   requirePriceReference:{type:'boolean',description:'Refuse comparison until a public reference on the current price is supplied and matched. For dynamic variants and sellers.'},
   resumePolicy:{enum:['historical','revalidate'],description:'Revalidate the price at resume and before each dependent workflow read or action, including after waits. Changed or unresolved evidence requires invalidating the earlier read.'},
   acceptQualifiedPrice:{type:'boolean',description:'Allow explicitly labelled price conditions when the expected price-condition or unit is corroborated.'}
@@ -92,6 +94,8 @@ export function validateProductOffer(request){
    throw Object.assign(Error('expectedProductUrls requires exact normalized HTTP(S) origin and path consistent with expectedOrigin'),{code:'INVALID_ARGUMENT',dispatch:'not-attempted',effectUnknown:false});
  }
  const zone=request.verifyOffer?.validTodayIn;
+ if(zone===undefined&&request.verifyOffer?.minimumTzdb!==undefined)
+  throw Object.assign(Error('minimumTzdb requires validTodayIn'),{code:'INVALID_ARGUMENT',dispatch:'not-attempted',effectUnknown:false});
  if(zone!==undefined){
   try{offerDay(zone);}
   catch{throw Object.assign(Error('validTodayIn requires a supported named time zone'),{code:'INVALID_ARGUMENT',dispatch:'not-attempted',effectUnknown:false});}
@@ -110,7 +114,17 @@ export function validateProductOffer(request){
 
 // Keep DOM fields within the single caller-selected light-DOM card. The
 // renderer checks full URL continuity without returning the full URL.
-function sampleOffer(request,inspectSource,paintRisk){
+function sampleOffer(request,inspectSource,paintRisk,decimalEvidence){
+ // A purchase form can contain controls named after DOM methods or ancestry
+ // properties. Use prototype access for the scope, traversal and evidence.
+ const ep=Element.prototype,np=Node.prototype;
+ const parentOf=Function.call.bind(Object.getOwnPropertyDescriptor(np,'parentElement').get);
+ const assigned=Object.getOwnPropertyDescriptor(ep,'assignedSlot')?.get;
+ const attr=(el,name)=>el?ep.getAttribute.call(el,name):null;
+ const nearest=(el,s)=>el?ep.closest.call(el,s):null;
+ const insideCard=el=>np.contains.call(card.node,el);
+ const geometryOf=el=>ep.getBoundingClientRect.call(el);
+ const titleOf=el=>attr(el,'title')??'';
  const result={state:'observed',source:{document:String(performance.timeOrigin),origin:/^https?:$/.test(location.protocol)?location.origin:null,language:(document.documentElement?.lang??'').slice(0,64)||null},
   observedAt:new Date().toISOString()};
  const url=new URL(location.href);
@@ -118,7 +132,7 @@ function sampleOffer(request,inspectSource,paintRisk){
  if(result.source.url.length>2048)result.source.url=null;
  function select(root,selector){
   try{
-   const matches=root.querySelectorAll(selector);
+   const matches=(root===document?Document.prototype:ep).querySelectorAll.call(root,selector);
    return matches.length===1?{node:matches[0]}:
     {state:matches.length?'scope-ambiguous':'scope-not-found',matches:matches.length};
   }catch(error){if(error.name==='SyntaxError')return {state:'invalid-selector',next:'Use a unique DOM CSS selector without Playwright engines or >> nth=. Check the card and field scopes separately.'};throw error;}
@@ -146,26 +160,26 @@ function sampleOffer(request,inspectSource,paintRisk){
  };
  const visibilityOptions={opacityProperty:true,visibilityProperty:true};
  function visible(node){
-  if(node.checkVisibility)return node.checkVisibility(visibilityOptions);
-  if(!node.getClientRects().length||getComputedStyle(node).visibility!=='visible')return false;
-  for(let parent=node;parent;parent=parent.parentElement)if(Number(getComputedStyle(parent).opacity)===0)return false;
+  if(ep.checkVisibility)return ep.checkVisibility.call(node,visibilityOptions);
+  if(!ep.getClientRects.call(node).length||getComputedStyle(node).visibility!=='visible')return false;
+  for(let parent=node;parent;parent=parentOf(parent))if(Number(getComputedStyle(parent).opacity)===0)return false;
   return true;
  }
  const accessibleScope=node=>visible(node)||getComputedStyle(node).display==='contents';
  const bounded=text=>text.length>512?{state:'field-text-limit'}:text.trim()?{state:'observed',text:text.toWellFormed()}:{state:'empty'};
  const sourceBudget={source:'aria',limits:{nodes:250,attributes:500,codeUnits:8192,scanMs:50}};
  function declaredRoleLabel(node){
-  const raw=node.getAttribute('aria-labelledby')??'';
+  const raw=attr(node,'aria-labelledby')??'';
   if(raw.length>512)return {state:'aria-source-limit'};
   const refs=[...new Set(raw.trim().split(/\s+/u).filter(Boolean))];
   if(refs.length>8)return {state:'aria-source-limit'};
   const texts=[];
   for(const id of refs){
-   const labelNode=node.getRootNode().getElementById(id);
+   const labelNode=np.getRootNode.call(node).getElementById(id);
    if(!labelNode)continue;
    texts.push(labelNode);
   }
-  const explicit=node.getAttribute('aria-label')??'';
+  const explicit=attr(node,'aria-label')??'';
   const labels=node.labels;
   if((labels?.length??0)>8)return {state:'aria-source-limit'};
   const associated=[...new Set([...texts,...(labels??[])])];
@@ -175,7 +189,7 @@ function sampleOffer(request,inspectSource,paintRisk){
    el.textContent??'');
   return bounded([explicit,...values].filter(Boolean).join(' '));
  }
- const composedParent=el=>el.assignedSlot??el.parentElement??el.getRootNode()?.host;
+ const composedParent=el=>assigned?.call(el)??parentOf(el)??np.getRootNode.call(el)?.host;
  function visibleText(node,omit,recordMarker,generated,checkPaint=false,contributes,onBox){
   // Include local rendered qualifiers only when requested. Preserve numeric
   // extraction and never concatenate generated digits with the amount.
@@ -198,13 +212,13 @@ function sampleOffer(request,inspectSource,paintRisk){
   function collect(element){
    if(--budget<0||performance.now()>=deadline){overBudget=budget<0?'nodes':'time';return;}
    if(element===omit)return;
-   if(recordMarker&&element!==node&&(element.matches(recordMarker)||request.offerOwnerSelector&&element.matches(request.offerOwnerSelector))){filtered=true;chunks.push(' ');return;}
+   if(recordMarker&&element!==node&&(ep.matches.call(element,recordMarker)||request.offerOwnerSelector&&ep.matches.call(element,request.offerOwnerSelector))){filtered=true;chunks.push(' ');return;}
    if(/^(?:SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(element.tagName))return;
    const style=getComputedStyle(element),boxless=style.display==='contents';
    if(style.display==='none')return;
    if(!boxless&&(style.contentVisibility==='hidden'||Number(style.opacity)===0||obscured(style))){
     filtered=true;
-    if(!boxless&&element.getClientRects().length)chunks.push(' ');
+    if(!boxless&&ep.getClientRects.call(element).length)chunks.push(' ');
     return;
    }
    const selfVisible=visible(element),block=element.namespaceURI!=='http://www.w3.org/2000/svg'&&!boxless&&!style.display.startsWith('inline')&&style.display!=='ruby';
@@ -249,6 +263,25 @@ function sampleOffer(request,inspectSource,paintRisk){
   if(paintUncertain)return {state:'not-css-visible',reason:'text-paint-unverified'};
   if(overBudget)return {state:'field-source-limit',reason:overBudget};
   if(!seenVisible)return {state:'not-css-visible'};
+  if(recordMarker&&onBox){
+   // A compact row can glue store, badge and variant names together. Read
+   // both views. The separated one can veto, never supply, the selected count.
+   // Preserve split negatives in the joined view ("není " + "skladem")
+   // and split counts ("1" + "0 ks reserved"). A complete zero reservation
+   // badge between text labels keeps its own two boundaries.
+   const compact=chunks.join('').trim(),spaced=chunks.join(' ').replace(/\s+/gu,' ').trim();
+   const rendered=!filtered&&typeof node.innerText==='string'?node.innerText:compact;
+   const value=bounded(rendered);
+   if(value.state!=='observed'||spaced===rendered.replace(/\s+/gu,' ').trim())return value;
+   if(spaced.length>1024)return {state:'field-text-limit'};
+   const zero=/^\s*0 (?:ks |kusů |units? |items? )?(?:reserved|(?:za)?rezervováno)\s*$/iu;
+   let joined='';
+   for(const chunk of chunks){
+    if(zero.test(chunk)&&!/[.,\p{N}]$/u.test(joined.trimEnd()))joined+=' '+chunk+' ';
+    else joined+=chunk;
+   }
+   return {state:'observed',text:compact===rendered.trim()?joined.trim().toWellFormed():value.text,stockPhrases:spaced.toWellFormed()};
+  }
   if(filtered||typeof node.innerText!=='string')return {...bounded(chunks.join('').trim()),textSource:'css-filtered-dom-text'};
   return bounded(node.innerText);
  }
@@ -257,7 +290,7 @@ function priceLimit(read,limitStage){
  return {state:read.state,reason:read.reason??read.state,limitStage};
 }
 function priceWitness(node){
-  const label=node.getAttribute('aria-label');
+  const label=attr(node,'aria-label');
   const explicit='sup.fraction,sup[class*="cent" i],sup[class*="fraction" i],.a-price-fraction,[data-price-fraction],[class*="price__after" i]';
   const selectors='sup,'+explicit;
   const minor=select(node,selectors);
@@ -270,10 +303,10 @@ function priceWitness(node){
   return {
    ...(label&&label.length<=256?{declaredLabel:label.toWellFormed()}:{}),
    ...(value?.state==='observed'&&/^\p{Nd}{1,4}$/u.test(value.text)?
-    {minorFragment:value.text,minorRole:minor.node.matches('[role="doc-noteref"]')||
-     (minor.node.closest('a, [role="doc-noteref"], [role="link"]')?.contains(node)===false)||
-     minor.node.querySelector('a, [role="doc-noteref"], [role="link"]')?'reference':minor.node.matches(explicit)?'fraction':'unlabelled-superscript',...(major?.state==='observed'?{majorFragment:major.text}:{})}:{}),
-   ...(node.matches(`${selectors},[class*="price__after" i]`)?{priceFragment:true}:{})
+    {minorFragment:value.text,minorRole:ep.matches.call(minor.node,'[role="doc-noteref"]')||
+     (nearest(minor.node,'a, [role="doc-noteref"], [role="link"]')?.contains(node)===false)||
+     ep.querySelector.call(minor.node,'a, [role="doc-noteref"], [role="link"]')?'reference':ep.matches.call(minor.node,explicit)?'fraction':'unlabelled-superscript',...(major?.state==='observed'?{majorFragment:major.text}:{})}:{}),
+   ...(ep.matches.call(node,`${selectors},[class*="price__after" i]`)?{priceFragment:true}:{})
   };
  }
  function struckDescendants(node){
@@ -281,10 +314,10 @@ function priceWitness(node){
   if(inspection.error)return {state:'field-source-limit',reason:inspection.error};
   const deadline=performance.now()+sourceBudget.limits.scanMs;
   const text=[];
-  for(const element of node.querySelectorAll('*')){
+  for(const element of ep.querySelectorAll.call(node,'*')){
    if(performance.now()>=deadline)return {state:'field-source-limit',reason:'time'};
    if(text.length>=8)return {state:'unavailable'};
-   if(!element.matches('s,del,strike')&&!getComputedStyle(element).textDecorationLine.includes('line-through'))continue;
+   if(!ep.matches.call(element,'s,del,strike,[role~="deletion" i]')&&!getComputedStyle(element).textDecorationLine.includes('line-through'))continue;
    if(!visible(element))continue;
    const sample=visibleText(element);
    if(priceLimit(sample,'former-price'))return sample;
@@ -300,16 +333,16 @@ function priceWitness(node){
  const ownerSelector=request.offerOwnerSelector??'article, section, li, [itemtype$="/Offer"], [itemtype$="/Product"], [data-offer-id], [data-product-id]';
  function ownerFor(node){
   try{
-   const owner=node.closest(ownerSelector);
-   if(owner&&card.node.contains(owner)&&(request.offerOwnerSelector||owner!==card.node||node.parentElement===owner)){
+   const owner=nearest(node,ownerSelector);
+   if(owner&&insideCard(owner)&&(request.offerOwnerSelector||owner!==card.node||parentOf(node)===owner)){
     if(!owners.has(owner))owners.set(owner,owners.size);
     return owners.get(owner);
    }
    if(request.offerOwnerSelector)return null;
    // A generic container may span multiple cards at any nesting depth.
    // For verified results only infer grouping between direct sibling fields.
-   const parent=node.parentElement;
-   if(!parent||!card.node.contains(parent))return null;
+   const parent=parentOf(node);
+   if(!parent||!insideCard(parent))return null;
    if(!owners.has(parent))owners.set(parent,owners.size);
    return owners.get(parent);
   }catch{return null;}
@@ -317,9 +350,9 @@ function priceWitness(node){
  function stockRecordFor(node){
   const marker=request.stockRecordSelector??'tr,[role="row"],[data-branch-id],[data-store-id],[data-stock-record],li';
   let record;
-  try{record=node.closest(marker)??(request.stockRecordSelector?null:node.parentElement);}
+  try{record=nearest(node,marker)??(request.stockRecordSelector?null:parentOf(node));}
   catch{return null;}
-  if(!record||!card.node.contains(record))return null;
+  if(!record||!insideCard(record))return null;
   if(!stockRecords.has(record))stockRecords.set(record,stockRecords.size);
   return stockRecords.get(record);
  }
@@ -335,25 +368,32 @@ function priceWitness(node){
   if(!field.node)return {...descriptor,...field};
   descriptor.owner=ownerFor(field.node);
   // A sibling spinner outside the selected evidence is not a readiness signal.
-  if(field.node.closest('[aria-busy="true" i]'))descriptor.updatePending=true;
+  if(nearest(field.node,'[aria-busy="true" i]'))descriptor.updatePending=true;
   const verification=request.verifyOffer,turn=verification?.generationReference;
+  // A rendered identifier can lose a direction override (e.g. in Firefox).
+  // Do not export hidden markup or turn a directional control into equality.
+  if(['sku','ean'].includes(kind)){
+   const admission=inspectSource(field.node,sourceBudget);
+   if(admission.error)return {...descriptor,state:'field-source-limit',reason:admission.error};
+   if(/\p{Bidi_Control}/u.test(field.node.textContent??''))descriptor.identityControl='bidirectional';
+  }
   const decisive=kind==='current-price'||kind==='currency-code'||Object.hasOwn(verification?.expected??{},kind)||
    !!verification?.validTodayIn&&kind==='validity'||!!verification?.minimumStock&&
    ['branch','branch-stock','stock-source','stock-variant','stock-seller','seller','variant','fulfilment','pickup','seller-stock','supplier-stock'].includes(kind);
   if(turn&&(kind==='current-price'||kind===request.verifyOffer.minimumStock?.kind)){
    let node=field.node;
    if(kind!=='current-price'){
-    try{node=field.node.closest(request.stockRecordSelector);}
+    try{node=nearest(field.node,request.stockRecordSelector);}
     catch{node=null;}
    }
-   const value=node&&card.node.contains(node)?node.getAttribute(turn.attribute):null;
+   const value=node&&insideCard(node)?attr(node,turn.attribute):null;
    // The row must carry its own revision. A stale child can refute it.
-   const own=field.node.getAttribute(turn.attribute);
+   const own=attr(field.node,turn.attribute);
    descriptor.generationState=value===null?'missing':value===turn.expected&&(own===null||own===value)?'matched':'conflict';
   }
   const reference=request.verifyOffer?.priceReference;
   if(kind==='current-price'&&reference){
-   const value=field.node.getAttribute(reference.attribute);
+   const value=attr(field.node,reference.attribute);
    descriptor.referenceState=value===null?'missing':value===reference.expected?'matched':'conflict';
   }
   // A parent can supply a revision, but an explicit older revision of a
@@ -365,11 +405,11 @@ function priceWitness(node){
     if(checkedPath.size>=512){descriptor.provenanceIncomplete=true;break;}
     checkedPath.add(n);
     if(['branch','stock-source','stock-variant','stock-seller','seller','variant'].includes(kind)&&
-        (n===field.node||field.node.contains(n))&&n.hasAttribute('aria-label')&&n.getAttribute('aria-label').trim())
-     fieldLabels.add(n.getAttribute('aria-label'));
-    if(n.getAttribute('aria-busy')?.trim().toLowerCase()==='true')descriptor.updatePending=true;
-    if(turn&&n.hasAttribute(turn.attribute)&&n.getAttribute(turn.attribute)!==turn.expected)descriptor.generationState='conflict';
-    if(kind==='current-price'&&reference&&n.hasAttribute(reference.attribute)&&n.getAttribute(reference.attribute)!==reference.expected)
+        (n===field.node||np.contains.call(field.node,n))&&ep.hasAttribute.call(n,'aria-label')&&attr(n,'aria-label').trim())
+     fieldLabels.add(attr(n,'aria-label'));
+    if(attr(n,'aria-busy')?.trim().toLowerCase()==='true')descriptor.updatePending=true;
+    if(turn&&ep.hasAttribute.call(n,turn.attribute)&&attr(n,turn.attribute)!==turn.expected)descriptor.generationState='conflict';
+    if(kind==='current-price'&&reference&&ep.hasAttribute.call(n,reference.attribute)&&attr(n,reference.attribute)!==reference.expected)
      descriptor.referenceState='conflict';
    }
   };
@@ -378,10 +418,10 @@ function priceWitness(node){
    descriptor.stockRecord=stockRecordFor(field.node);
    if(['branch-stock','seller-stock','supplier-stock'].includes(kind)){
     const marker=request.stockRecordSelector??'tr,[role="row"],[data-branch-id],[data-store-id],[data-stock-record],li';
-    const row=descriptor.stockRecord==null?null:field.node.closest(marker)??field.node.parentElement;
-    const parts=[field.node.getAttribute('aria-label'),field.node.title,row?.getAttribute('aria-label'),row?.title,field.node.closest('[data-stock-source]')?.getAttribute('data-stock-source')];
+    const row=descriptor.stockRecord==null?null:nearest(field.node,marker)??parentOf(field.node);
+    const parts=[attr(field.node,'aria-label'),titleOf(field.node),attr(row,'aria-label'),titleOf(row),attr(nearest(field.node,'[data-stock-source]'),'data-stock-source')];
     const sources=[field.node.previousElementSibling,field.node.nextElementSibling].filter(n=>n&&stockRecordFor(n)===descriptor.stockRecord);
-    if(row&&card.node.contains(row))sources.push(row);
+    if(row&&insideCard(row))sources.push(row);
     // Follow rendered children, open roots and assigned slots in the same
     // stock record. A boxless icon can still name painted text. A name is
     // negative evidence only and cannot supply an affirmative stock count.
@@ -394,10 +434,10 @@ function priceWitness(node){
      for(let icon=node;icon&&icon!==row&&!inspected.has(icon);icon=composedParent(icon)){
       if(inspected.size>=512){incomplete('nodes');return;}
       inspected.add(icon);
-      if(!icon.matches('img,svg,[role="img"],[role="status"],[aria-label],[aria-labelledby],[title]'))continue;
+      if(!ep.matches.call(icon,'img,svg,[role="img"],[role="status"],[aria-label],[aria-labelledby],[title]'))continue;
       let hidden=false,owner=icon;
       while(owner&&owner!==row){
-       if(owner.getAttribute('aria-hidden')?.toLowerCase()==='true'||owner.matches(marker)){hidden=true;break;}
+       if(attr(owner,'aria-hidden')?.toLowerCase()==='true'||ep.matches.call(owner,marker)){hidden=true;break;}
        owner=composedParent(owner);
       }
       if(!hidden&&owner&&owner===row)icons.add(icon);
@@ -405,7 +445,10 @@ function priceWitness(node){
     }
     for(const n of sources){
      const result=visibleText(n,undefined,marker,undefined,false,undefined,n===row?observeIcon:undefined);
-     if(result.state==='observed')parts.push(result.text);
+     if(result.state==='observed'){
+      parts.push(result.text);
+      if(result.stockPhrases)parts.push(result.stockPhrases);
+     }
      else if(!['empty','not-css-visible'].includes(result.state))incomplete(result.reason??result.state,result.state);
     }
     if(icons.size>32)incomplete('icons');
@@ -413,7 +456,7 @@ function priceWitness(node){
      const name=declaredRoleLabel(icon);
      if(name.state==='observed')parts.push(name.text);
      else if(name.state!=='empty')incomplete(name.reason??name.state,name.state);
-     parts.push(icon.getAttribute('alt'),icon.getAttribute('title'),icon.querySelector(':scope > title')?.textContent);
+     parts.push(attr(icon,'alt'),attr(icon,'title'),ep.querySelector.call(icon,':scope > title')?.textContent);
     }
     const raw=parts.filter(Boolean).join(' ');
     // Strip explicit negatives only at whole-token boundaries. A trailing
@@ -422,7 +465,10 @@ function priceWitness(node){
     // A zero reservation total is not an availability observation. Never
     // erase the final digit of a larger, grouped or fractional number.
     // Keep a dispatch promise for a separate service out of pickup timing.
-    const source=normalized
+    const noZeroReservation=text=>text
+     .replace(/(?<!\p{L})(?:reserved|reservations?|rezervace|(?:za)?rezervováno)\s*[:：]?\s*0(?![\p{L}\p{N}]|[., ]\p{Nd})/giu,' ')
+     .replace(/(?<![\p{L}\p{N}.,])(?<!\p{N} )0 (?:ks |kusů |units? |items? )?(?:reserved|(?:za)?rezervováno)(?!\p{L})/giu,' ');
+    const source=noZeroReservation(normalized)
      // A negative supplier clause followed by explicit, independent branch
      // stock does not veto that branch. Keep the branch count for comparison.
      .replace(/(?<!\p{L})(?:není skladem u dodavatele|u dodavatele není skladem|nie je skladom u dodávateľa|supplier out of stock|out of stock at supplier)\s*[,;]\s*(?=(?:na prodejně|na predajni|in store|at (?:the )?branch)\s*:?\s*\d+ (?:ks|kus\p{L}*|units?|items?)(?!\p{L}))/giu,
@@ -430,9 +476,7 @@ function priceWitness(node){
      .replace(/(?<!\p{L})(?:doručení|doručenie|doprava|delivery|shipping|lieferung|versand|dostawa|livraison)\s+(?:(?:available|erst|až|only|dopiero|prévue)\s+)?(?:tomorrow|zítra|zajtra|morgen|jutro|demain)(?!\p{L})/giu,' ')
      .replace(/[\u2010-\u2015\u2212]/gu,'-')
      .replace(/(?<!\p{L})(?:rezervace není nutná|no stock restrictions|no backorders)(?!\p{L})/giu,' ')
-     .replace(/(?<!\p{L})(?:reserved|reservations?|rezervace|rezervováno)\s*[:：]?\s*0(?![\p{L}\p{N}]|[., ]\p{Nd})/giu,' ')
-     .replace(/(?<![\p{L}\p{N}.,])(?<!\p{N} )0 (?:ks |kusů |units? |items? )?(?:reserved|rezervováno)(?!\p{L})/giu,' ')
-     .replace(/(?<![\p{L}\p{N}.,])(?<!\p{N} )(?:not (?:a )?supplier|(?:nikoli|není) u dodavatele|no reservations|not reserved|bez rezervac[íe]|lze rezervovat|0 (?:ks )?rezervováno)(?![\p{L}\p{N}.,])/giu,'');
+     .replace(/(?<![\p{L}\p{N}.,])(?<!\p{N} )(?:not (?:a )?supplier|(?:nikoli|není) u dodavatele|no reservations|not reserved|bez rezervac[íe]|lze rezervovat|0 (?:ks )?(?:za)?rezervováno)(?![\p{L}\p{N}.,])/giu,'');
     descriptor.stockContext=source.replace(/\s+/gu,' ').trim();
     const negative=/(?<!\p{L})(?:available (?:from|tomorrow|soon|next|on)|(?:skladem|skladom|dostupn\p{L}*|k odběru) (?:od|zítra|zajtra|po objednání)|verfügbar ab|disponible demain|keine? bestände|kein bestand|není k dispozici|nen[ií] (?:skladem|na skladě|dostupn\p{L}*)|nelze vyzvednout|prodej pozastaven|vše prodáno|na cestě|dodání do (?:týdne|\d+ dn[ůí])|(?:only |just )?(?:zero|one|two|three|four|five|six|seven|eight|nine|ten) (?:left|remaining|available)|na (?:externím|centrálním) skladu|očekáváme|naskladníme|pouze k doručení|kusy jsou blokované|not (?:in stock|available|for sale)|on backorder|pre[- ]order only|out-of-stock|sold-out|coming soon|all units allocated|nicht (?:lieferbar|auf lager|vorrätig)|na zamówienie|brak towaru|nie je (?:skladom|k dispozícii)|en rupture|indisponible)(?![\p{L}\p{N}])/iu;
     // Keep distinct languages and meanings reviewable. Evaluate only within
@@ -457,6 +501,7 @@ function priceWitness(node){
     if(delayed||denied||uncertainPickup)
       descriptor.pickupRestriction=denied?'unavailable':delayed?'deferred':'conditional';
     const unavailable=[
+     /(?:nem(?:á(?:me|te)?|ají|ajú) (?:již |už |toto |tento |zboží |produkt |tovar |k dispozici )*(?:sklad[eo]m|na sklad[eě])|(?:není|nie je) (?:na|v) (?:této |této konkrétní |této konkrétnej |tejto )?(?:prodejn[ěe]|pobočce|predajni|pobočke)|(?:not|none) (?:available )?at (?:this|the selected) (?:store|branch))/iu,
      /(?:keine abholung(?: möglich)?|nur versand|abholung (?:nicht möglich|ausgeschlossen)|kein abholservice|null auf lager)/iu,
      /(?:non disponible|retrait (?:impossible|indisponible)|pas en stock|aucun (?:exemplaire|article) disponible|livraison uniquement)/iu,
      /(?:brak możliwości odbioru|nie można odebrać|brak w sprzedaży|tylko wysyłka)/iu,
@@ -478,18 +523,37 @@ function priceWitness(node){
     if(raw.length>4096)incomplete('text','field-text-limit');
     if(contextLimit)return {...descriptor,...contextLimit,stockSourceHint:'incomplete'};
     if(struck.text.length)descriptor.stockSourceHint='availability-conflict';
-    for(let n=field.node;n;n=n.parentElement){
-     if(n.matches('s,del,strike')||getComputedStyle(n).textDecorationLine.includes('line-through')){
+    for(let n=field.node;n;n=parentOf(n)){
+     if(ep.matches.call(n,'s,del,strike,[role~="deletion" i]')||getComputedStyle(n).textDecorationLine.includes('line-through')){
       descriptor.stockSourceHint='availability-conflict';break;
      }
     }
-    const counts=new Set();
+    // A rendered space can hide a line break or split numeric fragments.
+    // Read the original field only after the source/markup limits above.
+    if (/\p{Nd}(?:[\t\r\n]|\p{Zs}{2,})\p{Nd}|\p{Nd}\p{Default_Ignorable_Code_Point}+\p{Nd}/u.test(field.node.textContent??''))
+     descriptor.stockSourceHint='ambiguous-numerals';
+    const counts=new Set(),lowerBounds=new Set();
     let hasTotal=false,hasFreeCount=false;
     for(const part of parts.filter(Boolean)){
-     const text=part.slice(0,4096).normalize('NFKC').replace(/\p{Default_Ignorable_Code_Point}/gu,'').replace(/\s+/gu,' ');
+     const units=String.raw`(?:ks|kus(?:y|ov|ů)?|szt(?:uk[ai]?|\.)?|stück|units?|items?|pcs?\.?|pièces?)`;
+     const rawPart=part.slice(0,4096),digits=decimalEvidence(rawPart);
+     // Keep the entire grouped quantity when checking competing counts.
+     // "Skladem 2 000 ks" does not corroborate "2 ks".
+     let text=digits.text.normalize('NFKC').replace(/\p{Default_Ignorable_Code_Point}/gu,'').replace(/\s+/gu,' ')
+      .replace(/(?<![\d.,])([1-9]\d{0,2}(?: \d{3})+)(?!\d|[., ]\d)/gu,v=>v.replaceAll(' ',''));
+     text=noZeroReservation(text);
+     const attached=String.raw`(?:sklad[eo]m|na skladě|na sklade|available|in stock|voln\p{L}*|k dispozici|auf lager|en stock)`;
+     const uncertain=new RegExp(String.raw`(?<!\p{L})(?:${attached}\s*:?\s*(?:\d+(?:[.,/ ]| ?[-–—] ?)\d|[<>≤≈]=?(?![=>])\s*\d+\s*(?:[%.,]|[-–—] ?\d)|\d+\s*(?:kg|g|ml|l|%)(?!\p{L}))|(?:méně než|nejvýše|maximálně|less than|at most|up to|<=?|≤)\s*\d+\s*${units}(?!\p{L}))`,'iu');
+     if(uncertain.test(text)||digits.ambiguous&&new RegExp(String.raw`(?:\p{N}+\s*${units}(?!\p{L})|${attached}\s*:?\s*\p{N})`,'iu').test(text))
+      descriptor.stockSourceHint='ambiguous-numerals';
+     // Do not turn a lower bound into an independent exact count.
+     const bound=new RegExp(String.raw`(?<![\p{N}.,])(?:(≥|>=|>|přes |více než |more than |nejméně |at least )\s*(\d{1,10})|(\d{1,10})\+)\s*(?:${units}|in stock)(?!\p{L})`,'giu');
+     text=text.replace(bound,(_,operator,n,plus)=>{
+      lowerBounds.add(Number(n??plus)+(/^(?:>|přes |více než |more than )$/iu.test(operator)?1:0));
+      return ' • ';
+     });
      // A total is not an allocatable quantity. Capture an independent
      // available count even when the record also contains the same total.
-     const units=String.raw`(?:ks|kus(?:y|ov|ů)?|szt(?:uk[ai]?|\.)?|stück|units?|items?|pcs?\.?|pièces?)`;
      const bareCount=new RegExp(String.raw`^\s*(\p{Nd}+)\s*`+units+String.raw`\s*$`,'iu').exec(text);
      if(bareCount)counts.add(bareCount[1]);
      const available=String.raw`(?:vo[lľ]n(?:[áéýí]|ých)(?: (?:kusov|kusů|kusy|ks))?|dostupn(?:[áéýí]|ých)(?: (?:kusov|kusů|kusy|ks))?|k dispoz[ií]ci[i]?|k odberu|k odběru|na vyzdvihnutie|available(?: for (?:pickup|collection))?|ready for pickup|frei verfügbar|verfügbar|do odbioru|dostępn(?:e|ych|a|y)|disponibles?)`;
@@ -523,17 +587,18 @@ function priceWitness(node){
     }
     if(hasTotal&&!hasFreeCount)descriptor.stockSourceHint='total-without-availability';
     if(counts.size)descriptor.availabilityCounts=[...counts];
-    if(kind==='branch-stock'&&/(?<!\p{L})(?:only online|(?:pouze|jen) (?:na |v )?e-?shopu|není (?:možné vyzvednutí|k odběru)|supplier|central warehouse|online only|dodavatel(?:e)?|dodávateľ(?:a)?|zentrallager|lieferant|entrepôt central|dostawca|centr[aá]ln[íy] sklad|extern[íý] sklad|(?:pouze|iba|jen) online|skladem v e-?shopu)(?!\p{L})/iu.test(source))
+    if(lowerBounds.size)descriptor.availabilityLowerBounds=[...lowerBounds];
+    if(kind==='branch-stock'&&/(?<!\p{L})(?:(?:pouze|jen|iba|len|výhradně|výlučne) (?:na (?:webu|webe|internetu|internete)|k odeslání|na odoslanie|s doručením|v centrálním skladu?|v centrálnom sklade)|centrálním skladu?|centrálnom sklade|(?:web|shipping|delivery)[ -]only|only online|(?:pouze|jen) (?:na |v )?e-?shopu|není (?:možné vyzvednutí|k odběru)|supplier|central warehouse|online only|dodavatel(?:e)?|dodávateľ(?:a)?|zentrallager|lieferant|entrepôt central|dostawca|centr[aá]ln[íy] sklad|extern[íý] sklad|(?:pouze|iba|jen) online|skladem v e-?shopu)(?!\p{L})/iu.test(source))
      descriptor.stockSourceHint='outside-branch';
-    else if(delayed||denied||unavailable||negative.test(source)||/(?<!\p{L})(?:prodej ukončen|nicht verfügbar|rupture de stock|brak w magazynie|vyprodáno|vypredané|rezervov\p{L}*|nedostupn\p{L}*|sold out|unavailable|out of stock|reserved|reservations?|rezervace|ausverkauft|reserviert|wyprzedan\p{L}*|zarezerwow\p{L}*|épuisé|réservé\p{L}*|na objedn[aá]vku)(?!\p{L})/iu.test(source))
+    else if(delayed||denied||unavailable||negative.test(source)||/(?<!\p{L})(?:prodej ukončen|nicht verfügbar|rupture de stock|brak w magazynie|vyprodáno|vypredané|(?:za)?rezervov\p{L}*|nedostupn\p{L}*|sold out|unavailable|out of stock|reserved|reservations?|rezervace|v rezervac(?:i|ích)|ausverkauft|reserviert|wyprzedan\p{L}*|zarezerwow\p{L}*|épuisé|réservé\p{L}*|na objedn[aá]vku)(?!\p{L})/iu.test(source))
      descriptor.stockSourceHint='availability-conflict';
     else if(uncertainPickup&&!descriptor.stockSourceHint)descriptor.stockSourceHint='pickup-not-confirmed';
    }
   }
   if(kind==='current-price'||kind==='former-price'){
-   const lang=field.node.closest('[lang]')?.getAttribute('lang');
+   const lang=attr(nearest(field.node,'[lang]'),'lang');
    if(lang&&lang.length<=64)descriptor.language=lang;
-   descriptor.fieldHint=[field.node.getAttribute('class'),field.node.getAttribute('data-testid')].filter(Boolean).join(' ').slice(0,200).toWellFormed();
+   descriptor.fieldHint=[attr(field.node,'class'),attr(field.node,'data-testid')].filter(Boolean).join(' ').slice(0,200).toWellFormed();
    const generated=[];
    const neighbors=[],qualifiers=[];
    const addQualifier=value=>{
@@ -542,6 +607,10 @@ function priceWitness(node){
     else qualifiers.push(value);
    };
    const rendered=visibleText(field.node,undefined,undefined,generated,false,provenance);
+   // A selected field may still be useful even when adjacent evidence is
+   // too large to classify. Never feed this preview to the decision path.
+   const limitedPrice=detail=>({...descriptor,...detail,...(rendered.state==='observed'?
+    {pricePreview:{text:rendered.text,source:'selected-rendered-text',comparison:'unverified'}}:{})});
    // Inspect only the path of a relevant numeric fragment. A clipped
    // decorative sibling must not invalidate a visible price.
    if(rendered.state==='observed'){
@@ -552,7 +621,7 @@ function priceWitness(node){
      if(!visible(text.parentElement))continue;
      // Adjacent digit runs in separate elements can encode an unmarked
      // fraction. Never infer the decimal place from font size alone.
-     const annotated=text.parentElement.closest('sup.fraction,[class*="fraction" i],.a-price-fraction,[data-price-fraction],[class*="price__after" i]');
+     const annotated=nearest(text.parentElement,'sup.fraction,[class*="fraction" i],.a-price-fraction,[data-price-fraction],[class*="price__after" i]');
      if(source!=='price-parts'&&previousDigits&&/^\p{Nd}{1,2}(?!\p{Nd})/u.test(text.data)&&!annotated)descriptor.numericConflict=true;
      previousDigits=/\p{Nd}$/u.test(text.data);
      if(!/[\p{Nd}.,]/u.test(text.data))continue;
@@ -560,38 +629,38 @@ function priceWitness(node){
      const range=document.createRange();range.selectNodeContents(text);
      const boxes=Array.from(range.getClientRects());
      for(const box of boxes){
-      const risk=paintRisk(text.parentElement,box,obscured,n=>n.parentElement,true);
+      const risk=paintRisk(text.parentElement,box,obscured,n=>parentOf(n),true);
       if(risk){descriptor.visualClip='numeric-path';descriptor.paintRisk=risk;break;}
      }
      if(!boxes.length||/^(?:rgba\(.*,\s*0\)|transparent)$/iu.test(ink.webkitTextFillColor||ink.color))descriptor.visualClip='numeric-path';
-     for(let el=text.parentElement;el;el=el.parentElement){
+     for(let el=text.parentElement;el;el=parentOf(el)){
       if(el===document.documentElement)break;
       const css=getComputedStyle(el);
       if(css.display==='contents'||css.display==='inline'||viewportOverflow(el))continue;
       const cut=v=>paintClip(css)||['hidden','clip','auto','scroll'].includes(v);
       if(!cut(css.overflowX)&&!cut(css.overflowY))continue;
-      const b=el.getBoundingClientRect();
+      const b=geometryOf(el);
       if(boxes.some(r=>cut(css.overflowX)&&Math.min(b.right,r.right)-Math.max(b.left,r.left)<r.width*.95||
          cut(css.overflowY)&&Math.min(b.bottom,r.bottom)-Math.max(b.top,r.top)<r.height*.6))descriptor.visualClip='numeric-path';
      }
-     for(let el=text.parentElement;el&&!checked.has(el);el=el.parentElement){
+     for(let el=text.parentElement;el&&!checked.has(el);el=parentOf(el)){
       if(checked.size>=256){descriptor.visualClip='path-limit';break;}
       checked.add(el);
       const css=getComputedStyle(el);
-      if(css.display!=='contents'&&(obscured(css)||paintClip(css)&&(!el.getBoundingClientRect().width||!el.getBoundingClientRect().height)||
+      if(css.display!=='contents'&&(obscured(css)||paintClip(css)&&(!geometryOf(el).width||!geometryOf(el).height)||
           css.clipPath&&css.clipPath!=='none'||css.clip&&css.clip!=='auto'||!viewportOverflow(el)&&(
-         ['hidden','clip'].includes(css.overflowX)&&!el.getBoundingClientRect().width||
-         ['hidden','clip'].includes(css.overflowY)&&!el.getBoundingClientRect().height)))descriptor.visualClip='numeric-path';
-      if(el!==field.node&&field.node.contains(el)){
-       const alt=el.getAttribute('aria-label');
+         ['hidden','clip'].includes(css.overflowX)&&!geometryOf(el).width||
+         ['hidden','clip'].includes(css.overflowY)&&!geometryOf(el).height)))descriptor.visualClip='numeric-path';
+      if(el!==field.node&&np.contains.call(field.node,el)){
+       const alt=attr(el,'aria-label');
        addQualifier(alt);addQualifier(el.title);
-       if(el.hasAttribute('aria-labelledby')){
+       if(ep.hasAttribute.call(el,'aria-labelledby')){
         const label=declaredRoleLabel(el);
         if(label.state==='observed')addQualifier(label.text);
         else if(label.state!=='empty')descriptor.numericConflict=true;
        }
        if(alt&&/\p{Nd}/u.test(alt)&&(alt.length>256||alt.trim()!==el.textContent.trim()))descriptor.numericConflict=true;
-       if(source!=='price-parts'&&!el.matches('sup.fraction,[class*="fraction" i],.a-price-fraction,[data-price-fraction],[class*="price__after" i]')&&
+       if(source!=='price-parts'&&!ep.matches.call(el,'sup.fraction,[class*="fraction" i],.a-price-fraction,[data-price-fraction],[class*="price__after" i]')&&
           /^(super|sub)$/u.test(css.verticalAlign)&&/^\d{1,2}$/u.test(el.textContent.trim()))descriptor.numericConflict=true;
        for(const side of ['::before','::after']){
         const pseudo=getComputedStyle(el,side);
@@ -601,7 +670,7 @@ function priceWitness(node){
      }
     }
    }
-   addQualifier(field.node.title);
+   addQualifier(titleOf(field.node));
    for(let price=field.node,depth=0;depth<=2&&price!==card.node;depth++){
     for(const direction of ['previousSibling','nextSibling']){
      let other=price[direction];
@@ -613,14 +682,14 @@ function priceWitness(node){
      // An explicitly separate stock row may include a lower bound (e.g. ≥ 4 ks).
      // Only exclude the declared row that actually owns the selected stock field.
      if(other.nodeType===1&&request.stockRecordSelector&&request.fields.some(f=>f.kind==='branch-stock'&&
-      select(card.node,f.selector).node?.closest(request.stockRecordSelector)===other))continue;
+      nearest(select(card.node,f.selector).node,request.stockRecordSelector)===other))continue;
      const seen=other.nodeType===3?bounded(other.nodeValue):other.nodeType===1?visibleText(other,undefined,request.stockRecordSelector):null;
      // A skipped limit here would erase membership or basket restrictions,
      // even if both native snapshots happened to omit the same label.
      const limit=priceLimit(seen,'adjacent-price');
-     if(limit)return {...descriptor,...limit};
+     if(limit)return limitedPrice(limit);
      if(seen?.state==='observed'&&seen.text.length>160)
-      return {...descriptor,state:'field-text-limit',limitStage:'adjacent-price',reason:'adjacent-length'};
+      return limitedPrice({state:'field-text-limit',limitStage:'adjacent-price',reason:'adjacent-length',observedCodeUnits:seen.text.length,maxCodeUnits:160});
      if(seen?.state==='observed'){
        neighbors.push(seen.text);
        if(direction==='previousSibling'&&/^(?:od|from|ab)\s+(?:do|to|bis)\s+\p{Nd}/iu.test(seen.text.trim()))descriptor.adjacentRange=true;
@@ -629,17 +698,17 @@ function priceWitness(node){
        if(connector.test(seen.text.trim()))descriptor.adjacentRange=true;
       }
     }
-    const parent=price.parentElement;
+    const parent=parentOf(price);
     if(!parent||parent===card.node||parent.childElementCount!==1||request.offerOwnerSelector&&ownerFor(parent)!==descriptor.owner)break;
-    addQualifier(parent.getAttribute('aria-label'));
-    addQualifier(parent.title);
+    addQualifier(attr(parent,'aria-label'));
+    addQualifier(titleOf(parent));
     price=parent;
    }
    let context;
    if(priceContextSelector){
     try{
-     const owner=field.node.closest(priceContextSelector);
-     context=owner&&card.node.contains(owner)?visibleText(owner):{state:'scope-not-found'};
+     const owner=nearest(field.node,priceContextSelector);
+     context=owner&&insideCard(owner)?visibleText(owner):{state:'scope-not-found'};
     }catch(error){if(error.name!=='SyntaxError')throw error;context={state:'invalid-selector'};}
    }
    descriptor.roleEvidence={rendered,...(qualifiers.length?{qualifiers}:{}),declaredLabel:declaredRoleLabel(field.node),...(context?{context}:{}),
@@ -647,8 +716,8 @@ function priceWitness(node){
    const style=getComputedStyle(field.node);
    // CSS decoration propagates through inline descendants even when their
    // own computed text-decoration-line is none. Do not inspect siblings.
-   let decorated=!!field.node.closest('del,s,strike');
-   for(let p=field.node;p;p=p.parentElement){
+   let decorated=!!nearest(field.node,'del,s,strike,[role~="deletion" i]');
+   for(let p=field.node;p;p=parentOf(p)){
     const css=p===field.node?style:getComputedStyle(p);
     if(css.textDecorationLine.includes('line-through')){decorated=true;break;}
     if(p===card.node||/^(inline-block|inline-flex|inline-grid|inline-table)$/.test(css.display)||
@@ -676,7 +745,7 @@ function priceWitness(node){
    const option=field.node.selectedOptions[0];
    provenance(option);
    if(option.value.length>256)return {...descriptor,state:'field-text-limit'};
-   return {...descriptor,...bounded(option.label),selectedValue:option.value,controlDisabled:field.node.matches(':disabled')||option.matches(':disabled')||!!option.closest('optgroup:disabled,[aria-disabled="true"],[hidden],[inert]')};
+   return {...descriptor,...bounded(option.label),selectedValue:option.value,controlDisabled:ep.matches.call(field.node,':disabled')||ep.matches.call(option,':disabled')||!!nearest(option,'optgroup:disabled,[aria-disabled="true"],[hidden],[inert]')};
   }
   if(source==='checked-radio'){
    const radio=field.node;
@@ -684,8 +753,8 @@ function priceWitness(node){
    const controlLabel=declaredRoleLabel(radio);
    for(const label of radio.labels??[])provenance(label);
    if(!visible(radio)&&controlLabel.state!=='observed')return {...descriptor,state:'not-css-visible'};
-   const observation={checked:radio.checked,controlDisabled:radio.matches(':disabled'),...(controlLabel.state==='observed'?{controlLabel:controlLabel.text}:{})};
-   if(!radio.checked||!radio.hasAttribute('value'))return {...descriptor,...observation,state:'checked-radio-unavailable'};
+   const observation={checked:radio.checked,controlDisabled:ep.matches.call(radio,':disabled'),...(controlLabel.state==='observed'?{controlLabel:controlLabel.text}:{})};
+   if(!radio.checked||!ep.hasAttribute.call(radio,'value'))return {...descriptor,...observation,state:'checked-radio-unavailable'};
    if(!radio.value.trim()||radio.value.length>256)return {...descriptor,state:'field-text-limit'};
    return {...descriptor,...observation,...bounded(controlLabel.text??radio.value),selectedValue:radio.value};
   }
@@ -693,8 +762,8 @@ function priceWitness(node){
    const fragments={};
    for(const [part,selector] of Object.entries(parts)){
     const match=select(field.node,selector);
-    const note=match.node?.closest('[role="doc-noteref"],a,[role="link"]');
-    const reference=note&&(!note.contains(field.node)||note.matches('[role="doc-noteref"]'));
+    const note=nearest(match.node,'[role="doc-noteref"],a,[role="link"]');
+    const reference=note&&(!note.contains(field.node)||ep.matches.call(note,'[role="doc-noteref"]'));
     fragments[part]={selector,...(reference?{state:'reference'}:match.node?visibleText(match.node,undefined,undefined,undefined,true,provenance):match)};
    }
  for(const [part,read] of Object.entries(fragments)){
@@ -709,7 +778,7 @@ function priceWitness(node){
    if(!accessibleScope(field.node))return {...descriptor,state:'not-css-visible'};
    const admission=inspectSource(field.node,sourceBudget);
    if(admission.error)return {...descriptor,state:'field-source-limit',reason:admission.error};
-   const refs=(field.node.getAttribute('aria-labelledby')??'').trim().split(/\s+/u).filter(Boolean);
+   const refs=(attr(field.node,'aria-labelledby')??'').trim().split(/\s+/u).filter(Boolean);
    if(refs.length>8)return {...descriptor,state:'aria-source-limit'};
    const referenced=[];
    for(const id of refs){
@@ -990,7 +1059,24 @@ function priceRoles(field,contextText){
  const roleTerms=terms.map(roleText);
  const uncertainAmount=terms.some(t=>/^(?:až|bis|do|od|ab|max\.?|s kódem)\s*[:：]?$|(?:^|\s)(?:až|bis|do|max\.?|[≤≥<>≈~])\s*(?:\p{Sc}\s*)?\p{Nd}|\p{Nd}\s*(?:\p{Sc}|kč|eur|pln|usd)?\s*\+\s*$|\p{Nd}\s*(?:…|\.{2,3}|→)\s*\p{Nd}/iu.test(t));
  if(nearby&&!/[\p{Nd}\p{Sc}]/u.test(nearby))roleTerms.push(roleText(nearby));
- const contextRoles=additionalRoles.filter(([,re])=>roleTerms.some(t=>re.test(t.normalize("NFC")))).map(([role])=>role);
+ // A matching numeric quote does not establish its purpose. Check the
+ // amount, its labels and its structural role on every fresh observation.
+ // Do not combine words from different fields into a synthetic claim.
+ const contextual=[
+  ['former',/(?<!\p{L})(?:původní|pôvodn[áý]|dřívější|předchozí|predchádzajúca|historická nabídka|formerly|previous(?:ly)?|old price|original price)(?=$|[\s:：]*[\p{Sc}\p{N}:：])/iu],
+  ['pending',/(?<!\p{L})(?:aktualizuji|aktualizujeme|aktualizuje sa|aktualizuje se|updating|price pending|calculating)(?!\p{L})/iu],
+  ['contradictory',/^(?:zdarma|zadarmo|free|gratis|gratuit|kostenlos)[.!]?$/iu],
+  ['cashback',/(?<!\p{L})(?:zp[eě]t|naspäť|cash[\s-]?back|rebate|money back|Geld zurück|remboursés?)(?!\p{L})/iu],
+  ['credit',/(?<!\p{L})(?:(?:do|na|ve|v) kredit(?:u|ech)|(?:získáte|získate|obdržíte|earn)(?:\s+only)?\s*[\p{Sc}\p{Nd}]|in credits?)(?!\p{L})/iu],
+  ['discount',/(?:[\p{Nd}]\s*%?\s+off(?!\p{L})|(?<!\p{L})(?:taniej|zľava na|discount of)(?!\p{L}))/iu],
+  ['lower-bound',/(?<!\p{L})(?:cena začín[áa](?: na| od)?|starts? at|starting at|from only|(?:od|ab)(?=\p{Nd})|& up|and up)(?!\p{L})/iu],
+  ['estimate',/(?<!\p{L})(?:bis zu|höchstens|at most)(?=$|[\s:：]*[\p{Sc}\p{N}:：])/iu],
+  ['introductory',/(?<!\p{L})(?:(?:na|za|pro|při) prvn[íi] (?:objednáv\p{L}*|měsíc|týden|rok|nákup)|first (?:order|month|purchase) only)(?!\p{L})/iu],
+  ['bundle',/(?<![\p{L}\p{N}.,])(?:[2-9]|[1-9]\d+)\s+(?:(?:ks|kusy|kusů|items?|pcs\.?)\s+)?(?:za|for|für|pour)\s*[\p{Sc}\p{Nd}]/iu],
+  ['conditional',/(?<!\p{L})(?:s (?:kartou )?isic|with (?:the )?code|with membership|mit code)(?!\p{L})/iu],
+  ['net',/(?<!\p{L})(?:plus (?:sales )?tax|tax excluded|before tax)(?!\p{L})/iu]
+ ];
+ const contextRoles=[...contextual,...additionalRoles].filter(([,re])=>roleTerms.some(t=>re.test(t.normalize("NFC")))).map(([role])=>role);
  const roles=[...new Set([...(uncertainAmount?['estimate']:[]),...contextRoles,...(field.structuralPriceRole?[field.structuralPriceRole]:[]),...(adjacentShipping?['shipping']:[]),...(adjacentFormer?['former']:[]),...(conditions.length?['conditional']:[]),...(units.length?['unit']:[]),...[
   ['financing',/payment-option|installment|instalment|monatlich|měsíčně|mesačne|miesięcznie|spl[aá]tk|erste\s+rate|\b(?:rata|rat)\b|\d\s*[×x]\s*[$€£]|\ben\s+\d+\s+fois\b|(?:\/|(?<![\p{L}\p{M}])(?:per|pro|je|za|par|a)\s+)\s*(?:months?|mo|mois|mesia[cč]|mesač|měsíc|monate?|jahr|woche|years?|weeks?)(?![\p{L}\p{M}\p{N}_])/iu],
   ['time-rate',/(?:\/\s*|(?<!\p{L})(?:per|pro|je|za|na|par)\s+)(?:days?|nights?|hours?|den|deň|noc|hodin[auy]|doba|dzien|dzień|dobę|noce?|godzinę|tag(?:e)?|nacht|stunden?|jours?|nuits?|heures?)(?!\p{L})|(?<!\p{L})à\s+la\s+(?:journée|nuit)(?!\p{L})/iu],
@@ -1055,15 +1141,24 @@ function agreesWithPriceConditions(selected, expected){
  return expected.every(term=>selected.some(item=>matches(item,term)))&&selected.every(item=>
   expected.some(term=>matches(item,term)||item.kind===term.kind&&item.value===null));
 }
-function stockDigits(value){
- return value.replace(/[٠-٩۰-۹०-९০-৯๐-๙]/gu,ch=>String(ch.codePointAt(0)-[0x660,0x6f0,0x966,0x9e6,0xe50].find(n=>ch.codePointAt(0)>=n&&ch.codePointAt(0)<n+10)));
+function stockAmount(value){
+ const digits=decimalEvidence(value);
+ if(digits.ambiguous)return null;
+ const text=digits.text.normalize('NFC').replace(/[！-～]/gu,ch=>String.fromCodePoint(ch.codePointAt(0)-0xfee0))
+  .replace(/\p{Zs}/gu,' ').trim().toLowerCase();
+ const parsed=/^(?:(?:(?:(?:tato )?prodejna|pobočka|predajňa) m[áa] )?sklad[eo]m\s*:?\s*)?(?:(≥|>=|>|přes |více než |more than |nejméně |at least )\s*)?(\d{1,10}|[1-9]\d{0,2}(?: \d{3}){1,3})(\+)?\s*(?:ks(?:\s+skladem)?|kus(?:y|ů|ov)?|szt\.?|stück(?: verfügbar)?|pcs\.?|units?|pièces?|in stock)$/u.exec(text);
+ if(!parsed)return null;
+ const [,operator,grouped,plus]=parsed,number=grouped.replaceAll(' ','');
+ if(operator&&plus||number.length>10)return null;
+ const exclusive=/^(?:>|přes |více než |more than )$/u.test(operator);
+ return {units:Number(number)+(exclusive?1:0),basis:operator||plus?'lower-bound':'exact'};
 }
 function verifyMinimumStock(stock,fields,owners,expected){
  const quantities=fields.filter(field=>field.kind===stock.kind);
  const evidence=fields.filter(field=>['stock-source',...['fulfilment','pickup'].filter(k=>Object.hasOwn(expected,k)),...(stock.kind==='branch-stock'?['branch']:[])].includes(field.kind));
  const [quantity]=quantities;
  const sameRecord=field=>field.state==='observed'&&owners.has(field.owner)&&field.stockRecord===quantity.stockRecord;
- const amount=quantity?.state==='observed'?/^(?:skladem\s+)?(≥\s*)?(\d{1,10})(\+)?\s*(?:ks(?:\s+skladem)?|kus(?:y|ů|ov)?|szt\.?|stück(?: verfügbar)?|pcs\.?|units?|pièces?|in stock)$/iu.exec(stockDigits(label(quantity.text))):null;
+ const amount=quantity?.state==='observed'?stockAmount(quantity.text):null;
  const declaredVariants=fields.filter(field=>field.kind==='stock-variant');
  const variants=declaredVariants.length?declaredVariants:fields.filter(field=>field.kind==='variant'&&field.stockRecord===quantity?.stockRecord);
  const variantBinding=!quantity||quantity.stockRecord==null||!variants.length||variants.some(field=>!sameRecord(field))?'unverified':
@@ -1075,9 +1170,11 @@ function verifyMinimumStock(stock,fields,owners,expected){
   !quantity||quantity.stockRecord==null||sellers.some(f=>!sameRecord(f))?'unverified':
   !expected.seller?'not-checked':
   sellers.every(f=>identity('seller',f.selectedValue??f.text)===identity('seller',expected.seller))?'matched':'conflict';
- const observedUnits=amount?Number(amount[2]):null;
- const quantityBasis=!amount?null:(amount[1]||amount[3])?'lower-bound':'exact';
- const conflict=quantity?.availabilityCounts?.some(n=>Number(stockDigits(n))!==observedUnits);
+ const observedUnits=amount?.units??null,quantityBasis=amount?.basis??null;
+ const exact=new Set((quantity?.availabilityCounts??[]).map(Number));
+ if(quantityBasis==='exact')exact.add(observedUnits);
+ const bounds=quantity?.availabilityLowerBounds??[];
+ const conflict=exact.size>1||[...exact].some(n=>!Number.isSafeInteger(n)||n<observedUnits||bounds.some(min=>n<min));
  const recordVerified=!conflict&&['matched','not-checked'].includes(sellerBinding)&&quantities.length===1&&quantity.stockRecord!=null&&owners.size===1&&owners.has(quantity.owner)&&
   evidence.length>0&&evidence.every(field=>sameRecord(field)&&identity(field.kind,field.text)===identity(field.kind,expected[field.kind]))&&
   evidence.some(field=>field.kind==='stock-source')&&
@@ -1088,9 +1185,7 @@ function verifyMinimumStock(stock,fields,owners,expected){
 }
 // The merchant calendar uses the host clock and an explicit zone, never page time.
 export function offerDay(timeZone,now=Date.now()){
- if(typeof timeZone!=='string'||!/^[A-Za-z][A-Za-z0-9_+./-]{0,95}$/.test(timeZone))throw Error('Named time zone required');
- const parts=new Intl.DateTimeFormat('en-US',{timeZone,calendar:'gregory',numberingSystem:'latn',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);
- return ['year','month','day'].map(k=>parts.find(p=>p.type===k).value).join('-');
+ return merchantClock(timeZone,now).day;
 }
 const limitedField=f=>['aria-read-budget','aria-text-limit','aria-source-limit','field-source-limit','field-text-limit'].includes(f.state);
 function verifyOffer(request,fields,price,publicVariant,source,comparison){
@@ -1098,6 +1193,7 @@ function verifyOffer(request,fields,price,publicVariant,source,comparison){
  const expected=request.expected??{};
  const checks=Object.entries(expected).map(([kind,value])=>{
   const observed=fields.filter(f=>f.kind===kind&&f.state==='observed').map(f=>identity(kind,f.selectedValue??f.text));
+  if(fields.some(f=>f.kind===kind&&f.identityControl))return {kind,state:'unverified',reason:'identity-control'};
   const expectedTax=kind==='tax'?taxBases(label(value)):[];
   if(fields.some(f=>f.kind===kind&&limitedField(f)))return {kind,state:'unverified',reason:'field-read-limit'};
   return {kind,state:!observed.length?'missing':observed.every(x=>expectedTax.length===1?
@@ -1115,10 +1211,10 @@ function verifyOffer(request,fields,price,publicVariant,source,comparison){
   if(state!=='matched')blockers.push(kind+'-'+state);
  };
  if(request.validTodayIn!==undefined){
-  const day=offerDay(request.validTodayIn), dates=fields.filter(f=>f.kind==='validity');
-  const state=!dates.length||dates.some(d=>d.state!=='observed')?'missing':
+  const clock=merchantClock(request.validTodayIn,Date.now(),request.minimumTzdb), day=clock.day, dates=fields.filter(f=>f.kind==='validity');
+  const state=clock.problem?'unverified':!dates.length||dates.some(d=>d.state!=='observed')?'missing':
    dates.every(d=>label(d.text)===day)?'matched':'conflict';
-  checks.push({kind:'market-day',state,day,timeZone:request.validTodayIn});
+  checks.push({kind:'market-day',state,...clock});
   if(state!=='matched')blockers.push('market-day-'+state);
  }
  if(request.generationReference){
@@ -1237,7 +1333,7 @@ export function comparableOfferSnapshot(offer){
   const text=identity(field.kind,field.selectedValue??field.text);
   const parsed=field.kind==='delivery-charge'&&field.state==='observed'?priceCandidates({...field,text}):null;
   const value=parsed?.candidates.length===1&&!parsed.unresolved?valueKey(parsed.candidates[0]):text;
-  return [field.kind,field.state,value,field.stockSourceHint??null,field.availabilityCounts??null,field.controlDisabled??null,field.stockContextDigest??null];
+  return [field.kind,field.state,value,field.stockSourceHint??null,field.availabilityCounts??null,field.availabilityLowerBounds??null,field.controlDisabled??null,field.stockContextDigest??null];
  });
  const terms=fields.filter(field=>field.kind==='current-price').map(field=>[
   field.contextDigest??null,field.shipping??null,ordered(field.priceConditions??[]),ordered(field.priceConditionEvidence??[]),
@@ -1253,7 +1349,7 @@ export const productOfferMethods={
   const claim=originalClaimGuard083(this,tabId);
   const {offer:sample,href,limits}=await runTargetRead(this,tabId,`
    const req=${scriptValue(request)};
-   const passive=()=>target.evaluate(o=>({offer:(${sampleOffer.toString()})(o,(${inspectObservationSource.toString()}),${paintRisk.toString()}),href:location.href}),req);
+   const passive=()=>target.evaluate(o=>({offer:(${sampleOffer.toString()})(o,(${inspectObservationSource.toString()}),${paintRisk.toString()},${decimalEvidence.toString()}),href:location.href}),req);
    const before=await passive(),offer=before.offer;
    if(offer.state!=='observed'||!offer.fields.some(field=>field.state==='native-pending'))return before;
    const card=target.locator('css='+req.selector),snapshots=new Map();
@@ -1350,6 +1446,8 @@ export const productOfferMethods={
    const {neighbors,nearbyLabel,qualifiers,...roleEvidence}=field.roleEvidence??{};
    const residual=[displayed,...(neighbors??[]),...(qualifiers??[])].map(v=>label(v.replace(includedDelivery,' ').replace(excludedDelivery,' '))
     .replace(/[\p{Nd}\p{Sc}.,\s]+/gu,' ').trim().toLowerCase()).filter(Boolean);
+   const declaredMeaning=label(declared?.text).replace(/[\p{Nd}\p{Sc}.,\s]+/gu,' ').trim().toLowerCase();
+   if(declaredMeaning)residual.push(['declared',declaredMeaning]);
    const contextDigest=createHash('sha256').update(JSON.stringify(residual)).digest('hex');
    return {...field,...(field.roleEvidence?{roleEvidence}:{}),contextDigest,candidates,...(unit?{amountUnit:unit}:{}),...(priceContext?{priceContext}:{}),...(representationConflict?{representationConflict:true}:{}),...(generatedNumeric?{generatedNumeric:true}:{}),
     ...(packageSizes.length?{packageSizes,packageBasis:'items-per-pack-only',unitComparison:'Check identical contents, order minimum and stock unit separately.'}:{}),
@@ -1392,13 +1490,20 @@ export const productOfferMethods={
    Object.values(prices).some(price=>price.state!=='candidate-observed')||
    sample.publicVariant!==undefined&&sample.publicVariant.state!=='observed'||verification?.comparable===false;
 const limitedFields=limits??fields.filter(limitedField).map(({kind,state,reason,limitStage})=>({kind,state,reason:reason??state,...(limitStage?{limitStage}:{})}));
- const nextStep=sample.state==='scope-not-found'?{method:'browser.readPage',tabId,reuseClaim:true,
+ const needsScope=s=>s==='scope-not-found'||s==='scope-ambiguous';
+ const unresolvedField=fields.find(f=>needsScope(f.state));
+ const selectorReview=needsScope(sample.state)?{scope:'card',state:sample.state}:
+  unresolvedField?{scope:'field',kind:unresolvedField.kind,state:unresolvedField.state}:null;
+ const nextStep=selectorReview?{method:'browser.readPage',tabId,reuseClaim:true,
+   selectorReview:{...selectorReview,automaticReplay:false},...(limitedFields.length?{limitedFields}:{}),
    options:{selector:'body',visibility:'css-visible',collectControls:false,urlMode:'path',maxNodes:500,maxChars:1500},
-   reason:'If the card scope is unclear, inspect this bounded view of the current document before selecting another scope. Check separately for loading or a visible access marker.'}:
+   reason:'The card or field is missing or ambiguous. Check for loading, a changed layout or a visible access marker. Use a unique stable attribute within the same product and recheck its variant, seller and currency before comparing. A row number may change.'}:
    {method:'browser.readProductOffer',tabId,reuseClaim:true,options:request,
      ...(limitedFields.length?{limitedFields}:{}),
    reason:sample.nativeComparison?.reason==='observations-differ'?'The two readings around the native snapshot differ. Recheck the intended card and document before making a new observation.':
-    limitedFields.length?'The measured field is incomplete, not evidence of absence. Check its limit reason. Narrow the selector or remeasure the same settled field before comparing.':
+    limitedFields.length?(fields.some(f=>f.pricePreview)?
+      'Read pricePreview only as a lead. Inspect the limit, narrow the selector with a stable attribute and recheck the same product, price role and currency row before comparing.':
+      'Incomplete field measurement. Inspect the limit and narrow the selector or remeasure the settled field. This does not prove absence.'):
     verification?.blockers.includes('offer-update-in-progress')?'The selected evidence is marked busy. Wait for the update to finish and recheck the same offer.':
       verification?.blockers.some(x=>x.startsWith('market-day-'))?'Read the current ISO calendar day on this exact offer in the selected market time zone. Do not reuse a prior date.':
       verification?.blockers.some(x=>x.startsWith('product-url-'))?'Verify the final product page. A listing or redirect on the same origin is insufficient.':

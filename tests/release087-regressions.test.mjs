@@ -424,9 +424,10 @@ test('disposable Chrome verifies audit Unicode, exact compact coverage and offli
  assert.match(fullPage,/outside-fixture/);
  const options={selector:'#exact',collectControls:false};
  const scoped=await c.readPage(2,options);
- assert.match(JSON.stringify(scoped),/abc/);
+ assert.equal(scoped.text,'abc');
  assert.doesNotMatch(JSON.stringify(scoped),/outside-fixture/);
  const dev=await dispatchDeveloperFeature(c,2,{method:'readPage',options});
+ assert.equal(dev.text,'abc');
  assert.doesNotMatch(JSON.stringify(dev),/outside-fixture/);
  assert.equal((await c.preflight(2,{selector:'#exact'})).count,1);
  assert.equal((await c.waitForState(2,{ready:'#exact',timeoutMs:1000})).state,'ready');

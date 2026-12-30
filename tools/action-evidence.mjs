@@ -36,7 +36,7 @@ export function actionContext(el,access) {
  if(r.width>0&&r.height>0){
   const points=[[.5,.5],[.2,.2],[.8,.2],[.2,.8],[.8,.8]];
   hints.sampledPoints=0;hints.interceptedPoints=0;
-  const inside=(a,b)=>{for(let n=b,i=0;n&&i<128;i++,n=n.assignedSlot||prop(n,'parentElement')||rootOf(n)?.host)if(n===a)return true;return false;};
+  const inside=(a,b)=>{for(let n=b,i=0;n&&i<128;i++,n=prop(n,'assignedSlot')||prop(n,'parentElement')||rootOf(n)?.host)if(n===a)return true;return false;};
   for(const [fx,fy] of points){
    const x=r.left+fx*r.width,y=r.top+fy*r.height;
    if(x<0||y<0||x>=innerWidth||y>=innerHeight)continue;

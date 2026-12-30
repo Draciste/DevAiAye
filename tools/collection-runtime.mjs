@@ -6,38 +6,42 @@ export function collectRows(p) {
  const attr=(el,name)=>el?Element.prototype.getAttribute.call(el,name):null;
  const nearest=(el,s)=>Element.prototype.closest.call(el,s);
  const match=(el,s)=>Element.prototype.matches.call(el,s);
+ const nodeGetter=(obj,name)=>Object.getOwnPropertyDescriptor(Node.prototype,name).get.call(obj);
+ const preceding=obj=>Object.getOwnPropertyDescriptor(Element.prototype,'previousElementSibling').get.call(obj);
+ const within=(a,b)=>Node.prototype.contains.call(a,b);
  const hidden=el=>{
-  if(!el||!el.getClientRects().length)return true;
+  if(!el||!Element.prototype.getClientRects.call(el).length)return true;
   if(Element.prototype.checkVisibility&&
      !Element.prototype.checkVisibility.call(el,{checkOpacity:true,checkVisibilityCSS:true,contentVisibilityAuto:true}))return true;
   const css=getComputedStyle(el);
   return css.visibility!=='visible'||Number(css.opacity)===0;
  };
  const bounded=(value,n)=>String(value??'').slice(0,n).toWellFormed();
+ // Label limits apply to the normalized projection. Keep raw work separately
+ // bounded so whitespace cannot hide the text or purchase an unlimited walk.
  const label=(el,n=192,visibleOnly=false)=>{
   if(!el)return {value:'',cut:false};
-  const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
-  let length=0,steps=0,more=false,parts=[];
-  const add=child=>{
-   if(++steps>80||length>=n){more=true;return false;}
-   const owner=child.parentElement;
-   if(!owner||nearest(owner,'style,script,noscript,textarea,input,template,select,[contenteditable=true]'))return true;
-   if(visibleOnly&&hidden(owner))return true;
-   const value=child.data;
-   if(!value.length)return true;
-   const cap=bounded(value,n-length);
-   parts.push(cap);length+=cap.length;
-   if(cap.length<value.length){more=true;return false;}
-   return true;
-  };
-  for(let child=walker.nextNode();child;child=walker.nextNode())if(!add(child))break;
+  const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),parts=[];
+  let steps=0,raw=0,reason;
+  for(let node=walker.nextNode();node;node=walker.nextNode()){
+   if(++steps>80){reason='node-limit';break;}
+   if(performance.now()-begin>=p.budgetMs){reason='time-limit';break;}
+   const owner=node.parentElement;
+   if(!owner||nearest(owner,'style,script,noscript,textarea,input,template,select,[contenteditable=true]'))continue;
+   if(visibleOnly&&hidden(owner))continue;
+   const length=Math.min(node.length,8192-raw);
+   if(length){parts.push(node.substringData(0,length));raw+=length;}
+   if(length<node.length){reason='raw-limit';break;}
+  }
   const text=parts.join(visibleOnly?'':' ').replace(/\s+/gu,' ').trim();
-  return {value:bounded(text,n),cut:more||text.length>n};
+  if(text.length>n)reason??='text-limit';
+  const size=text.length>n&&/[\uD800-\uDBFF]/u.test(text[n-1])?n-1:n;
+  return {value:bounded(text,size),cut:!!reason,...(reason?{reason}:{})};
  };
  // A partial year or a punctuation-only link may have a trailing digit
  // outside the actual anchor. Never merge it into the link's name.
  const adjacent=(anchor,backward)=>{
-  const move=x=>backward?x.previousSibling:x.nextSibling;
+  const move=x=>nodeGetter(x,backward?'previousSibling':'nextSibling');
   const fragments=[];
   let cut=false,length=0,steps=0;
   for(let n=move(anchor);n;n=move(n)){
@@ -64,9 +68,19 @@ export function collectRows(p) {
   const all=q(document,selector),items=[];
   for(let i=0;i<Math.min(all.length,8);i++){
    const el=all[i],value=label(el,120);
+   let numericSelection;
+   if(['page','pageSize'].includes(name)){
+    const selected=match(el,'select')?q(el,'option:checked'):null;
+    const option=selected?.length===1?selected[0]:null;
+    const node=option?.firstChild;
+    const raw=option&&attr(option,'value');
+    const hint=selected?raw??(node?.nodeType===3&&!node.nextSibling&&node.length<=16?node.data.trim():null):
+      value.cut?null:value.value;
+    if(typeof hint==='string'&&/^[1-9]\d{0,7}$/.test(hint))numericSelection=Number(hint);
+   }
    const selected=attr(el,'aria-current')==='page'||attr(el,'aria-selected')==='true'||match(el,':checked');
    const markerId=p.keyAttribute?attr(el,p.keyAttribute):null;
-   items.push({visible:!hidden(el),selected,label:value.value,labelCut:value.cut,
+   items.push({visible:!hidden(el),selected,label:value.value,labelCut:value.cut,...(numericSelection?{numericSelection}:{}),
     key:markerId&&markerId.length<=192?markerId:null});
   }
   metrics[name]={count:all.length,truncated:all.length>items.length,items};
@@ -85,7 +99,7 @@ export function collectRows(p) {
    active=attr(el,'aria-activedescendant');
    if(active){
     const matches=q(document,'#'+CSS.escape(active));
-    if(matches.length===1&&root.contains(matches[0]))activeElement=matches[0];
+    if(matches.length===1&&within(root,matches[0]))activeElement=matches[0];
    }
    const controls=attr(el,'aria-controls')??attr(el,'aria-owns');
    const id=attr(root,'id');
@@ -104,6 +118,65 @@ export function collectRows(p) {
   headers.set(region,text);
   return text;
  };
+ // DOM coordinates, never inferred logical positions through spans or an
+ // unmounted grid. Report every occurrence including alternative layouts.
+ const tables=new Map(),tableRows=new WeakMap();
+ function coordinates(row,anchor){
+  const tr=nearest(row,'tr'),table=nearest(row,'table');
+  if(!(tr instanceof HTMLTableRowElement)||!(table instanceof HTMLTableElement)||nearest(tr,'table')!==table)return null;
+  const cell=nearest(anchor??row,'td,th');
+  if(!tables.has(table))tables.set(table,tables.size);
+  let record=tableRows.get(tr);
+  if(!record){
+   const cells=HTMLTableRowElement.prototype;
+   const source=Object.getOwnPropertyDescriptor(cells,'cells').get.call(tr);
+   const position=Object.getOwnPropertyDescriptor(cells,'rowIndex').get.call(tr);
+   if(position<0)return null;
+   const heading=nodeGetter(tr,'parentElement')?.localName==='thead'||source.length>0&&source.length<=256&&
+    Array.from(source).every(x=>x.localName==='th'&&!['row','rowgroup'].includes(x.scope));
+   record={table:tables.get(table),row:position,heading,cellCount:source.length};
+   const get=i=>{
+    const el=source.item(i);
+    if(!el)return {column:i,present:false};
+    return {column:i,present:true,span:el.colSpan,rowSpan:el.rowSpan,visible:!hidden(el),...label(el,256)};
+   };
+   if(p.table?.columns)record.cells=p.table.columns.map(get);
+   const match=p.table?.exact;
+   if(match){
+    const el=get(match.column);
+    const want=match.text.replace(/\s+/gu,' ').trim();
+    const cell=source.item(match.column);
+    const nested=cell&&Element.prototype.querySelector.call(cell,'table');
+    record.exact=heading?'header':!el.present||el.cut||nested?'unverified':el.value===want?'match':'different';
+    if(record.exact==='match'){
+     const painted=label(cell,256,true);
+     record.exactVisible=el.visible&&!painted.cut&&painted.value===want;
+    }
+   }
+   tableRows.set(tr,record);
+  }
+  const column=cell instanceof HTMLTableCellElement&&nearest(cell,'tr')===tr?
+   Object.getOwnPropertyDescriptor(HTMLTableCellElement.prototype,'cellIndex').get.call(cell):null;
+  return {...record,column};
+ }
+ const contextOf=el=>{
+  const box=nearest(el,'tr,article,li,dl,section,figure,details,fieldset,[role=group],main')??root;
+  let current=el,budget=24;
+  while(current&&within(root,current)&&budget>0){
+   for(let n=preceding(current);n&&budget>0;n=preceding(n)){
+    budget--;
+    if(match(n,'h1,h2,h3,h4,h5,h6,legend,summary,[role=heading],dt,th,figcaption,label')&&!hidden(n)){
+     const info=label(n,100,true);
+     if(info.value)return {basis:'preceding-heading-or-label',...info};
+    }
+   }
+   if(current===root||current===box&&current!==el&&match(box,'article,li,section,[role=group]'))break;
+   current=nodeGetter(current,'parentElement');
+  }
+  const table=nearest(el,'table'),caption=table&&q(table,':scope>caption')[0];
+  if(caption&&!hidden(caption))return {basis:'table-caption',...label(caption,100,true)};
+  return null;
+ };
  const ceiling=Math.min(p.maxRows,choices.length);
  const busy=!!nearest(root,'[aria-busy=true]');
  for(let i=0;i<ceiling;i++){
@@ -111,15 +184,19 @@ export function collectRows(p) {
   const row=choices[i];
   if(p.kind==='suggestions'){
    // An LI and a single nested anchor frequently represent one choice.
-   const owner=row.parentElement&&nearest(row.parentElement,p.rows);
-   if(owner&&owner!==root&&root.contains(owner)&&match(owner,'li,[role=option]')&&
+   const parent=nodeGetter(row,'parentElement'),owner=parent&&nearest(parent,p.rows);
+   if(owner&&owner!==root&&within(root,owner)&&match(owner,'li,[role=option]')&&
       q(owner,'a[href],button,[role=option]').length<=1){
     covered++;skippedNested++;continue;
    }
   }
   const link=match(row,'a[href],area[href]')?row:null;
   const nested=link?[]:q(row,p.linkSelector??'a[href],area[href]');
-  const anchor=link??(nested.length===1&&match(nested[0],'a[href],area[href]')?nested[0]:null);
+  const candidate=link??(nested.length===1&&match(nested[0],'a[href],area[href]')?nested[0]:null);
+  // A nested layout may have a single link, but it does not belong to
+  // the containing row. Its own row still exposes the original link.
+  const ownerRow=p.table&&nearest(row,'tr');
+  const anchor=ownerRow&&candidate&&nearest(candidate,'tr')!==ownerRow?null:candidate;
   const address=attr(anchor,'href');
   let href=null,restricted=false;
   if(address!==null){
@@ -145,7 +222,11 @@ export function collectRows(p) {
   const collapsed=!!nearest(row,'details:not([open])')&&!nearest(row,'summary');
   const visible=!hidden(row);
   const owner=nearest(row,'p,li,td,dd,figcaption');
-  const item={index:source.length,matchIndex:i,label:text.value,labelCut:text.cut,
+  const item={index:source.length,matchIndex:i,label:text.value,labelCut:text.cut,...(text.reason?{labelLimit:text.reason}:{}),
+   ...(p.table?{position:coordinates(row,anchor)}:{}),
+   ...(p.context?{near:contextOf(anchor??row),...(anchor?{inlineClickDeclared:attr(anchor,'onclick')!==null}:{})}:{}),
+   ...(anchor?{targetHint:attr(anchor,'target')?.toLowerCase()==='_blank'?'new-context-requested':
+     attr(anchor,'target')?'declared':'not-declared'}:{}),
    labelMatches:labelNodes?labelNodes.length:null,href,restricted,key,visible,collapsed,
    linkVisible:!!anchor&&!hidden(anchor),linkMatches:link?1:nested.length,selected,
    active:row===activeElement||!!(p.kind==='suggestions'&&anchor&&anchor===activeElement&&row!==anchor&&
@@ -158,7 +239,7 @@ export function collectRows(p) {
  }
  return {state:'observed',rows:source,sourceDocument:start,metrics,busy,expanded,related,inputCount,
   coverage:{totalMatches:choices.length,covered,skippedNested,scope:'selected mounted DOM',labelTruncation:source.some(r=>r.labelCut||r.readableLabel?.cut),
-   contextTruncation:source.some(r=>r.container?.cut||r.heading?.cut||r.adjacent?.after.cut||r.adjacent?.before.cut),
+   contextTruncation:source.some(r=>r.near?.cut||r.position?.cells?.some(c=>c.cut)||r.container?.cut||r.heading?.cut||r.adjacent?.after.cut||r.adjacent?.before.cut),
    complete:covered===choices.length&&!busy,end:covered===choices.length?(busy?'busy':'end'):covered>=p.maxRows?'maxRows':bytes>1500000?'data-budget':'time-budget'},
   keys:{distinct:ids.size,missing,duplicates},unreadable,untitled};
 }
@@ -221,6 +302,14 @@ export async function collectionProvider(target,p,collect,identity,follow) {
  const visibleTargets=new Set(),visiblePaths=new Set();
  let visibleLinks=0;
  const from=p.offset??0,end=from+p.limit;
+ let base;
+ try{base=new URL(source.url);}catch{/* Path comparison unavailable. */}
+ const publicValue=(address,key)=>{
+  const values=address?.searchParams.getAll(key);
+  return values?.length===1&&/^[0-9]{1,16}$/u.test(values[0])?values[0]:undefined;
+ };
+ const names=query.publicIdParameters??[];
+ const baseIds=new Map(names.map(key=>[key,publicValue(base,key)]));
  const views=rows.map(row=>{
   if(row.label)labels.add(row.label);
   if(!row.href)return null;
@@ -240,19 +329,34 @@ export async function collectionProvider(target,p,collect,identity,follow) {
   if(!targets.has(row.href))targets.set(row.href,{id:targets.size,occurrences:0});
   const exact=targets.get(row.href);
   exact.occurrences++;
+  const samePath=base?base.origin===u.origin&&base.pathname===u.pathname:null;
+  const queryChanged=base?base.search!==u.search:null;
   const parameters=[...u.searchParams.keys()];
   const publicNames=[...new Set(parameters.filter(k=>safeParameter.test(k)))].slice(0,20);
   for(const name of parameters)if(sessionKey.test(name))u.searchParams.delete(name);
   sessionVariants.add(u.href);
-  return {path,family,parameterCount:parameters.length,publicNames,fragmentOmitted:!!u.hash,exact};
+  const publicIds={},publicIdRelation={};
+  for(const name of names){
+   const value=publicValue(u,name),current=baseIds.get(name);
+   if(value!==undefined)publicIds[name]=value;
+   publicIdRelation[name]=!samePath||current===undefined||value===undefined?'unverified':value===current?'same':'different';
+  }
+  const route=source.url===row.href?'current-address':
+   source.url.split('#',1)[0]===row.href.split('#',1)[0]?'fragment-only':'different-address';
+  return {path,family,parameterCount:parameters.length,publicNames,fragmentOmitted:!!u.hash,exact,
+   route,...(query.context?{samePath,queryChanged}:{}),...(names.length?{publicIds,publicIdRelation}:{}),
+   publicProjection:parameters.length||u.hash||path.length>768?'partial':'path-only',
+   ...(row.inlineClickDeclared?{next:'A click handler is declared. Following an href alone may produce different content. Verify the intended view separately.'}:
+    route==='current-address'||route==='fragment-only'?{next:'A view control may change content. Compare the original region and any new context after an authorized interaction.'}:{})};
  });
- const compact=t=>t?{value:clean(t.value),truncated:t.cut}:null;
+ const compact=t=>t?{value:clean(t.value),truncated:t.cut,...(t.basis?{basis:t.basis}:{})}:null;
  for(const row of rows.slice(from,end)){
-  const {href,restricted,heading,container,key,label,readableLabel,adjacent,...properties}=row;
+  const {href,restricted,heading,container,key,label,readableLabel,adjacent,position,near,...properties}=row;
   const view=views[row.index];
   const entry={...properties,label:clean(label),labelState:!label?'empty':!/[\p{L}\p{N}]/u.test(label)?'punctuation-or-symbol':'text',
    labelBasis:'bounded DOM text, not an accessible name',key:clean(key),
-   ...(query.context?{heading:compact(heading),container:compact(container),readableLabel:compact(readableLabel),
+   ...(position?{position:{...position,...(position.cells?{cells:position.cells.map(c=>c.present?{...c,value:clean(c.value)}:c)}:{})}}:{}),
+   ...(query.context?{near:compact(near),heading:compact(heading),container:compact(container),readableLabel:compact(readableLabel),
      adjacent:adjacent?{before:compact(adjacent.before),after:compact(adjacent.after)}:null}:{})};
   if(view){
    const {path,exact,...fields}=view;
@@ -297,7 +401,7 @@ export async function collectionProvider(target,p,collect,identity,follow) {
    else if(a.length===1&&b.length===1){
     const x=a[0],y=b[0];
     if(x.index!==y.index)add('moved',x,y.index);
-    if(x.label!==y.label||x.href!==y.href||x.visible!==y.visible||x.selected!==y.selected||x.active!==y.active)add('changed',x,y.index);
+    if(JSON.stringify(x.position)!==JSON.stringify(y.position)||x.label!==y.label||x.href!==y.href||x.visible!==y.visible||x.selected!==y.selected||x.active!==y.active)add('changed',x,y.index);
    }
   }
   const reliable=query.keyAttribute&&old.size===prior.rows.length&&fresh.size===rows.length&&
@@ -307,6 +411,10 @@ export async function collectionProvider(target,p,collect,identity,follow) {
   const sameRows=equal(rows,prior.rows);
   const metricChanges=Object.keys(metrics).filter(name=>!equal(metrics[name],prior.metrics[name]));
   comparison={basis:query.keyAttribute?'caller-key':'absolute-target-only',quality:reliable?'unique-key-samples':'limited',
+   pathChanged:new URL(source.url).pathname!==new URL(previous.source.url).pathname,
+   fragmentChanged:new URL(source.url).hash!==new URL(previous.source.url).hash,
+   queryChanged:new URL(source.url).search!==new URL(previous.source.url).search,
+   newContext:'not-observed-by-this-read',
    controlChanges:['expanded','related','inputCount'].filter(name=>sample[name]!==prior[name]),
    ...diff,previousMissingKeys:prior.keys.missing,currentMissingKeys:keys.missing,sameOrderedKeys:sameKeys,
    sameSampledRows:sameRows,metricChanges,sameDocument:source.document===previous.source.document,sameRoute:source.url===previous.source.url,
@@ -322,7 +430,67 @@ export async function collectionProvider(target,p,collect,identity,follow) {
   timer.unref?.();
  }
  const nextOffset=from+projected.length;
- return {state:'observed',snapshot:id,coverage:{...coverage,returned:projected.length,offset:from,
+ // Compare complete destinations only inside the provider. Return no raw
+ // query string. A second layout is evidence of repetition, not a second work.
+ const layouts=new Map(),sampled=new Map(),visibleData=new Set();
+ for(const row of rows){
+  const pos=row.position;
+  if(!pos)continue;
+  const info=layouts.get(pos.table)??{table:pos.table,rows:new Set(),columns:new Set(),occurrences:0,visible:0,targets:[]};
+  layouts.set(pos.table,info);
+  info.rows.add(pos.row);
+  if(pos.column!==null)info.columns.add(pos.column);
+  if(row.href){
+   info.occurrences++;
+   info.targets.push(targets.get(row.href).id);
+   if(row.visible&&row.linkVisible&&!row.collapsed)info.visible++;
+  }
+  const key=pos.table+':'+pos.row;
+  if(!pos.heading&&row.visible&&!row.collapsed)visibleData.add(key);
+  sampled.set(key,pos);
+ }
+ const byLayout=new Map();
+ const tables=[...layouts.values()].slice(0,64).map(l=>{
+  const key=JSON.stringify(l.targets),same=l.targets.length?byLayout.get(key):undefined;
+  if(same===undefined&&l.targets.length)byLayout.set(key,l.table);
+  return {table:l.table,rows:l.rows.size,linkedColumns:l.columns.size,occurrences:l.occurrences,visible:l.visible,
+   distinct:new Set(l.targets).size,sameSampledTargetOrderAs:same??null};
+ });
+ const positions=Array.from(sampled.values());
+ const tableSummary={tables,additionalTables:Math.max(0,layouts.size-tables.length),
+  headingRows:positions.filter(x=>x.heading).length,dataRows:positions.filter(x=>!x.heading).length,
+  visibleDataRows:visibleData.size,outsideTables:rows.filter(r=>!r.position).length,
+  ...(query.table?.exact?{exact:{column:query.table.exact.column,unit:'sampled data rows',
+   matched:positions.filter(x=>x.exact==='match').length,different:positions.filter(x=>x.exact==='different').length,
+   visibleMatched:positions.filter(x=>x.exactVisible&&visibleData.has(x.table+':'+x.row)).length,
+   unverified:positions.filter(x=>x.exact==='unverified').length}}:{}),
+  meaning:'DOM coordinates in the selected sample, before paging. Spans are not expanded. Repeated addresses do not establish equal file content.'};
+ const indicator=name=>{
+  const m=metrics[name];
+  if(!m)return 'not-requested';
+  return m.items.some(it=>it.visible)?'visible':m.truncated?'unknown':m.count?'hidden':'not-observed';
+ };
+ const rowsHere=rows.length,shown=rows.filter(r=>r.visible&&!r.collapsed).length;
+ const size=metrics.pageSize?.count===1?metrics.pageSize.items[0]?.numericSelection:null;
+ const empty=indicator('empty'),error=indicator('error'),access=indicator('access'),loading=indicator('loading');
+ const blocking=[error,access].includes('visible'),uncertain=!coverage.complete||busy||[empty,access,error,loading].includes('unknown');
+ const data=query.table&&positions.length?tableSummary.dataRows:rowsHere;
+ const displayed=query.table&&positions.length?visibleData.size:shown;
+ const state=data>0&&!displayed?'hidden-data-only':data>0?empty==='visible'?'contradictory-empty-marker':blocking?'data-with-access-or-error-signal':'data-observed':
+  uncertain||loading==='visible'||blocking?'zero-unresolved':empty==='visible'?'explicit-empty-marker':'zero-without-empty-marker';
+ const replyWindow={scanned:coverage.covered,matched:coverage.totalMatches,captured:rowsHere,returned:projected.length,
+  before:from,remaining:rowsHere-nextOffset,moreCaptured:rowsHere>nextOffset,scanComplete:coverage.complete,
+  wholeCaptureInReply:from===0&&rowsHere===projected.length&&coverage.complete,
+  siteNext:indicator('nextPage'),sitePageCount:'unverified',order:'source',units:'mounted rows before exact-cell comparison'};
+ const disposition={state,kind:query.kind,data,visibleData:displayed,visibleRows:shown,empty,error,access,loading,busy,
+  selectedSize:size??null,sizeComparison:size==null?'unverified':data<size?'fewer':data>size?'more':'equal',
+  scope:'selected region',remoteTotal:'unverified',
+  next:state==='hidden-data-only'?'Verify the active layout before treating hidden records as current.':
+   state==='zero-unresolved'?'Wait for a bounded second reading of the same region. Do not resubmit.':
+   data===0?'Check the empty marker, filters, selected category and any separate catalogue.':
+   blocking?'Keep observed rows separate from access and error evidence.':
+   'Check row identities and filters. A page size can exceed available records.'};
+ return {state:'observed',snapshot:id,window:replyWindow,disposition,...(query.table?{tableSummary}:{}),coverage:{...coverage,returned:projected.length,offset:from,
   omittedRows:rows.length-projected.length,continuationCovers:'captured prefix only'},
   ...(nextOffset<rows.length?{next:{cursor:id+'.'+nextOffset,limit:p.limit}}:{}),
   counts:{rows:rows.length,visibleRows:rows.filter(r=>r.visible).length,active:rows.filter(r=>r.active).length,

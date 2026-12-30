@@ -1,11 +1,11 @@
 // Consume the entire adjacent numeric token. A malformed group must never
 // become a plausible prefix price. Preserve the observed spelling separately.
 const iso = new Set(Intl.supportedValuesOf('currency'));
-const named = {kč:'CZK',zł:'PLN',ft:'HUF',円:'JPY','€':'EUR','£':'GBP','₹':'INR','₩':'KRW','₽':'RUB','₺':'TRY','₫':'VND','₱':'PHP','₪':'ILS','฿':'THB','৳':'BDT',
+const named = {kč:'CZK',zł:'PLN',ft:'HUF',円:'JPY',yen:'JPY','€':'EUR','£':'GBP','₹':'INR','₩':'KRW','₽':'RUB','₺':'TRY','₫':'VND','₱':'PHP','₪':'ILS','฿':'THB','৳':'BDT',
   'us$':'USD','ca$':'CAD','c$':'CAD','au$':'AUD','a$':'AUD','nz$':'NZD','hk$':'HKD','sg$':'SGD','s$':'SGD','mx$':'MXN','r$':'BRL','د.إ':'AED','ر.س':'SAR','د.ك':'KWD','ج.م':'EGP','ج.م.':'EGP','د.ب':'BHD','د.ب.':'BHD','ریال':'IRR',rm:'MYR',rp:'IDR'};
 // Currency symbols shared by multiple markets remain unresolved as ISO codes.
 export const currencyCode = value => iso.has(value) ? value : Object.hasOwn(named,value.toLowerCase()) ? named[value.toLowerCase()] : /^\$\p{Zs}+US$/u.test(value) ? 'USD' : null;
-const spellings=['R(?=\\p{Zs}+\\p{Nd})','[Kk][Čč]','[Zz][Łł]','Ft','FT','kr','Fr\\.','Rp','RM','Rs\\.','ج\\.م\\.?','د\\.ب\\.?','ریال','円','د\\.إ','ر\\.س','د\\.ك'];
+const spellings=['R(?=\\p{Zs}+\\p{Nd})','[Kk][Čč]','[Zz][Łł]','Ft','FT','kr','Fr\\.','Rp','RM','Rs\\.','ج\\.م\\.?','د\\.ب\\.?','ریال','円','[Yy][Ee][Nn]','د\\.إ','ر\\.س','د\\.ك'];
 // Unknown uppercase labels such as DPH must not consume the number before
 // the scanner gets a chance to see its explicitly printed suffix currency.
 const isoToken=[...iso].join('|');
@@ -17,7 +17,7 @@ const space = horizontal+'*';
 const combination = new RegExp(
   `(?<![\\p{L}\\p{Nd}.,])(?<imajor>${digits})€(?<iminor>\\p{Nd}{2})(?![\\p{Nd}.,])`+
   '|(?<![\\p{L}+−-])(?:(?<outer>'+sign+')'+space+')?(?<pre>'+token+')'+space+'(?:(?<inner>'+sign+')'+space+')?(?<leading>'+digits+')'+
-  '|(?:(?<![\\p{L}\\p{Nd}.,\\x27’+−-])|(?<=\\b(?:od|ab)))(?:(?<minus>'+sign+')'+space+')?(?<trailing>'+digits+')'+space+'(?<post>'+token+')(?!\\p{L})', 'gu');
+  '|(?:(?<![\\p{L}\\p{Nd}.,\\x27’+−-])|(?<=\\b(?:[Oo][Dd]|[Aa][Bb])))(?:(?<minus>'+sign+')'+space+')?(?<trailing>'+digits+')'+space+'(?<post>'+token+')(?!\\p{L})', 'gu');
 const exactCurrency = new RegExp('^'+token+'$', 'u');
 const trailingCurrency = new RegExp(`(?<!\\p{L})(${token})$`,'u');
 const dangling = new RegExp(sign+space+'$', 'u');
@@ -32,14 +32,31 @@ function precision(currency) {
     new Intl.NumberFormat('en', {style:'currency',currency:code}).resolvedOptions().maximumFractionDigits);
   return fractionDigits.get(code);
 }
+// Compatibility normalization alone turns footnotes and circled numbers
+// into decimal digits. A single number must also use one set of digits.
+// The page sampler uses this same function for competing stock counts.
+export function decimalEvidence(raw) {
+  let base=null, ambiguous=false, text='';
+  for (const ch of raw) {
+    if (/\p{Nd}/u.test(ch)) {
+      const cp=ch.codePointAt(0);
+      let start=cp;
+      if (cp<=57) start=48;
+      else while (/\p{Nd}/u.test(String.fromCodePoint(start-1))) start--;
+      const digit=(cp-start)%10;
+      if (base!==null && cp-digit!==base) ambiguous=true;
+      base=cp-digit;
+      text+=digit;
+    } else {
+      if (/[\p{No}\p{Nl}]/u.test(ch)) ambiguous=true;
+      if (!/[\p{Zs}.,٫٬'’．，]/u.test(ch)) base=null;
+      text+=ch;
+    }
+  }
+  return {text,ambiguous};
+}
 function ascii(raw) {
-  return raw.replace(/\p{Nd}/gu, d => {
-    if (d >= '0' && d <= '9') return d;
-    const cp=d.codePointAt(0);
-    let start=cp;
-    while (/\p{Nd}/u.test(String.fromCodePoint(start-1))) start--;
-    return String((cp-start)%10);
-  }).replace(/’/gu,"'").replace(/\p{Zs}/gu,' ');
+  return decimalEvidence(raw).text.replace(/’/gu,"'").replace(/\p{Zs}/gu,' ');
 }
 function whole(value,locale,currency) {
   if (/^\d+$/u.test(value)) return value.replace(/^0+(?=\d)/u,'');
@@ -111,8 +128,8 @@ export function resolveIskUnit({texts,url,locale}){
     limitation:'The numeric locale supports the currency interpretation; it does not independently identify the unit.'}:{state:'ambiguous-unit'};
 }
 const negative=(sign,value)=>sign&&sign!=='+'?'-'+value:value;
-const recognized=c=>c==='R'||exactCurrency.test(c)&&(!/^[A-Z]{3}$/u.test(c)||iso.has(c));
-const boundPrefix=/(?:^|[^\p{L}])(?:from|starting at|od|ab|desde|vanaf|à partir de|a partire da)\s*$/iu;
+const recognized=c=>c==='R'||c==='YEN'||exactCurrency.test(c)&&(!/^[A-Z]{3}$/u.test(c)||iso.has(c));
+const boundPrefix=/(?:^|[^\p{L}])(?:from(?: only)?|start(?:s|ing)? at|začín[áa](?: na| od)?|od|ab|desde|vanaf|à partir de|a partire da)\s*$/iu;
 
 const width=raw=>raw.replace(/[！-～￥]/gu,ch=>ch==='￥'?'¥':String.fromCodePoint(ch.codePointAt(0)-0xfee0));
 function foldedPriceLine(text){
@@ -200,6 +217,9 @@ export function priceCandidates(field,locale) {
   locale??=field.language;
   const evidence=[field.text,field.roleEvidence?.rendered?.text,field.declaredLabel,field.roleEvidence?.declaredLabel?.text]
     .filter(v=>typeof v==='string');
+  const parts=field.source==='price-parts'?[field.fragments.major?.text,field.fragments.minor?.text]:[field.majorFragment,field.minorFragment];
+  if([...evidence,parts.filter(v=>typeof v==='string').join('.')].some(v=>decimalEvidence(v).ambiguous))
+    return {candidates,unresolved:true,reason:'ambiguous-numerals'};
   if(evidence.some(v=>splitNumber.test(v)))return {candidates,unresolved:true,reason:'interrupted-number'};
   if(evidence.some(v=>moneyExpression.test(width(v))))return {candidates,unresolved:true,reason:'numeric-expression'};
   if (field.source==='price-parts') {

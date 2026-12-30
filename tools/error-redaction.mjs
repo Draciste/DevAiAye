@@ -3,6 +3,7 @@ import {dataProperty066} from './data-boundary066.mjs';
 // The command failure and its client projection must agree on safe reason
 // codes. Never forward a provider-supplied diagnostic string verbatim.
 const postconditionReasons=new Set([
+ 'file-bytes-unavailable','file-bytes-mismatch','file-metadata-mismatch','input-replaced','input-changed-or-disabled','file-selection-unverified',
  'url-not-matched','navigation-http-error','selector-not-found','selector-ambiguous','count-mismatch',
  'not-visible','text-not-matched','attribute-not-matched','value-not-matched',
  'source-changed','observation-failed','text-read-incomplete','visible-text-incomplete',

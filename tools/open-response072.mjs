@@ -42,6 +42,23 @@ export async function openResponse072(target,url,options){
   }
   return null;
  };
+ // Some providers deliver two Response objects for a single attachment.
+ // Compare only within this navigation. Never transport raw headers.
+ const transferKey=(response,status)=>{
+  try{
+   if(status<200||status>299)return null;
+   const headers=response.headers(),worker=response.fromServiceWorker();
+   if(typeof worker!=='boolean'||!headers||typeof headers!=='object'||Array.isArray(headers))return null;
+   if(dispositionOf(headers)!=='attachment'&&mimeOf(headers)!=='application/pdf')return null;
+   const keys=Object.keys(headers);
+   if(keys.length>256)return null;
+   let size=0;
+   for(const k of keys){
+    if(typeof headers[k]!=='string'||(size+=k.length+headers[k].length)>65536)return null;
+   }
+   return JSON.stringify([response.url(),worker,keys.sort().map(k=>[k,headers[k]])]);
+  }catch{return null;}
+ };
  let candidate=null,ambiguous=false;
  const observeResponse=response=>{
   try{
@@ -50,8 +67,9 @@ export async function openResponse072(target,url,options){
    if(withoutHash(response.url())!==withoutHash(request.url()))return;
    const hops=redirectCount(request);
    if(hops===null)return;
-   if(candidate)ambiguous=true;
-   else candidate={response,status,hops};
+   if(!candidate)candidate={response,request,status,hops,key:transferKey(response,status)};
+   else if(!ambiguous&&(request!==candidate.request||status!==candidate.status||hops!==candidate.hops||
+     candidate.key===null||candidate.key!==transferKey(response,status)))ambiguous=true;
   }catch{ /* Browser may omit the event or its frame identity. */ }
  };
  let firstDownload=null,downloadCount=0,popupCount=0;
@@ -78,7 +96,12 @@ export async function openResponse072(target,url,options){
  target.on('download',rememberDownload);
  target.on('popup',rememberPopup);
  target.on('response',observeResponse);
+ const now=()=>{
+  try{return typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now();}
+  catch{try{return Date.now();}catch{return NaN;}}
+ };
  let response;
+ const start=now();
  try{response=await target.goto(url,options);}
  catch(error){
   const describeCandidate=()=>candidate&&!ambiguous&&(candidate.status>=400&&candidate.status<=599||candidate.status>=200&&candidate.status<=299)?describe(candidate.response):null;
@@ -86,8 +109,9 @@ export async function openResponse072(target,url,options){
   const reason=String(error?.message).slice(0,512);
   const downloadCandidate=/^(?:page|frame)\.goto: [^\r\n]{0,255}Download is starting\b/.test(reason);
   // Chromium can reject goto before its download or even its final response.
-  // Reserve at most 2 s of the 3 s receipt allowance. Playwright owns the timer
-  // and listener cleanup, including in command realms without global timers.
+  // Keep the final second of the 3 s receipt allowance for returning the
+  // result. A fast goto can leave time for a delayed Page event. Bound that
+  // wait even on long navigations. A zero Playwright timeout is unbounded.
   if((downloadCandidate||evidence?.disposition==='attachment'||evidence?.contentType==='application/pdf'||
       (!evidence&&/^(?:page|frame)\.goto: net::ERR_ABORTED\b/.test(reason)))&&
      target.isClosed?.()!==true&&downloadCount<2&&typeof target.waitForEvent==='function'){
@@ -95,9 +119,13 @@ export async function openResponse072(target,url,options){
     try{return value===withoutHash(candidate?candidate.response.url():requested);}
     catch{return false;}
    };
-   if(!downloadCount||!sameDestination(firstDownload)){
+   const elapsed=now()-start;
+   const budget=options?.timeout;
+   const remaining=Number.isFinite(budget)&&budget>0&&Number.isFinite(elapsed)&&elapsed>=0?
+    Math.min(5000,Math.floor(budget+2000-elapsed)):2000;
+   if(remaining>0&&(!downloadCount||!sameDestination(firstDownload))){
     try{
-     await target.waitForEvent('download',{timeout:2000,predicate:event=>{
+     await target.waitForEvent('download',{timeout:remaining,predicate:event=>{
       try{return event.page()===target&&(downloadCount>1||sameDestination(withoutHash(event.url())));}
       catch{return false;}
      }});

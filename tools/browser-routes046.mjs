@@ -1,3 +1,4 @@
+import {domReader,withDOMReader} from './dom-native057.mjs';
 import {scriptValue} from './script-data.mjs';
 import {safeResourceURL} from './browser-inspection.mjs';
 import {discoveryRuntime} from './browser-discovery.mjs';
@@ -47,7 +48,7 @@ export function analyzeRoutes046({baseURL,openapiText='',linkHeaders=[],discover
  const counts={total:routes.length,uniqueRedactedUrls:new Set(routes.map(x=>x.url)).size,domDeclarations:dom.length,uniqueDomRedactedUrls:domUrls.size,uiDeclarations:dom.length,observed:routes.filter(x=>x.evidence==='observed-resource'||x.evidence==='observed-response').length,declaredApi:routes.filter(x=>x.evidence==='declared-schema').length,headerLinks:routes.filter(x=>x.evidence==='supplied-header').length,otherEvidenceWithoutMatchingUiUrl:unmatched.length,uniqueOtherRedactedUrlsWithoutDomMatch:new Set(unmatched.map(x=>x.url)).size};
  return {kind:'route-diagnosis',summary:counts,...(details?{items:routes}:{items:routes.slice(0,Math.min(10,routes.length)),omittedFromSummary:Math.max(0,routes.length-10)}),coverage:{truncated:truncated||!!discovery.coverage?.truncated,skipped,requestsMade:0,countBasis:'total, domDeclarations and uiDeclarations count retained evidence rows, including hidden DOM and multiple projections; unique fields count their redacted URL strings.',meaning:'Evidence describes declarations or observed traffic, not route access, permissions, correctness or UI completeness. A route without matching UI URL is not itself a defect.',limitations:'Exact redacted URL comparison only; different queries or fragments may appear equal; no template matching, external references, full OpenAPI validation, form control or submitter overrides, child frames, shadow roots or earlier traffic. URL paths can contain secrets; query and fragment values are redacted.'}};
 }
-function declarationsRuntime({maxNodes,maxItems}){let n=document.documentElement,visited=0,items=[],truncated=false;while(n&&visited<maxNodes&&items.length<maxItems){visited++;if(n.nodeType===1){const tag=n.tagName?.toLowerCase();if(tag==='a'||tag==='link'||tag==='form'){let raw=tag==='form'?(n.getAttribute('action')||location.href):n.getAttribute('href');if(raw&&raw.length<=4096){try{const u=new URL(raw,document.baseURI);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password){if(u.search)u.search='?<redacted>';if(u.hash)u.hash='#<redacted>';items.push({url:u.href,kind:tag==='a'?'link':tag==='link'?'link-rel':'form',method:tag==='form'?(n.getAttribute('method')||'get').slice(0,20):null,rel:(n.getAttribute('rel')||'').slice(0,100),type:(n.getAttribute('type')||'').slice(0,100),download:n.hasAttribute('download')});}}catch{}}} }if(n.firstChild){n=n.firstChild;continue;}while(n&&n!==document.documentElement&&!n.nextSibling)n=n.parentNode;if(n===document.documentElement){n=null;break;}n=n?.nextSibling;}if(n)truncated=true;return {items,truncated};}
+function declarationsRuntime({maxNodes,maxItems},domView=domReader()){let n=document.documentElement,visited=0,items=[],truncated=false;while(n&&visited<maxNodes&&items.length<maxItems){visited++;if(domView(n).nodeType===1){const tag=domView(n).tagName?.toLowerCase();if(tag==='a'||tag==='link'||tag==='form'){let raw=tag==='form'?(domView(n).getAttribute('action')||location.href):domView(n).getAttribute('href');if(raw&&raw.length<=4096){try{const u=new URL(raw,document.baseURI);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password){if(u.search)u.search='?<redacted>';if(u.hash)u.hash='#<redacted>';items.push({url:u.href,kind:tag==='a'?'link':tag==='link'?'link-rel':'form',method:tag==='form'?(domView(n).getAttribute('method')||'get').slice(0,20):null,rel:(domView(n).getAttribute('rel')||'').slice(0,100),type:(domView(n).getAttribute('type')||'').slice(0,100),download:domView(n).hasAttribute('download')});}}catch{}}} }if(domView(n).firstChild){n=domView(n).firstChild;continue;}while(n&&n!==document.documentElement&&!domView(n).nextSibling)n=domView(n).parentNode;if(n===document.documentElement){n=null;break;}n=domView(n)?.nextSibling;}if(n)truncated=true;return {items,truncated};}
 export function installRoutes046Methods(clientClass){
  clientClass.prototype.diagnoseRoutes=async function(tabId,input={}){
   const o=validateRoutes046Input(input);
@@ -58,7 +59,7 @@ export function installRoutes046Methods(clientClass){
     `options=>{
      if(!['http:','https:'].includes(location.protocol)||location.href.length>8192)return {state:'unavailable'};
      const url=new URL(location.href);url.username='';url.password='';url.search='';url.hash='';
-     return {state:'observed',baseURL:url.href,discovery:(${discoveryRuntime.toString()})(options)};
+     return {state:'observed',baseURL:url.href,discovery:(${withDOMReader(discoveryRuntime,1)})(options)};
     }`);
    if(frame.state!=='observed')return {kind:'route-diagnosis',state:frame.state,frameTarget,
     coverage:{scope:'selected-child-document',truncated:true,requestsMade:0},
@@ -69,7 +70,7 @@ export function installRoutes046Methods(clientClass){
   }
   const before=await readTargetIdentity(this,tabId,'pre-read-identity');
   const discovery=await this.discoverRoutes(tabId,{maxItems,maxBytes,maxNodes,includePerformance,responseHandle});
-  const dom=await runTargetRead(this,tabId,`return target.evaluate(${declarationsRuntime.toString()},${scriptValue({maxNodes,maxItems})});`);
+  const dom=await runTargetRead(this,tabId,`return target.evaluate(${withDOMReader(declarationsRuntime,1)},${scriptValue({maxNodes,maxItems})});`);
   const after=await readTargetIdentity(this,tabId,'post-read-identity');
   if(before.url!==after.url||before.document!==after.document)throw Error('Diagnosis source document changed');
   const result=analyzeRoutes046({...analysis,baseURL:before.url,discovery,declarations:dom.items});

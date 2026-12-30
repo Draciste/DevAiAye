@@ -11,7 +11,13 @@ const positive=(n,d,max)=>{n??=d;if(!Number.isSafeInteger(n)||n<1||n>max)throw l
 function httpURL(value){let u;try{u=new URL(value);}catch{throw lhFail064('INVALID_ARGUMENT','An explicit HTTP(S) URL is required');}if(!['http:','https:'].includes(u.protocol)||u.username||u.password)throw lhFail064('INVALID_ARGUMENT','An explicit credential-free HTTP(S) URL is required');return u.href;}
 function endpoint(o){if(!Number.isSafeInteger(o.port)||o.port<1||o.port>65535)throw lhFail064('INVALID_ARGUMENT','Explicit loopback debugging port required');return `http://127.0.0.1:${o.port}`;}
 function postcondition(p){
-  if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).some(k=>!['selector','text','url','count','value'].includes(k))||!Object.keys(p).length)throw lhFail064('INVALID_ARGUMENT','Action requires an explicit supported postcondition');
+  if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).some(k=>!['selector','text','url','count','value','textMode','stabilityMs','requireChange'].includes(k))||!Object.keys(p).length)throw lhFail064('INVALID_ARGUMENT','Action requires an explicit supported postcondition');
+  if(p.url===undefined&&p.selector===undefined||
+     p.textMode!==undefined&&(p.text===undefined||!['rendered-equals','dom-contains'].includes(p.textMode))||
+     p.text!==undefined&&(typeof p.text!=='string'||!p.text.trim())||
+     p.requireChange!==undefined&&typeof p.requireChange!=='boolean'||
+     p.stabilityMs!==undefined&&(!Number.isSafeInteger(p.stabilityMs)||p.stabilityMs<0||p.stabilityMs>29999))
+    throw lhFail064('INVALID_ARGUMENT','Invalid Lighthouse postcondition mode, stability or target');
   if(p.url!==undefined)httpURL(p.url);
   if(p.selector!==undefined&&(typeof p.selector!=='string'||!p.selector||p.selector.length>2000))throw lhFail064('INVALID_ARGUMENT','Invalid postcondition selector');
   if(p.text!==undefined&&(typeof p.text!=='string'||p.text.length>10000)||p.value!==undefined&&(typeof p.value!=='string'||p.value.length>10000)||p.count!==undefined&&(!Number.isSafeInteger(p.count)||p.count<0||p.count>1000))throw lhFail064('INVALID_ARGUMENT','Invalid postcondition value');
@@ -36,12 +42,16 @@ export function validateLighthouseSteps064(steps){
     if(s.type!=='timespan'&&s.actions!==undefined||s.type!=='action'&&s.action!==undefined)throw lhFail064('INVALID_ARGUMENT','Invalid action placement');
     for(const a of actions){
       if(!a||!['click','fill','select','check','scroll','wait'].includes(a.kind)||Object.keys(a).some(k=>!['kind','selector','value','timeoutMs','postcondition'].includes(k)))throw lhFail064('INVALID_ARGUMENT','Unsupported flow action; arbitrary code is not accepted');
-      positive(a.timeoutMs,10000,30000);postcondition(a.postcondition);
+      const budget=positive(a.timeoutMs,10000,30000);postcondition(a.postcondition);
+      if(a.timeoutMs===null||a.postcondition.stabilityMs>=budget)throw lhFail064('INVALID_ARGUMENT','Provide time for repeated postcondition checks');
       if(a.kind!=='wait'&&(typeof a.selector!=='string'||!a.selector||a.selector.length>2000))throw lhFail064('INVALID_ARGUMENT','Action selector required');
       if(['fill','select'].includes(a.kind)&&(typeof a.value!=='string'||a.value.length>10000))throw lhFail064('INVALID_ARGUMENT','Action string value required');
       if(!['fill','select'].includes(a.kind)&&a.value!==undefined)throw lhFail064('INVALID_ARGUMENT','Value unsupported by selected action');
     }
-    if(s.postcondition!==undefined)postcondition(s.postcondition);
+    if(s.postcondition!==undefined){
+      postcondition(s.postcondition);
+      if(s.postcondition.stabilityMs>=10000)throw lhFail064('INVALID_ARGUMENT','Step stability must be below ten seconds');
+    }
   }
   if(!reports)throw lhFail064('INVALID_ARGUMENT','Flow must contain at least one audit/capture step');
   return steps;
@@ -161,8 +171,8 @@ export async function runLighthouseAudit064(o){
   return {...r,legacy:undefined,...r.legacy,kind:'lighthouse061',reportPath:o.output,limits:'Optional Chromium provider. See steps/coverage and JSON for all states, not only legacy issues. Provider requests and page effects may occur; no security/correctness certification.'};
 }
 const postSchema={type:'object',additionalProperties:false,minProperties:1,
- dependencies:{count:['selector'],text:['selector'],value:['selector']},
- not:{required:['count'],anyOf:[{required:['text']},{required:['value']}]},properties:{selector:{type:'string',minLength:1,maxLength:2000},text:{type:'string',maxLength:10000},url:{type:'string'},count:{type:'integer',minimum:0,maximum:1000},value:{type:'string',maxLength:10000}}};
+ anyOf:[{required:['selector']},{required:['url']}],dependencies:{count:['selector'],text:['selector'],value:['selector'],textMode:['text']},
+ not:{required:['count'],anyOf:[{required:['text']},{required:['value']}]},properties:{selector:{type:'string',minLength:1,maxLength:2000},text:{type:'string',minLength:1,maxLength:10000},textMode:{enum:['rendered-equals','dom-contains'],default:'rendered-equals'},stabilityMs:{type:'integer',minimum:0,maximum:29999},requireChange:{type:'boolean',description:'Require an unsatisfied baseline before dispatch.'},url:{type:'string'},count:{type:'integer',minimum:0,maximum:1000},value:{type:'string',maxLength:10000}}};
 const actionSchema={type:'object',additionalProperties:false,required:['kind','postcondition'],properties:{kind:{enum:['click','fill','select','check','scroll','wait']},selector:{type:'string',minLength:1,maxLength:2000},value:{type:'string',maxLength:10000},timeoutMs:{type:'integer',minimum:1,maximum:30000},postcondition:postSchema}};
 const properties={...lighthouseSelectionProperties064,url:{type:'string'},pageURL:{type:'string'},port:{type:'integer',minimum:1,maximum:65535},output:{type:'string',minLength:1},jsonOutput:{type:'string',minLength:1},artifactsOutput:{type:'string',minLength:1},file:{type:'string',minLength:1},acknowledgeCost:{const:true},acknowledgeBrowserScope:{const:true},acknowledgeStorageReset:{const:true},environmentDiagnostics:{type:'boolean'},maxGPUDevices:{type:'integer',minimum:1,maximum:1024},timeoutMs:{type:'integer',minimum:1,maximum:600000},maxBytes:{type:'integer',minimum:1,maximum:268435456},vmLabel:{type:'string',maxLength:120},steps:{type:'array',minItems:1,maxItems:30,items:{type:'object',additionalProperties:false,required:['type'],properties:{type:{enum:['navigation','snapshot','timespan','action']},url:{type:'string'},name:{type:'string',maxLength:120},durationMs:{type:'integer',minimum:1,maximum:30000},actions:{type:'array',maxItems:30,items:actionSchema},action:actionSchema,postcondition:postSchema}}}};
 const activeSchema={type:'object',additionalProperties:false,required:['output','port','acknowledgeCost'],properties:Object.fromEntries(Object.entries(properties).filter(([k])=>k!=='file'))};

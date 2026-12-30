@@ -1,3 +1,4 @@
+import {withDOMReader} from './dom-native057.mjs';
 import {checkReadOptions} from './read-contract.mjs';
 import {advancedRead086Schemas} from './reading-input-schemas.mjs';
 import {scriptValue} from './script-data.mjs';
@@ -116,7 +117,7 @@ function publicSource(tabId,scope){return {session:scope.session,connectionDocum
 async function frameOwnerInventory(client,tabId,mainId,options,exposedChildren){
  try{
   const scope=await begin(client,tabId,mainId),request={maxOwners:options.maxOwners,maxNodes:options.maxOwnerNodes,maxChars:12000,maxBytes:32768,maxMs:1000,includeGeometry:options.includeOwnerGeometry,expectedIdentity:scope.identity};
-  const collected=valueOf(await client.cdp(tabId,'Runtime.evaluate',{contextId:scope.executionContextId,expression:`(${frameOwnersRuntime.toString()})(${scriptValue(request)})`,returnByValue:true,timeout:1000}));
+  const collected=valueOf(await client.cdp(tabId,'Runtime.evaluate',{contextId:scope.executionContextId,expression:`(${withDOMReader(frameOwnersRuntime,1)})(${scriptValue(request)})`,returnByValue:true,timeout:1000}));
   if(collected.identity!==scope.identity.document||collected.identityAfter!==scope.identity.document||!collected.urlStable||!collected.expectedIdentityMatched)throw fail('SOURCE_CHANGED','Main document changed during frame-owner inventory');
   await end(client,tabId,scope);
   const ownerCounts=new Map(),childCounts=new Map();
@@ -145,7 +146,7 @@ async function collect(client,tabId,options,operation){
  try{
   // Locate once under the source budget, then keep the actual selected node as
   // a short-lived remote object. A failed frame/selector never reads main DOM.
-  const located=await evaluate(`(${subtreeRuntime.toString()})(${scriptValue({...remaining(),operation:'locate'})})`,false);
+  const located=await evaluate(`(${withDOMReader(subtreeRuntime,3)})(${scriptValue({...remaining(),operation:'locate'})})`,false);
   if(located.exceptionDetails||!located.result?.objectId)throw fail('SUBTREE_UNAVAILABLE','Bounded subtree lookup unavailable');
   const wrapper=located.result.objectId,lookup=valueOf(await call(wrapper,'function(){return {scopeSelection:this.scopeSelection,visited:this.visited,chars:this.chars,shadowPath:this.shadowPath,elapsedMs:this.elapsedMs,reason:this.reason,error:this.error};}'));
   visited+=lookup.visited||0;chars+=lookup.chars||0;sourceMs+=lookup.elapsedMs||0;
@@ -157,8 +158,8 @@ async function collect(client,tabId,options,operation){
   if(selected.exceptionDetails||!objectId)throw fail('SUBTREE_UNAVAILABLE','Selected subtree object unavailable');
   const read=async(id,shadow)=>{
    const budget=remaining();if(budget.maxRows<1||budget.maxNodes<1||budget.maxChars<1||budget.maxMs<1||budget.maxBytes<1024)return false;
-   const evidence=req.detail==='evidence'?',('+controlEvidenceRuntime.toString()+')':'';
-   const part=valueOf(await call(id,`function(request){return (${subtreeRuntime.toString()})(request,this${evidence});}`,[budget]));
+   const evidence=req.detail==='evidence'?',('+withDOMReader(controlEvidenceRuntime,1)+')':'';
+   const part=valueOf(await call(id,`function(request){return (${withDOMReader(subtreeRuntime,3)})(request,this${evidence});}`,[budget]));
    if(part.identity!==scope.identity.document||part.identityAfter!==scope.identity.document||!part.urlStable||!part.expectedIdentityMatched)throw fail('SOURCE_CHANGED','Resolved subtree document differs from the requested frame');
    visited+=part.coverage.visited;chars+=part.coverage.chars;sourceMs+=part.coverage.elapsedMs||0;returnedRows+=(part.rows||part.controls||[]).length;
    const {identity,identityAfter,urlStable,expectedIdentityMatched,...data}=part,item={shadow,state:part.error?'unavailable':part.coverage.truncated?'partial':'available',...data};sourceBytes+=Buffer.byteLength(JSON.stringify(item));results.push(item);return !part.coverage.truncated;
@@ -199,7 +200,7 @@ async function collectScopedControls(client,tabId,options,binding){
  const body=`return target.evaluate(request=>{
   const identity=()=>({document:String(performance.timeOrigin),url:location.href});
   const before=identity();
-  const part=(${subtreeRuntime.toString()})(request,null,${controlEvidenceRuntime.toString()});
+  const part=(${withDOMReader(subtreeRuntime,3)})(request,null,${withDOMReader(controlEvidenceRuntime,1)});
   return {before,after:identity(),part};
  },${scriptValue(request)});`;
  const code=await client.targetCode(tabId,body);

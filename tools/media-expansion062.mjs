@@ -1,7 +1,8 @@
+import {recordBundleError} from './bundle-receipt.mjs';
 import {parseImageManifest} from './source-adapters.mjs';
 import {createHash,randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
-import {readFile,writeFile,mkdir,lstat,open} from 'node:fs/promises';
+import {readFile,writeFile,mkdir,lstat,open,mkdtemp,rename,link,unlink,rmdir,opendir} from 'node:fs/promises';
 import path from 'node:path';
 import {equalJSONSnapshots086,jsonSnapshot086} from './json-equality086.mjs';
 import {sliceUTF16} from './utf16-slice.mjs';
@@ -149,9 +150,117 @@ export async function assembleAsset({plan,directory,output,acknowledgeCost}={}){
  if(b)await writeFile(output,b,{flag:'wx',mode:0o600});
  const missing=results.filter(x=>x.state!=='assembled'),declaredDates=results.filter(x=>x.state==='assembled').map(x=>x.imageryAcquiredAt),distinctDates=[...new Set(declaredDates.filter(x=>x!=null))],dateConsistency=distinctDates.length>1?'mixed':!declaredDates.length||declaredDates.some(x=>x==null)?'unknown':'uniform-caller-declaration';return {kind:'assembled-asset062',state:!b?'no-tiles-assembled':missing.length?'partial':'complete-selected-roi',...(b?{output,bytes:b.length,sha256:sha(b)}:{}),coverage,dimensions:{width:p.region.width,height:p.region.height},sourceRegion:p.region,level:p.level,scale:p.scale,scaleProvenance:p.scaleProvenance,tiles:results,missingTiles:missing.length,formatDeviations:results.filter(x=>x.state==='assembled'&&!x.formatMatch).length,dates:{imageryAcquiredAt:p.imageryAcquiredAt,consistency:dateConsistency,provenance:'caller-declared, not independently verified'},meaning:'Derived PNG. Format deviations identify actual decoder format versus planned extension; matching dimensions/hash do not prove pixel identity against publisher original. Missing pixels transparent; no interpolation, invented pixels, geographic transform or source completeness claim. Tile capture times differ and declared imagery date does not establish same-time imagery.'};}
 const artifactId=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(x);
+// Preserve portable v1 links. For reserved or case-colliding names switch
+// the whole export to ordinal v2 paths. Logical IDs stay case sensitive.
+const bundleLeaf=index=>'item-'+String(index+1).padStart(4,'0');
+function portableEntries(entries){
+ const names=new Set();
+ const change=entries.some(a=>{
+  if(a.state!=='included')return false;
+  const name=a.file.toLowerCase();
+  if(names.has(name)||/^(?:con|nul|aux|prn|com\d|lpt\d)$/iu.test(a.id))return true;
+  names.add(name);return false;
+ });
+ if(change)for(const [i,a] of entries.entries()){
+  if(a.state==='included')a.file='artifacts/'+bundleLeaf(i)+path.extname(a.file);
+ }
+ return change?2:1;
+}
+
+async function checkDestination(base,prepared){
+ const files=path.join(base,'artifacts');
+ const dir=await lstat(base),sub=await lstat(files);
+ if(!dir.isDirectory()||dir.isSymbolicLink()||!sub.isDirectory()||sub.isSymbolicLink())
+  bad('Destination path changed');
+ for(const a of prepared){
+  if(!a._bytes)continue;
+  const actual=await readRegular(path.join(base,a.file),33554432);
+  if(actual.length!==a.bytes||sha(actual)!==a.sha256)bad('Destination artifact differs from input');
+ }
+}
+
+async function publishBundle(directory,prepared,serialized){
+ // No rename over the requested directory (it may already be a user's
+ // empty folder). Reserve it exclusively only after all staged bytes match.
+ const base=path.resolve(directory),parent=path.dirname(base);
+ let stage,files,manifest,phase='stage',manifestOwned=false;
+ const owned=[];
+ let reserved=false, moved=false, committed=false, error;
+ const clean=async(file,operation)=>{try{await operation(file);}catch(e){if(e.code!=='ENOENT')throw e;}};
+ try{
+  stage=await mkdtemp(path.join(parent,'.devaiaye-export-'));
+  files=path.join(stage,'artifacts');manifest=path.join(stage,'manifest.json');
+  await mkdir(files,{mode:0o700});
+  for(const a of prepared){
+   if(!a._bytes)continue;
+   const file=path.join(stage,a.file);
+   await writeFile(file,a._bytes,{flag:'wx',mode:0o600});owned.push(file);
+   const actual=await readRegular(file,33554432);
+   if(actual.length!==a.bytes||sha(actual)!==a.sha256)bad('Staged artifact differs from input');
+  }
+  await writeFile(manifest,serialized,{flag:'wx',mode:0o600});manifestOwned=true;
+  if(!(await readRegular(manifest,BUNDLE_MANIFEST_LIMIT)).equals(serialized))bad('Staged manifest differs');
+  phase='reserve-directory';
+  await mkdir(base,{recursive:false,mode:0o700});reserved=true;
+  phase='move-artifacts';
+  await rename(files,path.join(base,'artifacts'));moved=true;
+  phase='check-destination';
+  await checkDestination(base,prepared);
+  phase='publish-manifest';
+  // The reader requires the manifest. Publish it last, without overwriting.
+  const final=path.join(base,'manifest.json');
+  try{await link(manifest,final);}
+  catch(e){
+   if(!['ENOTSUP','EOPNOTSUPP','ENOSYS','EPERM','EXDEV','EINVAL'].includes(e.code))throw e;
+   await writeFile(final,serialized,{flag:'wx',mode:0o600});
+  }
+  phase='verify-publication';
+  await checkDestination(base,prepared);
+  if(!(await readRegular(final,BUNDLE_MANIFEST_LIMIT)).equals(serialized))bad('Published manifest differs');
+  phase='verified';committed=true;
+ }catch(e){error=e;}
+ // Never recursively delete a destination or remove files found there.
+ // On a partial publish leave the reserved destination for inspection.
+ let residue=false;
+ if(stage)try{
+  if(!moved){for(const file of owned)await clean(file,unlink);await clean(files,rmdir);}
+  if(manifestOwned)await clean(manifest,unlink);
+  await rmdir(stage);
+ }catch{residue=true;}
+ const cleanup=residue?{stagingDirectory:stage,cleanup:'review'}:{cleanup:'done'};
+ if(!committed){
+  throw recordBundleError(error,{state:reserved?'incomplete':'not-published',phase,directory,artifactsMoved:moved,
+   manifestMayExist:['publish-manifest','verify-publication'].includes(phase),...cleanup,
+   next:reserved?'Inspect this directory and verify any manifest before retry. Use a fresh destination.':'Check the destination and choose an unused directory.'});
+ }
+ return {state:'published',phase,artifactsMoved:moved,stagedBytesVerified:true,finalBytesVerified:true,...cleanup};
+}
+
 export async function exportEvidenceBundle({directory,artifacts,relations=[],metadata={}}={},{verifyBytes}={}){abs(directory);if(!Array.isArray(artifacts)||!artifacts.length||artifacts.length>200||!Array.isArray(relations)||relations.length>1000)bad('Bounded artifacts and relationships required');const meta=boundedJSON(metadata),ids=new Set(),prepared=[];let total=0;for(const a of artifacts){keys(a,['id','path','kind','description','provenance','citation','dates','coverage','optional']);if(!artifactId(a.id)||ids.has(a.id)||typeof a.kind!=='string'||a.kind.length>64||!a.kind)bad('Invalid artifact identity');ids.add(a.id);if(a.path===undefined&&a.optional===true){prepared.push({...a,state:'missing'});continue}abs(a.path);let st;try{st=await lstat(a.path)}catch(e){if(e.code==='ENOENT'&&a.optional===true){const {path:ignored,...rest}=a;prepared.push({...rest,state:'missing'});continue}throw e}if(!st.isFile()||st.isSymbolicLink())bad('Artifact must be a regular non-symlink file');const b=await readRegular(a.path,32*1024*1024);verifyBytes?.(a.id,b);total+=b.length;if(total>128*1024*1024)bad('Bundle byte budget exceeded');const safeExt=path.extname(a.path).toLowerCase();const ext=/^\.[a-z0-9]{1,8}$/.test(safeExt)?safeExt:'.bin';prepared.push({id:a.id,kind:a.kind,description:a.description??null,provenance:a.provenance??null,citation:a.citation??null,dates:a.dates??null,...(a.coverage===undefined?{}:{coverage:boundedJSON(a.coverage)}),file:`artifacts/${a.id}${ext}`,state:'included',bytes:b.length,sha256:sha(b),_bytes:b});}
- const checked=boundedJSON(relations);for(const r of checked){keys(r,['from','to','kind']);if(!ids.has(r.from)||!ids.has(r.to)||typeof r.kind!=='string'||!r.kind||r.kind.length>128)bad('Invalid provenance relation');}const entries=prepared.map(({_bytes,path:ignored,...a})=>a);const manifest={kind:'evidence-bundle062',version:1,createdAt:new Date().toISOString(),metadata:meta,artifacts:entries,relations:checked,limits:'Selected artifacts only. MHTML is MHTML, not WACZ. Hash equality establishes bytes, not truth, authorship, replay or completeness. No hidden network access.'};const serialized=Buffer.from(JSON.stringify(manifest,null,2));if(serialized.length>BUNDLE_MANIFEST_LIMIT)bad('Bundle manifest exceeds shared 2 MiB limit');await mkdir(directory,{recursive:false,mode:0o700});await mkdir(path.join(directory,'artifacts'),{mode:0o700});for(const a of prepared)if(a._bytes)await writeFile(path.join(directory,...a.file.split('/')),a._bytes,{flag:'wx',mode:0o600});await writeFile(path.join(directory,'manifest.json'),serialized,{flag:'wx',mode:0o600});return {kind:'evidence-export062',directory,manifest:'manifest.json',included:entries.filter(x=>x.state==='included').length,missing:entries.filter(x=>x.state==='missing').length,bytes:total,networkRequests:0};}
-async function bundle(directory){abs(directory);const ds=await lstat(directory),as=await lstat(path.join(directory,'artifacts'));if(!ds.isDirectory()||ds.isSymbolicLink()||!as.isDirectory()||as.isSymbolicLink())bad('Bundle directories must be non-symlinks');const m=parseJson(await readRegular(path.join(directory,'manifest.json'),BUNDLE_MANIFEST_LIMIT));if(m.kind!=='evidence-bundle062'||m.version!==1||!Array.isArray(m.artifacts)||m.artifacts.length>200||!Array.isArray(m.relations)||m.relations.length>1000)bad('Invalid evidence manifest');const ids=new Set();for(const a of m.artifacts){if(!artifactId(a.id)||ids.has(a.id)||!['included','missing'].includes(a.state))bad('Invalid artifact entry');ids.add(a.id);if(a.state==='included'&&(typeof a.file!=='string'||!new RegExp(`^artifacts/${a.id}\\.[a-z0-9]{1,8}$`).test(a.file)||!safeInt(a.bytes,0,33554432)||!/^[a-f0-9]{64}$/.test(a.sha256)))bad('Invalid artifact path or digest');}return m}
+ const checked=boundedJSON(relations);for(const r of checked){keys(r,['from','to','kind']);if(!ids.has(r.from)||!ids.has(r.to)||typeof r.kind!=='string'||!r.kind||r.kind.length>128)bad('Invalid provenance relation');}const version=portableEntries(prepared);const entries=prepared.map(({_bytes,path:ignored,...a})=>a);const manifest={kind:'evidence-bundle062',version,createdAt:new Date().toISOString(),metadata:meta,artifacts:entries,relations:checked,limits:'Selected artifacts only. MHTML is MHTML, not WACZ. Hash equality establishes bytes, not truth, authorship, replay or completeness. No hidden network access.'};const serialized=Buffer.from(JSON.stringify(manifest,null,2));if(serialized.length>BUNDLE_MANIFEST_LIMIT)bad('Bundle manifest exceeds shared 2 MiB limit');
+ const publication=await publishBundle(directory,prepared,serialized);
+ return {kind:'evidence-export062',version,publication,directory,manifest:'manifest.json',included:entries.filter(x=>x.state==='included').length,missing:entries.filter(x=>x.state==='missing').length,bytes:total,networkRequests:0};}
+async function checkLegacyPaths(directory,m){
+ const names=new Set(),distinct=new Set();
+ for(const a of m.artifacts){
+  if(a.state!=='included')continue;
+  if(/^(?:con|nul|aux|prn|com\d|lpt\d)$/iu.test(a.id)&&process.platform==='win32')
+   bad('Legacy bundle uses a Windows device name. Re-export with portable paths.');
+  const leaf=a.file.slice('artifacts/'.length);
+  names.add(leaf);distinct.add(leaf.toLowerCase());
+ }
+ if(names.size===distinct.size)return;
+ let visited=0;
+ for await(const entry of await opendir(path.join(directory,'artifacts'))){
+  if(++visited>4096)break;
+  if(entry.isFile())names.delete(entry.name);
+  if(!names.size)return;
+ }
+ bad('Legacy case-colliding paths cannot be verified individually. Re-export with portable paths.');
+}
+async function bundle(directory){abs(directory);const ds=await lstat(directory),as=await lstat(path.join(directory,'artifacts'));if(!ds.isDirectory()||ds.isSymbolicLink()||!as.isDirectory()||as.isSymbolicLink())bad('Bundle directories must be non-symlinks');const m=parseJson(await readRegular(path.join(directory,'manifest.json'),BUNDLE_MANIFEST_LIMIT));if(m.kind!=='evidence-bundle062'||![1,2].includes(m.version)||!Array.isArray(m.artifacts)||m.artifacts.length>200||!Array.isArray(m.relations)||m.relations.length>1000)bad('Invalid evidence manifest');const ids=new Set();for(const [i,a]of m.artifacts.entries()){if(!artifactId(a.id)||ids.has(a.id)||!['included','missing'].includes(a.state))bad('Invalid artifact entry');ids.add(a.id);if(a.state==='included'&&(typeof a.file!=='string'||!new RegExp(`^artifacts/${m.version===2?bundleLeaf(i):a.id}\\.[a-z0-9]{1,8}$`).test(a.file)||!safeInt(a.bytes,0,33554432)||!/^[a-f0-9]{64}$/.test(a.sha256)))bad('Invalid artifact path or digest');}
+ if(m.version===1)await checkLegacyPaths(directory,m);
+ return m}
 async function inspectHtmlReferences(m,items,htmlBytes){
  const references=[],limit=256,matched=new Set(items.filter(x=>x.state==='matched').map(x=>x.id)),paths=new Map(m.artifacts.filter(x=>x.state==='included').map(x=>[x.file,x.id]));let files=0,skipped=0,nodes=0,truncated=false,hasBase=false;const parse=createRequire(new URL('../runtime/package.json',import.meta.url))('parse5').parse;
  for(const a of m.artifacts){if(a.state!=='included'||!(/\.html?$/i.test(a.file)))continue;if(!matched.has(a.id)||files>=8||a.bytes>2097152||!htmlBytes.has(a.id)){skipped++;continue}let raw;try{raw=new TextDecoder('utf-8',{fatal:true}).decode(htmlBytes.get(a.id))}catch{skipped++;continue}files++;const root=parse(raw),stack=[root],pending=[];let base=false;while(stack.length){if(++nodes>50000){truncated=true;break}const n=stack.pop();if(n.tagName==='base'&&n.attrs?.some(x=>x.name==='href'))base=true;const attrName=({img:'src',video:'src',audio:'src',source:'src',script:'src',iframe:'src',link:'href'})[n.tagName];if(attrName){const v=n.attrs?.find(x=>x.name===attrName)?.value;if(typeof v==='string'&&v.trim()){if(pending.length+references.length>=limit){truncated=true;break}pending.push({tag:n.tagName,value:v.trim().slice(0,2048),truncatedReference:v.trim().length>2048,attribute:attrName})}}for(const child of n.childNodes??[])stack.push(child);if(n.content)stack.push(n.content)}hasBase||=base;

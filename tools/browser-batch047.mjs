@@ -1,3 +1,4 @@
+import {dataProperty066} from './data-boundary066.mjs';
 import {browserReadResultShape} from './workflow-result-contract.mjs';
 import {validateBatchEnvelope,validateExtractOptions} from './browser-extraction.mjs';
 import {verifyGuardSpec,observeGuard,requireValidation,sameGuard,guardHash,validationReceipt} from './workflow-guard.mjs';
@@ -34,8 +35,12 @@ const guardedActionMethods=new Set(['actOn','routineAction','fillForm']);
 const waitReasons=new Set(['marker-limit','marker-time-budget','visible-text-incomplete','observation-after-deadline']);
 const readinessStates=new Set(['usable','usable-provisional','pending','failed-observed','needs-interaction','observation-unavailable','budget-exhausted']);
 const readinessGoalSpecified=args=>!!(args.goal||args.markers?.ready||args.expectedURL);
-function formStepReceipt({status,stopCode,results}){
- return {kind:'form-step-receipt',status:status??null,stopCode:stopCode??null,fields:(results??[]).map(field=>{
+function formStepReceipt({status,stopCode,results,finalRead}){
+ const state=dataProperty066(finalRead,'state'),reason=dataProperty066(finalRead,'reason');
+ const finalCheck=['match','mismatch','unavailable','not-reached','not-requested'].includes(state)?
+  {state,...(['deadline','observation-failed','source-or-target-unresolved'].includes(reason)?{reason}:{})}:null;
+ return {kind:'form-step-receipt',status:status??null,stopCode:stopCode??null,
+  automaticReplay:false,...(finalCheck?{finalRead:finalCheck}:{}),fields:(results??[]).map(field=>{
   const {stage,index,operationId,state,commandState,sourceRelation,valueMatch,valueObservation,lateValueMatch,errorCode,failurePhase}=field;
   const failureReason=formFailureReason058(field.failureReason),cleanup=formCleanupReceipt058(field.cleanup);
   const preDispatch=failurePhase==='pre-dispatch';
@@ -170,7 +175,17 @@ function compact(state){
    if(s[key])row[key]=s[key];
   }
   if(s.result?.kind==='form-step-receipt'){
-   row.fieldSummary=s.result.fields.reduce((counts,f)=>{counts[f.state]=(counts[f.state]??0)+1;return counts;},Object.create(null));
+   // The delta comparator accepts plain JSON objects. Keep the counter
+   // safe for arbitrary persisted keys, then project known states only.
+   const counts=Object.create(null);
+   for(const field of Array.isArray(s.result.fields)?s.result.fields:[]){
+    const key=field?.state;
+    if(['completed','uncertain','not-attempted'].includes(key))counts[key]=(counts[key]??0)+1;
+   }
+   row.fieldSummary={...counts};
+   const last=s.result.finalRead;
+   if(['match','mismatch','unavailable','not-reached','not-requested'].includes(last?.state))
+    row.finalRead={state:last.state,...(['deadline','observation-failed','source-or-target-unresolved'].includes(last.reason)?{reason:last.reason}:{})};
   }
   const gaps=Array.isArray(s.result?.incompleteness)?s.result.incompleteness:[];
   if(!row.readRecovery&&s.kind==='read'&&s.status==='partial'&&gaps.some(gap=>gap?.reason==='scope-excluded')){

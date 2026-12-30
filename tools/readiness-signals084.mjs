@@ -29,6 +29,7 @@ export function validateReadinessOptions084(input={}){
 // Serialize this function with the selected element and verification label readers.
 export function sampleReadiness084(p,visibleTextPredicate,verificationControl=verificationControl081,prefix=prefixUTF16,verification=verificationSignals107(),inspectSurface){
  const identity=()=>({url:location.href,document:String(performance.timeOrigin)}),before=identity(),start=performance.now();
+ const {domView}=verification;
  const markerKeys=['ready','empty','error','login','challenge','loading'];
  const markers=Object.fromEntries(markerKeys.map(k=>[k,p.markers[k]?{matched:false,incomplete:false,count:0}:null]));
  const goal=p.goal?{matched:false,incomplete:false,count:0,visibilityBasis:'layout-and-opacity',...(p.goal.text?{textMode:p.goal.textMode??'rendered'}:{})}:null,refresh=[],hints=[];
@@ -45,70 +46,60 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
  }catch{}
  const title=typeof document.title==='string'&&document.title.length<=256?document.title.trim():'';
  const titlePrefix=title.split(/\s+[|–—]\s+/u,1)[0];
- const titleLanguage=verification.phrase('title',title)??verification.phrase('status',titlePrefix);
+ const titleLanguage=verification.titleCue(title);
  const anubisTitle=/^(?:oh noes|jejda|oh nein|oh non|oups) ?[.!]?$/iu.test(titlePrefix);
  const providerPath=verification.route(before.url);
  // Leave room for an interstitial observation even if ordinary hints fill up.
  const recordHint=hint=>{if(!hints.some(item=>item.kind===hint.kind&&item.basis?.provider===hint.basis?.provider&&
   item.basis?.surface===hint.basis?.surface&&item.basis?.language===hint.basis?.language))hints.push(hint);};
  const walker=document.documentElement?document.createTreeWalker(document.documentElement,NodeFilter.SHOW_ELEMENT):null;
- let node=document.documentElement,marketSelection=false,clientWarning=false,clientWarningBrand=false,loginHeading=false;
+ let node=document.documentElement,marketSelection=false,loginHeading=false;
  let anubisCredit=false,anubisDenied=false;
  const blockTitle=s=>/^(?:robot or human|are you (?:a )?human|verify (?:that )?you are human|access denied|přístup zamítnut)[.?! ]*$/iu.test(s.trim());
  const maintenanceTitle=s=>/^(?:maintenance(?: in progress)?|(?:site |system )?(?:under |scheduled )?maintenance|probíhá údržba|メンテナンス.*|.*メンテナンス中.*)$/iu.test(s.trim());
  const shortTitle=document.title.length<=256?document.title:'';
  let deniedHeading=false,maintenanceHeading=false;
  const passwordForms=new Set(),identityForms=new Set();
- function interstitialLabel(element){
-  const text=[];
-  const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);
-  let length=0,count=0;
-  for(let child=walker.nextNode();child;child=walker.nextNode()){
-   if(++count>16||performance.now()-start>=p.budgetMs||(length+=child.length)>200)return '';
-   if(verification.visible(child.parentElement))text.push(child.nodeValue);
-  }
-  return text.join(' ').replace(/\s+/gu,' ').replace(/\s+([.!])/gu,'$1').trim();
- }
+ const cues=verification.notice(title,start+p.budgetMs),interstitialLabel=cues.label;
  while(node){
   if(visited>=p.maxNodes){reason='maxNodes';break;}if(performance.now()-start>=p.budgetMs){reason='budgetMs';break;}
   visited++;
   try{
-   if(goal&&node.matches(p.goal.selector)){
+   if(goal&&domView(node).matches(p.goal.selector)){
     goal.count++;if(goal.count===1){const result=visibleTextPredicate(node,{...p.goal,textMode:p.goal.textMode??'rendered',source:before});goal.matched=result.matched;goal.firstMatchObserved=result.matched===true&&result.incomplete!==true;goal.incomplete=result.incomplete===true;}else {goal.matched=null;goal.incomplete=true;}
    }
-   for(const k of markerKeys)if(markers[k]&&node.matches(p.markers[k])){const m=markers[k];m.count++;if(m.count<=20){const v=visibleTextPredicate(node);if(v.visible)m.matched=true;if(v.incomplete)m.incomplete=true;}else m.incomplete=true;}
+   for(const k of markerKeys)if(markers[k]&&domView(node).matches(p.markers[k])){const m=markers[k];m.count++;if(m.count<=20){const v=visibleTextPredicate(node);if(v.visible)m.matched=true;if(v.incomplete)m.incomplete=true;}else m.incomplete=true;}
   }catch{invalidSelector=true;reason='selector-or-sample-error';break;}
-  const tag=String(node.tagName||'').toLowerCase();
-  if(anubisTitle&&(!anubisCredit||!anubisDenied)&&['h1','h2','p','div'].includes(tag)&&node.closest('main,footer')&&
-     !node.closest('blockquote,q,pre,code,article')&&verification.visible(node)){
+  const tag=String(domView(node).tagName||'').toLowerCase();
+  if(anubisTitle&&(!anubisCredit||!anubisDenied)&&['h1','h2','p','div'].includes(tag)&&domView(node).closest('main,footer')&&
+     !domView(node).closest('blockquote,q,pre,code,article')&&verification.visible(node)){
    const label=interstitialLabel(node);
    if(/^(?:(?:protected by anubis from techaro|chráněno pomocí anubis od techaro|geschützt durch anubis von techaro|protégé par anubis de techaro)(?:[.!](?: (?:made with|vytvořeno s|erstellt mit|fait avec) .{1,100})?)?|\[\s*techaro anubis\s*\])$/iu.test(label))anubisCredit=true;
-   if(node.closest('main')&&/^(?:(?:access denied|přístup zamítnut|zugriff verweigert|accès refusé)(?:: (?:error code|kód chyby|fehlercode|code d['’]erreur)(?: [\w-]+)?)?)[.!]?$/iu.test(label))anubisDenied=true;
+   if(domView(node).closest('main')&&/^(?:(?:access denied|přístup zamítnut|zugriff verweigert|accès refusé)(?:: (?:error code|kód chyby|fehlercode|code d['’]erreur)(?: [\w-]+)?)?)[.!]?$/iu.test(label))anubisDenied=true;
   }
-  if((!marketSelection||!clientWarning||!clientWarningBrand||!loginHeading)&&node.matches('h1,h2,[role="heading"],[role="alert"]')&&verification.visible(node)){
+  cues.add(node);
+  if((!marketSelection||!loginHeading||!deniedHeading||!maintenanceHeading)&&domView(node).matches('h1,h2,[role="heading"],[role="alert"]')&&verification.visible(node)){
    const label=interstitialLabel(node);
    deniedHeading||=blockTitle(label);
    maintenanceHeading||=maintenanceTitle(label);
    if(/^(?:choose|select)(?: your| a)? (?:country|region)(?: or region)?[.!:]?$/iu.test(label)||
       /^vyberte (?:svou |svoji )?(?:zemi|oblast)(?: nebo oblast)?[.!:]?$/iu.test(label))marketSelection=true;
-   if(!node.closest?.('article,blockquote,pre,code,q')&&/^(?:(?:suspicious|unsafe|dangerous) (?:page|website) (?:has been )?blocked(?: for your protection)?|podezřelá stránka zablokována pro vaši ochranu)[.!:]?$/iu.test(label))clientWarning=true;
-   if(!node.closest?.('article,blockquote,pre,code,q')&&/\bbitdefender(?:u)?\b/iu.test(label))clientWarningBrand=true;
    if(/^(?:sign[ -]?in|log[ -]?in|přihlášení|prihlásenie|zaloguj się|logowanie|anmelden|anmeldung|connexion|accedi)[.!:]?$/iu.test(label))loginHeading=true;
   }
   if(tag==='input'&&node.form&&verification.visible(node)){
-   const autocomplete=node.getAttribute('autocomplete')??'';
+   const autocomplete=domView(node).getAttribute('autocomplete')??'';
    if(node.type==='password'&&!/\bnew-password\b/iu.test(autocomplete))passwordForms.add(node.form);
    if(node.type==='email'||/\busername\b/iu.test(autocomplete)||node.type==='text'&&/^(?:login|user(?:name)?|email)$/iu.test(node.name))identityForms.add(node.form);
   }
-  if(tag==='meta'&&(node.getAttribute('http-equiv')||'').trim().toLowerCase()==='refresh'){if(refresh.length<16){const raw=node.getAttribute('content')||'',part=prefix(raw,512),valid=part.isWellFormed();refresh.push({content:valid?part:'',truncated:!valid||part.length<raw.length});}else refreshOmitted++;}
-  if(hints.length<12&&(tag==='body'||tag==='main')&&(node.getAttribute('aria-busy')||'').trim().toLowerCase()==='true'){const v=visibleTextPredicate(node);if(v.visible)hints.push({kind:'busy-declaration',strength:'declared',source:'visible-main-or-body-aria-busy',interaction:'unresolved'});}
+  if(tag==='meta'&&(domView(node).getAttribute('http-equiv')||'').trim().toLowerCase()==='refresh'){if(refresh.length<16){const raw=domView(node).getAttribute('content')||'',part=prefix(raw,512),valid=part.isWellFormed();refresh.push({content:valid?part:'',truncated:!valid||part.length<raw.length});}else refreshOmitted++;}
+  if(hints.length<12&&(tag==='body'||tag==='main')&&(domView(node).getAttribute('aria-busy')||'').trim().toLowerCase()==='true'){const v=visibleTextPredicate(node);if(v.visible)hints.push({kind:'busy-declaration',strength:'declared',source:'visible-main-or-body-aria-busy',interaction:'unresolved'});}
   if(typeof checkingLanguage!=='string'){
    const candidate=verification.statusElement(node,start+p.budgetMs,{corroboratedParagraph:Boolean(titleLanguage||providerPath)});
    if(candidate&&(!checkingLanguage||typeof candidate==='string'))checkingLanguage=candidate;
   }
   // Candidate labels come only from rendered controls.
   if(hints.length<11){
-   const label=verificationControl(node,{deadline:start+p.budgetMs},prefix,verification.phrase);
+   const label=verificationControl(node,{deadline:start+p.budgetMs},prefix,verification.phrase,domView);
    if(label?.truncated)verificationLabelsTruncated++;
    if(label?.matched&&visibleTextPredicate(node).visible&&verification.visible(node)){
     recordHint({kind:'verification-control-candidate',strength:'heuristic',source:'visible-control-label',basis:{labelSource:label.source,labelTruncated:false,...(label.language?{language:label.language}:{})},interaction:'unresolved'});
@@ -124,6 +115,8 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
   }
   node=walker.nextNode();
  }
+ const cue=cues.result(),slide=cue?.kind==='checking-interstitial-candidate';
+ if(slide)recordHint({...cue,strength:'heuristic',basis:{language:'en'},interaction:'unresolved'});
  const providerFrame=hints.some(h=>h.kind==='verification-frame-candidate');
  const errorResponse=navigationTiming.status>=400;
  const headingInstruction=checkingLanguage?.kind==='heading-instruction'?checkingLanguage:null;
@@ -131,14 +124,13 @@ export function sampleReadiness084(p,visibleTextPredicate,verificationControl=ve
  if(anubisCredit&&anubisDenied)hints.push({kind:'checking-interstitial-candidate',strength:'heuristic',source:'visible-provider-denial-and-title',basis:{provider:'anubis',visibleStatus:true,presentation:'access-denial'},interaction:'unresolved'});
  if(checkingLanguage&&(titleLanguage||providerPath||providerFrame||errorResponse))hints.push({kind:'checking-interstitial-candidate',strength:'heuristic',source:titleLanguage?'visible-status-and-title':providerPath?'visible-status-and-provider-path':providerFrame?'visible-status-and-provider-frame':'visible-status-and-http-error',basis:{checkingTitle:!!titleLanguage,providerPath,providerFrame,errorResponse,visibleStatus:true,language:checkingLanguage},interaction:'unresolved'});
  else if((checkingLanguage||headingInstruction)&&hints.length<12)hints.push({kind:'verification-status-text',strength:'heuristic',source:'visible-status-only',basis:{language:checkingLanguage??headingInstruction.language},interaction:'unresolved'});
- if(document.title.length<=256&&/\bbitdefender(?:u)?\b/iu.test(document.title))clientWarningBrand=true;
  const path=new URL(before.url).pathname;
  const blocked=/\/(?:blocked|access-denied|challenge)\/?$/iu.test(path)&&(deniedHeading||blockTitle(shortTitle));
  const maintenance=(!deniedHeading&&maintenanceHeading&&maintenanceTitle(shortTitle))||
   /\/(?:reject_sorry\.html?|maintenance(?:\.html?)?)\/?$/iu.test(path)&&(maintenanceHeading||maintenanceTitle(shortTitle)||errorResponse);
  const interstitial=blocked?{kind:'access-check-candidate',source:'restricted-route-and-label'}:
   maintenance?{kind:'maintenance-candidate',source:'maintenance-surface-signals'}:
-  clientWarning&&clientWarningBrand?{kind:'client-warning-candidate',source:'visible-warning-heading-and-brand',provider:'bitdefender'}:
+  cue&&!slide?cue:
   marketSelection?{kind:'market-selection-candidate',source:'visible-country-or-region-heading'}:null;
  const visibleSignIn=loginHeading&&[...passwordForms].some(form=>identityForms.has(form));
  const base=typeof document.baseURI==='string'?document.baseURI:before.url;
@@ -200,7 +192,8 @@ export function assessReadiness084(sample,{response=null,now=Date.now()}={}){
   {state:'candidate',kind:'sign-in',basis:'visible-sign-in-heading-and-form',meaning:'A sign-in surface was observed. It may coexist with the requested content.'}:null);
  const observed=sample.interstitial;
  const interstitial=!changed&&(observed?.kind==='client-warning-candidate'&&observed.source==='visible-warning-heading-and-brand'&&observed.provider==='bitdefender'||
-  observed?.kind==='access-check-candidate'&&observed.source==='restricted-route-and-label'||
+  observed?.kind==='access-check-candidate'&&['restricted-route-and-label','denial-title-and-heading'].includes(observed.source)||
+  observed?.kind==='verification-title-candidate'&&observed.source==='document-title-only'||
   observed?.kind==='maintenance-candidate'&&observed.source==='maintenance-surface-signals'||
   observed?.kind==='market-selection-candidate'&&observed.source==='visible-country-or-region-heading')?
   {kind:observed.kind,source:observed.source,...(observed.kind==='client-warning-candidate'?{provider:'bitdefender'}:{}),strength:'heuristic'}:null;

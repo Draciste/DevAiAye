@@ -77,6 +77,7 @@ async function printInfo(value,exitCode=0,raw=false){
 }
 try{
  stdoutBudget=num('max-output-bytes')??16777216;if(!Number.isSafeInteger(stdoutBudget)||stdoutBudget<1||stdoutBudget>134217728)throw dataError066('invalid-output-budget');
+ if(flags.help&&(args[0]==='version'||flags.version&&args.length===0))await printInfo(describeCliCommand082('version'));
  if(flags.help&&args[0]==='dev'&&!flags.full&&!flags.method)await printInfo(describeCatalogue({surface:'dev'}));
  if(flags.help&&args[0]==='dev')await printInfo(flags.method?describeDeveloperMethod(flags.method):{methods:developerMethodNames,request:{method:'diagnoseAction',options:{selector:'#target'}},handleRequest:{method:'readBrowserJob',handle:'saved handle object',options:{}},guide:'docs/COMMUNITY030_WORKFLOWS.md; docs/PARITY045_WORKFLOWS.md'});
  if(flags.help&&args[0]==='work')await printInfo({usage:'--session OWN work TABID --request-file JSON [--output PATH]',request:{kind:'read',options:{selector:'article',exclude:['.private']}},kinds:['read','article','reader','records','preflight','wait','act','controls','frames','subtree','images','manifest','recon','routes','doctor','health','network','capabilities','tabs'],details:'docs/FIELD_ENGINE.md; precise data, scope and effect outcomes remain explicit'});
@@ -98,7 +99,7 @@ try{
  const developerRequest=command==='dev'?await request():undefined;
  if(command==='observe'&&flags['retain-original']&&!flags.artifact)throw Object.assign(Error('CLI retention needs --artifact PATH. In-memory observations belong to a persistent library or MCP process.'),{code:'CLI_OBSERVATION_ARTIFACT_REQUIRED',dispatch:'not-attempted',effectUnknown:false});
  if(command==='dev'){
-  try{validateDeveloperRequest(developerRequest);}catch(e){e.dispatch='not-attempted';e.effectUnknown=false;throw e;}
+  try{validateDeveloperRequest(developerRequest,Number(a));}catch(e){e.dispatch='not-attempted';e.effectUnknown=false;throw e;}
  }
  let activeRecipe;
  if(command==='recipe'&&a==='run'){

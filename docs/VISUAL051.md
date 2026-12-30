@@ -107,6 +107,11 @@ bounded overflow candidates, media-query matches and small-target geometry hints
 `required:false` permits an absent element; it does not declare a hidden element
 correct. Interpret intended mobile navigation explicitly.
 
+A completed run can include failed landmarks. Check `assessment.landmarks`
+and `summary.landmarkIssues` for the specific selectors and profiles.
+`assessment.measuredAll` describes measurement coverage. Check viewport
+restoration separately.
+
 These observations concern the main light DOM. They are not complete accessibility
 certification, occlusion checking, content correctness or layout inspection inside
 every frame/shadow root. Intentional horizontal scrollers/offscreen panels can be

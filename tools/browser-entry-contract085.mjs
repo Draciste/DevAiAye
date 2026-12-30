@@ -67,6 +67,8 @@ export function browserMcpInvocation085(action,{method,kind,inputSchema,schemaAr
  if(action==='open')Object.assign(exampleArguments,{url:'https://example.test/',navigationTimeoutMs:30000});
  if(['claim','closeOwned','release'].includes(action)||action==='dev'&&kind!=='global')exampleArguments.tabId=1;
  const optionsExample=method==='readProductOffer'?{selector:'article',fields:[{kind:'current-price',selector:'.price'}]}:
+  method==='inspectResearchSurface'?{selector:'main',regions:{records:'.entry',loading:'.loading',empty:'.empty'},subject:'h1'}:
+  method==='observeCollection'?{selector:'#results',rows:'a',kind:'links',context:true,limit:10}:
   method==='map053State'?{fields:{layer:{selector:'#selected-layer',read:'text'}}}:
   !method||method==='readPage'?{selector:'main',collectControls:false,urlMode:'path'}:null;
  if(action==='dev')exampleArguments.request={method:method??'readPage',options:optionsExample??{}};

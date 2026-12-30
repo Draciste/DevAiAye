@@ -1,3 +1,4 @@
+import {domReader,withDOMReader} from './dom-native057.mjs';
 import {targetClock} from './target-clock.mjs';
 import {scriptValue} from './script-data.mjs';
 import {fieldRuntimeSource,visibleTextSource} from './field-runtime.mjs';
@@ -20,14 +21,14 @@ function options(input){
 }
 // Serialized with both runtime helpers. A single synchronous page task checks the
 // retained element, then reads it, preventing a new locator match from being read.
-function sample(root,{o,read,visible}){
- if(!root.isConnected||root.ownerDocument!==document)return {state:'source-changed'};
+function sample(root,{o,read,visible},domView=domReader()){
+ if(!domView(root).isConnected||domView(root).ownerDocument!==document)return {state:'source-changed'};
  const v=visible(root,o.text);if(v.incomplete)return {state:'incomplete',reason:'visible-text-budget'};
  if(!(o.text===undefined?v.visible:v.matched))return {state:'not-ready'};
- if(o.attribute&&root.getAttribute(o.attribute.name)!==o.attribute.value)return {state:'not-ready'};
- if(o.text!==undefined){let node=root,visited=0,offset=0;while(node){if(++visited>10000)return {state:'incomplete',reason:'text-node-budget'};if(node.nodeType===3){const s=node.substringData(0,o.text.length-offset+1);if(offset+s.length>o.text.length||o.text.slice(offset,offset+s.length)!==s)return {state:'not-ready'};offset+=s.length;}if(node.firstChild){node=node.firstChild;continue;}while(node&&node!==root&&!node.nextSibling)node=node.parentNode;if(node===root)break;node=node?.nextSibling;}if(offset!==o.text.length)return {state:'not-ready'};}
+ if(o.attribute&&domView(root).getAttribute(o.attribute.name)!==o.attribute.value)return {state:'not-ready'};
+ if(o.text!==undefined){let node=root,visited=0,offset=0;while(node){if(++visited>10000)return {state:'incomplete',reason:'text-node-budget'};if(domView(node).nodeType===3){const s=node.substringData(0,o.text.length-offset+1);if(offset+s.length>o.text.length||o.text.slice(offset,offset+s.length)!==s)return {state:'not-ready'};offset+=s.length;}if(domView(node).firstChild){node=domView(node).firstChild;continue;}while(node&&node!==root&&!domView(node).nextSibling)node=domView(node).parentNode;if(node===root)break;node=domView(node)?.nextSibling;}if(offset!==o.text.length)return {state:'not-ready'};}
  const result=read(o,root);if(result.error)return {state:result.error==='source_changed'||result.error==='document_changed'?'source-changed':'incomplete',reason:result.error};
- if(!root.isConnected||root.ownerDocument!==document)return {state:'source-changed'};
+ if(!domView(root).isConnected||domView(root).ownerDocument!==document)return {state:'source-changed'};
  return {state:result.coverage.truncated||result.coverage.endReason==='scope-excluded'?'partial':'matched',read:result};
 }
 export const browserSource068Methods={async waitAndRead068(tabId,input={}){
@@ -57,7 +58,7 @@ export const browserSource068Methods={async waitAndRead068(tabId,input={}){
    if(now()>=deadline)return finish('timeout',{last,reason:'deadline-before-handle-acquisition'});
    h=await loc.elementHandle({timeout:Math.max(1,Math.min(1000,deadline-now()))});
    if(!h)return finish('source-changed');
-   const x=await h.evaluate((root,o)=>(${sample.toString()})(root,{o,read:${fieldRuntimeSource},visible:(${visibleTextSource})}),o);
+   const x=await h.evaluate((root,o)=>(${withDOMReader(sample,2)})(root,{o,read:${fieldRuntimeSource},visible:(${visibleTextSource})}),o);
    const sampleReceivedElapsedMs=elapsed();
    if(changed(await identity()))return finish('source-changed');
    if(x.state==='source-changed'||x.state==='incomplete')return finish(x.state,{reason:x.reason});

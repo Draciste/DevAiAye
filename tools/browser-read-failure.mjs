@@ -17,6 +17,24 @@ async function originalOpenEvidence(client,tabId,lease){
  }catch{/* The original response remains useful if persistence is unavailable. */}
 }
 
+// A passive follow-up has no action to retry. Keep its failure distinct from
+// the usable first sample and from any earlier navigation or submission.
+export function passiveReadGap(error){
+ const get=dataProperty066,raw=get(error,'code'),info=get(error,'readDiagnostic');
+ const code=['CLAIM_CHANGED','READ_OPERATION_FAILED','PROVIDER_CAPABILITY_UNAVAILABLE','COLLECTION_OBSERVATION_FAILED'].includes(raw)?raw:'READ_UNAVAILABLE';
+ const summary=commandSummary(get(error,'commandObservation'));
+ const category=get(info,'category');
+ const lost=code==='CLAIM_CHANGED'||category==='claim-unavailable'||summary?.providerSignal==='claim-unavailable';
+ const replaced=category==='execution-context-lost'||summary?.providerSignal==='document-replaced';
+ return {error:code,lastConfirmed:summary?.lastConfirmed??'first-sample',automaticReplay:false,
+  pauseDependentCalls:lost||summary?.pauseDependentCalls===true,
+  ...(lost?{reuseClaim:false}:{}),...(replaced?{reuseDocument:false}:{}),
+  ...(summary?{commandSummary:summary,providerSignal:summary.providerSignal}:{}),
+  ...(['invalid-selector','claim-unavailable','execution-context-lost','source-changed'].includes(category)?{category}:{}),
+  next:lost?'Stop using this claim. Reconcile the original tab and the preceding operation. Do not resubmit.':
+   summary?.next??'Reconcile this tab before another read. Never resubmit the preceding action to fill a gap.'};
+}
+
 // Wrap only acquisition. Output storage/observer actions have their own effects.
 export async function runTargetRead(client,tabId,body,options,targetOptions){
  const lease=client.leases?.get(tabId);
@@ -39,10 +57,11 @@ export async function targetReadError(client,tabId,stage,cause,lease){
   if(code==='PROVIDER_CAPABILITY_UNAVAILABLE')return cause;
   const message=dataProperty066(cause,'message');
   const invalidSelector=stage==='read-command'&&playwrightSelectorSyntaxError(message);
-  const claimUnavailable=code==='CLAIM_CHANGED'||typeof message==='string'&&
-   /(?:^|\n)(?:Error: )?Stale or released tab lease(?:\r?\n|$)/.test(message);
   const observation=dataProperty066(cause,'commandObservation');
-  const contextLost=code==='TRANSPORT_RESULT_UNAVAILABLE'&&
+  const summary=commandSummary(observation);
+  const claimUnavailable=summary?.providerSignal==='claim-unavailable'||code==='CLAIM_CHANGED'||typeof message==='string'&&
+   /^(?:Error: )?Stale or released tab lease(?:\r?\n|$)/.test(message);
+  const contextLost=summary?.providerSignal==='document-replaced'||code==='TRANSPORT_RESULT_UNAVAILABLE'&&
    dataProperty066(observation,'commandErrorObserved')===true&&
    dataProperty066(observation,'resultEnvelopeReceived')===true&&typeof message==='string'&&
    /^page\.evaluate: (?:Execution context was destroyed\b|Cannot find context with specified id\b)/i.test(message.slice(0,128));
@@ -61,7 +80,7 @@ export async function targetReadError(client,tabId,stage,cause,lease){
   const safeObservation=projectCommandObservation072(observation);
   if(safeObservation){
    err.commandObservation=safeObservation;
-   err.commandSummary=commandSummary(safeObservation);
+   err.commandSummary=summary;
   }
   const targetDiagnostic=dataProperty066(cause,'targetDiagnostic');
   if(targetDiagnostic)err.targetDiagnostic=targetDiagnostic;

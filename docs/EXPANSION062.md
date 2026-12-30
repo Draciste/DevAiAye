@@ -61,6 +61,17 @@ links the current scoped verification.
   relative citations and declared relationships; verifyEvidenceBundle separates
   manifest byte integrity, relationship gaps and bounded HTML reference hints.
   queryEvidenceBundle searches verified local text. No network replay is implied.
+  When IDs differ only by case or collide with a reserved device name,
+  the v2 manifest keeps the IDs and assigns distinct portable paths.
+  Use the manifest paths. The reader also accepts v1. Export to a new
+  directory. The exporter checks files in staging and at the destination,
+  publishes the manifest last and checks the final bytes again. A receipt
+  with `phase: "verified"` applies to that readback. Later changes are
+  possible. On publication errors inspect `publication.directory`, `phase`,
+  `artifactsMoved`, `manifestMayExist` and any `stagingDirectory`. Check
+  remnants with `verifyEvidenceBundle` and use a fresh destination for any
+  repeat. An old v1 pair differing only by case requires both exact paths.
+  Re-export from the original files if the volume merged the names.
   A frame is not a video; MHTML/directory is not WACZ; hashes are not authorship.
 
 ## Conditional page-provided tools (E14)

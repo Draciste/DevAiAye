@@ -1,11 +1,11 @@
 // Bounded, read-only browser-side evidence. An accessible UI, a transport
 // response, visitor verification and the user's actual goal are different facts.
-export function documentSurface({limit=1000,ms=32,root=document.documentElement}={}){
+export function documentSurface({limit=1000,ms=32,root=Reflect.get(Document.prototype,'documentElement',document),onServiceCandidate}={}){
  const start=performance.now(),deadline=start+ms;
  const counts={nodes:0,forms:0,visibleForms:0,controls:0,visibleControls:0,canvas:0,
   serviceCandidates:0,frames:0,dialogs:0,openHosts:0,visibleOpenHosts:0,contentHosts:0,navigationHosts:0,
   requiredEmpty:0,selectedRows:0,headings:0,mainRegions:0,bodyTextUnits:0,navigationTextUnits:0};
- if(!root||typeof document.createTreeWalker!=='function')return {state:'unavailable'};
+ if(!root||typeof Document.prototype.createTreeWalker!=='function')return {state:'unavailable'};
  const elem=Element.prototype;
  const matches=(e,q)=>elem.matches.call(e,q);
  const closest=(e,q)=>elem.closest.call(e,q);
@@ -23,7 +23,7 @@ export function documentSurface({limit=1000,ms=32,root=document.documentElement}
  const doc=String(performance.timeOrigin),path=location.pathname;
  const walker=Document.prototype.createTreeWalker.call(document,root,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT);
  const heading=el=>{
-  const cursor=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+  const cursor=Document.prototype.createTreeWalker.call(document,el,NodeFilter.SHOW_TEXT);
   let length=0,n=0,txt=[];
   for(let child=cursor.nextNode();child;child=cursor.nextNode()){
    if(++n>20||(length+=child.length)>220||performance.now()>=deadline)return '';
@@ -44,7 +44,8 @@ export function documentSurface({limit=1000,ms=32,root=document.documentElement}
  let node=root;
  for(;node&&counts.nodes<limit&&performance.now()<deadline;node=walker.nextNode()){
   counts.nodes++;
-  if(node.nodeType===3){
+  const nodeType=Reflect.get(Node.prototype,'nodeType',node);
+  if(nodeType===3){
    const el=node.parentElement;
    if(!el||!node.length||closest(el,skip+',head')||!node.data.slice(0,128).trim())continue;
    if(brand&&!warningHeading&&node.length<320&&warning.test(node.data)&&!closest(el,'article,blockquote,pre,code,q,'+nav)&&visible(el))warningHeading=true;
@@ -52,22 +53,25 @@ export function documentSurface({limit=1000,ms=32,root=document.documentElement}
    counts[field]=Math.min(10000000,counts[field]+node.length);
    continue;
   }
-  if(node.nodeType!==1)continue;
+  if(nodeType!==1)continue;
   const el=node;
   if(matches(el,'main,[role=main]'))counts.mainRegions++;
-  if(el.shadowRoot){
+  if(Reflect.get(elem,'shadowRoot',el)){
    counts.openHosts++;
    if(visible(el)){
     counts.visibleOpenHosts++;
     if(closest(el,nav+','+dialog))counts.navigationHosts++;
-    else if(!/(?:cookie|consent|language|locale)/i.test(String(el.localName)))counts.contentHosts++;
+    else if(!/(?:cookie|consent|language|locale)/i.test(String(Reflect.get(elem,'localName',el))))counts.contentHosts++;
    }
   }
   if(matches(el,'frame,iframe'))counts.frames++;
   if(matches(el,'canvas'))counts.canvas++;
   if(matches(el,'a[href],link[href],img[src],iframe[src],frame[src]')){
    const raw=attr(el,matches(el,'a,link')?'href':'src');
-   if(raw&&raw.length<=4096&&/(?:\/(?:wms|wmts|wfs)(?:server)?(?:[/?]|$)|[?&]service=(?:wms|wfs|wmts)(?:&|$)|youtube(?:-nocookie)?\.com\/embed\/)/i.test(raw))counts.serviceCandidates++;
+   if(raw&&raw.length<=4096&&/(?:\/(?:wms|wmts|wfs)(?:server)?(?:[/?]|$)|[?&]service=(?:wms|wfs|wmts)(?:&|$)|youtube(?:-nocookie)?\.com\/embed\/)/i.test(raw)){
+    counts.serviceCandidates++;
+    onServiceCandidate?.(el);
+   }
   }
   if(matches(el,'form')){counts.forms++;if(visible(el))counts.visibleForms++;}
   if(matches(el,dialog)&&visible(el))counts.dialogs++;

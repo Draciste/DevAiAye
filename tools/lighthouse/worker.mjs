@@ -1,3 +1,5 @@
+import {awaitSample,sampleCondition} from '../condition-sample.mjs';
+import {visibleTextSource} from '../field-runtime.mjs';
 import {parentPort,workerData} from 'node:worker_threads';
 import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
@@ -32,20 +34,31 @@ async function writeBounded(file,value,replacer){
   let pos=0;while(pos<bytes.length){const n=writeSync(descriptor.fd,bytes,pos,bytes.length-pos,pos);if(!n)throw Error('Short artifact write');pos+=n;}
   outputs.push({file,bytes:bytes.length,sha256:sha(bytes),...(file===o.jsonOutput?{queryCompatibility:bytes.length>33554432?'exceeds-query-limit':bytes.length>8388608?'requires-explicit-maxBytes':'fits-default-query-budget'}:{})});
 }
+async function observeCondition(q){
+  // Compile only the shipped predicate. All page and request data travel as
+  // arguments, including selector strings and text containing markup.
+  let predicate,holder;
+  try{
+    predicate=await page.evaluateHandle(visibleTextSource);
+    holder=await page.evaluateHandle('('+sampleCondition.toString()+')');
+    return await page.evaluate((q,visible,sample)=>sample(q.selector===undefined?[]:document.querySelectorAll(q.selector),q,visible),q,predicate,holder);
+  }catch(e){
+    if(/Execution context was destroyed|Cannot find context|different (?:frame|world)/i.test(e.message))return {matched:null,reason:'document-changed'};
+    throw e;
+  }finally{await holder?.dispose().catch(()=>{});await predicate?.dispose().catch(()=>{});}
+}
+async function checkBaseline(p){
+  if(p?.requireChange&&(await observeCondition(p)).matched!==false)
+    throw lhFail064('ACTION_PREFLIGHT_FAILED','The requested change lacks a clear unsatisfied baseline. Check the current page before acting.');
+}
 async function waitPostcondition(p,timeout){
   if(!p)return;
-  await page.waitForFunction(q=>{
-    if(q.url!==undefined&&location.href!==q.url)return false;
-    if(q.selector!==undefined){const nodes=document.querySelectorAll(q.selector);if(q.count!==undefined){if(nodes.length!==q.count)return false;}else{
-      if(nodes.length!==1)return false;const el=nodes[0],style=getComputedStyle(el),rect=el.getBoundingClientRect();
-      if(!rect.width||!rect.height||style.visibility==='hidden'||style.display==='none')return false;
-      if(q.text!==undefined&&!(el.textContent??'').includes(q.text))return false;
-      if(q.value!==undefined&&el.value!==q.value)return false;
-    }}return true;
-  },{timeout,polling:100},p);
+  const outcome=await awaitSample(()=>observeCondition(p),timeout,p.stabilityMs??0);
+  if(!outcome.verified)throw lhFail064('ACTION_POSTCONDITION_NOT_OBSERVED','Postcondition not observed within the requested budget. Check the page before any retry.');
 }
 async function action(a){
   checkAbort();const timeout=a.timeoutMs??10000;
+  await checkBaseline(a.postcondition);
   if(a.kind!=='wait'){
     const loc=page.locator(a.selector);const count=await page.$$eval(a.selector,els=>els.length);
     if(count!==1)throw lhFail064('ACTION_PREFLIGHT_FAILED','Flow action selector must identify exactly one element');
@@ -117,6 +130,7 @@ async function main(){
     for(const [index,s] of steps.entries()){
       cursor={stepIndex:index,phase:'preflight'};
       checkAbort();
+      await checkBaseline(s.postcondition);
       if(s.type==='action')await action(s.action);
       else{
       markDispatch(s.type);

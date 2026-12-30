@@ -50,6 +50,12 @@ unverified. Detach counts newly observed provider-page and native-tab closure
 separately. When native verification is needed, use an authorized source with
 the exact native identity. Several tabs can share a URL.
 
+Read `closureDecision`. A closed provider Page can leave the tab open.
+`nativeClosed` is true, false or null (unknown). A helper can still need
+review when the original tab is gone. If `requiresReview` is true,
+[recheck the original identities](CONNECTION077.md#when-a-page-disappears-before-cleanup)
+before any further close. Do not replay a close based on the URL.
+
 A scoped close can return `closed:false` with `closePhase:awaiting-observation`
 or `awaiting-dialog`. The latter carries a witnessed `beforeunload` event and,
 when still open, an exact `dialog.ref`. Use the original session and owned tab.

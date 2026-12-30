@@ -12,7 +12,7 @@ The caller can set `verificationGraceMs`; the call and total budgets still apply
 | Evidence | Interpretation |
 | --- | --- |
 | Caller-supplied visible `markers.challenge` | Site-specific evidence, independent of automatic language detection. An unresolved marker can be reported as requiring interaction after grace. |
-| Rendered control with a bounded matching label | A candidate from control text, an accessible name declaration, an associated label or an input-button value attribute. Phrases cover English, Czech, Slovak, German, French, Spanish, Italian, Portuguese, Dutch, Polish, Ukrainian, Russian, Turkish, Arabic, Japanese, Korean and Chinese. The language describes the matched phrase. `und` denotes shared wording. |
+| Rendered control with a bounded matching label | A candidate from control text, an accessible name declaration, an associated label or an input-button value attribute. Phrases cover English, Czech, Slovak, German, French, Spanish, Italian, Portuguese, Dutch, Polish, Ukrainian, Russian, Turkish, Arabic, Greek, Japanese, Korean and Chinese. The language describes the matched phrase. `und` denotes shared wording. |
 | Rendered status text with a matching title or known challenge route | A candidate interstitial. A generic waiting title, isolated prose and an ordinary loading indicator are insufficient by themselves. |
 | Declared frame URL with known HTTPS host and endpoint structure | Provider and surface hint. A known invisible or hidden frame is integration evidence. A visible widget or challenge frame can be a candidate. The selected document's markup does not establish that the child document has loaded. |
 | Documented response header on the original navigation attempt | `cf-mitigated: challenge`, or `x-amzn-waf-action: challenge` with HTTP 202 and `captcha` with HTTP 405. A prior response or subrequest cannot establish the state of the current page. |
@@ -24,6 +24,14 @@ heuristic verification hints remain visible. Explicit contradictory markers
 are reported separately. Challenge detection performs no reload, interaction
 or token read, and a later goal gives evidence of content arrival without
 establishing who or what completed the verification.
+
+When a provider shows a slide or human-check prompt, check for the
+requested content and any explicit blocking marker on the same document.
+A title or installed widget alone cannot settle the result. For research
+views compare `inspectResearchSurface.access.statusEvidence` with the
+original navigation receipt. If the engine omits the HTTP response status
+from navigation timing, keep it unknown. The default passive grace period
+where supported is six seconds. Respect any required human intervention.
 
 ## Applying the findings
 

@@ -3,7 +3,7 @@ const b=Buffer.from(p.bytes.buffer,p.bytes.byteOffset,p.bytes.byteLength), cap=p
 const utf=()=>new TextDecoder('utf-8',{fatal:true}).decode(b);
 async function oaiPmh(){
  const {inspectOaiPmh}=await import('./oai-pmh-evidence.mjs');
- return inspectOaiPmh(utf());
+ return inspectOaiPmh(utf(),p.formats);
 }
 function font(){
  const valid=(o,n)=>Number.isSafeInteger(o)&&Number.isSafeInteger(n)&&o>=0&&n>=0&&o+n<=b.length;

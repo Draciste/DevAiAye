@@ -1,3 +1,4 @@
+import {domReader,withDOMReader} from './dom-native057.mjs';
 import {visibleTextSource} from './field-runtime.mjs';
 import {scriptValue} from './script-data.mjs';
 import {createHash} from 'node:crypto';
@@ -15,15 +16,15 @@ const same=(a,b)=>a.document===b.document&&a.url===b.url;
 const claimed=(c,id)=>{if(!c.leases.has(id))throw Error('Claimed tab required');};
 
 // One bounded selected-document read. ARIA attributes are not the computed AX tree.
-export function aiObservationRuntime(q,inspectMarker){
+export function aiObservationRuntime(q,inspectMarker,domView=domReader()){
  const began=performance.now(),nodes=document.querySelectorAll(q.selector),records=[];let chars=0,visited=0,truncated=nodes.length>q.maxItems;
  const take=(s,n)=>{let out=s.slice(0,n);if(out.length<s.length&&/[\uD800-\uDBFF]/.test(out.at(-1)||''))out=out.slice(0,-1);return out;};
  const clip=x=>{const raw=String(x??''),remain=Math.max(0,q.maxChars-chars),out=take(raw,remain);chars+=out.length;if(out.length<raw.length)truncated=true;return out;};
  for(let index=0;index<Math.min(nodes.length,q.maxItems);index++){
   const el=nodes[index];
-  let value='';const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.parentElement?.closest('script,style,noscript,[type=password]')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});let n;
+  let value='';const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT,{acceptNode:n=>domView(domView(n).parentElement)?.closest('script,style,noscript,[type=password]')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});let n;
   while((n=walker.nextNode())){if(++visited>q.maxNodes||chars+value.length>=q.maxChars){truncated=true;break;}const left=q.maxChars-chars-value.length;const part=take(n.data,left);value+=part;if(part.length<n.data.length){truncated=true;break;}}
-  const password=el.matches('input[type=password]'),r={text:clip(password?'':value),ariaLabel:clip(password?'':el.getAttribute('aria-label')||''),record:clip(el.getAttribute('data-record-id')||el.id||''),tag:el.tagName.toLowerCase()};
+  const password=domView(el).matches('input[type=password]'),r={text:clip(password?'':value),ariaLabel:clip(password?'':domView(el).getAttribute('aria-label')||''),record:clip(domView(el).getAttribute('data-record-id')||domView(el).id||''),tag:domView(el).tagName.toLowerCase()};
   if(q.pseudo){r.before=clip(getComputedStyle(el,'::before').content);r.after=clip(getComputedStyle(el,'::after').content);}
   records.push(r);if(chars>=q.maxChars||visited>=q.maxNodes){if(records.length<nodes.length)truncated=true;break;}
  }
@@ -40,7 +41,7 @@ export function aiObservationRuntime(q,inspectMarker){
    if(evidence.incomplete){reason=evidence.reason??'incomplete-marker';continue;}
    if(evidence.matched)return {state:true,reason:'text-rendered',matches:found.length};
    if(evidence.visible&&(inspectMarker(el).matched||
-     (getComputedStyle(el).display==='contents'&&el.childElementCount>0)))reason='marker-ink-unverified';
+     (getComputedStyle(el).display==='contents'&&domView(el).childElementCount>0)))reason='marker-ink-unverified';
   }
   if(found.length>64)reason='marker-budget';
   return {state:reason?null:false,reason:reason??(found.length?'not-visible':'absent'),matches:found.length};
@@ -51,28 +52,28 @@ export function aiObservationRuntime(q,inspectMarker){
   const omit=reason=>{bindings[key]=null;bindingEvidence[key]={state:'unknown',reason};};
   if(a.length!==1){omit(a.length?'ambiguous':'missing');continue;}
   const el=a[0];
-  if(el.matches('input[type=password],input[type=file]')){omit('private-field');continue;}
-  const common={tag:el.localName,type:el.getAttribute('type'),version:el.getAttribute('data-version')};
+  if(domView(el).matches('input[type=password],input[type=file]')){omit('private-field');continue;}
+  const common={tag:domView(el).localName,type:domView(el).getAttribute('type'),version:domView(el).getAttribute('data-version')};
   for(const name of ['role','aria-checked','aria-pressed','aria-selected','aria-expanded',
       'aria-valuenow','aria-valuetext','aria-activedescendant','aria-busy','aria-disabled'])
-   if(el.hasAttribute(name))common[name]=el.getAttribute(name);
-  if('disabled' in el)common.disabled=el.disabled;
+   if(domView(el).hasAttribute(name))common[name]=domView(el).getAttribute(name);
+  if('disabled' in el)common.disabled=domView(el).disabled;
   let kind;
-  if(el.matches('input[type=checkbox],input[type=radio]')){
+  if(domView(el).matches('input[type=checkbox],input[type=radio]')){
    kind='native-toggle';
-   Object.assign(common,{value:el.value,checked:el.checked,indeterminate:el.indeterminate});
-  }else if(el.localName==='select'){
+   Object.assign(common,{value:domView(el).value,checked:el.checked,indeterminate:el.indeterminate});
+  }else if(domView(el).localName==='select'){
    kind='native-options';
    if(el.options.length>500){omit('option-budget');continue;}
    common.multiple=el.multiple;
    common.selected=Array.from(el.options).flatMap((option,index)=>
-     option.selected?[[index,option.value,option.label,option.disabled]]:[]);
-  }else if(el.matches('input,textarea,button,output,meter,progress')){
-   kind='native-value';common.value=el.value;
-   if(el.matches('button'))common.text=el.textContent;
+     option.selected?[[index,domView(option).value,option.label,domView(option).disabled]]:[]);
+  }else if(domView(el).matches('input,textarea,button,output,meter,progress')){
+   kind='native-value';common.value=domView(el).value;
+   if(domView(el).matches('button'))common.text=domView(el).textContent;
   }else{
-   kind=el.localName.includes('-')||common.role?'declared-attributes-and-text':'dom-text';
-   common.text=el.textContent;
+   kind=domView(el).localName.includes('-')||common.role?'declared-attributes-and-text':'dom-text';
+   common.text=domView(el).textContent;
    if(!common.text?.trim()&&!common.version?.trim()&&!Object.keys(common).some(k=>k.startsWith('aria-'))){
     omit('no-observable-state');continue;
    }
@@ -99,7 +100,7 @@ export const aiBrowserMethods={
   if(dependencies!==undefined&&(!Array.isArray(dependencies)||dependencies.length>14||new Set(dependencies).size!==dependencies.length||dependencies.some(x=>!allowedDependencies.includes(x))))throw Error('Invalid selected dependencies');
   if(previous!==undefined&&(!obj(previous)||previous.kind!=='ai-observation'||!obj(previous.dependencyVersions)||Object.entries(previous.dependencyVersions).some(([k,v])=>k.length>128||v!==null&&(typeof v!=='string'||!/^[a-f0-9]{64}$/.test(v)))))throw Error('Invalid previous observation');
   const before=await this.identity(tabId),lease=this.leases.get(tabId),source=hash([this.session,lease.connectionDocument,tabId,before.url]);
-  const result=await this.run(await this.targetCode(tabId,`return target.evaluate(q=>(${aiObservationRuntime.toString()})(q,${visibleTextSource}),${scriptValue({selector,ready,loading,maxItems,maxChars,maxNodes,pseudo,bindings,markerMode})});`));
+  const result=await this.run(await this.targetCode(tabId,`return target.evaluate(q=>(${withDOMReader(aiObservationRuntime,2)})(q,${visibleTextSource}),${scriptValue({selector,ready,loading,maxItems,maxChars,maxNodes,pseudo,bindings,markerMode})});`));
   const after=await this.identity(tabId);if(!same(before,after)||result?.document!==before.document||this.leases.get(tabId)!==lease)throw Error('AI observation source changed');
   const identity={source,document:before.document,query};
   const gaps=['child frames, shadow roots and unmounted/virtualized content are outside selected DOM scope'];

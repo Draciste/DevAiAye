@@ -341,6 +341,7 @@ export function actionRecovery076(raw){
 
 }
 
+import {localBundleReceipt} from './bundle-receipt.mjs';
 export function errorFeedback076(raw,sanitize=s=>s){
  const get=(v,k)=>dataProperty066(v,k,{inherit:true}),out={},code=get(raw,'code'),d=get(raw,'diagnostic');
  const provider=projectCommandObservation072(get(raw,'commandObservation')??(code==='READ_OPERATION_FAILED'?get(get(raw,'cause'),'commandObservation'):null));
@@ -358,6 +359,12 @@ export function errorFeedback076(raw,sanitize=s=>s){
   out.observationSource={state:code==='PAGE_OBSERVATION_SOURCE_CHANGED'?'source-changed':'source-unavailable',bodyWithheld:true,
    next:'Verify the currently claimed tab and its document before requesting another passive observation.'};
  const pick=(v,keys)=>{const result={};for(const key of keys){const x=get(v,key);if(typeof x==='string'){try{result[key]=sanitize(x.slice(0,2048).toWellFormed()).slice(0,2048).toWellFormed();}catch{}}else if(typeof x==='boolean'||typeof x==='number'&&Number.isFinite(x)||x===null)result[key]=x;}return result;};
+ const receipt=localBundleReceipt(raw);
+ if(receipt){
+  const paths=pick(receipt,['directory','stagingDirectory']);
+  out.publication={...paths,state:receipt.state,phase:receipt.phase,artifactsMoved:receipt.artifactsMoved,
+   manifestMayExist:receipt.manifestMayExist,cleanup:receipt.cleanup,next:receipt.next};
+ }
  if(get(raw,'warnings')!==undefined)out.warningFeedback=projectWarnings076(get(raw,'warnings'),sanitize);
  const diagnosticsCleanup=projectDiagnosticsCleanup(get(raw,'diagnosticsCleanup'));if(diagnosticsCleanup)out.diagnosticsCleanup=diagnosticsCleanup;
  const performanceCleanup=projectPerformanceCleanup(get(raw,'performanceCleanup'));if(performanceCleanup)out.performanceCleanup=performanceCleanup;
@@ -380,8 +387,12 @@ export function errorFeedback076(raw,sanitize=s=>s){
  }
  if(['CAPTURE_PIXEL_LIMIT','CAPTURE_BYTE_LIMIT','OBSERVATION_BYTE_LIMIT','CAPTURE_INVALID_PNG',
      'CAPTURE_GEOMETRY_UNAVAILABLE','CAPTURE_SOURCE_CHANGED','CAPTURE_INVALID_ARGUMENT','CAPTURE_DEADLINE',
-'CAPTURE_CANCELLED','CAPTURE_OUTPUT_UNAVAILABLE','CAPTURE_FRAME_UNAVAILABLE'].includes(code)&&get(d,'kind')==='capture-result'){
+     'CAPTURE_CANCELLED','CAPTURE_OUTPUT_UNAVAILABLE','CAPTURE_FRAME_UNAVAILABLE','CAPTURE_MASK_UNVERIFIED'].includes(code)&&get(d,'kind')==='capture-result'){
   out.diagnostic=pick(d,['kind','phase','output','reason','field','matches','width','height','measuredBytes','limit','unit','browserEffects','next']);
+  if(code==='CAPTURE_MASK_UNVERIFIED'){
+   const count=get(d,'count');
+   if(Number.isSafeInteger(count)&&count>=0)out.diagnostic.count=count;
+  }
   for(const key of ['initialVisibility','visibility'])if(['visible','hidden','prerender'].includes(get(d,key)))out.diagnostic[key]=get(d,key);
   for(const key of ['focusTarget','initialFocus','hasFocus','focusRequestCompleted'])if(typeof get(d,key)==='boolean')out.diagnostic[key]=get(d,key);
   if(get(d,'afterCapture')==='unverified')out.diagnostic.afterCapture='unverified';

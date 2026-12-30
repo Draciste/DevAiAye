@@ -1,3 +1,4 @@
+import {marketClockInfo} from './market-clock.mjs';
 import {inspectDirectPlaywright} from './direct-playwright.mjs';
 import {configuredDevtools} from './update/devtools-package.mjs';
 import {open,stat,lstat,realpath} from 'node:fs/promises';
@@ -89,7 +90,7 @@ export const doctorMethods={
   ]);
   if(options.timings)phases.localManifestsMs=Math.min(3600000,Math.round((performance.now()-phaseStart)*100)/100);
   const checks={};
-  const [nodeMajor,nodeMinor]=process.versions.node.split('.').map(Number);checks.node=result(nodeMajor>22||nodeMajor===22&&nodeMinor>=19?'ok':'unsupported',{version:process.versions.node,minimumMajor:22,minimumVersion:'22.19.0',platform:process.platform,architecture:process.arch});
+  const [nodeMajor,nodeMinor]=process.versions.node.split('.').map(Number);checks.node=result(nodeMajor>22||nodeMajor===22&&nodeMinor>=19?'ok':'unsupported',{version:process.versions.node,minimumMajor:22,minimumVersion:'22.19.0',marketClock:marketClockInfo(),platform:process.platform,architecture:process.arch});
   const identity=await inspectFileIdentity(path.join(root,'RELEASE.json'),'doctor-release');
   checks.fileIdentity=result(identity.state,identity);
   const releaseVersion=version(release?.version);

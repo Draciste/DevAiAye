@@ -267,7 +267,10 @@ async function processObservation(ctx,loadedVersion,current) {
     }catch{ /* Partial installations and recovery bootstrap may lack the parser. */ }
   }
   const restartRecommended=Boolean(loadedVersion&&(loadedVersion!==ctx.local||selected&&selected!==loadedVersion));
-  return {...who,selected,selection,basis,restartRecommended,
+  // A known mismatch calls for a fresh process. Lack of a trusted selection
+  // is not confirmation that the selected and loaded builds agree.
+  const reconnectRequired=restartRecommended?true:selection==='using-selected-version'?false:null;
+  return {...who,selected,selection,basis,restartRecommended,reconnectRequired,
     ...(restartRecommended?{next:'Preserve results, finish or reconcile the original session, then reconnect and compare the loaded version. A reinstall alone cannot refresh this process.'}:{})};
 }
 

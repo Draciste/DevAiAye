@@ -63,7 +63,7 @@ const classify=name=>name==='inspectAccessSurface081'||name==='reconcileTab'?'di
  :/media|Audio|rtc|timeline|richApp|map053|virtual|Numeric/i.test(name)?'media'
  :/captureBrowserWindow|DisplayProfile|displayProfiles|testResponsive|diagnos|doctor|health|performance|profile|sourceMap|scriptSource|logpoint|css|style|heap|environment|qualify|visual|accessibility|testMock|testState|testStorage|testClipboard/i.test(name)?'diagnostics'
  :/actOn|followCollectionLink|routineAction|fillForm|preflight|Target|focus|dialog|popup|upload|dropFiles|editor|compose|waitForState|controlCandidates|semanticControls|semanticOptions|semanticResolve|semanticAction|formSummary|scrollPage/i.test(name)?'interact'
- :/readScoped|publicServiceHints|observeCollection|readPage|readFrame|readProductOffer|waitAndRead|reader|readArticle|readingSession|verifyText|inspectSections|readSections|readBatch|extract|observe$|captureDOM|discoverRepresentations|imageSources|ImageManifest|SourceRecipe|sourceRecon|subtree|frames|frameSummary|traverse/i.test(name)?'read':'gateway');
+ :/readScoped|publicServiceHints|inspectResearchSurface|observeCollection|readPage|readFrame|readProductOffer|waitAndRead|reader|readArticle|readingSession|verifyText|inspectSections|readSections|readBatch|extract|observe$|captureDOM|discoverRepresentations|imageSources|ImageManifest|SourceRecipe|sourceRecon|subtree|frames|frameSummary|traverse/i.test(name)?'read':'gateway');
 const guidance={read:'docs/MINING_WORKFLOWS.md',interact:'docs/PARITY045_WORKFLOWS.md',workflow:'docs/BATCH047_WORKFLOWS.md',network:'docs/NETWORK_SCOPE.md',assets:'docs/ACCESS_WORKFLOWS.md',media:'docs/RICH040_WORKFLOWS.md',diagnostics:'docs/DIAGNOSTICS_AND_DISCOVERY.md',addons:'docs/SERVICE046_WORKFLOWS.md',local:'docs/PARITY045_WORKFLOWS.md',gateway:'docs/ACCESS_WORKFLOWS.md'};
 const internals=new Set(['executorInitialize073','executorOperation073','executorStatus073','siteRelease073','call','run','warn','bridgeCall','persistLeases','pageProviderBinding092','pageProviderCall092','loadPersistedLeases','targetCode','responseCall','observedCall','developerFeature','parityTraceDetachStatus','ensureSessionOrigin']);
 
@@ -72,7 +72,8 @@ const aliases={
  'browser.publicServiceHints':'public WMS WMTS map service tile WFS youtube oembed video metadata short text compare placeholder service hints služby mapy názvy videí',
  'browser.readScoped':'scope structured AI accessibility snapshot compare aria content changes frame and article Mozilla Readability reader článek výřez porovnání',
  'browser.reconcileTab':'reconcile tab lease binding stale after timeout provider page lost budget slow site session signal obnova zámek karty připojení',
- 'browser.observeCollection':'enumerate rows records suggestions collection link inventory count identities attachments links compare order duplicates pagination cursor seznam záznamy řádky odkazy odkazu našeptávač',
+ 'browser.inspectResearchSurface':'viewer research archive main image preview page links printed extent positions public identifier form declaration filters login search results notifications map warning access signals snímky kronika rozsah záznamy překryv',
+ 'browser.observeCollection':'enumerate rows records suggestions collection link inventory count identities attachments links compare order duplicates pagination cursor seznam záznamy řádky odkazy odkazu našeptávač columns header table exact pagination recheck druhé čtení tabulka tabulky sloupec',
  'browser.followCollectionLink':'open exact public linkRef navigation hidden parameters selected result without exposing query otevřít odkaz parametry cíl',
  'browser.uploadFiles':'výběr souboru',
  'mcp.updateStatus':'zkontrolovat aktualizace',
@@ -247,7 +248,7 @@ const aliases={
  'browser.closeScopedPopup':'popup tab cleanup close child page window zavřít vyskakovací okno',
  'browser.closeOwned':'zavřít kartu uzavření vlastní karty beforeunload leave site unsaved changes dismiss close dialog keep discard opustit web neuložené změny zrušit zavření',
  'browser.verifyOwnedTabClosure070':'zavření PDF ověřit úklid karet closed tab absent absence verification original creation cleanup no replay beforeunload reconcile pending close dialog verify original tab ověřit zavření původní karty',
- 'browser.pointerGesture':'coordinate coordinates point souradnice bod pointer mouse gesture canvas draw kreslit tah drag path screenshot-bound visual input',
+ 'browser.pointerGesture':'coordinate coordinates point souradnice bod pointer mouse gesture canvas draw kreslit tah drag path screenshot-bound visual input orderCheck reorder sort permutation before after lost item změna pořadí',
  'local.readWorkflowRun084':'checkpoint durable status progress recover revision poll wait batch run',
  'local.exportWorkflowReplay084':'export independent evidence replay timeline checkpoint bundle batch',
  'local.listDisposableScenarios084':'offline fixture synthetic oracle scenarios kanban canvas booking',
@@ -364,6 +365,8 @@ function methodWarning(row) {
  if(row.name==='compareVisual')return 'Use stability with independent repeat captures to distinguish visual change from motion.';
  if(row.name==='semanticAction')return 'Use recordBinding for recycled row controls. Verify opening, selection and committed effects separately from focus or filling.';
  if(row.name==='waitForState'||row.name==='actOn')return 'Use textMode equals on a unique status node for a full text check. Substrings can match negative messages. UI feedback does not certify a durable or exactly-once effect.';
+ if(row.name==='inspectResearchSurface')return 'Compare selected roles, simultaneous data and warnings, declarations, viewer positions and matching images without acting. Optional second reading. No inference of file bytes or access rights.';
+ if(row.name==='observeCollection')return 'Read mounted rows, table cells and link occurrences in source order. Distinguish the reply window, captured prefix, site paging and transient zero. Recheck without replay.';
  if(row.name==='auditParityAccessibility') return 'HIGH COST: runs axe in selected documents. Requires acknowledgeCost:true. Use include and budgets to limit collection. Check state, coverage and manualChecks before relying on a finding.';
  if(row.name==='release')return 'MCP release accepts a borrowed claim and leaves the page open. On the scoped provider the underlying browser permission remains until disconnect or reassignment.';
  if(row.name==='retrieveResource') return 'NEW GET: isolated same-origin Fetch, with redirect refusal and a decoded output byte limit. Requires acknowledgeCost:true.';
@@ -457,6 +460,8 @@ const intentHints=[
  {all:[/\b(?:aria-ai|readability|structured aria)\b/],ids:['browser.readScoped']},
  {all:[/\b(?:oembed|wms|wfs|wmts|youtube)\b/],ids:['browser.publicServiceHints','local.inspectBrowserArtifact']},
  {all:[/\b(?:timeout|blocking|closed|binding|stale|slow|unreachable|nedostupn\w*|pomale|pomaly|chyba)\b/,/\b(?:lease|provider|document|tab|page|kart\w*|web)\b/],ids:['browser.reconcileTab','browser.navigationStatus072']},
+ {all:[/\b(?:viewer|archive|archiv\w*|kronik\w*|image|obraz\w*|snim\w*|research)\b/,/\b(?:id|main|hlavni|preview|pages?|stran\w*|rozsah|extent|odkaz\w*|zaznam\w*|detail|dekod\w*|surface)\b/],ids:['browser.inspectResearchSurface','browser.observeCollection']},
+ {all:[/\b(?:forms?|formular\w*|map\w*|login|prihlas\w*|suggestions|naseptav\w*)\b/,/\b(?:declaration|deklar\w*|warnings?|varovan\w*|results?|vysled\w*|overlay)\b/],ids:['browser.inspectResearchSurface','browser.observeCollection']},
  {all:[/\b(?:inventory|identity|opaque|compare|diff|enumerate|porovnat|rozdil|inventar|shodn\w*|duplicit\w*)\b/,/\b(?:rows?|records?|links?|results?|suggestions?|radk\w*|zaznam\w*|odkaz\w*|naseptav\w*)\b/],ids:['browser.observeCollection','browser.readPage']},
  {all:[/\b(?:open|otevrit|follow)\b/,/\b(?:linkref|odkaz\w*|opaque|exact link)\b/],ids:['browser.followCollectionLink','browser.observeCollection']},
  {all:[/\b(?:viditeln\w*|visible)\b/,/\b(?:odkaz\w*|links?)\b/],ids:['browser.readPage','browser.controlCandidates']},

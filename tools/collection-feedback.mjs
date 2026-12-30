@@ -1,4 +1,4 @@
-const indicators=new Set(['heading','total','page','pageSize','filter','detail','selected','loading','empty','access','error']);
+const indicators=new Set(['heading','total','page','pageSize','filter','detail','selected','loading','empty','access','error','nextPage','range','category']);
 export const indicatorNames=Object.freeze([...indicators]);
 const states=['observed','missing-region','ambiguous-region','invalid-selector','document-or-route-changed','scope-changed',
  'reference-unavailable','source-unavailable','source-changed','cursor-out-of-range','collection-changed','unavailable'];
@@ -18,7 +18,7 @@ export function actionCollectionSummary(raw) {
  if(!raw?.before||!raw.after)return;
  const before=pick(raw.before),after=pick(raw.after);
  const comparison=raw.after.comparison??raw.comparison;
- const indicatorsChanged=Array.isArray(comparison?.metricChanges)?comparison.metricChanges.filter(k=>indicators.has(k)).slice(0,11):[];
+ const indicatorsChanged=Array.isArray(comparison?.metricChanges)?comparison.metricChanges.filter(k=>indicators.has(k)).slice(0,indicators.size):[];
  const controlChanges=Array.isArray(comparison?.controlChanges)?
    comparison.controlChanges.filter(k=>['expanded','related','inputCount'].includes(k)).slice(0,3):[];
  const change=comparison?.sameSampledRows===false||indicatorsChanged.length||controlChanges.length||

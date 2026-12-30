@@ -2,13 +2,17 @@
 // visual claim. An empty result is not pixel or server confirmation.
 export function paintRisk(owner,rect,obscured,parent,strict){
  const ink=getComputedStyle(owner);
+ const prop=(el,key)=>typeof HTMLFormElement==='function'&&el instanceof HTMLFormElement?
+  Reflect.get(HTMLElement.prototype,key,el):el[key];
+ const box=el=>typeof HTMLFormElement==='function'&&el instanceof HTMLFormElement?
+  Element.prototype.getBoundingClientRect.call(el):el.getBoundingClientRect();
  const fill=ink.webkitTextFillColor||ink.color;
  const alpha=color=>Number(/^rgba\([^)]*,\s*([\d.]+)\)$/u.exec(color)?.[1]??(color==='transparent'?0:1));
  let opacity=alpha(fill),backdrop='',unknown=false;
  const opaque=css=>css?.backgroundImage==='none'&&/^rgb\(/u.test(css.backgroundColor);
  const centerX=(rect.left+rect.right)/2,centerY=(rect.top+rect.bottom)/2;
  for(let el=owner,depth=0;el;el=parent(el)){
-  if(el.nodeType!==1)continue;
+  if(prop(el,'nodeType')!==1)continue;
   if(++depth>256)return 'paint-depth';
   const css=getComputedStyle(el);
   if(css.display==='contents')continue;
@@ -16,10 +20,10 @@ export function paintRisk(owner,rect,obscured,parent,strict){
   // shape can expose only padding. Never accept unknown geometry as proof.
   if(css.clipPath&&css.clipPath!=='none'){
    const clip=css.clipPath;
-   if(clip.length>1024||el.getClientRects().length!==1)return 'clip-path-unverified';
-   const b=el.getBoundingClientRect(),w=b.width,h=b.height;
-   if(!w||!h||!Number.isFinite(el.offsetWidth)||Math.abs(w-el.offsetWidth)>1||
-      Math.abs(h-el.offsetHeight)>1)return 'clip-path-unverified';
+   if(clip.length>1024||prop(el,'getClientRects').call(el).length!==1)return 'clip-path-unverified';
+   const b=box(el),w=b.width,h=b.height;
+   if(!w||!h||!Number.isFinite(prop(el,'offsetWidth'))||Math.abs(w-prop(el,'offsetWidth'))>1||
+      Math.abs(h-prop(el,'offsetHeight'))>1)return 'clip-path-unverified';
    const corners=[[rect.left,rect.top],[rect.right,rect.top],[rect.left,rect.bottom],[rect.right,rect.bottom]]
     .map(([x,y])=>[x-b.left,y-b.top]);
    const len=(v,basis)=>/^-?(?:\d+(?:\.\d+)?|\.\d+)(?:px|%)$/u.test(v)?
@@ -63,14 +67,14 @@ export function paintRisk(owner,rect,obscured,parent,strict){
    if(!css.maskImage||css.maskImage==='none'||!['alpha','match-source'].includes(css.maskMode)||
       css.maskComposite!=='add'||css.maskSize!=='auto'||css.maskPosition!=='0% 0%'||
       css.maskOrigin!=='border-box'||css.maskClip!=='border-box'||css.transform!=='none'||
-      css.maskImage.length>1024||el.getClientRects().length!==1)return 'mask-unverified';
+      css.maskImage.length>1024||prop(el,'getClientRects').call(el).length!==1)return 'mask-unverified';
    const image=css.maskImage.replace(/rgb\(\d+, \d+, \d+\)/gu,'solid')
     .replace(/rgba\(\d+, \d+, \d+, 0\)/gu,'clear');
    const gradient=/^linear-gradient\((?:(to right|90deg|to bottom|180deg), )?((?:solid|clear) .+)\)$/u.exec(image);
    if(!gradient)return 'mask-unverified';
    const horizontal=['to right','90deg'].includes(gradient[1]);
-   const b=el.getBoundingClientRect(),size=horizontal?b.width:b.height;
-   if(!size||Math.abs(size-(horizontal?el.offsetWidth:el.offsetHeight))>1)return 'mask-unverified';
+   const b=box(el),size=horizontal?b.width:b.height;
+   if(!size||Math.abs(size-(horizontal?prop(el,'offsetWidth'):prop(el,'offsetHeight')))>1)return 'mask-unverified';
    const from=horizontal?rect.left-b.left:rect.top-b.top;
    const to=horizontal?rect.right-b.left:rect.bottom-b.top;
    let last=-1,previous=false,inside=false;
@@ -96,7 +100,7 @@ export function paintRisk(owner,rect,obscured,parent,strict){
       cover.position==='absolute'&&cover.opacity==='1'&&cover.transform==='none'&&
       [cover.top,cover.bottom,cover.left,cover.right].every(x=>x==='0px')&&
       !cover.zIndex.startsWith('-')&&opaque(cover)){
-    const b=el.getBoundingClientRect();
+    const b=box(el);
     if(centerX>=b.left&&centerX<b.right&&centerY>=b.top&&centerY<b.bottom)return 'opaque-overlay';
    }
   }

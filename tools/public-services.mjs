@@ -22,30 +22,34 @@ export const serviceSchemas={
 };
 
 // Serialized into the inspected document. Only selected attributes are read.
-function serviceSample({limit,shortPublicText}){
+function serviceSample({limit,shortPublicText},references){
  const end=performance.now()+120;
- const w=document.createTreeWalker(document.documentElement,NodeFilter.SHOW_ELEMENT);
+ const doc=Document.prototype,el=Element.prototype;
+ const w=doc.createTreeWalker.call(document,Reflect.get(doc,'documentElement',document),NodeFilter.SHOW_ELEMENT);
+ const base=Reflect.get(Node.prototype,'baseURI',document);
  let scanned=0,node,overflow=false,units=0,textEligible=shortPublicText;
  const items=[];
  while((node=w.nextNode())){
   if(++scanned>6000||performance.now()>=end){overflow=true;break;}
   if(textEligible){
-   if(node.shadowRoot)textEligible=false;
-   for(const c of node.childNodes){
-    if(c.nodeType===3)units+=c.length;
-    if(units>4096||node.childNodes.length>1000||performance.now()>=end){textEligible=false;break;}
+   if(Reflect.get(el,'shadowRoot',node))textEligible=false;
+   const children=Reflect.get(Node.prototype,'childNodes',node);
+   if(children.length>1000)textEligible=false;
+   if(textEligible)for(const c of children){
+    if(Reflect.get(Node.prototype,'nodeType',c)===3)units+=c.length;
+    if(units>4096||performance.now()>=end){textEligible=false;break;}
    }
   }
-  if(!node.matches('a[href],link[href],img[src],iframe[src],frame[src]'))continue;
-  const raw=node.getAttribute(node.matches('a,link')?'href':'src');
+  if(!el.matches.call(node,'a[href],link[href],img[src],iframe[src],frame[src]'))continue;
+  const raw=el.getAttribute.call(node,el.matches.call(node,'a,link')?'href':'src');
   if(!raw||raw.length>4096)continue;
   let u;
-  try{u=new URL(raw,document.baseURI);}catch{continue;}
+  try{u=new URL(raw,base);}catch{continue;}
   if(u.protocol!=='https:'||u.port||u.username||u.password||u.hostname.length>253)continue;
-  const label=(node.getAttribute('title')||node.getAttribute('aria-label')||'').slice(0,200).trim();
+  const label=(el.getAttribute.call(node,'title')||el.getAttribute.call(node,'aria-label')||'').slice(0,200).trim();
   const youtube=['www.youtube.com','youtube.com','www.youtube-nocookie.com'].includes(u.hostname);
-  const match=youtube&&node.matches('iframe,frame')&&/^\/embed\/([A-Za-z0-9_-]{11})\/?$/.exec(u.pathname);
-  const common={source:node.localName,host:u.hostname,state:'untested'};
+  const match=youtube&&el.matches.call(node,'iframe,frame')&&/^\/embed\/([A-Za-z0-9_-]{11})\/?$/.exec(u.pathname);
+  const common={source:Reflect.get(el,'localName',node),host:u.hostname,state:'untested'};
   let item;
   if(match)item={...common,kind:'youtube-embed',id:match[1],label,lookup:!u.search&&!u.hash?'explicit-only':'parameters-present'};
   else{
@@ -60,10 +64,12 @@ function serviceSample({limit,shortPublicText}){
   }
   if(item){
    if(items.length===limit){overflow=true;break;}
+   references.add(node);
    items.push({...item,ordinal:items.length+1});
   }
  }
- const text=textEligible&&!overflow&&document.body?.checkVisibility?.()&&document.body.innerText;
+ const body=Reflect.get(doc,'body',document);
+ const text=textEligible&&!overflow&&body&&el.checkVisibility?.call(body)&&Reflect.get(HTMLElement.prototype,'innerText',body);
  const rendered=text&&text.length<=4096?text.normalize('NFC').replace(/\s+/gu,' ').trim():null;
  return {items,overflow,scanned,...(rendered?{rendered}:{})};
 }
@@ -115,8 +121,14 @@ export const serviceMethods={
   const guard=originalClaimGuard083(this,tabId);
   const {limit=16,shortPublicText=false,compareTo,publicVideo}=options;
   const body=`const before=await readTrustedTarget();
-   const sample=await target.evaluate(args=>({hits:(${serviceSample.toString()})(args),
-    surface:(${documentSurface.toString()})()}),${scriptValue({limit,shortPublicText})});
+   const sample=await target.evaluate(args=>{
+    // Two bounded passes can see different nodes. Count their union in this
+    // evaluation by element identity, without returning DOM handles or URLs.
+    const references=new Set();
+    const hits=(${serviceSample.toString()})(args,references);
+    const surface=(${documentSurface.toString()})({onServiceCandidate:node=>references.delete(node)});
+    return {hits,surface,overlap:hits.items.length-references.size};
+   },${scriptValue({limit,shortPublicText})});
    const after=await readTrustedTarget();
    return before.document===after.document&&before.url===after.url?
     {...sample,...(sample.hits.rendered&&before.url.length<=16384?{address:before.url}:{})}:null;`;
@@ -125,7 +137,17 @@ export const serviceMethods={
   if(!Array.isArray(raw?.hits?.items)||raw.hits.items.length>limit)
    return {kind:'public-service-hints',state:'document-or-route-changed',request:'not-issued'};
   const {items,overflow,scanned,rendered}=raw.hits;
-  const hints={kind:'public-service-hints',state:overflow?'partial':'observed',items,scanned,surface:surfaceSummary(raw.surface),
+  const surface=surfaceSummary(raw.surface);
+  const surfaceScan=surface?.counts.serviceCandidates,overlap=raw.overlap;
+  if(Number.isInteger(surfaceScan)&&Number.isInteger(overlap)&&overlap>=0&&overlap<=Math.min(items.length,surfaceScan)){
+   surface.serviceCounts={surfaceScan,returned:items.length,overlap};
+   surface.counts.serviceCandidates=surfaceScan+items.length-overlap;
+   if(surface.counts.serviceCandidates)surface.next=items.length?
+    'Verify the selected reference and its actual response separately. Check list and page coverage before ruling out other references.':
+    'No supported match in the sampled references. Inspect the element and its scope before drawing a conclusion.';
+   surface.scope+=' Service candidates include returned references outside the surface scan. Check both states for truncation.';
+  }
+  const hints={kind:'public-service-hints',state:overflow?'partial':'observed',items,scanned,surface,
    meaning:'Current DOM references only. Verify each public service, layer, document and target independently. No playback test.'};
   if(shortPublicText){
    if(typeof rendered==='string'&&rendered.length<=4096&&rendered.trim()&&typeof raw.address==='string'&&!overflow){

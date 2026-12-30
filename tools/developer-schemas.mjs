@@ -10,7 +10,9 @@ const flag={type:'boolean'}, ack={const:true}, object={type:'object'}, identifie
 const selector={...str(512),pattern:'\\S'}, locator=str(2048), generation=str(), commonTTL=int(1000,120000);
 const name={type:'string',pattern:'^[$A-Z_a-z][$\\w]*$',not:{enum:['__proto__','prototype','constructor']}};
 const richPath=list(name,12,1), path=list(name,8,1);
-const confirmation=shape({selector:locator,text:str()},['selector','text']);
+const confirmation=shape({selector:locator,text:str(10000),textMode:{enum:['rendered-equals','dom-contains'],default:'rendered-equals',
+ description:'Compare the entire rendered text. Explicit dom-contains accepts hidden descendants and negated substrings and does not prove a rendered effect.'},
+ timeoutMs:int(1,30000),stabilityMs:int(0,29999)},['selector','text']);
 const change={acknowledge:ack,expectedDocument:generation,id:identifier};
 const start=['acknowledge','expectedDocument'];
 const css={type:'string',pattern:'^(?:--[\\w-]{1,60}|[a-z-]{1,64})$'};

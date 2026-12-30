@@ -16,6 +16,16 @@ For maintained checks run `npm test` from the checkout. Local synthetic fixtures
 
 Release 0.4.19 corrects lexical PDF candidate boundaries and byte offsets. Parsers load only for their chosen format; dedicated owned bytes transfer to the worker after hashing. These changes have no measured speedup claim.
 
+For a temporary download, supply an `attachment` with `kind:"fingerprint"`.
+Inspect `analysis.attachment.state`. A 200 response can still deliver HTML
+instead of the expected PDF (`unexpected-type`). Keep the public parent and
+record identifiers only. Locate the document again from that parent without
+replaying the temporary address.
+
+With `kind:"oai-pmh"` check the envelope, operation and any continuation
+token. Compare active headers with usable records after date, format and
+revision checks. See [archive record verification](FIELD100.md#verify-an-archive-record).
+
 ## Read the original PDF
 
 Use `catalog --recipe read-pdf-text`. A response header, a local PDF signature

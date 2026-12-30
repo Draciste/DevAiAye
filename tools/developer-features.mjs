@@ -65,7 +65,7 @@ import {session046Schemas} from './browser-session046.mjs';
 import {routes046InputSchema} from './browser-routes046.mjs';
 const feature046Schemas={...addon046Schemas,...session046Schemas,diagnoseRoutes:routes046InputSchema};
 import {routineSchemas} from './browser-routine.mjs';
-import {parityBrowserSchemas} from './browser-parity-artifacts.mjs';
+import {parityBrowserSchemas,parityBrowserValidate} from './browser-parity-artifacts.mjs';
 import {virtualTraversalSchema} from './browser-rich-apps.mjs';
 import {collectMediaAssetsSchema124} from './media-contracts124.mjs';
 import {browserTestStateSchemas} from './browser-test-state.mjs';
@@ -129,18 +129,47 @@ export const developerRegistry=Object.freeze(Object.fromEntries([...[...peer074G
 export const developerMethodNames=Object.freeze(Object.keys(developerRegistry));
 export function describeDeveloperMethod(name){if(!Object.hasOwn(developerRegistry,name))throw Error('Unknown developer method');return structuredClone(developerRegistry[name]);}
 import {validateReadPageOptions} from './browser-workflow.mjs';
+import {checkReadOptions} from './read-contract.mjs';
+import {schemaFailure082} from './schema-feedback082.mjs';
 const object=v=>v&&typeof v==='object'&&!Array.isArray(v);
 const invalid078=(message,code='INVALID_DEVELOPER_REQUEST')=>Object.assign(Error(message),{code,dispatch:'not-attempted',effectUnknown:false});
-export function validateDeveloperRequest(request){
+export function validateDeveloperRequest(request,tabId){
  inspectData066(request,{phase:'input'});
  if(object(request)&&developerMethodNames.includes(request.method)&&Object.keys(request).some(k=>!['method','options','handle'].includes(k)))
   throw invalid078('Place method arguments in request.options alongside request.method. Inspect the published method schema.');
- if(!object(request)||!developerMethodNames.includes(request.method)||!object(request.options??{}))throw invalid078('Invalid developer feature request');
+ if(!object(request)||!developerMethodNames.includes(request.method))throw invalid078('Invalid developer feature request');
  const {method,options={},handle}=request;
+ const entry=developerRegistry[method];
+ if(!object(options)){
+  const issue=schemaFailure082([{keyword:'type',instancePath:'/options',schemaPath:'#/properties/options/type'}],
+    {method,schemaId:'browser.'+method,code:'INVALID_DEVELOPER_REQUEST'});
+  issue.message='request.options must be an object. Omit it only when the method accepts an empty object.';
+  throw issue;
+ }
  validateFieldPrimitive069(method,options);
  if(method==='readPage')validateReadPageOptions(options);
  else validateAudit078(method,options);
  validateIdentity061Options(method,options);
+ // Validate the declared argument before session/claim lookup. Keep all
+ // operation-specific checks, including original handle and source binding.
+ if(method==='captureParityVisual')parityBrowserValidate(method,options);
+ else if(entry.schemaArgument==='options'&&entry.inputSchema!==audit078Schemas[method])
+  checkReadOptions(method,entry.inputSchema,options);
+ if(entry.kind==='handle'){
+  // Claiming a tab can affect the session. Check the carrier and target
+  // before making the claim. The operation must still verify the live handle.
+  if(!object(handle)||!Object.hasOwn(handle,'tabId')||!Number.isSafeInteger(handle.tabId)||handle.tabId<0||
+     tabId!==undefined&&handle.tabId!==tabId){
+   const issue=invalid078('Supply the original request.handle for this tab, including its matching numeric tabId.');
+   const reason=!object(handle)?'handle-required':!Object.hasOwn(handle,'tabId')||!Number.isSafeInteger(handle.tabId)||handle.tabId<0?
+    'handle-tab-invalid':'handle-tab-mismatch';
+   issue.diagnostic={kind:'schema-validation082',state:'rejected',phase:'input',field:'handle',reason,
+    next:'Use the last handle returned for this operation and its original tab. Do not construct one from a tab ID.'};
+   throw issue;
+  }
+  if(entry.schemaArgument==='handle'&&Object.keys(options).length)
+   throw invalid078('Use the original request.handle and omit options for this operation.');
+ }else if(handle!==undefined)throw invalid078('Unexpected handle');
  return {method,options,handle};
 }
 async function dispatchDeveloperCore066(client,tabId,{method,options,handle},context){
@@ -155,7 +184,7 @@ async function dispatchDeveloperCore066(client,tabId,{method,options,handle},con
 }
 export async function dispatchDeveloperFeature(client,tabId,request,context){
  let validated;
- try{validated=validateDeveloperRequest(request);}catch(e){e.dispatch='not-attempted';e.effectUnknown=false;throw e;}
+ try{validated=validateDeveloperRequest(request,tabId);}catch(e){e.dispatch='not-attempted';e.effectUnknown=false;throw e;}
  let result;
  try{result=await dispatchDeveloperCore066(client,tabId,validated,context);}
  catch(error){

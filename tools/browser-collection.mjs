@@ -2,7 +2,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {collectRows,collectionProvider} from './collection-runtime.mjs';
 import {checkReadOptions} from './read-contract.mjs';
 import {scriptValue} from './script-data.mjs';
-import {runTargetRead} from './browser-read-failure.mjs';
+import {runTargetRead,passiveReadGap} from './browser-read-failure.mjs';
 import {originalClaimGuard083} from './claim-guard083.mjs';
 import {visibleTextSource} from './field-runtime.mjs';
 import {projectPredicateEvidence,projectPostconditionReason} from './error-redaction.mjs';
@@ -14,7 +14,14 @@ const snapshot={type:'string',pattern:'^'+uuid+'$'};
 const limit=natural(1,100);
 import {indicatorNames} from './collection-feedback.mjs';
 const indicators=Object.fromEntries(indicatorNames.map(name=>[name,css]));
+const table={type:'object',additionalProperties:false,properties:{
+ columns:{type:'array',items:natural(0,255),minItems:1,maxItems:8,uniqueItems:true},
+ exact:{type:'object',additionalProperties:false,required:['column','text'],properties:{
+  column:natural(0,255),text:{type:'string',minLength:1,maxLength:256,pattern:'\\S'}}}
+},description:'Include DOM table coordinates, layout counts, optional zero-based columns and exact case-sensitive cell evidence. Preserve punctuation and source order. No row filtering.'};
 const queryProperties={
+ table,publicIdParameters:{type:'array',minItems:1,maxItems:4,uniqueItems:true,items:{enum:['documentId','documentid','documentID','id','record','item','page','year','book','image','p','vol']},
+  description:'For public records only. Show single numeric values of these identifiers. Other query values remain omitted.'},
  selector:{...css,description:'One region in the light DOM of the main document. Native CSS.'},
  rows:{...css,description:'Native CSS relative to the selected region. Use the actual work, result row or suggestion, not every linked attachment.'},
  kind:{enum:['links','records','suggestions']},keyAttribute:{type:'string',pattern:'^(?:id|data-[A-Za-z0-9_.:-]{1,60})$'},
@@ -27,11 +34,13 @@ export const observationSchema={
  type:'object',properties:{...queryProperties,limit,waitForChangeMs:natural(100,5000)},additionalProperties:false,
  required:['selector','rows'],description:'Read this collection before and after the command. Does not replace the required postcondition or authorize replay.'
 };
+import {inspectResearchSurface,researchSchema} from './research-surface.mjs';
 export const collectionSchemas={
+ inspectResearchSurface:researchSchema,
  observeCollection:{type:'object',additionalProperties:false,
-  properties:{...queryProperties,limit,compareTo:snapshot,cursor:{type:'string',pattern:'^'+uuid+'\\.[1-9][0-9]{0,3}$'}},
-  oneOf:[{required:['selector','rows'],not:{required:['cursor']}},{required:['cursor'],maxProperties:2,
-    not:{anyOf:[...Object.keys(queryProperties),'compareTo'].map(k=>({required:[k]}))}}]},
+  properties:{...queryProperties,limit,recheckAfterMs:{...natural(50,15000),description:'Wait once and repeat only this read. Preserve the first measurement. Not available on a cursor or compareTo call.'},compareTo:snapshot,cursor:{type:'string',pattern:'^'+uuid+'\\.[1-9][0-9]{0,3}$'}},
+  oneOf:[{required:['selector','rows'],not:{anyOf:[{required:['cursor']},{required:['compareTo','recheckAfterMs']}]}},{required:['cursor'],maxProperties:2,
+    not:{anyOf:[...Object.keys(queryProperties),'compareTo','recheckAfterMs'].map(k=>({required:[k]}))}}]},
  followCollectionLink:{type:'object',additionalProperties:false,required:['linkRef','expectedOrigin','confirmPublicNavigation','goal'],
   description:'Navigate the same claimed tab to an issued public HTTP(S) destination after revalidation. This navigates directly and never activates page handlers.',
   properties:{id:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,96}$'},linkRef:{type:'string',pattern:'^'+uuid+'\\.'+uuid+'$'},
@@ -42,9 +51,10 @@ export const collectionSchemas={
     description:'One visible, exact content marker on the opened page. Confirm the document identity independently.'}}}
 };
 const binding=(guard,tabId)=>createHash('sha256').update(JSON.stringify([guard.session,guard.connection,guard.generation,tabId])).digest('hex');
-const queryOptions=o=>Object.fromEntries(Object.keys(queryProperties).filter(k=>o[k]!==undefined).map(k=>[
- k,k==='indicators'?Object.fromEntries(indicatorNames.filter(name=>Object.hasOwn(o[k],name)).map(name=>[name,o[k][name]])):o[k]
-]));
+// Query identity is independent of the order of object properties.
+const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?
+ Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
+const queryOptions=o=>Object.fromEntries(Object.keys(queryProperties).filter(k=>o[k]!==undefined).map(k=>[k,canonical(o[k])]));
 function providerCall(params,follow='undefined'){
  return `(${collectionProvider.toString()})(target,${scriptValue(params)},(${collectRows.toString()}),readTrustedTarget,${follow})`;
 }
@@ -70,8 +80,37 @@ async function readCollection(tabId,options={},allowedOrigin){
     {next:'Inspect the same tab, selector and goal before taking a fresh sample. Missing, busy and invalid regions are not empty results.'})};
  }
 export const collectionMethods={
+ inspectResearchSurface,
  async observeCollection(tabId,options={}){
-  return readCollection.call(this,tabId,options);
+  if(!Object.hasOwn(options??{},'recheckAfterMs'))return readCollection.call(this,tabId,options);
+  checkReadOptions('observeCollection',collectionSchemas.observeCollection,options);
+  const {recheckAfterMs,...input}=structuredClone(options),guard=originalClaimGuard083(this,tabId);
+  const first=await readCollection.call(this,tabId,input);
+  if(first.state!=='observed')return first;
+  const step=item=>({state:item.state,window:item.window,disposition:item.disposition,metrics:item.metrics,
+    links:item.counts?.linkOccurrences,distinct:item.counts?.distinctExactTargets});
+  const started=performance.now();
+  await new Promise(resolve=>setTimeout(resolve,recheckAfterMs));
+  const evidence={requestedDelayMs:recheckAfterMs,elapsedToRecheckMs:Math.round(performance.now()-started),
+   first:step(first),action:'none',current:'unverified'};
+  let after;
+  try{
+   guard.check();
+   after=await readCollection.call(this,tabId,{...input,compareTo:first.snapshot});
+   guard.check();
+  }catch(error){
+   Object.assign(evidence,passiveReadGap(error));
+  }
+  if(after?.state==='observed')return {...after,recheck:{...evidence,second:step(after),current:'second-sample',
+    sameMountedSample:after.comparison?.sameSampledRows??null,serverComplete:'unverified'}};
+  // Keep the readable prefix but never issue stale references as current.
+  const items=first.items.map(({destination,...row})=>{
+   if(!destination)return row;
+   const {linkRef,...info}=destination;
+   return {...row,destination:{...info,follow:'ineligible'}};
+  });
+  return {kind:first.kind,tabId,state:'recheck-unavailable',items:[],recheck:{...evidence,first:{...evidence.first,items},
+   second:{state:after?.state??'unavailable'}},next:evidence.next??'First observation only. Reconcile this tab before a fresh read. Do not resubmit.'};
  },
  async followCollectionLink(tabId,options={}){
   checkReadOptions('followCollectionLink',collectionSchemas.followCollectionLink,options);

@@ -321,7 +321,7 @@ function bindCompletion(state,step){
     step.status,step.resultProof??null,step.actionEvidence??null,step.stepPostcondition??null,
     step.reconciliation??null,step.resultCompleteness??null,step.invalidation??null]);
 }
-function resultShape(step,raw,policy){
+function resultShape(step,raw,policy,args){
   if(policy!=='browser-v1')return true;
   const v=step.kind==='read'&&raw?.partialAcceptance==='explicit acceptPartialSteps'&&raw.batchIncomplete===false?raw.result:raw;
   if(!plain(v)&&!Array.isArray(v))return false;
@@ -329,7 +329,7 @@ function resultShape(step,raw,policy){
   if(step.kind==='read')return browserReadResultShape(step.method,v);
   // An operator may have independently confirmed an uncertain command.
   // In that case the stored body can be the original failure receipt.
-  return browserActionResultShape(step.method,v,undefined,step.operationId)||
+  return browserActionResultShape(step.method,v,args,step.operationId)||
    (step.reconciliation?.outcome==='confirmed'&&step.reconciliation.operationId===step.operationId&&
     typeof step.reconciliation.evidence==='string'&&step.reconciliation.evidence.trim().length>0);
 }
@@ -339,7 +339,7 @@ export function batchRetryable(step){
     ||(step.kind!=='action'&&['partial','failed','dispatched','command-returned'].includes(step.status))
     ||(step.status==='failed'&&!step.dispatchedAt);
 }
-async function resultInspection(directory,state,step){
+async function resultInspection(directory,state,step,args){
   const failure=code=>({ok:false,code});
   const ref=storedBatchResultArtifact(step);
   const external=step.resultStorage==='artifact'||Boolean(ref);
@@ -363,7 +363,7 @@ async function resultInspection(directory,state,step){
     value=decoded.value;
   }
   const raw=encodeResult(value);
-  if(raw===null || !resultShape(step,value,state.resultPolicy) ||
+  if(raw===null || !resultShape(step,value,state.resultPolicy,args) ||
       bindResult(state,step,raw)!==step.resultProof)return failure(code);
   return {ok:true,value};
 }
@@ -379,12 +379,14 @@ export async function validateBatchStoredArtifacts(directory,state,{retain=[]}={
   return values;
 }
 
-async function validateResumedResults(directory,state,adapter){
+async function validateResumedResults(directory,state,adapter,plan){
+  const requested=new Map(plan.steps.map(step=>[step.id,step]));
   const unavailable=new Set();
   const values=new Map();
   for(const step of state.steps){
     if(!successful.has(step.status))continue;
-    const checked=await resultInspection(directory,state,step);
+    const expected=requested.get(step.id);
+    const checked=await resultInspection(directory,state,step,expected?.args);
     if(!checked.ok){
       step.delivery='unavailable';
       step.error='Checkpoint result missing, changed or unbound. Invalidate the affected read and reobserve. Do not retry an uncertain action.';
@@ -496,7 +498,7 @@ export async function runBatch(input, {adapter,directory,resume=false,signal} = 
         throw Error('Incompatible checkpoint result policy');
       if(adapter.resultPolicy)state.resultPolicy=adapter.resultPolicy;
       await adapter.prepareValidation?.(state,true);
-      await validateResumedResults(directory,state,adapter);
+      await validateResumedResults(directory,state,adapter,plan);
     for(const s of state.steps) {
         if(s.kind==='action' && ['dispatched','command-returned'].includes(s.status)){
           s.status='uncertain';

@@ -17,6 +17,11 @@ Historical qualification: `AUDIT075_VERIFICATION.json`. Merge provenance and dec
 
 `pointerGesture` supplies explicit move/click/drag paths for canvas and similar surfaces. Discover with `catalog --query coordinate` or `schema pointerGesture`; invoke through the developer surface. Coordinates are main-frame CSS viewport pixels, or explicitly document coordinates translated using the observed scroll. Paths are bounded and do not scroll automatically. Optional `hitSelector` checks the initial point; optional postcondition checks application state after input. Button release is attempted in finally; document/URL/geometry changes between points stop continuation. Delivered input alone does not prove application or server success.
 
+For a sortable list, use `orderCheck` with the complete `before` and `after`
+orders. A drag can put B first while losing A. Inspect `pointerProgress` and
+read the list again before any further input. Do not retry automatically.
+See [how to verify a drag](CUA_INSPIRED084.md#verify-a-drag-without-losing-an-item).
+
 For PNG pixel coordinates with a captured geometry receipt, see
 [screenshot-bound pointer input](CUA_INSPIRED084.md#screenshot-bound-pointer-input).
 

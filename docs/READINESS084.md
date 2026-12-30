@@ -449,3 +449,13 @@ the dispatch and transition fields. Even a sampled stable status leaves
 `serverCommit` and `exactlyOnce` unverified. If a response is lost, check
 the record or operation ID before further action. A server may receive
 more than one request even after a single click.
+
+## Check a transparent or disabled target
+
+A provider may report a positive layout visibility check on a fully
+transparent control. Compare the candidate's `providerVisible`, `visible` and
+`eligibility` with the actual visible control. Prefer the visible target.
+For a deliberately transparent control with a verified proxy, `actOn`
+accepts `allowTransparentTarget:true`. Disabled or inert controls still
+block input. Recheck the intended result separately. Avoid repeating a
+command whose outcome is unknown.

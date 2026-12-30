@@ -59,7 +59,7 @@ const classifications={
  'ambiguous-target':'Inspect matches in the intended form or frame. Disambiguate before dispatch.',
  'selector-invalid':'Check the selector dialect, scope and escaping.',
  'claim-unavailable':'Stop this read chain. Check the original binding and closure independently using reconcileTab.',
- 'document-replaced':'Compare the current document and intended goal before continuing.',
+ 'document-replaced':'A read context may change during navigation. Observe the current document under the original verified claim. Check the preceding action separately and do not replay it.',
  'session-not-open':'Pause this session. Check the existing operation journal and connection before attaching.',
  'provider-closed':'Pause this chain. Verify the provider, original tab and session separately.',
  'provider-disconnected':'Verify the connection and session first. Reconcile outstanding operations.',
@@ -74,8 +74,9 @@ const classifications={
 function classifyCommand(message,modal,operation,download){
  if(modal)return 'blocking-ui';
  const line=message.split(/\r?\n/,1)[0].replace(/^Error:\s*/,'').slice(0,2000);
- if(/^(?:page\.evaluate:\s*)?(?:Error:\s*)?Stale or released tab lease$/.test(line))return 'claim-unavailable';
- if(/^(?:page\.evaluate: )?(?:Execution context was destroyed|Cannot find context with specified id|Document changed during target mapping)\b/i.test(line))return 'document-replaced';
+ const primary=line.replace(/^(?:page|locator|elementHandle|frame|jsHandle)\.(?:evaluate|evaluateAll|evaluateHandle|waitForFunction|count|innerText|textContent|allTextContents|getAttribute|ariaSnapshot|isVisible|isEnabled|boundingBox):\s*/,'').replace(/^Error:\s*/,'');
+ if(primary==='Stale or released tab lease')return 'claim-unavailable';
+ if(/^(?:Execution context was destroyed|Cannot find context with specified id|Document changed during target mapping|Frame was detached|Execution context is not available in detached frame)\b/i.test(primary))return 'document-replaced';
  if(/^(?:[a-zA-Z]+\.[\w]+: )?(?:Target page, context or browser has been closed|Target closed|Page closed)\b/.test(line))return 'provider-closed';
  if(line==='Original Playwright connection is unavailable')return 'provider-disconnected';
  if(/^(?:[a-zA-Z]+\.[\w]+: )?(?:Browser has been disconnected|Connection closed|Browser disconnected|WebSocket is not open)\b/i.test(line))return 'provider-disconnected';
@@ -101,9 +102,15 @@ export function commandSummary(observation){
  const signal=signalFor(o);
  if(!signal)return;
  const pause=['session-not-open','provider-closed','provider-disconnected','claim-unavailable'].includes(signal);
+ const continuity=signal==='claim-unavailable'?'verify-original-claim':signal==='document-replaced'?'observe-current-document':
+    pause?'inspect-session':'inspect-result';
+ const lastConfirmed=o.resultEnvelopeReceived===true?
+   (o.commandErrorObserved===true?'command-error-received':'provider-envelope-received'):'result-unconfirmed';
  return {kind:'provider-command-summary',resultEnvelopeReceived:o.resultEnvelopeReceived??null,
   commandErrorObserved:o.commandErrorObserved??null,transportReason:o.transportReason,exitCode:o.exitCode,
   providerSignal:signal,connection:'unverified',pauseDependentCalls:pause,
+  continuity,lastConfirmed,previousAction:'not-determined-by-this-result',
+  ...(signal==='claim-unavailable'?{reuseClaim:false}:signal==='document-replaced'?{reuseDocument:false}:{}),
   ...(o.elapsedMs!==undefined?{elapsedMs:o.elapsedMs}:{}),...(o.preparationMs!==undefined?{preparationMs:o.preparationMs}:{}),
   next:classifications[signal],automaticReplay:false};
 }

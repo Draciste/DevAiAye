@@ -1575,7 +1575,12 @@ export class BrowserAccess {
    const detachment={provider:daemon,originalAttachmentReady:attempt.state==='ready',bootstrap,bridgeCleanup:cleanup.bridgeCleanup??null,claimPersistence:claimPersistence.state,ownedTabs,groupCleanup,nativeCleanup,componentCleanup:cleanup.componentCleanup??[],
     complete:!cleanup.componentCleanup?.length&&attempt.state==='ready'&&claimPersistence.state!=='unavailable'&&!bridgeUnresolved&&!welcomeUnresolved&&!['close-pending','cleanup-unverified','initial-page-unverified','ownership-unverified'].includes(bootstrap?.state)};
    try{await this.#recordAttachment({...attempt,state:'disconnected',phase:'transport-detach',detachment});}catch{attachmentPersistence={state:'unavailable'};}
-   return {...(skippedProviderCloses?{skippedProviderCloses,attention:'No close was sent for missing provider Pages. Inspect the original native tabs independently. Do not retry by title or URL.'}:{}),resolution:nativeUnverified?'native-reconciliation-required':'inspect-detachment',sessionDetached:result?.status==='detached'||result?.status==='not-attached',nativeCleanupState:nativeCleanup.state,nativeReconciliationRequired:nativeUnverified>0,
+   const closureDecision={state:nativeUnverified?'review-required':!detachment.complete?'detachment-incomplete':'inspect-native-inventory',
+    unresolvedNativeTabs:nativeUnverified,group:'unverified',requiresReview:!!nativeUnverified||!detachment.complete,automaticReplay:false,
+    summary:nativeUnverified?'Native tab closure unverified for '+nativeUnverified+' recorded Page closures. Inspect the original tabs independently.':
+     !detachment.complete?'Detachment incomplete. Inspect the original registration and any outstanding tabs.':
+     'Transport detached. Check the native tab and group inventory separately.'};
+   return {closureDecision,...(skippedProviderCloses?{skippedProviderCloses,attention:'No close was sent for missing provider Pages. Inspect the original native tabs independently. Do not retry by title or URL.'}:{}),resolution:nativeUnverified?'native-reconciliation-required':'inspect-detachment',sessionDetached:result?.status==='detached'||result?.status==='not-attached',nativeCleanupState:nativeCleanup.state,nativeReconciliationRequired:nativeUnverified>0,
      ...(nativeUnverified?{next:nativeCleanup.next}:{}),...cleanup,result,claimPersistence,attachmentPersistence,ownedTabs,groupCleanup,nativeCleanup,detachment,kind:'connection-recovery077',complete:detachment.complete&&attachmentPersistence.state==='saved',daemon};
    } finally { await flight.release().catch(e=>this.warn('Tab lifecycle single-flight cleanup failed: '+e.code)); }
   });

@@ -1,3 +1,4 @@
+import {domReader,withDOMReader} from './dom-native057.mjs';
 import {createHash} from 'node:crypto';
 import {Worker} from 'node:worker_threads';
 import {runTargetRead} from './browser-read-failure.mjs';
@@ -20,7 +21,7 @@ export const scopedSchemas={readScoped:{
 
 // Run in the selected document. This preflight counts shadow subtrees and
 // rejects explicit references to other regions before asking for AI mode.
-function region(root,o){
+function region(root,o,domView=domReader()){
  const blocked=reason=>({error:reason});
  const roots=document.querySelectorAll(o.selector);
  if(roots.length!==1||roots[0]!==root)return blocked('selection-changed');
@@ -30,7 +31,7 @@ function region(root,o){
  while(todo.length){
   const [node,parent,depth]=todo.pop();
   if(++n>8000||depth>96||performance.now()>=end)return blocked('scope-limit');
-  if(node.nodeType===3){
+  if(domView(node).nodeType===3){
    if(o.reader==='article'&&node.data){
     if((chars+=node.length)>200000)return blocked('scope-limit');
     tree.push({parent,text:node.data});
@@ -38,47 +39,47 @@ function region(root,o){
    continue;
   }
   let next=parent;
-  if(node.nodeType===1){
-   if(node.matches('iframe,frame')){
+  if(domView(node).nodeType===1){
+   if(domView(node).matches('iframe,frame')){
     counts.frames++;
     if(o.reader==='aria-ai'&&!o.includeDescendantFrames)return blocked('frame-permission-required');
    }
-   if(node.matches('input[type=password],input[autocomplete^=cc-],input[autocomplete=one-time-code]'))return blocked('sensitive-form');
-   if(node.matches('button,input,select,textarea,form,[role=button]'))counts.controls++;
-   if(node.matches('table,[role=table],[role=grid]'))counts.tables++;
-   if(node.matches('a[href]'))counts.links++;
-   if(node.shadowRoot){
+   if(domView(node).matches('input[type=password],input[autocomplete^=cc-],input[autocomplete=one-time-code]'))return blocked('sensitive-form');
+   if(domView(node).matches('button,input,select,textarea,form,[role=button]'))counts.controls++;
+   if(domView(node).matches('table,[role=table],[role=grid]'))counts.tables++;
+   if(domView(node).matches('a[href]'))counts.links++;
+   if(domView(node).shadowRoot){
     counts.openHosts++;
-    if(o.reader==='aria-ai')todo.push([node.shadowRoot,parent,depth+1]);
+    if(o.reader==='aria-ai')todo.push([domView(node).shadowRoot,parent,depth+1]);
    }
    if(o.reader==='aria-ai'){
     for(const key of ['aria-labelledby','aria-describedby','aria-owns','aria-details','aria-errormessage']){
-     const ids=node.getAttribute(key);
+     const ids=domView(node).getAttribute(key);
      if(!ids)continue;
      if(ids.length>2048)return blocked('scope-limit');
      for(const id of ids.split(/\s+/)){
-      const ref=node.getRootNode().getElementById?.(id);
-      if(ref&&ref.getRootNode()===document&&!root.contains(ref))return blocked('external-accessible-relation');
+      const ref=domView(node).getRootNode().getElementById?.(id);
+      if(ref&&domView(ref).getRootNode()===document&&!domView(root).contains(ref))return blocked('external-accessible-relation');
      }
     }
-    if(node.matches('input,button,textarea,select,output,meter,progress')&&node.labels&&
-      Array.from(node.labels).some(e=>e.getRootNode()===document&&!root.contains(e)))return blocked('external-accessible-relation');
+    if(domView(node).matches('input,button,textarea,select,output,meter,progress')&&domView(node).labels&&
+      Array.from(domView(node).labels).some(e=>domView(e).getRootNode()===document&&!domView(root).contains(e)))return blocked('external-accessible-relation');
    }else{
-    if(node.matches('script,style,noscript,template,object,embed,iframe,canvas,svg,video,audio,head,[hidden],input,textarea,select')||
+    if(domView(node).matches('script,style,noscript,template,object,embed,iframe,canvas,svg,video,audio,head,[hidden],input,textarea,select')||
       getComputedStyle(node).display==='none'||getComputedStyle(node).visibility==='hidden')continue;
-    const tag=node.localName;
+    const tag=domView(node).localName;
     tree.push({parent,tag:/^[a-z][a-z0-9-]{0,40}$/.test(tag)?tag:'div',
-     styleClass:(node.getAttribute('class')||'').slice(0,128)});
+     styleClass:(domView(node).getAttribute('class')||'').slice(0,128)});
     next=tree.length;
    }
   }
-  for(let k=node.lastChild;k;k=k.previousSibling){
+  for(let k=domView(node).lastChild;k;k=domView(k).previousSibling){
    if(todo.length>=8000)return blocked('scope-limit');
    todo.push([k,next,depth+1]);
   }
  }
  if(o.reader==='article'){
-  const original=root.innerText;
+  const original=domView(root).innerText;
   if(typeof original!=='string'||original.length>200000)return blocked('scope-limit');
   return {counts,tree,original};
  }
@@ -174,7 +175,7 @@ export const scopedMethods={
   const unavailable=reason=>({...meta,state:'unavailable',reason,next:'Use a narrower permitted selector, readPage or a separate authorized frame read.'});
   if(selector.includes('>>'))return unavailable('invalid-selector');
   const input={selector,reader,includeDescendantFrames,limits:observationLimits};
-  const body=`return await (${scopedProvider.toString()})(target,${scriptValue(input)},(${region.toString()}),
+  const body=`return await (${scopedProvider.toString()})(target,${scriptValue(input)},(${withDOMReader(region,2)}),
    (${inspectObservationSource.toString()}),(${imageOfTree.toString()}),readTrustedTarget);`;
   const raw=await runTargetRead(this,tabId,body,{sensitiveCode:true,admissionGuard:guard.check,
    maxOutputBytes:observationLimits.transportBytes,timeoutMs:10000},{trustedDocument:true});

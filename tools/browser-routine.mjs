@@ -1,9 +1,10 @@
-import {checkFieldValue} from './field-value.mjs';
+import {finalFieldOrdinals} from './workflow-result-contract.mjs';
+import {actionEligibility,checkFieldValueSource,guardProviderSource} from './field-value.mjs';
 import {playwrightSelectorSyntaxError} from './feedback076.mjs';
 import {scriptValue} from './script-data.mjs';
 import {domNative057} from './dom-native057.mjs';
 import {requireCodePointText} from './utf16-slice.mjs';
-import {unambiguousOption,select057,selectBySchema057,selectValueSchema057,selectReceiptCode057,selectedOptions057} from './browser-select057.mjs';
+import {unambiguousOption,select057,selectBySchema057,selectValueSchema057,selectReceiptCode057,selectedOptions057,selectMatch057} from './browser-select057.mjs';
 import {originalClaimGuard083} from './claim-guard083.mjs';
 import {watchSetupFailure} from './browser-diagnostics.mjs';
 import {projectCommandObservation072} from './command-observation072.mjs';
@@ -100,8 +101,12 @@ function formSourceRelation(before,after){
  return after.document===before.document?'url-changed':'document-changed';
 }
 function formSubtreeContains(node,scope){
- if(!node.isConnected||!scope.isConnected)return false;
- for(let e=node;e;e=e.assignedSlot??e.parentElement??e.getRootNode().host)if(e===scope)return true;
+ const ep=Element.prototype,np=Node.prototype;
+ const assigned=Object.getOwnPropertyDescriptor(ep,'assignedSlot')?.get;
+ const parent=Object.getOwnPropertyDescriptor(np,'parentElement').get;
+ const connected=Object.getOwnPropertyDescriptor(np,'isConnected').get;
+ if(!connected.call(node)||!connected.call(scope))return false;
+ for(let e=node;e;e=assigned?.call(e)??parent.call(e)??np.getRootNode.call(e).host)if(e===scope)return true;
  return false;
 }
 function directNativeField(node){
@@ -143,6 +148,66 @@ function formValueMatch(el,{kind,expected}){
  }
  return 'unavailable';
 }
+// One read-only reconciliation after a batch. Gather candidate handles first,
+// then compare all values and owners in a single document callback. Never put
+// the raw field values in a receipt. A repeated target's last write wins.
+async function finalFormCheck(client,tabId,options){
+ const {guard,ops,indices,scopeMode,scope,trusted,original,end,delay}=options;
+ const remaining=()=>Math.floor(end-performance.now());
+ if(remaining()<=delay)return {state:'unavailable',reason:'deadline'};
+ if(delay)await new Promise(r=>setTimeout(r,delay));
+ const plan=indices.map(i=>ops[i]);
+ const requests=plan.map(x=>({kind:x.kind,expected:x.value,mode:x.selection?.mode,nth:x.nth??null}));
+ const expressions=plan.map(x=>scopeMode==='form-associated'?x.associatedExpr:x.expr);
+ const code=await client.targetCode(tabId,`
+ const same=async()=> (${formSourceRelation.toString()})(${scriptValue(trusted)},await readTrustedTarget())==='unchanged';
+ if(!await same())return {state:'unavailable',reason:'source-changed'};
+ const form=target.locator(${scriptValue(scope)}),requested=${scriptValue(requests)},associated=${scopeMode==='form-associated'};
+ if(await form.count()!==1)return {state:'unavailable',reason:'scope-changed'};
+ const controls=[${expressions.join(',')}],handles=[],cleanup=[];
+ try{
+  const [owner]=await form.first().elementHandles();
+  if(!owner)return {state:'unavailable',reason:'scope-changed'};
+  cleanup.push(owner);
+  for(const [i,candidates] of controls.entries()){
+   const count=await candidates.count();
+   if(!count||count>10000||!associated&&count!==1){handles.push(null);continue;}
+   const found=associated?await candidates.evaluateAll(${formAssociated058.toString()},{form:owner,element:null,nth:requested[i].nth}):{index:0};
+   const [node]=found.error?[]:await candidates.nth(found.index).elementHandles();
+   handles.push(node);if(node)cleanup.push(node);
+  }
+  if(await form.count()!==1||!await same())return {state:'unavailable',reason:'scope-or-source-changed'};
+  const result=await form.evaluateAll((scopes,{owner,handles,requested,associated})=>{
+   const form=scopes.length===1?scopes[0]:null;
+   const same=()=>(${formSourceRelation.toString()})(${scriptValue(original)},{document:String(performance.timeOrigin),url:location.href})==='unchanged';
+   if(form!==owner||!same())return {state:'unavailable',reason:'scope-or-source-changed'};
+   const within=${formSubtreeContains.toString()},resolve=${subtreeFormTarget.toString()};
+   const rows=handles.map((node,i)=>{
+    const x=requested[i],field=node&&resolve(node,x.kind);
+    const ok=field?.isConnected&&(associated?field.form===form:within(node,form)&&within(field,form)&&
+     (!(form instanceof HTMLFormElement)||!('form' in field)||field.form===form));
+    if(!ok)return {ownership:'unverified',valueMatch:'unavailable'};
+    const valueMatch=x.kind==='select'?(${selectMatch057.toString()})(x.mode,x.expected,(${selectedOptions057.toString()})(field,true)):
+     (${formValueMatch.toString()})(field,x);
+    return {ownership:'observed',valueMatch,disabled:field.matches(':disabled')};
+   });
+   return same()?{state:'observed',rows}:{state:'unavailable',reason:'source-changed'};
+  },{owner,handles,requested,associated});
+  return await same()?result:{state:'unavailable',reason:'source-changed'};
+ }finally{for(const h of cleanup)await h?.dispose().catch(()=>{});}
+ `,{trustedDocument:true});
+ guard?.check();
+ if(remaining()<1)return {state:'unavailable',reason:'deadline'};
+ const sample=await client.run(code,{sensitiveCode:true,timeoutMs:remaining(),admissionGuard:guard?.check});
+ guard?.check();
+ if(remaining()<1)return {state:'unavailable',reason:'deadline'};
+ if(sample?.state!=='observed'||sample.rows?.length!==indices.length)return {state:'unavailable',reason:'source-or-target-unresolved'};
+ const rows=sample.rows.map((v,i)=>({index:indices[i],valueMatch:['match','mismatch'].includes(v?.valueMatch)?v.valueMatch:'unavailable',
+  ownership:v?.ownership==='observed'?'observed':'unverified',disabled:typeof v?.disabled==='boolean'?v.disabled:null}));
+ return {state:rows.some(v=>v.valueMatch==='mismatch')?'mismatch':
+   rows.every(v=>v.valueMatch==='match'&&v.ownership==='observed'&&v.disabled===false)?'match':'unavailable',delayMs:delay,rows};
+}
+
 function formProviderFailureReason(error){
  const name=error?.name;
  const header=typeof error?.message==='string'?error.message.slice(0,400).split(/[\r\n]/,1)[0].replace(/^(?:locator|elementHandle)\.[a-z]+:\s*/i,''):'';
@@ -152,7 +217,7 @@ function formProviderFailureReason(error){
  if(/^Target page, context or browser has been closed\b/i.test(header))return 'target-closed';
  return 'provider-error';
 }
-const formFailureReasons=['timeout','navigation','element-detached','target-closed','provider-error'];
+const formFailureReasons=['timeout','navigation','element-detached','target-closed','provider-name-collision','provider-error'];
 export function formFailureReason058(reason){return formFailureReasons.includes(reason)?reason:undefined;}
 export function formCleanupReceipt058(receipt){
  const attempted=dataProperty066(receipt,'attempted'),failed=dataProperty066(receipt,'failed');
@@ -177,7 +242,10 @@ export function nativeFormFill(node,{expected,original,remainingMs,scope,scopeMo
   return {reason:'FIELD_NATIVE_FILL_UNSUPPORTED'};
  }
  const prototype=isInput?HTMLInputElement.prototype:HTMLTextAreaElement.prototype;
- const composedParent=element=>element.assignedSlot??element.parentElement??element.getRootNode().host;
+ const ep=Element.prototype,np=Node.prototype;
+ const assigned=Object.getOwnPropertyDescriptor(ep,'assignedSlot')?.get;
+ const parent=Object.getOwnPropertyDescriptor(np,'parentElement').get;
+ const composedParent=element=>assigned?.call(element)??parent.call(element)??np.getRootNode.call(element).host;
  const formOwner=Object.getOwnPropertyDescriptor(prototype,'form').get;
  const inScope=()=>{
   if(scopeMode==='form-associated')return formOwner.call(node)===scope;
@@ -187,7 +255,7 @@ export function nativeFormFill(node,{expected,original,remainingMs,scope,scopeMo
  };
  if(!inScope())return {reason:'FIELD_OWNER_OR_SOURCE_CHANGED'};
  let inert=false;
- for(let element=node;element;element=composedParent(element))if(element.hasAttribute('inert')){inert=true;break;}
+ for(let element=node;element;element=composedParent(element))if(ep.hasAttribute.call(element,'inert')){inert=true;break;}
  const style=getComputedStyle(node);
  if(node.matches(':disabled, [readonly]')||node.readOnly||inert||
     !node.getClientRects().length||style.visibility!=='visible'){
@@ -200,10 +268,22 @@ export function nativeFormFill(node,{expected,original,remainingMs,scope,scopeMo
  if(changeDispatched)node.dispatchEvent(new Event('change',{bubbles:true}));
  return {applied:true,changeDispatched,scopeIntact:current()&&inScope()};
 }
+const fieldEligibilityReasons=['FIELD_TRANSPARENT','FIELD_INERT','FIELD_HIDDEN','FIELD_ARIA_DISABLED','FIELD_READ_ONLY','FIELD_DISABLED','FIELD_ELIGIBILITY_UNAVAILABLE'];
+function fieldIssue(el,allowTransparent,probe){
+ const state=probe(el);
+ if(!state?.complete)return 'FIELD_ELIGIBILITY_UNAVAILABLE';
+ if(state.disabled)return 'FIELD_DISABLED';
+ if(state.inert)return 'FIELD_INERT';
+ if(state.ariaDisabled)return 'FIELD_ARIA_DISABLED';
+ if(Element.prototype.getAttribute.call(el,'aria-readonly')?.trim().toLowerCase()==='true')return 'FIELD_READ_ONLY';
+ if(state.hidden)return 'FIELD_HIDDEN';
+ if(state.transparent&&!allowTransparent)return 'FIELD_TRANSPARENT';
+ return null;
+}
 const nativeFormPreDispatch=['FORM_SOURCE_CHANGED','FORM_DEADLINE_EXPIRED','FIELD_OWNER_OR_SOURCE_CHANGED',
  'FIELD_NATIVE_FILL_UNSUPPORTED','FIELD_NATIVE_FILL_NOT_EDITABLE','FIELD_NATIVE_FILL_MAX_LENGTH'];
-const formPreDispatch=new Set([...nativeFormPreDispatch,'FIELD_VALUE_INVALID','FIELD_MAX_LENGTH','FORM_SCOPE_NOT_UNIQUE','FORM_SCOPE_NOT_FOUND','FIELD_SCAN_LIMIT',
- 'FIELD_NOT_FOUND','FIELD_COMMAND_TARGET_UNRESOLVED','FIELD_NOT_UNIQUE','FIELD_NOT_UNIQUE_OR_NOT_OWNED','FORM_SCOPE_NOT_FORM_OR_STALE','FIELD_RESOLUTION_FAILED','FORM_SOURCE_UNAVAILABLE_BEFORE_DISPATCH','FIELD_READ_ONLY','FIELD_DISABLED']);
+const formPreDispatch=new Set([...nativeFormPreDispatch,...fieldEligibilityReasons,'FIELD_PROVIDER_NAME_COLLISION','FIELD_VALUE_INVALID','FIELD_MAX_LENGTH','FORM_SCOPE_NOT_UNIQUE','FORM_SCOPE_NOT_FOUND','FIELD_SCAN_LIMIT',
+ 'FIELD_NOT_FOUND','FIELD_COMMAND_TARGET_UNRESOLVED','FIELD_NOT_UNIQUE','FIELD_NOT_UNIQUE_OR_NOT_OWNED','FORM_SCOPE_NOT_FORM_OR_STALE','FIELD_RESOLUTION_FAILED','FORM_SOURCE_UNAVAILABLE_BEFORE_DISPATCH']);
 async function observeFormSource(client,tabId,original,guard,deadline){
  const remaining=deadline-performance.now();
  if(!guard||remaining<50)return 'unavailable';
@@ -369,13 +449,18 @@ export const routineMethods={
   }catch{return {...closed,borrowedClaim:'local-reconciliation-required'};}
  },
  async fillForm(tabId,options={}){
-  allowed(options,['id','scope','stages','timeoutMs','scopeMode','valueVerification']);
+  allowed(options,['id','scope','stages','timeoutMs','scopeMode','valueVerification','finalVerification','finalDelayMs']);
   const {id,scope,stages,timeoutMs=10000,scopeMode='subtree',valueVerification='observe'}=options;
   if(!['observe','require-match'].includes(valueVerification))throw Error('Invalid valueVerification');
   if(!['subtree','form-associated'].includes(scopeMode))throw Error('Invalid scope mode');if(id!==undefined&&!/^[A-Za-z0-9_-]{1,90}$/.test(id))throw Error('Invalid id');string(scope,'scope');integer(timeoutMs,'timeoutMs',30000);if(!Array.isArray(stages)||!stages.length||stages.length>10)throw Error('Invalid stages');let count=0;
-  for(const stage of stages){if(!Array.isArray(stage)||!stage.length||stage.length>50)throw Error('Invalid stage');for(const field of stage){allowed(field,['target','kind','value','by','fillMethod']);locator(field.target,'form');if(!['fill','select','check','uncheck'].includes(field.kind))throw Error('Invalid field kind');if(field.fillMethod!==undefined&&(field.kind!=='fill'||!['playwright','native-dom'].includes(field.fillMethod)))throw Error('Invalid fill method');if(field.kind==='select')select057(field.value,field.by);else if(field.by!==undefined||(field.kind==='fill'?typeof field.value!=='string'||field.value.length>100000:field.value!==undefined))throw Error('Invalid field value');count++;}}if(count>100)throw Error('Too many fields');
-  const batchId=id??randomUUID();
-  const ops=stages.flatMap((stage,s)=>stage.map((f,i)=>({s,i,expr:locator(f.target,'form'),associatedExpr:locator({...f.target,nth:undefined},'target'),nth:f.target.nth,kind:f.kind,value:f.value,fillMethod:f.kind==='fill'?(f.fillMethod??'playwright'):undefined,selection:f.kind==='select'?select057(f.value,f.by):null})));
+  for(const stage of stages){if(!Array.isArray(stage)||!stage.length||stage.length>50)throw Error('Invalid stage');for(const field of stage){allowed(field,['target','kind','value','by','fillMethod','allowTransparentTarget']);if(field.allowTransparentTarget!==undefined&&typeof field.allowTransparentTarget!=='boolean')throw Error('Invalid transparent target permission');locator(field.target,'form');if(!['fill','select','check','uncheck'].includes(field.kind))throw Error('Invalid field kind');if(field.fillMethod!==undefined&&(field.kind!=='fill'||!['playwright','native-dom'].includes(field.fillMethod)))throw Error('Invalid fill method');if(field.kind==='select')select057(field.value,field.by);else if(field.by!==undefined||(field.kind==='fill'?typeof field.value!=='string'||field.value.length>100000:field.value!==undefined))throw Error('Invalid field value');count++;}}if(count>100)throw Error('Too many fields');
+  const {finalVerification=valueVerification==='require-match'&&count>1,finalDelayMs=finalVerification?Math.min(180,Math.floor(timeoutMs/5)):0}=options;
+  if(typeof finalVerification!=='boolean'||!Number.isSafeInteger(finalDelayMs)||finalDelayMs<0||finalDelayMs>5000||finalDelayMs>=timeoutMs||!finalVerification&&options.finalDelayMs!==undefined)
+   throw Error('A final delay requires final verification and remaining budget');
+  const indices=finalFieldOrdinals(stages);
+ if(!indices)throw Error('Missing form targets');
+ const batchId=id??randomUUID();
+  const ops=stages.flatMap((stage,s)=>stage.map((f,i)=>({s,i,expr:locator(f.target,'form'),associatedExpr:locator({...f.target,nth:undefined},'target'),nth:f.target.nth,kind:f.kind,allowTransparent:f.allowTransparentTarget===true,value:f.value,fillMethod:f.kind==='fill'?(f.fillMethod??'playwright'):undefined,selection:f.kind==='select'?select057(f.value,f.by):null})));
   const results=ops.map((x,n)=>({stage:x.s,index:x.i,state:'not-attempted',commandState:'not-attempted',operationId:`${batchId}_${n}`,...(x.fillMethod?{fillMethod:x.fillMethod}:{})}));
   const end=performance.now()+timeoutMs;
   const guard=this.leases?originalClaimGuard083(this,tabId):undefined;
@@ -415,22 +500,23 @@ export const routineMethods={
      :pre('FORM_SOURCE_CHANGED',null,sample.sourceRelation);
     const hints=async loc=>{try{return await loc.evaluateAll((${formHints079.toString()}));}catch{return {unavailable:true};}};
     try{
-     let loc,formHandle,selected=null,nativeEvents;
+     let loc,form,formHandle,candidates,selected=null,nativeEvents;
      try{
       const initial=await source(),before=initial.sourceRelation;if(before!=='unchanged')return sourceFailure(initial);
-      const form=target.locator(${scriptValue(scope)});if(await form.count()!==1)return pre('FORM_SCOPE_NOT_UNIQUE',await hints(form),before);
-      formHandle=await form.elementHandle({timeout:budget()});if(!formHandle)return pre('FORM_SCOPE_NOT_FOUND');handles.add(formHandle);
+      form=target.locator(${scriptValue(scope)});if(await form.count()!==1)return pre('FORM_SCOPE_NOT_UNIQUE',await hints(form),before);
+      // elementHandle also asks the provider for geometry, which a named input may conceal.
+      [formHandle]=await form.first().elementHandles();if(!formHandle)return pre('FORM_SCOPE_NOT_FOUND');handles.add(formHandle);
       if(${scriptValue(scopeMode)}==='form-associated'){
        const fh=formHandle;
-       const candidates=${x.associatedExpr};if(await candidates.count()>10000)return pre('FIELD_SCAN_LIMIT');
+       candidates=${x.associatedExpr};if(await candidates.count()>10000)return pre('FIELD_SCAN_LIMIT');
        const found=await candidates.evaluateAll((${formAssociated058.toString()}),{form:fh,element:null,nth:${scriptValue(x.nth??null)}});
        if(found.error)return pre(found.error,await hints(candidates));
        loc=await candidates.nth(found.index).elementHandle({timeout:budget()});if(!loc)return pre('FIELD_NOT_FOUND');handles.add(loc);
-       if(await form.count()!==1||!await form.evaluate((current,original)=>current===original,fh,{timeout:budget()}))return pre('FIELD_OWNER_OR_SOURCE_CHANGED');
+       if(!await form.evaluateAll((nodes,original)=>nodes.length===1&&nodes[0]===original,fh))return pre('FIELD_OWNER_OR_SOURCE_CHANGED');
        const current=await candidates.evaluateAll((${formAssociated058.toString()}),{form:fh,element:loc,nth:${scriptValue(x.nth??null)}});
        if(current.error)return pre(current.error==='FIELD_SCAN_LIMIT'?current.error:'FIELD_OWNER_OR_SOURCE_CHANGED');
       }else{
-       const candidate=${x.expr};if(await candidate.count()!==1)return pre('FIELD_NOT_UNIQUE',await hints(candidate),before);
+       const candidate=candidates=${x.expr};if(await candidate.count()!==1)return pre('FIELD_NOT_UNIQUE',await hints(candidate),before);
        loc=await candidate.elementHandle({timeout:budget()});if(!loc)return pre('FIELD_NOT_FOUND');handles.add(loc);
        ${x.fillMethod==='native-dom'?'':`const direct=await loc.evaluate((${directNativeField.toString()}));
        if(!direct){
@@ -460,10 +546,12 @@ export const routineMethods={
          ownerIntact=connected.call(node)&&connected.call(form)&&!!type&&Object.getOwnPropertyDescriptor(type.prototype,'form').get.call(node)===form;
         }else ownerIntact=within(node,form);
         const field=bound??node;
+        if(${finalVerification||valueVerification==='require-match'}&&form instanceof HTMLFormElement&&'form'in field&&field.form!==form)ownerIntact=false;
         if(ownerIntact&&!readValue){
          const matches=Element.prototype.matches;
-         if(matches.call(field,':disabled'))notEditable='FIELD_DISABLED';
-         else if(${scriptValue(x.kind)}==='fill'&&matches.call(field,'textarea[readonly], input[readonly]:read-only')&&
+         notEditable='FIELD_ELIGIBILITY_UNAVAILABLE';
+         notEditable=(${fieldIssue.toString()})(field,${x.allowTransparent},${actionEligibility.toString()});
+         if(!notEditable&&${scriptValue(x.kind)}==='fill'&&matches.call(field,'textarea[readonly], input[readonly]:read-only')&&
            !matches.call(field,'input:is([type=button],[type=checkbox],[type=radio],[type=submit],[type=reset],[type=file],[type=image],[type=range],[type=color],[type=hidden])'))notEditable='FIELD_READ_ONLY';
         }
         if(ownerIntact&&readValue){
@@ -477,18 +565,42 @@ export const routineMethods={
       const after=await trustedSource();
       return after.sourceRelation==='unchanged'?sample:{...after,ownerIntact:false};
      }catch(error){return {sourceRelation:'unavailable',ownerIntact:false,failureReason:failureReason(error)};}};
+     if(!await form.evaluateAll((nodes,original)=>nodes.length===1&&nodes[0]===original,formHandle))
+      return pre('FIELD_OWNER_OR_SOURCE_CHANGED');
      const atDispatch=await inspectField(false);
      if(atDispatch.sourceRelation!=='unchanged')return sourceFailure(atDispatch);
      if(!atDispatch.ownerIntact)return pre('FIELD_OWNER_OR_SOURCE_CHANGED');
-     if(${scriptValue(x.fillMethod??null)}!=='native-dom'&&['FIELD_READ_ONLY','FIELD_DISABLED'].includes(atDispatch.notEditable))return pre(atDispatch.notEditable);
-     ${x.kind==='fill'?`const issue=await loc.evaluate(${checkFieldValue.toString()},${scriptValue({value:x.value})});
+     if(atDispatch.notEditable)return pre(atDispatch.notEditable);
+     ${x.kind==='fill'?`const issue=await loc.evaluate(${checkFieldValueSource},{value:${scriptValue(x.value)},guardProvider:${x.fillMethod==='native-dom'?'false':guardProviderSource}});
+     if(issue==='field-provider-name-collision')return pre('FIELD_PROVIDER_NAME_COLLISION',null,'unchanged','provider-name-collision');
      if(issue)return pre(issue==='field-not-editable'?${scriptValue(x.fillMethod==='native-dom'?'FIELD_NATIVE_FILL_NOT_EDITABLE':'FIELD_READ_ONLY')}:issue==='field-max-length'?${scriptValue(x.fillMethod==='native-dom'?'FIELD_NATIVE_FILL_MAX_LENGTH':'FIELD_MAX_LENGTH')}:'FIELD_VALUE_INVALID');`:''}
      ${x.selection?`if(!await loc.evaluate(${unambiguousOption.toString()},${scriptValue({mode:x.selection.mode,value:x.value})}))return pre('FIELD_OPTION_NOT_UNIQUE');`:''}
      if(remaining()<=0)return pre('FORM_DEADLINE_EXPIRED');
+     // Recheck the locator, actual field, ownership, page and effective
+     // visibility after the last asynchronous value/option checks.
+     const issueBeforeWrite=await candidates.evaluateAll((nodes,{form,selected,loc})=>{
+      if((${formSourceRelation.toString()})(${scriptValue(original)},{document:String(performance.timeOrigin),url:location.href})!=='unchanged')return 'FORM_SOURCE_CHANGED';
+      if(${scopeMode==='form-associated'}){
+       const checked=(${formAssociated058.toString()})(nodes,{form,element:loc,nth:${scriptValue(x.nth??null)}});
+       if(checked.error)return 'FIELD_OWNER_OR_SOURCE_CHANGED';
+      }else{
+       const within=${formSubtreeContains.toString()};
+       if(nodes.length!==1||nodes[0]!==(selected??loc)||!within(loc,form)||
+        selected&&(!within(selected,form)||(${subtreeFormTarget.toString()})(selected,${scriptValue(x.kind)})!==loc)||
+        ${finalVerification||valueVerification==='require-match'}&&form instanceof HTMLFormElement&&'form'in loc&&loc.form!==form)return 'FIELD_OWNER_OR_SOURCE_CHANGED';
+      }
+      return (${fieldIssue.toString()})(loc,${x.allowTransparent},${actionEligibility.toString()});
+     },{form:formHandle,selected,loc}).catch(()=>'FIELD_ELIGIBILITY_UNAVAILABLE');
+     if(issueBeforeWrite)return pre(issueBeforeWrite);
+     if(remaining()<=0)return pre('FORM_DEADLINE_EXPIRED');
      try{
       ${x.fillMethod==='native-dom'?
-       `const result=await loc.evaluate((${nativeFormFill.toString()}),{...${scriptValue({expected:x.value,original,scopeMode})},remainingMs:remaining(),scope:formHandle});
-        if(${scriptValue(nativeFormPreDispatch)}.includes(result?.reason)){const sample=await source();return pre(result.reason,null,sample.sourceRelation,sample.failureReason);}
+       `const result=await loc.evaluate((node,args)=>{
+         const issue=(${fieldIssue.toString()})(node,${x.allowTransparent},${actionEligibility.toString()});
+         if(issue)return {reason:issue};
+         return (${nativeFormFill.toString()})(node,args);
+        },{...${scriptValue({expected:x.value,original,scopeMode})},remainingMs:remaining(),scope:formHandle});
+        if(${scriptValue([...nativeFormPreDispatch,...fieldEligibilityReasons])}.includes(result?.reason)){const sample=await source();return pre(result.reason,null,sample.sourceRelation,sample.failureReason);}
         if(result?.applied!==true||typeof result.changeDispatched!=='boolean'||typeof result.scopeIntact!=='boolean')throw Error('Native setter receipt unavailable');
         nativeEvents={input:true,change:result.changeDispatched,scopeIntact:result.scopeIntact};`:
        `await loc.${x.kind==='select'?'selectOption':x.kind}(${['fill','select'].includes(x.kind)?scriptValue(x.kind==='select'?x.selection.argument:x.value)+',':''}{timeout:budget()});`}
@@ -598,6 +710,20 @@ export const routineMethods={
     break;
    }
   }
+  let finalRead={state:finalVerification?'not-reached':'not-requested'};
+  if(!stopCode&&finalVerification){
+   try{finalRead=await finalFormCheck(this,tabId,{guard,ops,indices,scopeMode,scope,trusted,original,end,delay:finalDelayMs});}
+   catch{finalRead={state:'unavailable',reason:'observation-failed'};}
+   if(finalRead.state!=='match'){
+    stopCode=finalRead.state==='mismatch'?'FORM_FINAL_VALUES_MISMATCH':'FORM_FINAL_VALUES_UNVERIFIED';
+    for(const [i,row] of results.entries()){
+     const check=finalRead.rows?.find(x=>x.index===i);
+     if(!finalRead.rows||check&&(check.valueMatch!=='match'||check.ownership!=='observed'||check.disabled!==false)){
+      row.state='uncertain';row.errorCode=stopCode;
+     }
+    }
+   }
+  }
   const counts={completed:0,uncertain:0,'not-attempted':0};for(const result of results)counts[result.state]++;
   const status=counts.uncertain?'uncertain':counts.completed===results.length?'completed':counts.completed?'partial':'not-attempted';
   const firstNeverDispatched=results.findIndex(row=>row.state==='not-attempted');
@@ -605,7 +731,20 @@ export const routineMethods={
    {state:'observe-original-tab',remainingFields:counts['not-attempted'],
     firstNeverDispatchedIndex:firstNeverDispatched<0?null:firstNeverDispatched,
     next:'Verify the current document, intended form and the last attempted field on the original claimed tab, including after a fragment change. Wait for the intended application result if needed. If the intended form and its current state are established, make a fresh request for the outstanding fields only.'}:null;
-  return {kind:'form-batch',batchId,results,status,counts,stopCode,valueVerification,atomic:false,applicationValidation:'not-checked',...(sourceRecovery?{sourceRecovery}:{}),meaning:'Command, source and value are separate observations. A matched value does not prove application acceptance or persistence. Reconcile before any replay.'};
+  // A missed observation budget does not undo a write. Count commands
+  // separately from values and never automatically replay a partial form.
+  const finalMiss=stopCode==='FORM_FINAL_VALUES_UNVERIFIED'||stopCode==='FORM_FINAL_VALUES_MISMATCH';
+  const recovery=stopCode?{state:finalMiss?'verify-final-values':status==='partial'?'partial-input':
+    status==='not-attempted'?'inspect-target':'verify-last-attempt',automaticReplay:false,
+    commandsCompleted:results.filter(x=>x.commandState==='completed').length,
+    firstNeverDispatchedIndex:firstNeverDispatched<0?null:firstNeverDispatched,
+    next:stopCode==='FIELD_TRANSPARENT'?'Inspect the visible proxy first. Use allowTransparentTarget only on an intentionally transparent field.':
+      finalMiss?'Read the current form, owners and expected values on the original claimed tab before submitting. Do not repeat completed writes.':
+      'Inspect the intended document, owner and values. Reconcile any uncertain operation first. Only request fields still outstanding with a fresh budget.'}:null;
+  return {kind:'form-batch',batchId,results,status,counts,stopCode,valueVerification,finalVerification,finalRead,...(recovery?{recovery}:{}),atomic:false,applicationValidation:'not-checked',...(sourceRecovery?{sourceRecovery}:{}),
+   ...(stopCode==='FIELD_PROVIDER_NAME_COLLISION'?{providerRecovery:{automaticReplay:false,
+    next:'Inspect the form and completed fields first. For outstanding text inputs or textareas, request fillMethod native-dom explicitly if synthetic input and change events suit the page. Verify the resulting state.'}}:{}),
+   meaning:'Command, source and value are separate observations. A matched value does not prove application acceptance or persistence. Reconcile before any replay.'};
  },
  async armDialog(tabId,{ttlMs=300000}={}){
   integer(ttlMs,'ttlMs',3600000);
@@ -652,13 +791,14 @@ const dialog=obj({action:{enum:['accept','dismiss']},promptText:{type:'string',m
 const action=obj({id:opId,kind:{enum:kinds},target:targetSchema,destination:targetSchema,key:str(256),timeoutMs:positive(30000),observePopupMs:positive(5000),dialog,diagnoseInput:{type:'boolean',description:'Read-only sample of the selected target, document visibility, focus and center hit before dispatch. No foreground change.'}},['kind'],false);
 action.allOf=[{if:{properties:{kind:{enum:['back','forward','reload','keyDown','keyUp']}}},then:{not:{required:['target']}},else:{required:['target']}},{if:{properties:{kind:{const:'drag'}}},then:{required:['destination']},else:{not:{required:['destination']}}},{if:{properties:{kind:{enum:['press','keyDown','keyUp']}}},then:{required:['key']},else:{not:{required:['key']}}}];
 action.allOf.push({if:{required:['diagnoseInput'],properties:{diagnoseInput:{const:true}}},then:{required:['target']}});
-const field=obj({target:targetSchema,kind:{enum:['fill','select','check','uncheck']},value:selectValueSchema057,by:selectBySchema057,fillMethod:{enum:['playwright','native-dom'],description:'Fill only. Explicit native value setter and synthetic events for a supported text control; no automatic fallback.'}},['target','kind'],false);field.allOf=[{if:{properties:{kind:{enum:['fill','select']}}},then:{required:['value']},else:{not:{required:['value']}}},{if:{properties:{kind:{const:'select'}}},else:{not:{required:['by']}}},{if:{properties:{kind:{const:'fill'}}},then:{properties:{value:{type:'string'}}},else:{not:{required:['fillMethod']}}}];
+const field=obj({target:targetSchema,allowTransparentTarget:{type:'boolean',description:'Only this field may be intentionally transparent. Inspect its visible proxy first. No override for hidden, inert, disabled or read-only controls.'},kind:{enum:['fill','select','check','uncheck']},value:selectValueSchema057,by:selectBySchema057,fillMethod:{enum:['playwright','native-dom'],description:'Fill only. Explicit native value setter and synthetic events for a supported text control; no automatic fallback.'}},['target','kind'],false);field.allOf=[{if:{properties:{kind:{enum:['fill','select']}}},then:{required:['value']},else:{not:{required:['value']}}},{if:{properties:{kind:{const:'select'}}},else:{not:{required:['by']}}},{if:{properties:{kind:{const:'fill'}}},then:{properties:{value:{type:'string'}}},else:{not:{required:['fillMethod']}}}];
 const duration=obj({ttlMs:positive(3600000)});
 export const routineSchemas=Object.freeze({
  routineAction:action,
  claimScopedPopup:obj({ref:{type:'string',pattern:'^[a-f0-9-]{36}:[0-7]$'}},['ref'],false),
  closeScopedPopup:obj({ref:{type:'string',pattern:'^[a-f0-9-]{36}:[0-7]$'},acknowledgeClose:{const:true},closeBorrowed:{type:'boolean',description:'Explicitly close a still-active claim created by this exact popup handoff.'}},['ref','acknowledgeClose'],false),
- fillForm:obj({scopeMode:{enum:['subtree','form-associated'],description:'Native form-associated listed controls only, excluding input type=image; target nth applies after owner filtering.'},valueVerification:{enum:['observe','require-match'],description:'Observe immediate field readback or stop if it cannot be matched. Neither mode verifies persistence.'},id:{type:'string',pattern:'^[A-Za-z0-9_-]{1,90}$'},scope:str(),stages:{type:'array',minItems:1,maxItems:10,items:{type:'array',minItems:1,maxItems:50,items:field}},timeoutMs:positive(30000)},['scope','stages'],false),
+ fillForm:obj({finalVerification:{type:'boolean',description:'Recheck the last expected value of each distinct target together after the batch. Defaults on for multi-field require-match.'},
+    finalDelayMs:{type:'integer',minimum:0,maximum:5000,description:'Optional settling delay within the original timeout. Requires final verification.'},scopeMode:{enum:['subtree','form-associated'],description:'Native form-associated listed controls only, excluding input type=image; target nth applies after owner filtering.'},valueVerification:{enum:['observe','require-match'],description:'Observe immediate field readback or stop if it cannot be matched. Neither mode verifies persistence.'},id:{type:'string',pattern:'^[A-Za-z0-9_-]{1,90}$'},scope:str(),stages:{type:'array',minItems:1,maxItems:10,items:{type:'array',minItems:1,maxItems:50,items:field}},timeoutMs:positive(30000)},['scope','stages'],false),
  armDialog:duration,dialogStatus:handle,resolveDialog:obj({seq:positive(Number.MAX_SAFE_INTEGER),action:{enum:['accept','dismiss']},promptText:{type:'string',maxLength:10000}},['seq','action']),closeDialogWatch:handle,
  findTargets:obj({selector:{anyOf:[str(512),{type:'null'}]},scope:str(512),frameId:str(),field:{type:'string',pattern:'^(text|value|attr:[A-Za-z_:][A-Za-z0-9_.:-]{0,127})$'},match:{type:['string','null']},role:{anyOf:[str(64),{type:'null'}]},name:{anyOf:[str(2048),{type:'null'}]},depth:{type:'integer',minimum:0,maximum:100},boxes:{type:'boolean'},maxItems:{...positive(100),default:25},scanLimit:positive(10000),maxMs:positive(5000),maxValueChars:positive(10000),ttlMs:{type:'integer',minimum:1000,maximum:3600000}},[],false),
  armPopups:duration,popupStatus:handle,claimPopup:obj({seq:positive(Number.MAX_SAFE_INTEGER)},['seq']),closePopupWatch:handle,

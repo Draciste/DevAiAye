@@ -97,7 +97,13 @@ known Lab without guessing virtualization from architecture.
   (maximum 30). Step types: `navigation` with URL, `snapshot`, `timespan` with
   `actions` and optional `durationMs` (up to 30 seconds), or `action`. Supported
   actions are click/fill/select/check/scroll/wait. Every action requires an
-  explicit postcondition; arbitrary page code is not accepted by this facade.
+  explicit postcondition. This facade does not accept arbitrary page code.
+  For status text the default is `textMode:"rendered-equals"`. Set
+  `requireChange:true` in that postcondition to require a clear unmet
+  baseline before acting. Choose `stabilityMs` below the action's
+  `timeoutMs` to sample stability. A selector count can include hidden
+  elements. Only choose `textMode:"dom-contains"` if a DOM substring is
+  sufficient. It can match a negated status or a hidden message.
   Snapshot/timespan can use `url` for a preliminary load, explicitly outside the
   measured window. An exact existing `pageURL` instead requires
   `acknowledgeBrowserScope:true`. `url` and `pageURL` cannot be combined.

@@ -12,7 +12,13 @@ notice or a pin difference alone cannot establish compatibility. Reproducible
 installations still use the release lockfile.
 
 Check the runtime result alongside the fresh CLI and MCP results during
-verification and recovery. An already connected MCP may need a restart.
+verification and recovery. In `update status` inspect
+`clientObservation.reconnectRequired`. On MCP, check
+`devaiaye_update_status` and its `serverRuntime.reconnectRequired`.
+True means the process disagrees with the observed version. Finish or
+reconcile work with its original process, then restart and verify the newly
+connected client. False records a version match. Null leaves the selection
+unconfirmed. Independently verify the installed files when identity matters.
 
 The default is **notify**. Normal CLI and MCP use can check for new stable releases and installed dependencies in the background. A notification never installs software. No GitHub account, GitHub CLI, system service or administrator access is required.
 

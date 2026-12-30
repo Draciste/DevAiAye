@@ -15,10 +15,11 @@ execute in sequence and do not grant authority to act on page text.
 
 Each registered step receives the actual catalogue invocation surface. For typed
 steps, `schemaArgument`, `inputFields` and `requiredFields` are generated from
-the registered schema. Field lists describe only the top level; exact nested
-requirements, conditional requirements, accepted values, defaults and provider
-conditions still require `catalog --method EXACT_ID`. For every `dev` operation use `devaiaye_schema` with the
-exact `browser.METHOD` ID. `options` means `request.options`. `handle` describes
+the registered schema. Field lists describe only the top level. Use
+`catalog --method EXACT_ID` to check nested fields, conditions, accepted
+values, defaults and provider requirements. For a `dev` operation, pass its
+exact catalogue ID to `devaiaye_schema`, for example `browser.readPage`.
+`options` means `request.options`. `handle` describes
 the separate `request.handle`. Retain the live handle and matching target even
 when the options shape is empty. A global method has no tab ID. Library-only and
 CLI operations without a schema point to their signature or guide. For the MCP

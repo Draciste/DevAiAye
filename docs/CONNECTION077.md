@@ -284,7 +284,11 @@ running. A timeout does not identify a firewall rule.
 ## When a page disappears before cleanup
 
 A provider may report a closed Page while Chrome still displays the tab.
-Check `cleanupSummary.closeDispatch`, `nativeTabState` and `groupState`.
+Read `closureDecision` first. `nativeClosed` can be true, false or null
+(unverified). `requiresReview` can remain true even when the original tab is
+gone, for example when a helper or a child needs independent confirmation.
+An older `closed` value concerns the provider. Check `cleanupSummary.closeDispatch`,
+`nativeTabState` and `groupState` separately.
 A skipped close issued no browser command. At disconnect, `complete`
 describes the provider session. `skippedProviderCloses` counts skipped
 requests, including those for pages that might already have gone away.

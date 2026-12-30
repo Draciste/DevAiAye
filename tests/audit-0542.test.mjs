@@ -282,7 +282,11 @@ test('local artifact identity and protocol outcome are independent of format and
  assert.equal(partial.recordEvidence.declaredActive,3);
  assert.equal(partial.recordEvidence.usableActive,0);
  const identifiers=await read(sample('<o:request verb="ListIdentifiers" metadataPrefix="oai_dc">https://example.test/</o:request><o:ListIdentifiers><o:header>'+identity+'</o:header></o:ListIdentifiers>'));
- assert.equal(identifiers.recordEvidence.usableActive,1);
+ assert.equal(identifiers.selection.envelopeCandidates,1);
+ assert.equal(identifiers.recordEvidence.futureStamps,1);
+ assert.equal(identifiers.recordEvidence.usableActive,0);
+ const current=await read(sample('<o:request verb="ListIdentifiers" metadataPrefix="oai_dc">https://example.test/</o:request><o:ListIdentifiers><o:header>'+identity.replace('2026','2023')+'</o:header></o:ListIdentifiers>'));
+ assert.equal(current.recordEvidence.usableActive,1);
  assert.equal(identifiers.recordEvidence.metadataExpected,false);
  assert.deepEqual(ambiguous.continuation,{state:'ambiguous',declarations:2,serverAcceptance:'unverified'});
  const terminal=await read(sample('<o:request verb="ListRecords" resumptionToken="previous">https://example.test/</o:request><o:ListRecords>'+records+'<o:resumptionToken cursor="3" completeListSize="6"/></o:ListRecords>'));

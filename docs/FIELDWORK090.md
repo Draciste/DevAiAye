@@ -2,6 +2,24 @@
 
 Use `catalog --recipe understand-control` when text or accessibility names alone leave controls ambiguous. `controlCandidates` with `detail: "evidence"` surveys a bounded region. Results include label provenance, nearby row or panel context, visual traces and observed geometry. Use the reported frame and `selectorPath` to read a candidate again. Treat an icon without a matching label, context or observed effect as a candidate. See control evidence (local project material) for coverage and limits.
 
+Check `ambiguity` before choosing a control. `duplicate-label-reference`
+indicates a non-unique target for a label. `different-name-hints` flags
+competing clues, and `label-incomplete` flags limited evidence. Compare
+`alternateText` and `visualEvidence.hints` with the enclosing row, its
+heading and the intended effect. An image description, SVG title or icon
+class alone cannot establish the action. For fields, inspect `state.readOnly`
+and `state.ariaReadOnly` separately. Confirm the application accepted the
+change. A watch on a form can report `root_detached` even if another form
+now has the same ID. Reacquire the new root and preserve the gap.
+
+`actOn` checks effective visibility and enabled state and binds a single
+node inside the action, including across its baseline read. It refuses a
+detected replacement or a newly hidden target before dispatch. Refresh
+the target after a rerender. Checks cannot freeze a live application.
+Inspect `dispatch` and the resulting state before deciding what remains.
+Use `check` to set a checkbox. To clear it, use `uncheck` in `fillForm`
+or `routineAction` and verify the resulting application state separately.
+
 When an action should open a specific record, give `actOn` a specific postcondition and choose `transition` to require a change. For example, a selected result might expose the text `Record 2071` in `#record-detail`. A short deadline can expire before the detail appears. Use `catalog --recipe same-tab-recheck`, keep the original tab claim and check that exact condition with `waitForState`. Use `expectedURL` when translating a URL postcondition. If the condition already held at baseline, observing it again establishes only its current state. The result reports dispatch, baseline and observation separately. Choose the navigation approach by provider, as described below.
 
 Set `postconditionTimeoutMs` when you want a separate polling budget after the action. For example, `timeoutMs: 8000, postconditionTimeoutMs: 500` preserves time for Playwright to dispatch, followed by a short application check. If omitted, the existing timing is used. An in-flight check is subject to the transport deadline.

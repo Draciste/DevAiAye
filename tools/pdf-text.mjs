@@ -52,14 +52,14 @@ export async function inspectPdfPage(data,options){
   if(kind==='pdf-image')return await (await import('./local-image.mjs')).renderPage(doc,selected,options,base,api);
   const reader=selected.streamTextContent({includeMarkedContent:false,disableNormalization:true}).getReader();
   const chunks=[],costs=[];
-  let limit=null,quotedBytes=0,seen=0;
+  let limit=null,quotedBytes=0,seen=0,earlierContent=false;
   try{
    outer:for(;;){
     const part=await reader.read();
     if(part.done)break;
     for(const entry of part.value.items){
      if(typeof entry.str!=='string')continue;
-     if(seen++<offset)continue;
+     if(seen++<offset){earlierContent||=!!entry.str.trim();continue;}
      if(chunks.length>=maxItems){limit='maxItems';break outer;}
      const chunk=entry.str.toWellFormed()+(entry.hasEOL?'\n':'');
      // Each well-formed chunk can be escaped independently. Re-encoding
@@ -73,12 +73,17 @@ export async function inspectPdfPage(data,options){
      costs.push(cost);
     }
    }
-  }finally{if(limit)await reader.cancel().catch(()=>{});reader.releaseLock();selected.cleanup();}
+  }finally{
+   // PDF.js validates the cancellation reason before marking the stream
+   // cancelled. An absent reason can leave a producer writing after close.
+   try{if(limit)await reader.cancel(new Error('Text item or byte limit reached'));}
+   finally{reader.releaseLock();selected.cleanup();}
+  }
   const removeLast=()=>{chunks.pop();quotedBytes-=costs.pop();};
   if(offset&&seen<=offset)return unread('invalid-continuation','No item at that offset. Recheck the page, file and reader.');
   if(!limit){
    const items=chunks.length,text=chunks.join('');
-   if(!text.trim())return {...unread('no-extractable-text','Check page rendering and apply authorized local OCR to this page if appropriate. No automatic OCR was performed.'),items};
+   if(!text.trim()&&!earlierContent)return {...unread('no-extractable-text','Check page rendering and apply authorized local OCR to this page if appropriate. No automatic OCR was performed.'),items};
    const result={...base,state:'text-observed',items,text,scope:'selected page only',
     limits:'Embedded text may differ from painted content, hidden layers, figures, tables or scans. Check consequential claims against the page.'};
    if(Buffer.byteLength(JSON.stringify(result))<=maxOutputBytes)return result;
@@ -96,7 +101,7 @@ export async function inspectPdfPage(data,options){
    removeLast();
   }
   const text=chunks.join('');
-  const value={...partial,items:chunks.length,text:text.trim()?text:null};
+  const value={...partial,items:chunks.length,text:chunks.length?text:null};
   if(chunks.length&&fileHash&&offset+chunks.length<=1000000){
    const next={...value,continuation:{page,sha256:fileHash,item:offset+chunks.length,reader:api.version},
     next:'Continue on this same physical page and source with the returned continuation. Text order can mix columns.'};

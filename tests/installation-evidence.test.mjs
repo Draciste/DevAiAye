@@ -175,17 +175,22 @@ test('host selector moves independently of disk and loaded process without start
  const who=async()=> (await api.status(ctx,{})).clientObservation;
  const record=join(host,'ACTIVE_RELEASE.json');
  assert.equal((await who()).selection,'host-selection-unverified');
+ assert.equal((await who()).reconnectRequired,null);
  await atomic(record,{schema:1,version:'1.2.3',originProtocol:1});
  assert.equal((await who()).selection,'using-selected-version');
+ assert.equal((await who()).reconnectRequired,false);
  await atomic(record,{schema:1,version:'1.2.4',originProtocol:1});
  const stale=await who();
  assert.deepEqual([stale.version,stale.disk,stale.selected,stale.restartRecommended],['1.2.3','1.2.3','1.2.4',true]);
  assert.match(stale.next,/reconnect/);
+ assert.equal((await who()).reconnectRequired,true);
  await writeFile(record,'{"schema":1,"version":"1.2.3","version":"1.2.4","originProtocol":1}');
  assert.equal((await who()).selected,null);
+ assert.equal((await who()).reconnectRequired,null);
  await atomic(record,{schema:1,version:'1.2.4',originProtocol:1});
  process.env.DEVAIAYE_MANAGED_RELEASES_ROOT=dir;
  assert.equal((await who()).selected,null);
+ assert.equal((await who()).reconnectRequired,null);
 });
 
 test('direct package ownership remains separate from connection, feature and profile requirements',()=>{

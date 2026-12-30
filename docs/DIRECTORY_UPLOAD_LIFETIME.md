@@ -3,11 +3,25 @@
 `uploadFiles(tab, {directory, selector, expectedDocument, acknowledge:true})` uses
 bounded local copies and now requires a task-owned tab. A successful result includes
 `uploadHandle`. Keep it until the page and any application upload have finished
-reading every selected file. Metadata matching does not prove file reads, event
+reading every selected file. Check `bytesMatched` for the default byte
+verification. `verification:"metadata"` reduces the check to names, paths and
+sizes. Metadata matching does not prove file reads, event
 delivery, upload, or server receipt. A failed or timed-out effect can still have
 selected the files: its `uploadHandle` retains the copies, and its operation ID
 must be reconciled without automatic replay. A source traversal failure is before
 dispatch; if cleanup fails, that error also carries a handle when available.
+
+The scoped provider selects the staged folder with Playwright
+`setInputFiles`. The extension bridge can use CDP `DOM.setFileInputFiles`.
+Check `result.method`. DevAiAye chooses one route before dispatch and
+does not repeat a selection on the other route after an uncertain result.
+Use a single enabled `input[type=file][webkitdirectory]`. Selection and
+readback must refer to the same element on the original document. A
+replacement with identical files can have `bytesMatched:true` and
+`selectionIntact:false`. Inspect the retained handle before deciding
+what the application did. The page needs a secure digest for byte checks.
+Paths are relative to the selected root, including the folder name.
+Empty subdirectories cannot be verified from a list of files.
 
 `directoryUploadStatus()` or `listDirectoryUploads()` finds retained handles after
 process restart in the same session state; default records omit file names and

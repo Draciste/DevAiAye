@@ -1,3 +1,4 @@
+import {domReader,withDOMReader} from './dom-native057.mjs';
 import {scriptValue} from './script-data.mjs';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
@@ -5,7 +6,7 @@ import {withArtifact,writeAll} from './browser-exports.mjs';
 import {prefixUTF16} from './utf16-slice.mjs';
 
 // Serialized into one selected frame. This is a bounded heuristic, not an accessibility tree.
-export function agentReadinessRuntime064({maxNodes,maxFindings,maxDurationMs=250},prefix=prefixUTF16) {
+export function agentReadinessRuntime064({maxNodes,maxFindings,maxDurationMs=250},prefix=prefixUTF16,domView=domReader()) {
  const findings=[], counts={missingName:0,ambiguousName:0,hiddenFocusable:0};
  const pairs=new Map(), forms=[], links=[]; let formsTotal=0,linksTotal=0,scanned=0,textLimited=0,stopReason=null;const started=performance.now(),expired=()=>performance.now()-started>=maxDurationMs;
  const project=(x,normalize=true,limit=200)=>{
@@ -14,11 +15,11 @@ export function agentReadinessRuntime064({maxNodes,maxFindings,maxDurationMs=250
   return {value:valid?preview:'',limited:!valid||preview.length<source.length};
  };
  const clean=x=>{const item=project(x);if(item.limited)textLimited++;return item.value;};
- const emit=(type,node,details={})=>{counts[type]++;if(findings.length<maxFindings)findings.push({type,tag:node.tagName?.toLowerCase(),id:clean(node.id),...details});};
+ const emit=(type,node,details={})=>{counts[type]++;if(findings.length<maxFindings)findings.push({type,tag:domView(node).tagName?.toLowerCase(),id:clean(domView(node).id),...details});};
  // Per candidate limits avoid materializing arbitrarily large descendant text.
  const textOf=el=>{const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let n=w.nextNode(),out='',visited=0;while(n&&visited<100&&!expired()){const data=String(n.data??''),remaining=1000-out.length;if(data.length>remaining){out+=prefix(data,remaining);textLimited++;return out;}out+=data;visited++;n=w.nextNode();}if(n||expired())textLimited++;return out;};
  const name=el=>{
-  const labelled=el.getAttribute('aria-labelledby');
+  const labelled=domView(el).getAttribute('aria-labelledby');
   if(labelled){
    const copied=prefix(labelled,2048),limited=copied.length<labelled.length;
    // An identifier cut at the boundary must not resolve an unrelated shorter ID.
@@ -28,26 +29,26 @@ export function agentReadinessRuntime064({maxNodes,maxFindings,maxDurationMs=250
    const referenced=clean(ids.slice(0,16).map(id=>{const x=document.getElementById(id);return x?textOf(x):'';}).join(' '));
    if(referenced)return referenced;
   }
-  const labels=Array.from(el.labels??[]);if(labels.length>16)textLimited++;
-  return clean(el.getAttribute('aria-label')||labels.slice(0,16).map(textOf).join(' ')||el.getAttribute('alt')||el.getAttribute('title')||(['BUTTON','A'].includes(el.tagName)?textOf(el):'')||(['submit','button','reset'].includes(el.getAttribute('type'))?el.value:''));
+  const labels=Array.from(domView(el).labels??[]);if(labels.length>16)textLimited++;
+  return clean(domView(el).getAttribute('aria-label')||labels.slice(0,16).map(textOf).join(' ')||domView(el).getAttribute('alt')||domView(el).getAttribute('title')||(['BUTTON','A'].includes(domView(el).tagName)?textOf(el):'')||(['submit','button','reset'].includes(domView(el).getAttribute('type'))?domView(el).value:''));
  };
  const walker=document.createTreeWalker(document.documentElement,NodeFilter.SHOW_ELEMENT);let node=walker.currentNode;
- while(node&&scanned<maxNodes){if(expired()){stopReason='deadline';break;}scanned++;const tag=node.tagName,role=clean(node.getAttribute('role')).split(' ')[0]||({BUTTON:'button',A:node.hasAttribute('href')?'link':'',SELECT:'combobox',TEXTAREA:'textbox',INPUT:node.type==='hidden'?'':({checkbox:'checkbox',radio:'radio',submit:'button',button:'button',reset:'button'}[node.type]||'textbox')}[tag]||'');
+ while(node&&scanned<maxNodes){if(expired()){stopReason='deadline';break;}scanned++;const tag=domView(node).tagName,role=clean(domView(node).getAttribute('role')).split(' ')[0]||({BUTTON:'button',A:domView(node).hasAttribute('href')?'link':'',SELECT:'combobox',TEXTAREA:'textbox',INPUT:domView(node).type==='hidden'?'':({checkbox:'checkbox',radio:'radio',submit:'button',button:'button',reset:'button'}[domView(node).type]||'textbox')}[tag]||'');
   const interactive=['button','link','textbox','checkbox','radio','combobox','switch','menuitem','tab','slider','spinbutton','searchbox'].includes(role);
-  const disabled=node.disabled===true;const focusable=!disabled&&(node.tabIndex>=0||node.hasAttribute('contenteditable')&&node.getAttribute('contenteditable')!=='false');
-  if(focusable){let p=node,hidden=false;while(p&&p.nodeType===1){if(expired()){stopReason='deadline';break;}if(p.hidden||p.getAttribute('aria-hidden')==='true'||p.hasAttribute('inert')){hidden=true;break;}const s=getComputedStyle(p);if(s.display==='none'||s.visibility==='hidden'||s.visibility==='collapse'){hidden=true;break;}p=p.parentElement;}if(stopReason)break;if(hidden)emit('hiddenFocusable',node,{role,reason:'Potentially focusable in hidden, inert or aria-hidden subtree; actual focus behavior varies.'});}
+  const disabled=domView(node).disabled===true;const focusable=!disabled&&(domView(node).tabIndex>=0||domView(node).hasAttribute('contenteditable')&&domView(node).getAttribute('contenteditable')!=='false');
+  if(focusable){let p=node,hidden=false;while(p&&domView(p).nodeType===1){if(expired()){stopReason='deadline';break;}if(domView(p).hidden||domView(p).getAttribute('aria-hidden')==='true'||domView(p).hasAttribute('inert')){hidden=true;break;}const s=getComputedStyle(p);if(s.display==='none'||s.visibility==='hidden'||s.visibility==='collapse'){hidden=true;break;}p=domView(p).parentElement;}if(stopReason)break;if(hidden)emit('hiddenFocusable',node,{role,reason:'Potentially focusable in hidden, inert or aria-hidden subtree; actual focus behavior varies.'});}
   if(interactive&&!disabled){const beforeTextLimited=textLimited,n=name(node);if(expired()){stopReason='deadline';break;}if(!n&&textLimited===beforeTextLimited)emit('missingName',node,{role});else if(n&&textLimited===beforeTextLimited){const key=role+'\0'+n;const prior=pairs.get(key);if(prior){if(prior.count===1)emit('ambiguousName',prior.node,{role,name:n});prior.count++;emit('ambiguousName',node,{role,name:n});}else pairs.set(key,{node,count:1});}}
   if(tag==='FORM'){
    formsTotal++;
    if(forms.length<maxFindings){
-    const metadata={id:project(node.id),name:project(node.getAttribute('name')),toolName:project(node.getAttribute('toolname'),false),toolDescription:project(node.getAttribute('tooldescription'))};
+    const metadata={id:project(domView(node).id),name:project(domView(node).getAttribute('name')),toolName:project(domView(node).getAttribute('toolname'),false),toolDescription:project(domView(node).getAttribute('tooldescription'))};
     const truncatedFields=Object.keys(metadata).filter(key=>metadata[key].limited);
     textLimited+=truncatedFields.length;
-    forms.push({id:metadata.id.value,name:metadata.name.value,toolName:metadata.toolName.value,toolNameTruncated:metadata.toolName.limited,toolDescription:metadata.toolDescription.value,truncatedFields,autoSubmit:node.hasAttribute('toolautosubmit')});
+    forms.push({id:metadata.id.value,name:metadata.name.value,toolName:metadata.toolName.value,toolNameTruncated:metadata.toolName.limited,toolDescription:metadata.toolDescription.value,truncatedFields,autoSubmit:domView(node).hasAttribute('toolautosubmit')});
    }
   }
   if(tag==='LINK'||tag==='A'){
-   const rel=clean(node.getAttribute('rel')).toLowerCase(),href=node.getAttribute('href');
+   const rel=clean(domView(node).getAttribute('rel')).toLowerCase(),href=domView(node).getAttribute('href');
    if(/(?:llms|agent|ard)/i.test(rel+' '+(href??''))){
     linksTotal++;
     if(links.length<maxFindings){
@@ -73,7 +74,7 @@ export const browserAudit064Methods={
   const {frameIndex=0,maxNodes=5000,maxFindings=50,maxDurationMs=250,includePageTools=false,output,maxBytes=1048576}=options;
   if(!integer(frameIndex,0,99)||!integer(maxNodes,1,100000)||!integer(maxFindings,1,5000)||!integer(maxDurationMs,1,5000)||!integer(maxBytes,1024,16777216)||typeof includePageTools!=='boolean'||output!==undefined&&(typeof output!=='string'||!path.isAbsolute(output)||output.includes('\0')))throw Error('Invalid audit bounds or output');
   const lease=this.leases?.get(tabId);if(!lease)throw Error('Active claimed tab required');const before=await this.identity(tabId),startedAt=new Date().toISOString();
-  const scan=await this.run(await this.targetCode(tabId,`const f=target.frames()[${frameIndex}];if(!f)throw Error('Selected frame unavailable');const r=await f.evaluate(options=>(${agentReadinessRuntime064.toString()})(options,(${prefixUTF16.toString()})),${scriptValue({maxNodes,maxFindings,maxDurationMs})});const d=await f.evaluate(()=>String(performance.timeOrigin));if(d!==r.frameDocument)throw Error('Selected frame changed');return r;`));
+  const scan=await this.run(await this.targetCode(tabId,`const f=target.frames()[${frameIndex}];if(!f)throw Error('Selected frame unavailable');const r=await f.evaluate(options=>(${withDOMReader(agentReadinessRuntime064,2)})(options,(${prefixUTF16.toString()})),${scriptValue({maxNodes,maxFindings,maxDurationMs})});const d=await f.evaluate(()=>String(performance.timeOrigin));if(d!==r.frameDocument)throw Error('Selected frame changed');return r;`));
   let pageTools={state:'not_requested'};if(includePageTools){try{const result=await this.pageTools(tabId,{maxFrames:Math.min(frameIndex+1,100),maxTools:100});const selected=(result.tools??[]).filter(t=>t.frameIndex===frameIndex&&t.reference?.frameDocument===scan.frameDocument&&t.origin===scan.origin);pageTools={state:result.available?'observed':'unavailable',result,comparison:{matchingFormToolNames:scan.forms.items.filter(f=>f.toolName&&!f.toolNameTruncated&&selected.some(t=>t.name===f.toolName)).map(f=>f.toolName),meaning:'Positive exact matches among retained form metadata and retained selected-frame tool names only; no match is not proof of absence or a defect. Inventories can be partial, change over time, or omit long form metadata.'}};}catch{pageTools={state:'unavailable',reason:'Discovery failed or unsupported; no exposure conclusion'};}}
   if(includePageTools){const current=await this.run(await this.targetCode(tabId,`const f=target.frames()[${frameIndex}];if(!f)throw Error('Selected frame unavailable');return f.evaluate(()=>String(performance.timeOrigin));`));if(current!==scan.frameDocument)throw Error('Selected frame changed during audit');}
   const after=await this.identity(tabId);if(!same(before,after)||this.leases.get(tabId)!==lease)throw Error('Document or lease changed during audit');

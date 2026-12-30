@@ -114,14 +114,23 @@ truncated cleanup results. Closing the owned tab destroys its document context.
 - `pickerInfo(tab,{selector})` distinguishes HTML file inputs, folder inputs and
   other controls; File System Access/OS chooser automation is not inferred.
 - `uploadFiles(tab,{selector,files:[absolutePaths],expectedDocument,acknowledge:true})`
-  stages bounded binary buffers and verifies selected names/sizes. Directory
-  variant: `directory:absolutePath`, CDP `DOM.setFileInputFiles`, bounded staging
-  and relative-path readback. Default4MiB; maximum16MiB. Explicit lists max20files; directories max200files/1000entries; links
+  stages bounded binary buffers and verifies file contents by default. Directory
+  mode (`directory:absolutePath`) uses bounded staging and relative-path
+  readback. A scoped page uses Playwright `setInputFiles`. The extension
+  bridge also supports CDP `DOM.setFileInputFiles`. Keep the
+  [upload handle](DIRECTORY_UPLOAD_LIFETIME.md) through the last read.
+  The default limit is 4 MiB and the maximum is
+  16 MiB. Explicit lists accept up to 20 files, directories up to 200 files
+  and 1,000 entries. Links
   are rejected. Descriptor checks reduce races but do not defeat an adversarial
   local filesystem. Selection is not server receipt; folder event delivery is
   not qualified. Unknown directory outcomes retain a staged path for reconciliation.
 - `dropFiles(tab,{selector,files,expectedDocument,acknowledge:true,postcondition})`
-  sends a **synthetic** DataTransfer drop; never presents it as trusted OS input.
+  sends a **synthetic** DataTransfer drop. The target must still be the
+  same unique, enabled node when dispatch begins. On `ACTION_INPUT_BLOCKED`
+  with `dispatch:"not-attempted"` inspect `targetDiagnostic.reason` and
+  resolve the document, selector or source file issue before proceeding.
+  Check the actual application result after a completed or uncertain effect.
 - `editorText(tab,{selector})` reads exact text/selection. `mode:fill|type|insertText`
   requires expected before/after/document and explicit acknowledgement. No hidden
   normalization, clipboard replacement or framework editor-model mutation.
@@ -321,9 +330,55 @@ async function transfer(client, tabId, options) {
 `closed:true` confirms removal. A missing or expired reader may instead return
 `failure:'reader-missing'`. Do not retry the transfer on that evidence alone.
 
-### Repository response evidence
+## Check the final form and file selection
 
-For OAI-PMH `GetRecord` inspect `recordBinding` and `requestEvidence`.
+* For `fillForm` the default `valueVerification:"observe"` reports the
+  immediate observation. Choose `valueVerification:"require-match"` for
+  dependent values. When more than one field operation is requested in this
+  mode, `finalVerification` defaults to true. Enable it explicitly for one
+  field. `finalDelayMs` defaults to the smaller of 180 ms and a fifth of
+  the timeout. Check `finalRead.state` and each field's last intended value
+  and owner. A mismatch after a later write can stop the batch. Inspect the
+  form before retrying. Previous changes have not been undone.
+  The last write to a repeated locator determines its final expectation.
+  Different locator descriptions remain separate checks. In a saved
+  workflow, missing or conflicting required rows block dependent steps.
+  Reconcile older checkpoints without this evidence before resuming.
+* Treat `recovery.firstNeverDispatchedIndex` as a zero-based index into
+  `results`. A null index can mean that the commands ran but the final
+  values could not be established in time. Recheck the intended form on
+  the original tab. Budget for field checks, the final delay and readback.
+* A transparent field or ancestor can be part of a custom control.
+  Verify its visible proxy and state. Only then consider
+  `allowTransparentTarget:true` in that one field entry. Other fields,
+  disabled and inert controls and hidden targets keep their own checks.
+* A control named `getAttribute` or `parentElement` can shadow part of
+  a form's DOM API. `FIELD_PROVIDER_NAME_COLLISION` stops an affected
+  provider operation before it writes the field. Read `providerRecovery`
+  and check previous writes. For an outstanding text input or textarea,
+  use `fillMethod:"native-dom"` on that field only when synthetic input
+  and change events fit the page. Check `nativeEvents` and the final values.
+  A site can require real keyboard interaction.
+* With `uploadFiles` a disabled input can stop dispatch. For ordinary files
+  `settleMs` defaults to 180 and accepts 0 to 5000. Check `metadataMatched`,
+  `bytesMatched` and `selectionIntact`. Folder checks need browser support
+  for a secure digest. Choose `verification:"metadata"` only if names, sizes
+  and any relative paths suffice. Null byte evidence is inconclusive.
+  `formContribution` is a preliminary check. Inspect application state and
+  server receipt separately. Keep [directory handles](DIRECTORY_UPLOAD_LIFETIME.md)
+  until reads have finished.
+* `dropFiles` and `invokeWebTool` require one status element with a clearly
+  unmet text condition before dispatch. `postcondition.textMode` defaults to
+  `"rendered-equals"`. `"dom-contains"` explicitly permits hidden text and
+  substring matches including “Not Saved” when looking for “Saved”.
+  `postcondition.timeoutMs` defaults to 1500. For a transient UI choose
+  `postcondition.stabilityMs` greater than zero and below that timeout.
+  If the page changed or the outcome is uncertain, reconcile before replay.
+
+## Repository response evidence
+
+See [format and record eligibility](FIELD100.md#verify-an-archive-record)
+before using an active count. For OAI-PMH `GetRecord` inspect `recordBinding` and `requestEvidence`.
 Check the endpoint and metadata prefix as well as a matching identifier,
 one record, valid identity and observed namespaced metadata. For list requests
 check the date range, set and metadata prefix or a lone continuation token.

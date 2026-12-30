@@ -1,5 +1,6 @@
+import {domReader} from './dom-native057.mjs';
 // This function is serialized into the target's main frame. Keep it self-contained.
-export function extractionRuntime(request) {
+export function extractionRuntime(request,domView=domReader()) {
  const monotonic=typeof performance.now==='function';
  const clock=monotonic?()=>performance.now():()=>Date.now();
  const started=clock(), deadline=started+request.maxMs;
@@ -34,18 +35,18 @@ export function extractionRuntime(request) {
   return value;
  };
  const tick=()=>{if(state.reason)return false;if(state.visited>=request.maxVisited){state.reason='maxVisited';return false;}if(clock()>=deadline){state.reason='maxMs';return false;}state.visited++;return true;};
- const next=(n,root)=>{if(n.firstChild)return n.firstChild;while(n&&n!==root&&!n.nextSibling)n=n.parentNode;return n&&n!==root?n.nextSibling:null;};
- const scan=(root,fn)=>{let n=root;while(n&&tick()){const action=fn(n);if(action==='stop')return false;const skip=action===false;if(skip){while(n&&n!==root&&!n.nextSibling)n=n.parentNode;n=n&&n!==root?n.nextSibling:null;}else n=next(n,root);}return !n;};
- const attrs=(el,name)=>el.getAttribute(name)||'';
+ const next=(n,root)=>{if(domView(n).firstChild)return domView(n).firstChild;while(n&&n!==root&&!domView(n).nextSibling)n=domView(n).parentNode;return n&&n!==root?domView(n).nextSibling:null;};
+ const scan=(root,fn)=>{let n=root;while(n&&tick()){const action=fn(n);if(action==='stop')return false;const skip=action===false;if(skip){while(n&&n!==root&&!domView(n).nextSibling)n=domView(n).parentNode;n=n&&n!==root?domView(n).nextSibling:null;}else n=next(n,root);}return !n;};
+ const attrs=(el,name)=>domView(el).getAttribute(name)||'';
  const plain=(root,owner,allowRootScript=false)=>{
   let out='';
   const complete=scan(root,n=>{
-   if(n.nodeType===1&&n!==root&&n.tagName==='TABLE'&&owner?.tagName==='TR')return false;
-   if(n.nodeType===1&&!(allowRootScript&&n===root)&&/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(n.tagName))return false;
-   if(n.nodeType===3){
-    const value=bounded(n.nodeValue,Math.max(0,(request.maxFieldChars??4096)-out.length));
+   if(domView(n).nodeType===1&&n!==root&&domView(n).tagName==='TABLE'&&domView(owner)?.tagName==='TR')return false;
+   if(domView(n).nodeType===1&&!(allowRootScript&&n===root)&&/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(domView(n).tagName))return false;
+   if(domView(n).nodeType===3){
+    const value=bounded(domView(n).nodeValue,Math.max(0,(request.maxFieldChars??4096)-out.length));
     out+=value;
-    if(value.length<(n.nodeValue||'').length)return 'stop';
+    if(value.length<(domView(n).nodeValue||'').length)return 'stop';
    }
   });
   // A node or time budget may stop the walk between two complete text nodes.
@@ -53,22 +54,22 @@ export function extractionRuntime(request) {
   return out;
  };
  const visible=element=>{
-  if(typeof element.checkVisibility==='function')return element.checkVisibility({checkOpacity:true,checkVisibilityCSS:true,opacityProperty:true,visibilityProperty:true});
-  if(typeof element.getClientRects!=='function'||typeof getComputedStyle!=='function')return null;
-  if(!element.getClientRects().length)return false;
-  for(let n=element;n&&n.nodeType===1;n=n.parentElement){
+  if(typeof domView(element).checkVisibility==='function')return domView(element).checkVisibility({checkOpacity:true,checkVisibilityCSS:true,opacityProperty:true,visibilityProperty:true});
+  if(typeof domView(element).getClientRects!=='function'||typeof getComputedStyle!=='function')return null;
+  if(!domView(element).getClientRects().length)return false;
+  for(let n=element;n&&domView(n).nodeType===1;n=domView(n).parentElement){
    if(!tick())return null;
    const style=getComputedStyle(n);
    if(style.display==='none'||style.visibility==='hidden'||style.visibility==='collapse'||Number(style.opacity)===0||style.contentVisibility==='hidden')return false;
   }
   return true;
  };
- const field=(row,f)=>{let found=null;scan(row,n=>{if(n.nodeType!==1)return;if(n!==row&&n.tagName==='TABLE'&&row.tagName==='TR')return false;if(!found&&(!f.selector?n===row:n.matches(f.selector))){found=n;return 'stop';}});if(!found)return null;if(f.kind==='visible')return visible(found);if(f.kind==='text')return plain(found,row);if(f.kind==='value')return /^(INPUT|TEXTAREA|SELECT|OPTION)$/.test(found.tagName)?bounded(found.value,request.maxFieldChars??4096):null;const raw=found.getAttribute(f.kind==='href'?'href':f.kind==='datetime'?'datetime':f.attribute);return raw===null?null:bounded(raw,request.maxFieldChars??4096);};
+ const field=(row,f)=>{let found=null;scan(row,n=>{if(domView(n).nodeType!==1)return;if(n!==row&&domView(n).tagName==='TABLE'&&domView(row).tagName==='TR')return false;if(!found&&(!f.selector?n===row:domView(n).matches(f.selector))){found=n;return 'stop';}});if(!found)return null;if(f.kind==='visible')return visible(found);if(f.kind==='text')return plain(found,row);if(f.kind==='value')return /^(INPUT|TEXTAREA|SELECT|OPTION)$/.test(domView(found).tagName)?bounded(domView(found).value,request.maxFieldChars??4096):null;const raw=domView(found).getAttribute(f.kind==='href'?'href':f.kind==='datetime'?'datetime':f.attribute);return raw===null?null:bounded(raw,request.maxFieldChars??4096);};
  const visibleState=selector=>{
   let matches=0,active=false,unresolved=false,exhausted;
   try{
    exhausted=scan(document.documentElement,node=>{
-    if(node.nodeType!==1||!node.matches(selector))return;
+    if(domView(node).nodeType!==1||!domView(node).matches(selector))return;
     matches++;
     const shown=visible(node);
     if(shown===null)unresolved=true;
@@ -78,8 +79,8 @@ export function extractionRuntime(request) {
   if(!active&&(unresolved||!exhausted))return {error:state.reason??'visibility_unavailable',matches,matchesExact:false};
   return {active,matches,matchesExact:exhausted};
  };
- const extract=recipe=>{const rows=[];let root;try{scan(document.documentElement,n=>{if(n.nodeType===1&&n.matches(recipe.scope||'html')){root=n;return 'stop';}});}catch(e){return {error:'invalid_scope_selector'};}if(!root)return {error:state.reason?'scope_unresolved':'scope_not_found',rows,coverage:{visited:state.visited,returned:0,total:null,truncated:!!state.reason,endReason:state.reason||'scope_not_found'}};
- let nested=false, exhausted=false;try{exhausted=scan(root,n=>{if(n.nodeType!==1)return;if(n.tagName==='TABLE'&&n!==root&&n.parentElement?.closest('table')){nested=true;return false;}if(!n.matches(recipe.rowSelector))return;if(rows.length>=recipe.maxRows){markLocal('maxRows');return 'stop';}const data={},truncatedFields=[];let keyComplete=true;for(const [key,spec] of Object.entries(recipe.fields)){if(state.reason)break;fieldTruncated=false;data[key]=field(n,spec);if(fieldTruncated){truncatedFields.push(key);if(key===recipe.stableKey)keyComplete=false;}}if(truncatedFields.length)data._truncatedFields=truncatedFields;if(recipe.stableKey)data._key=keyComplete?data[recipe.stableKey]??null:null;if(bytes({rows:[...rows,data]})>request.maxBytes-512){state.reason='maxBytes';return false;}rows.push(data);});}catch(e){return {error:'invalid_selector',rows:[],coverage:{visited:state.visited,returned:0,total:null,truncated:true,endReason:'invalid_selector'}};}
+ const extract=recipe=>{const rows=[];let root;try{scan(document.documentElement,n=>{if(domView(n).nodeType===1&&domView(n).matches(recipe.scope||'html')){root=n;return 'stop';}});}catch(e){return {error:'invalid_scope_selector'};}if(!root)return {error:state.reason?'scope_unresolved':'scope_not_found',rows,coverage:{visited:state.visited,returned:0,total:null,truncated:!!state.reason,endReason:state.reason||'scope_not_found'}};
+ let nested=false, exhausted=false;try{exhausted=scan(root,n=>{if(domView(n).nodeType!==1)return;if(domView(n).tagName==='TABLE'&&n!==root&&domView(domView(n).parentElement)?.closest('table')){nested=true;return false;}if(!domView(n).matches(recipe.rowSelector))return;if(rows.length>=recipe.maxRows){markLocal('maxRows');return 'stop';}const data={},truncatedFields=[];let keyComplete=true;for(const [key,spec] of Object.entries(recipe.fields)){if(state.reason)break;fieldTruncated=false;data[key]=field(n,spec);if(fieldTruncated){truncatedFields.push(key);if(key===recipe.stableKey)keyComplete=false;}}if(truncatedFields.length)data._truncatedFields=truncatedFields;if(recipe.stableKey)data._key=keyComplete?data[recipe.stableKey]??null:null;if(bytes({rows:[...rows,data]})>request.maxBytes-512){state.reason='maxBytes';return false;}rows.push(data);});}catch(e){return {error:'invalid_selector',rows:[],coverage:{visited:state.visited,returned:0,total:null,truncated:true,endReason:'invalid_selector'}};}
  return {rows,coverage:{visited:state.visited,returned:rows.length,total:null,truncated:!!(state.reason||itemReason),endReason:state.reason||itemReason||'end',exhausted,omissions:['child frames','shadow roots','unrendered or virtualized records'],nestedTablesSkipped:nested,virtualizedMayBePartial:true,textPolicy:'DOM text includes hidden content; not a rendered or visibility-filtered view',mayContainSensitiveData:true,visibilityPolicy:'CSS and box visibility only; viewport intersection and occlusion are not checked'}};};
  const matchingRelTokens=(rel,allowed)=>{
   const prefix=rel.slice(0,512);
@@ -91,7 +92,7 @@ export function extractionRuntime(request) {
   }
   return [...new Set(tokens.map(token=>token.replace(/[A-Z]/g,c=>c.toLowerCase())).filter(token=>allowed.includes(token)))];
  };
- const discover=()=>{const candidates=[];let exhausted=scan(document.documentElement,n=>{if(n.nodeType!==1)return;const tag=n.tagName;let kind=null,value='',evidence='',alreadyBounded=false,linkSignals;
+ const discover=()=>{const candidates=[];let exhausted=scan(document.documentElement,n=>{if(domView(n).nodeType!==1)return;const tag=domView(n).tagName;let kind=null,value='',evidence='',alreadyBounded=false,linkSignals;
  if(tag==='LINK'||tag==='A'){
   const anchor=tag==='A',href=attrs(n,'href');
   const relTokens=matchingRelTokens(attrs(n,'rel'),anchor?['prev','next','alternate','search']:['canonical','alternate','prev','next','manifest','search']);
@@ -110,7 +111,7 @@ export function extractionRuntime(request) {
    }
   }
   const urlHint=anchor&&inferredLink;
-  const download=anchor&&typeof n.hasAttribute==='function'&&n.hasAttribute('download');
+  const download=anchor&&typeof domView(n).hasAttribute==='function'&&domView(n).hasAttribute('download');
   if(relTokens.length||urlHint||download){
    kind=anchor?'link-candidate':'link';value=href;
    evidence=relTokens.length?tag.toLowerCase()+'[rel~="'+relTokens[0]+'" i]':download?'a[download]':'a[href]';
@@ -127,23 +128,23 @@ export function extractionRuntime(request) {
  else if(tag==='SCRIPT'&&clip(attrs(n,'type'),128).toLowerCase()==='application/ld+json'){kind='json-ld-data';value=plain(n,null,true);alreadyBounded=true;evidence='script[type="application/ld+json"]';}
  else if(tag==='IMG'&&(attrs(n,'srcset')||n.currentSrc)){kind='image';value=clip(n.currentSrc||'',2048)+' '+clip(attrs(n,'srcset'),2048);evidence='img[currentSrc/srcset]';}
  if(kind&&candidates.length<request.maxRows){if(!alreadyBounded)value=bounded(value,2048);const inferred=linkSignals?.inferred??/iiif|manifest|wms|wmts|map|\.(csv|json|xml|pdf|zip)(?:[?#]|$)/i.test(value);const candidate={kind,value,evidence,inferred,...linkSignals,...(kind==='image'?{url:clip(n.currentSrc||'',2048)}:{})};if(bytes({candidates:[...candidates,candidate]})>request.maxBytes-512){state.reason='maxBytes';return false;}candidates.push(candidate);}else if(kind){markLocal('maxRows');return 'stop';}});return {candidates,coverage:{visited:state.visited,returned:candidates.length,total:null,truncated:!!(state.reason||itemReason),endReason:state.reason||itemReason||'end',exhausted,omissions:['child frames','shadow roots','unloaded resources','unseen application state'],interpretation:'Candidates are observed DOM data; inferred labels are not verified endpoints. No requests or clicks.',mayContainSensitiveData:true}};};
- const reader=options=>{const mode=options.scopeMode??'native';const scopeCoverage={scopeMethod:mode,scopeSelection:'first match; uniqueness not checked',scopeDOM:'main document only; no shadow roots or child frames',scopeCost:mode==='native'?'Native querySelector CPU cannot be interrupted by the collection budget; elapsed time is checked before collection.':'Bounded scan shares collection node and time budgets.'};let root;try{if(mode==='native')root=document.querySelector(options.scope||'body');else if(mode==='bounded-scan')scan(document.documentElement,n=>{if(n.nodeType===1&&n.matches(options.scope||'body')){root=n;return 'stop';}});else return {error:'invalid_scope_mode'};}catch{return {error:'invalid_scope_selector',coverage:scopeCoverage};}if(clock()>=deadline)state.reason=state.reason||'maxMs';if(state.reason)return {error:'scope_unresolved',coverage:{...scopeCoverage,visited:state.visited,total:null,truncated:true,endReason:state.reason}};if(!root)return {error:'scope_not_found',coverage:{...scopeCoverage,visited:state.visited,total:null,truncated:false,endReason:'scope_not_found'}};
- let text='';const exhausted=scan(root,n=>{if(n.nodeType===1&&/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|NAV)$/.test(n.tagName))return false;if(n.nodeType===3){const value=bounded(n.nodeValue,Math.max(0,(request.maxFieldChars??4096)-text.length));text+=value;if(value.length<(n.nodeValue||'').length)return 'stop';}});return {text,coverage:{...scopeCoverage,visited:state.visited,total:null,truncated:!!(state.reason||itemReason),endReason:state.reason||itemReason||'end',exhausted,omissions:['child frames','shadow roots','script, style, template and nav elements','unrendered or virtualized records'],textPolicy:'Derived DOM text includes hidden content; no rendered-layout reconstruction',mayContainSensitiveData:true}};};
+ const reader=options=>{const mode=options.scopeMode??'native';const scopeCoverage={scopeMethod:mode,scopeSelection:'first match; uniqueness not checked',scopeDOM:'main document only; no shadow roots or child frames',scopeCost:mode==='native'?'Native querySelector CPU cannot be interrupted by the collection budget; elapsed time is checked before collection.':'Bounded scan shares collection node and time budgets.'};let root;try{if(mode==='native')root=document.querySelector(options.scope||'body');else if(mode==='bounded-scan')scan(document.documentElement,n=>{if(domView(n).nodeType===1&&domView(n).matches(options.scope||'body')){root=n;return 'stop';}});else return {error:'invalid_scope_mode'};}catch{return {error:'invalid_scope_selector',coverage:scopeCoverage};}if(clock()>=deadline)state.reason=state.reason||'maxMs';if(state.reason)return {error:'scope_unresolved',coverage:{...scopeCoverage,visited:state.visited,total:null,truncated:true,endReason:state.reason}};if(!root)return {error:'scope_not_found',coverage:{...scopeCoverage,visited:state.visited,total:null,truncated:false,endReason:'scope_not_found'}};
+ let text='';const exhausted=scan(root,n=>{if(domView(n).nodeType===1&&/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|NAV)$/.test(domView(n).tagName))return false;if(domView(n).nodeType===3){const value=bounded(domView(n).nodeValue,Math.max(0,(request.maxFieldChars??4096)-text.length));text+=value;if(value.length<(domView(n).nodeValue||'').length)return 'stop';}});return {text,coverage:{...scopeCoverage,visited:state.visited,total:null,truncated:!!(state.reason||itemReason),endReason:state.reason||itemReason||'end',exhausted,omissions:['child frames','shadow roots','script, style, template and nav elements','unrendered or virtualized records'],textPolicy:'Derived DOM text includes hidden content; no rendered-layout reconstruction',mayContainSensitiveData:true}};};
  const identity=String(performance.timeOrigin);const results=[];
- const itemStatuses=request.items.map((item,index)=>({index,...(item.id===undefined?{}:{id:item.id}),status:'not_run',reason:'maxBytes'}));
+ const itemStatuses=request.items.map((item,index)=>({index,...(domView(item).id===undefined?{}:{id:domView(item).id}),status:'not_run',reason:'maxBytes'}));
  for(let index=0;index<request.items.length;index++){
   const item=request.items[index], status=itemStatuses[index];
   if(state.reason){status.reason=state.reason;continue;}
   itemReason=null;
   const beforeChars=state.chars,beforeStringBytes=stringBytes;
-  let result;try{result=item.type==='extract'?extract(item.recipe):item.type==='visible-state'?visibleState(item.selector):item.type==='reader'?reader(item.options):discover();}catch(e){result={error:'collection_error',message:clip(e?.message||String(e),200)};}
-  const entry={type:item.type,result};
+  let result;try{result=domView(item).type==='extract'?extract(item.recipe):domView(item).type==='visible-state'?visibleState(item.selector):domView(item).type==='reader'?reader(item.options):discover();}catch(e){result={error:'collection_error',message:clip(e?.message||String(e),200)};}
+  const entry={type:domView(item).type,result};
   status.status=result.error?'error':state.reason||itemReason?'partial':'completed';
   if(status.status==='partial')status.reason=state.reason||itemReason;else delete status.reason;
   status.resultIndex=results.length;
   const candidate={identity,identityAfter:identity,results:[...results,entry],itemStatuses,coverage:{visited:state.visited,chars:state.chars,truncated:true,endReason:'document_changed',atomic:false,returned:results.length+1,requested:request.items.length,encodedBytes:262144}};
   // The reader can keep a useful prefix when coverage and sibling results use the remaining budget.
-  if(item.type==='reader'&&typeof result.text==='string'&&bytes(candidate)+64>request.maxBytes){
+  if(domView(item).type==='reader'&&typeof result.text==='string'&&bytes(candidate)+64>request.maxBytes){
    const original=result.text;
    result.text='';state.reason='maxBytes';status.status='partial';status.reason=state.reason;
    Object.assign(result.coverage,{truncated:true,endReason:state.reason,exhausted:false});
@@ -169,7 +170,7 @@ export function extractionRuntime(request) {
    result.coverage.returned=lo;
    const strings=result.rows
     ? records.flatMap(row=>Object.entries(row).filter(([key,value])=>key!=='_key'&&typeof value==='string').map(([,value])=>value))
-    : records.map(row=>row.value).filter(value=>typeof value==='string');
+    : records.map(row=>domView(row).value).filter(value=>typeof value==='string');
    state.chars=beforeChars+strings.reduce((total,value)=>total+value.length,0);
    stringBytes=beforeStringBytes+strings.reduce((total,value)=>total+bytes(value)-2,0);
    if(lo<original.length)state.reason=null;

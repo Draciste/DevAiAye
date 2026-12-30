@@ -6,7 +6,7 @@ import {captureFeedback076,appendMCPFeedback076} from './feedback076.mjs';
 import {OUTPUT_CONVENTIONS066} from './value-context066.mjs';
 import {inspectData066,dataProperty066} from './data-boundary066.mjs';
 import {createStdioGuard066} from './stdio-guard066.mjs';
-import {developerRegistry,originalHandleRecovery} from './developer-features.mjs';
+import {developerRegistry,originalHandleRecovery,validateDeveloperRequest} from './developer-features.mjs';
 import {describeCatalogue,catalogueInputSchema} from './function-catalogue.mjs';
 import {createRequire} from 'node:module';
 import {randomUUID} from 'node:crypto';
@@ -56,6 +56,11 @@ function sessionStatus(session){
   lastOperation:current?operationReceipts.get(current)??null:null,
   lastCapture:current?captureReceipts.get(current)??null:null};
 }
+function failedCapture(client,method,tabId,startedAt,error){
+ const outcome=mcpErrorResult(error);
+ captureReceipts.set(client,{method,tabId,startedAt,finishedAt:new Date().toISOString(),state:'failed',
+  code:outcome.code,dispatch:outcome.dispatch,effectUnknown:outcome.effectUnknown,diagnostic:outcome.diagnostic});
+}
 async function browserCapture(client,tabId,request,signal){
  const {method}=request,startedAt=new Date().toISOString();
  try{
@@ -64,9 +69,7 @@ async function browserCapture(client,tabId,request,signal){
    state:'completed',output:result.output,bytes:result.bytes,sha256:result.sha256});
   return result;
  }catch(error){
-  const outcome=mcpErrorResult(error);
-  captureReceipts.set(client,{method,tabId,startedAt,finishedAt:new Date().toISOString(),state:'failed',
-   code:outcome.code,dispatch:outcome.dispatch,effectUnknown:outcome.effectUnknown,diagnostic:outcome.diagnostic});
+  failedCapture(client,method,tabId,startedAt,error);
   throw error;
  }
 }
@@ -155,7 +158,23 @@ async function callTool(params,signal,era){
   let result;
   const {delivery:deliveryPolicy,conventions:conventionsOptions,...a}=rawArgs;
   const conventionMode=conventions.accept(conventionsOptions);
-  if(params.name==='devaiaye_browser')validateBrowserAction085(a);
+  if(params.name==='devaiaye_browser'){
+   validateBrowserAction085(a);
+   if(a.action==='dev'){
+    const startedAt=new Date().toISOString();
+    try{validateDeveloperRequest(a.request,a.tabId);}catch(error){
+     error.dispatch='not-attempted';error.effectUnknown=false;
+     // Keep the latest attempt visible on its actual claim. A malformed
+     // parallel call must not replace the receipt for an in-flight capture.
+     const current=clients.get(a.session);
+     if(['captureVisual','captureParityVisual'].includes(a.request?.method)&&!sessionCalls.has(a.session)&&
+        current?.attachAttempt077?.state==='ready'&&current.leases.has(a.tabId)){
+      failedCapture(current,a.request.method,a.tabId,startedAt,error);
+     }
+     throw error;
+    }
+   }
+  }
   if(a.verifyAbsent!==undefined&&a.action!=='closeOwned')throw Object.assign(Error('verifyAbsent applies only to closeOwned'),{code:'INVALID_MCP_INPUT',dispatch:'not-attempted',effectUnknown:false});
   if((a.interactiveConsent!==undefined||a.timeoutMs!==undefined)&&a.action!=='attach')throw Object.assign(Error('interactiveConsent/timeoutMs apply only to attach'),{code:'INVALID_MCP_INPUT',dispatch:'not-attempted',effectUnknown:false});
   if((a.progressive!==undefined||a.readiness!==undefined||a.dispatchBudgetMs!==undefined||a.navigationTimeoutMs!==undefined)&&a.action!=='open')throw Object.assign(Error('Navigation/readiness options apply only to open'),{code:'INVALID_MCP_INPUT',dispatch:'not-attempted',effectUnknown:false});
@@ -180,7 +199,8 @@ async function callTool(params,signal,era){
   else if(params.name==='devaiaye_update_status'){
    result=await cachedStatus(undefined,undefined,DEVAIAYE_VERSION);
    result.serverRuntime={sdkGeneration:sdk.generation,packages:sdk.loaded,protocolFamily:era,node:process.versions.node,
-    version:DEVAIAYE_VERSION,platform:process.platform,arch:process.arch};
+    version:DEVAIAYE_VERSION,platform:process.platform,arch:process.arch,
+    reconnectRequired:result.clientObservation?.reconnectRequired??null};
   }
   else if(params.name==='devaiaye_catalog')result=describeCatalogue(a);
   else if(params.name==='devaiaye_schema')result=a.method!==undefined||a.full?describeParityContract(a.method):{...describeCatalogue(),typedContracts:'Use devaiaye_schema with method for one typed contract; untyped methods are discoverable through devaiaye_catalog.'};

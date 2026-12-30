@@ -107,19 +107,53 @@ export function browserWaitResultShape(method,v){
 // Validate the producer's identity *before* sealing a result with the local
 // attempt id. A valid digest over an unrelated reply never establishes that
 // the reply belonged to this dispatch.
+
+// The last write to the same locator wins. Aliases with different locators
+// are deliberately separate expectations, even if they once resolved alike.
+export function finalFieldOrdinals(stages){
+ const last=new Map();
+ for(const [i,x] of stages.flat().entries()){
+  const t=x?.target;
+  if(!record(t))return null;
+  const by=['selector','role','label','text'].filter(k=>Object.hasOwn(t,k));
+  if(by.length!==1||!text(t[by[0]])||!t[by[0]])return null;
+  last.set(JSON.stringify([t.within,by[0],t[by[0]],t.name,t.nth]),i);
+ }
+ return [...last.values()];
+}
+
 function completeForm(v,args,id){
  if(v.kind!=='form-batch'||v.batchId!==id||v.status!=='completed'||v.stopCode||
     !list(v.results)||!v.results.length)return false;
  const stages=args?.stages;
  if(stages!==undefined&&(!list(stages)||!stages.length||stages.some(s=>!list(s)||!s.length)))return false;
+ const mode=args?(args.valueVerification??'observe'):v.valueVerification;
+ if(!['require-match','observe'].includes(mode)||v.valueVerification!==mode)return false;
+ if(args&&!stages)return false;
+ const defaultFinal=mode==='require-match'&&v.results.length>1;
+ const final=args?(args.finalVerification??defaultFinal):(v.finalVerification??defaultFinal);
+ if(typeof final!=='boolean'||v.finalVerification!==final)return false;
+ if(final){
+  const read=v.finalRead,rows=read?.rows;
+  if(read?.state!=='match'||!list(rows)||!rows.length)return false;
+  const expected=stages?finalFieldOrdinals(stages):null;
+  if(stages&&(!expected||expected.length!==rows.length))return false;
+  const seen=new Set();
+  for(const [i,row] of rows.entries()){
+   if(!Number.isSafeInteger(row?.index)||row.index<0||row.index>=v.results.length||
+     seen.has(row.index)||expected&&expected[i]!==row.index||
+     row.ownership!=='observed'||row.disabled!==false||row.valueMatch!=='match')return false;
+   seen.add(row.index);
+  }
+ }else if(v.finalRead?.state!=='not-requested')return false;
  let stage=0,index=0;
  for(const [n,field]of v.results.entries()){
   if(field?.state!=='completed'||field.commandState!=='completed'||field.operationId!==id+'_'+n)return false;
-  // On reload the original options may be unavailable. Still require a
+  // Standalone inspection may lack the original options. Still require a
   // contiguous, ordered progression of stage and field ordinals.
   if(!stages&&index&&field.stage===stage+1){stage++;index=0;}
   if(field.stage!==stage||field.index!==index)return false;
-  if((args?.valueVerification??v.valueVerification)==='require-match'&&field.valueMatch!=='match')return false;
+  if(mode==='require-match'&&field.valueMatch!=='match')return false;
   index++;
   if(stages){
    if(!stages[stage])return false;

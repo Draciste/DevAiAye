@@ -105,7 +105,7 @@ test('late observations, unknown indices and revisited virtual windows are disti
 test('an OAI record must answer the echoed identifier and a malformed token cannot mean end',()=>{
  const envelope=(body,verb='GetRecord',id='A',attrs=verb==='GetRecord'?'identifier="'+id+'" metadataPrefix="oai_dc"':'resumptionToken="prior"',url='https://example.test/')=>
   inspectOaiPmh('<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/"><responseDate>2026-03-29T01:00:00Z</responseDate><request verb="'+verb+'" '+attrs+'>'+url+'</request><'+verb+'>'+body+'</'+verb+'></OAI-PMH>');
- const record='<record><header><identifier>A</identifier><datestamp>2024-02-29</datestamp></header><metadata><m:x xmlns:m="urn:example"/></metadata></record>';
+ const record='<record><header><identifier>A</identifier><datestamp>2024-02-29</datestamp></header><metadata><m:dc xmlns:m="http://www.openarchives.org/OAI/2.0/oai_dc/"/></metadata></record>';
  assert.equal(envelope(record).recordEvidence.usableActive,1);
  for(const [attrs,url,state] of [
   ['identifier="A"',undefined,'missing-metadata-prefix'],
@@ -116,7 +116,11 @@ test('an OAI record must answer the echoed identifier and a malformed token cann
   assert.equal(result.requestEvidence.state,state);
   assert.equal(result.recordEvidence.usableActive,0);
  }
- assert.equal(envelope(record,'GetRecord','A','identifier="A"','https://example.test/?metadataPrefix=mods').recordEvidence.usableActive,1);
+ assert.equal(envelope(record,'GetRecord','A','identifier="A"','https://example.test/?metadataPrefix=oai_dc').recordEvidence.usableActive,1);
+ const unknown=envelope(record,'GetRecord','A','identifier="A"','https://example.test/?metadataPrefix=mods');
+ assert.equal(unknown.selection.format.state,'list-required');
+ assert.equal(unknown.selection.envelopeCandidates,1);
+ assert.equal(unknown.recordEvidence.usableActive,0);
  for(const attrs of ['identifier="A" metadataPrefix="oai_dc"','resumptionToken="prior" metadataPrefix="oai_dc"'])
   assert.equal(envelope(record,'ListRecords','',attrs).recordEvidence.usableActive,0);
  for(const [suffix,expected] of [
@@ -132,7 +136,7 @@ test('an OAI record must answer the echoed identifier and a malformed token cann
  const estimate=envelope(record+'<resumptionToken cursor="2" completeListSize="2">keep</resumptionToken>','ListRecords');
  assert.equal(estimate.continuation.state,'single-observed');
  assert.equal(estimate.continuation.sizeWarning,'page-inconsistent-with-size-estimate');
- for(const x of [envelope(record,'GetRecord','B'),envelope(record+record),envelope(record.replace(' xmlns:m="urn:example"',''))])assert.equal(x.recordEvidence.usableActive,0);
+ for(const x of [envelope(record,'GetRecord','B'),envelope(record+record),envelope(record.replace(' xmlns:m="http://www.openarchives.org/OAI/2.0/oai_dc/"',''))])assert.equal(x.recordEvidence.usableActive,0);
  assert.equal(envelope(record+'<resumptionToken><x>more</x></resumptionToken>','ListRecords').continuation.state,'invalid');
  assert.equal(envelope(record+'<resumptionToken/>','ListRecords').continuation.state,'empty');
  for(const attr of ['cursor="-7"','cursor="3" completeListSize="1"','expirationDate="2026-02-29T00:00:00Z"']){

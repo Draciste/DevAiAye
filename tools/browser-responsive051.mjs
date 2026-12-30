@@ -42,7 +42,12 @@ export const responsive051Methods={
    }
   }catch(e){failure={code:e.code??null,message:String(e.message).slice(0,1000)};}
   finally{if(handle)try{restore=await this.restoreEnvironment(handle,{acknowledgeUnknownReset:true});if(restore.state!=='reset')handle=restore.remainingHandle??handle;else handle=null;}catch(e){restore={state:'unknown',code:e.code??null,message:String(e.message).slice(0,1000)};}}
-  return {kind:'responsive-test',runId,state:failure?'incomplete':handle?'restore-incomplete':'completed',samples,requested:profiles.length,failure,restore,remainingHandle:handle,summary:{overflowAt:samples.filter(s=>s.layout.horizontalOverflow).map(s=>s.index),landmarkIssues:samples.flatMap(s=>s.layout.landmarks.filter(x=>!['observed','optional-absent'].includes(x.state)).map(x=>({index:s.index,selector:x.selector,state:x.state})))},limits:['Bounded geometry and caller assertions; not complete usability, accessibility or cross-browser qualification.','No implicit reload, UA change or lazy-load crawl. Mobile layout is emulation, not a physical device.','Reset removes our overrides; unknown previous external overrides cannot be restored exactly.','Screenshots cover current rendered content, not every virtualized record.']};
+  const landmarkIssues=samples.flatMap(s=>s.layout.landmarks.filter(x=>!['observed','optional-absent'].includes(x.state)).map(x=>({index:s.index,selector:x.selector,state:x.state})));
+  const measuredAll=!failure&&samples.length===profiles.length;
+  const landmarksRequested=samples.some(s=>s.layout.landmarks.length);
+  const assessment={landmarks:landmarkIssues.length?'failed':!measuredAll?'incomplete':!landmarksRequested?'not-requested':'passed',
+    layoutOverflow:samples.some(s=>s.layout.horizontalOverflow)?'observed':measuredAll?'not-observed':'unverified',measuredAll};
+  return {kind:'responsive-test',runId,assessment,state:failure?'incomplete':handle?'restore-incomplete':'completed',samples,requested:profiles.length,failure,restore,remainingHandle:handle,summary:{overflowAt:samples.filter(s=>s.layout.horizontalOverflow).map(s=>s.index),landmarkIssues},limits:['Bounded geometry and caller assertions; not complete usability, accessibility or cross-browser qualification.','No implicit reload, UA change or lazy-load crawl. Mobile layout is emulation, not a physical device.','Reset removes our overrides; unknown previous external overrides cannot be restored exactly.','Screenshots cover current rendered content, not every virtualized record.']};
  }
 };
 const selectorSchema={type:'string',minLength:1,maxLength:512,pattern:'\\S'};

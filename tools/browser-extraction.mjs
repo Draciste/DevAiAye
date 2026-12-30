@@ -1,3 +1,4 @@
+import {withDOMReader} from './dom-native057.mjs';
 import {scriptValue} from './script-data.mjs';
 import {withinCodePoints} from './utf16-slice.mjs';
 import {extractionRuntime} from './extraction-runtime.mjs';
@@ -14,7 +15,7 @@ const extractWithSources=`request=>{
   return {url:typeof url==='string'&&url.length<=8192?url:null,document};
  };
  const before=source();
- const batch=(${extractionRuntime.toString()})(request);
+ const batch=(${withDOMReader(extractionRuntime,1)})(request);
  const after=source();
  const sources=before.url===after.url&&before.document===after.document?[before]:[before,after];
  // Measure the UTF-8 JSON overhead independently of the bounded public batch.
@@ -107,7 +108,7 @@ export function validateExtractOptions(recipe){requestOf(...extractArguments(rec
 export const extractionMethods={
  async readBatch(tabId,items,opts={},sourceTracking){
   const req=requestOf(items,opts,sourceTracking),withSources=sourceTracking===trackExtractionSource;
-  const evaluate=withSources?extractWithSources:extractionRuntime.toString();
+  const evaluate=withSources?extractWithSources:withDOMReader(extractionRuntime,1);
   const body=`return target.evaluate(${evaluate},${scriptValue(req)});`;
   const result=await this.run(await this.targetCode(tabId,body),{timeoutMs:Math.max(10000,req.maxMs+5000)});
   if(!withSources)return result;

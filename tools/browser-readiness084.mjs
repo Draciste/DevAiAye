@@ -8,7 +8,7 @@ import {documentSurface} from './document-surface.mjs';
 import {sampleReadiness084,assessReadiness084,validateReadinessOptions084} from './readiness-signals084.mjs';
 import {verificationControl081} from './verification-control081.mjs';
 import {prefixUTF16} from './utf16-slice.mjs';
-import {verificationSignals107} from './verification-signals107.mjs';
+import {verificationFactorySource107,describeAccess} from './verification-signals107.mjs';
 import {retainObservation082} from './observation082.mjs';
 import {resultDeliveryPolicySchema,validateResultDeliveryPolicy} from './result-delivery049.mjs';
 
@@ -105,11 +105,11 @@ const defaultSensors={
   return {id:tab.id,url:typeof tab.url==='string'?tab.url.slice(0,8192):null,pendingUrl:typeof tab.pendingUrl==='string'?tab.pendingUrl.slice(0,8192):null,status:tab.status??'unknown',active:typeof tab.active==='boolean'?tab.active:null,frozen:typeof tab.frozen==='boolean'?tab.frozen:null,discarded:typeof tab.discarded==='boolean'?tab.discarded:null};
  },
  async probe(c,s,ctx){
-  const expression=`(${sampleReadiness084.toString()})(${scriptValue({goal:s.options.goal,markers:s.options.markers,maxNodes:s.options.maxNodes,budgetMs:s.options.budgetMs})},(${visibleTextSource}),(${verificationControl081.toString()}),(${prefixUTF16.toString()}),(${verificationSignals107.toString()})(),(${documentSurface.toString()}))`;
+  const expression=`(${sampleReadiness084.toString()})(${scriptValue({goal:s.options.goal,markers:s.options.markers,maxNodes:s.options.maxNodes,budgetMs:s.options.budgetMs})},(${visibleTextSource}),(${verificationControl081.toString()}),(${prefixUTF16.toString()}),${verificationFactorySource107}(),(${documentSurface.toString()}))`;
   if(s.scoped){
    const code=await c.targetCode(s.tabId,`
     const sample=await target.evaluate(()=>${expression});
-    const {endpoint}=(${verificationSignals107.toString()})();
+    const {endpoint}=${verificationFactorySource107}();
     const frames=target.frames(),main=target.mainFrame();
     const providers=new Set();
     for(const frame of frames.slice(0,65)){
@@ -220,7 +220,7 @@ export function createReadiness084Coordinator({now=()=>performance.now(),sleep=m
   const integrations=[...new Set((a.hints??[]).filter(h=>h.kind==='verification-integration-present'&&verificationProviders.has(h.basis?.provider)).map(h=>h.basis.provider))];
   const providerFrames=a.providerFrameInventory;
   const candidateEvidence=observedCandidate?{kind:observedCandidate.kind,
-   ...(['visible-status-and-title','visible-status-and-http-error','visible-status-and-provider-path','visible-status-and-provider-frame','visible-status-and-frame-inventory','visible-provider-denial-and-title'].includes(observedCandidate.source)?{corroboration:observedCandidate.source}:{}),
+   ...(['visible-verification-heading-and-slider','visible-status-and-title','visible-status-and-http-error','visible-status-and-provider-path','visible-status-and-provider-frame','visible-status-and-frame-inventory','visible-provider-denial-and-title'].includes(observedCandidate.source)?{corroboration:observedCandidate.source}:{}),
    ...(verificationProviders.has(basis?.provider)?{provider:basis.provider}:{}),
    ...(basis?.presentation==='access-denial'?{presentation:'access-denial',followUp:'Check access and the exact requested content on the same tab. This is a visible denial, not evidence that a check is progressing.'}:{}),
    ...(typeof basis?.language==='string'&&/^[a-z]{2}$/.test(basis.language)?{language:basis.language}:{})}:null;
@@ -468,6 +468,13 @@ export function createReadiness084Coordinator({now=()=>performance.now(),sleep=m
     full.accessRoute=s.assessment.accessRoute;
     if(decision.task?.state!=='matched-at-sample')full.suggestions.push({method:'pageReadiness',
      reason:'A route name or visible form suggests a sign-in or verification surface. Check the intended content with a specific marker in the original tab.'});
+   }
+   if(s.currentSample&&s.assessment){
+    const a=s.assessment;
+    full.accessDecision=describeAccess({notice:a.interstitial,route:a.accessRoute,
+     challenge:a.hints?.find(h=>verificationKinds.has(h.kind)),
+     partial:!!a.coverage?.truncated,status:a.navigationTiming?.state==='observed'?a.navigationTiming.status:null,
+     matched:s.options.goal||s.options.markers.ready?decision.task?.state==='matched-at-sample':undefined});
    }
    if(s.currentSample&&s.assessment?.interstitial){
     full.interstitial={...s.assessment.interstitial,taskEffect:decision.task?.state==='matched-at-sample'?'candidate-coexists-with-goal':'unverified'};

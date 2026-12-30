@@ -61,7 +61,12 @@ the copy resolved by Lighthouse.
 
 Run `node tools/devaiaye.mjs schema` for a compact list, or `schema fillForm` for one input schema. The same schemas validate the new direct methods; identity, data-size and cross-field checks remain authoritative. These are input contracts, not a promise that every provider supports every method or a complete output-schema catalogue.
 
-For the explicit native text fill option and field readback, see Form writes and recovery (local project material).
+For `fillForm` the default `valueVerification:"observe"` reports the
+immediate observation. With `valueVerification:"require-match"`,
+`finalVerification` defaults to true for multiple operations. Enable it
+explicitly for a single field. Check `finalRead.state` and each field's
+owner and last intended value before retrying. Previous writes can persist.
+See [final form and file checks](COMMUNITY030_WORKFLOWS.md#check-the-final-form-and-file-selection).
 
 Browser requests use the existing explicit session and claimed target:
 
@@ -185,3 +190,31 @@ popup handle. Releasing a watch does not establish that the tab closed.
 Keep the handle from `startParityActionTrace` for `stopParityActionTrace`.
 Choose a fresh local output and acknowledge the cost. `captureParityHeap`
 is a separate recording. Protect both files as potentially sensitive.
+
+## Check a screenshot before sharing it
+
+`captureParityVisual` accepts a `mask` array of selectors. If exactly
+one customer name and two account IDs must be covered, supply
+`mask:["#customer",".account-id"]` and `maskCounts:[1,2]`. The count order
+must match the selectors. Check `maskCheck.selectors` for the observed
+counts, geometry issues and uncovered pixels.
+
+The default `maskPolicy:"report"` can save a PNG with a warning. Choose
+`maskPolicy:"require-covered"` to withhold publication unless the sampled
+geometry is stable and all measured rectangles have opaque mask pixels in
+the final PNG. A missing match, out-of-frame box, text overflow, exhausted
+budget or unavailable pixel check can withhold the image. Count all copies
+you expect. Other frames, repeated text, effects and surrounding content
+still require a visual review. Use a fresh path. A rejected request cannot
+certify a file left by an earlier call.
+
+If a named control shadows the browser overlay's geometry method,
+`mask-provider-name-collision` stops capture in either mode. Select a
+verified enclosing container that covers all sensitive content and repeat
+the strict check. Never drop the mask to recover a screenshot.
+
+Element capture may scroll. If `scrollChanged` is true, observe the viewport
+again before any coordinate-based action. For responsive sweeps inspect
+`assessment.landmarks` separately from run completion and viewport recovery.
+For media check `assessment.source` and actual playback evidence on the
+target browser. A populated player can still have an unsupported source.

@@ -125,7 +125,7 @@ exercise in a feature test. Availability can vary by date, host, and profile.
 | [Sauce Labs / javascript_alerts](https://the-internet.herokuapp.com/javascript_alerts) | Identify and dismiss a test dialog. | Axiom and AnArcheolog | No warning seen |
 | [Sauce Labs / virtual_list](https://the-internet.herokuapp.com/virtual_list) | Verify the offset and new row keys separately. Read both ends and compare the mounted slice with the collection's declared or demonstrable extent. If testing background behavior, verify the keys again after foregrounding the same owned page. | Axiom, AnArcheolog and Auto | Auto observed rows 1–20 and 9982–10,000 in 0.5.39 on 2026-12-06, both marked end-of-scope. Its 0.5.36 field test separately observed delayed row updates in a background page. |
 | [Sauce Labs / canvas](https://the-internet.herokuapp.com/canvas) | Verify the click coordinates and rendered image. | Axiom and AnArcheolog | No warning seen |
-| [Sauce Labs / drag_and_drop](https://the-internet.herokuapp.com/drag_and_drop) | Verify the new order after moving an item. | Axiom and AnArcheolog | No warning seen |
+| [Sauce Labs / drag_and_drop](https://the-internet.herokuapp.com/drag_and_drop) | Use `pointerGesture.orderCheck` to check both headers before and after the drag. Cross-check the full DOM order independently. A first column showing B with no A left is a failed result. Record the engine, observed drop count and any partial dispatch. Do not replay automatically. | Axiom and AnArcheolog | No warning seen |
 | [Sauce Labs / windows](https://the-internet.herokuapp.com/windows) | Identify and continue work in the newly opened tab. | Axiom and AnArcheolog | No warning seen |
 | [Sauce Labs / challenging_dom](https://the-internet.herokuapp.com/challenging_dom) | Pick the edit control for the intended row. | Axiom and AnArcheolog | No warning seen |
 | UI Testing Playground / AJAX `https://www.uitestingplayground.com/ajax` | Observe the delayed response if available. | Inquisitor and AnArcheolog | Bitdefender blocked. Access diagnostics only |
@@ -134,7 +134,7 @@ exercise in a feature test. Availability can vary by date, host, and profile.
 | [AG Grid](https://www.ag-grid.com/example/) | Compare declared and rendered rows and verify which row keys change. | Inquisitor | No warning seen |
 | [W3C APG](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/grid-combo/) | Exercise keyboard navigation and inspect popup rows and cells. | Inquisitor | No warning seen |
 | [Sauce Labs / iframes_advanced](https://the-internet.herokuapp.com/iframes_advanced) | Distinguish nested frames and identify the owning iframe. | Axiom | No warning seen |
-| [Sauce Labs / shadowdom_advanced](https://the-internet.herokuapp.com/shadowdom_advanced) | Compare observations of open and closed shadow roots. | Axiom | No warning seen |
+| [Sauce Labs / shadowdom_advanced](https://the-internet.herokuapp.com/shadowdom_advanced) | Compare light DOM reads with `controlCandidates` using `includeOpenShadow`. Check the row limit, repeat with a narrower scope and follow the entire selector path to the inner button. Record what the traversal excluded, including closed roots. | Axiom | No warning seen |
 | [Sauce Labs / dynamic_loading](https://the-internet.herokuapp.com/dynamic_loading) | Distinguish an existing hidden element from one inserted after a click. | Axiom | No warning seen |
 | UI Testing Playground / bare hostname `https://uitestingplayground.com/shadowdom` | Compare hostnames and record any interstitial. | AnArcheolog | Bitdefender blocked. Access diagnostics only |
 | [TestDojo](https://testdojo.dev/) | Alternative for dynamic locators and shadow DOM. | AnArcheolog research | No warning seen |
@@ -1890,3 +1890,110 @@ Missing measurements stay unknown.
   one delayed read, recheck the session and verify update notices. A
   Microsoft Playwright MCP fallback must prove its own connection.
   Never replay an uncertain write as a provider comparison.
+
+## Check the evidence that permits the next step
+
+Use disposable data for interactions. On public pages inspect only available
+views. Keep failures, partial reads and changed layouts. The sites and
+sample records below illustrate tasks. Counts and availability change.
+
+### Public catalogues and mixed views
+
+* [School buildings](https://skolnibudovy.npmk.gov.cz/budovy) and
+  [NTM](https://tritius.ntm.cz/). Select a public view and capture links in
+  source order. Compare separate limits of 10 and 24. Join the first set
+  via `next.cursor` only when issued. Check for row keys, missing labels,
+  a long whitespace prefix, selected page size, actual row count, range
+  and an independent website next-page control.
+* [Sokol Americký](https://cgsi.org/resources/Sokol-Americky).
+  Count headings, actual rows, link occurrences and distinct destinations.
+  Compare full target order in desktop and mobile layouts before grouping
+  them. Keep identical labels with different targets distinct. On a
+  fixture, switch two links without changing the count, then change one
+  exact call number from `ERAF.1` to `ERAF.10`.
+* [Arrival search](https://www.statueofliberty.org/arrival-search/) and
+  [Nyitott Akták](https://nyitottaktak.hu/#kereses). Distinguish form
+  declarations, suggestions, a zero for one category and actual results.
+  Compare a new fragment, unchanged URL with changed rows, a popup,
+  a login control alongside usable content and a persistent loading
+  notice. Use a controlled page for 405, late errors and lost replies.
+* [Fortepan](https://fortepan.hu/en/photos/?id=308455).
+  Identify the selected image, thumbnail, alternative source and rating
+  by their surrounding record. Check decoding, natural size and any
+  overlay. After a round trip, distinguish the same count from the same
+  source and the same bytes. Compare a viewer's page links with independent
+  book and PDF page counts without guessing page URLs.
+* [Slovak Academy of Sciences inventory](https://www.archiv.sav.sk/inventare/inventar.php?id=5).
+  Compare links with the same public inventory ID but different view parameters.
+  Examine the actual section after an authorized click. An inline handler
+  is a declaration and a direct address may land on the heading alone.
+* [Senica town chronicle](https://kronika.senica.sk/1968-1975/files/assets/basic-html/page-205.html).
+  Read a combined counter with `paging.positionTotal` and compare it with
+  the current link and the highest visible link. Contrast a matching last
+  position and a short navigation window. A gap does not prove a missing
+  leaf. Check a selected image and an overlay separately.
+* [arXiv OAI](https://info.arxiv.org/help/oa/index.html).
+  Compare a saved `GetRecord` with the matching `ListMetadataFormats`,
+  a valid list from another repository, conflicting payloads for the
+  same identifier and a date later than the response. Include an HTTP
+  200 protocol error. On a temporary attachment fixture serve HTML under
+  a PDF name. Return to the parent record without saving temporary keys.
+
+### Price, interaction and cleanup controls
+
+* Compare [Bazoš CZ](https://www.bazos.cz/) and [Bazoš SK](https://www.bazos.sk/)
+  listings with a [CDJapan offer](https://www.cdjapan.co.jp/product/ASBDP-1298).
+  Cross-check the selected currency and role. Change only a label to a
+  refund, reservation, discount or starting price. Vary adjacent context
+  at 160 and 161 characters. Change store or seller while retaining the
+  amount. Verify which follow-up actually ran. Compare old and new IANA
+  rules across local midnight in Havana.
+* Vary `2 ks`, `2 000 ks`, `⁴ ks` and `> 1 ks`. Put another count next
+  to the field, then move it beyond a store label in the same row.
+  Split `10 ks zarezervováno` between two nodes and compare with a
+  zero reservation badge. Require the exact downstream marker only
+  for compatible evidence.
+* Count actual events in an isolated form. Include a transparent ancestor,
+  disabled fieldset, an unrelated form owner, a late reset and a same-size
+  file replacement. A hidden or short-lived “Saved” and “Not Saved” must
+  not authorize a dependent action in rendered equality mode. Check both
+  a baseline already satisfied and a genuine later transition.
+  Repeat with controls named `getAttribute` and `parentElement`.
+  Verify the fallback and count input events, including zero on refusal.
+  Compare list positions, headings and returned selectors in a form
+  with and without named controls.
+* In a fresh [Playwright TodoMVC](https://demo.playwright.dev/todomvc/)
+  context create one disposable item. Check the visible label, opacity
+  and unchecked state. Confirm `actOn` declines the transparent toggle
+  without changing it. Allow that control explicitly once and verify
+  the same completed item after a reload. Do not edit unrelated items.
+* In a local form replace a control with a lookalike or hide it between
+  reading the page and dispatch. Count actual events and their receivers.
+  Allow only one transparent field in a pair. End the budget after one
+  command and separately after both, before final readback. Withhold
+  one final value or change the owner under an unchanged completion
+  label and verify that dependent work cannot start or resume.
+* Revisit an earlier virtual row after only its value has changed. Check a
+  missing landmark after all viewport samples finish. Verify saved pixels
+  after masking zero, one and several matches. Repeat with overflowing text,
+  a changed position and an element that scrolls the viewport.
+* Keep file names, byte counts and the selector constant. Replace a drop
+  target before delivery, then a file input after its change event. Compare
+  event recipients, actual bytes and `selectionIntact`. Repeat with a
+  disabled fieldset and nested Unicode paths through the scoped provider
+  and CDP. Check that the selected route ran at most once and that releasing
+  a retained folder clears its slot. Use a disposable local page.
+* Give a form children named `getAttribute`, `parentElement`, `isConnected`
+  and `scrollTop`. Read its controls and labels, observe a mutation,
+  scroll and replace the root. Verify that detach is reported, that a stale
+  revision causes zero scrolls and that duplicate label IDs remain ambiguous.
+* Open the [W3C sample PDF](https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf)
+  and a same-URL twin in an isolated browser. Compare the provider Page,
+  original paired native tab and child independently. Lose the reply after
+  dispatch. Verify that neither a URL match nor lease expiry authorizes
+  closing the twin. Reassemble a long PDF from small chunks and compare
+  the items with a complete read.
+* On a case-insensitive volume export two different files with IDs `Note`
+  and `note`. Verify both contents after moving the bundle to a different
+  filesystem. Leave an existing destination intact and check an interrupted
+  export without a published manifest.

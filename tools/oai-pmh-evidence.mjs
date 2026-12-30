@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {parseSafeXML087} from './safe-xml087.mjs';
 
 const protocolNamespace='http://www.openarchives.org/OAI/2.0/';
@@ -79,7 +80,68 @@ function recordRequest(request,verb,params){
  return {state:'arguments-observed'};
 }
 
-export function inspectOaiPmh(text){
+const dcNamespace=protocolNamespace+'oai_dc/';
+const prefixPattern=/^[a-zA-Z0-9_!~*'().-]+$/;
+const argumentsOai=['verb','identifier','metadataPrefix','resumptionToken','from','until','set'];
+function baseOf(request){
+ const value=protocolText(request);
+ if(!value||value.length>4096)return null;
+ try{
+  const url=new URL(value);
+  if(!['http:','https:'].includes(url.protocol)||url.username||url.password||url.hash)return null;
+  for(const name of argumentsOai)url.searchParams.delete(name);
+  return url.href;
+ }catch{return null;}
+}
+function formatDefinitions(root){
+ const invalid=reason=>({state:'invalid',reason,definitions:new Map()});
+ if(root?.namespace!==protocolNamespace||root.localName!=='OAI-PMH')return invalid('not-an-envelope');
+ const sequence=elements(root.children,root.namespaces);
+ if(sequence.length!==3||!['responseDate','request','ListMetadataFormats'].every((name,i)=>
+   sequence[i].namespace===protocolNamespace&&sequence[i].localName===name))return invalid('not-a-format-list');
+ const [date,request,operation]=sequence,stamp=protocolText(date),base=baseOf(request);
+ if(!base||declaredVerb(request).requestVerb!=='ListMetadataFormats'||stamp.length!==20||!validDatestamp(stamp))return invalid('invalid-request-or-date');
+ const query=new URL(protocolText(request)).searchParams;
+ if(Object.keys(request.attributes).some(k=>!['@_verb','@_identifier','@_xmlns'].includes(k)&&!k.includes(':'))||
+    argumentsOai.slice(2).some(k=>query.has(k)))return invalid('unrelated-request-arguments');
+ const id=request.attributes['@_identifier'],ids=query.getAll('identifier'),scope=id??ids[0];
+ if(ids.length>1||id!==undefined&&ids.length&&id!==ids[0]||scope!==undefined&&!/^\S+$/.test(scope))return invalid('invalid-format-scope');
+ const definitions=new Map();
+ let duplicatePrefixes=0;
+ const formats=elements(operation.children,operation.namespaces);
+ if(!formats.length||operation.children.some(e=>e['#text']?.trim()))return invalid('empty-or-mixed-list');
+ for(const item of formats){
+  const entries=elements(item.children,item.namespaces);
+  if(item.namespace!==protocolNamespace||item.localName!=='metadataFormat'||entries.length!==3||
+   item.children.some(e=>e['#text']?.trim())||
+   !['metadataPrefix','schema','metadataNamespace'].every((name,i)=>entries[i].namespace===protocolNamespace&&entries[i].localName===name))return invalid('invalid-format-entry');
+  const [prefix,schema,namespace]=entries.map(protocolText);
+  if(prefix.length>256||!prefixPattern.test(prefix)||[schema,namespace].some(s=>s.length>4096||!/^[a-z][a-z0-9+.-]*:\S+$/i.test(s))||
+    namespace===protocolNamespace||prefix==='oai_dc'&&namespace!==dcNamespace)return invalid('invalid-format-definition');
+  if(definitions.has(prefix))duplicatePrefixes++;
+  definitions.set(prefix,namespace);
+ }
+ return {state:duplicatePrefixes?'ambiguous':'observed',definitions,duplicatePrefixes,base,scope,stamp};
+}
+function bindFormat(request,filters,state,headersOnly,{formatsText,formatsSha256}){
+ if(headersOnly)return {state:'headers-only'};
+ const hasList=formatsText!==undefined;
+ const evidence=hasList?{source:'local-format-list',...(formatsSha256?{sha256:formatsSha256}:{})}:{source:'protocol'};
+ const result=(state,extra={})=>({...evidence,state,...extra});
+ if(state!=='arguments-observed')return result(state==='resumed'?'continuation-scope-unverified':'request-unverified');
+ const prefix=filters.metadataPrefix;
+ if(!hasList)return prefix==='oai_dc'?result('standard',{namespace:dcNamespace}):result('list-required');
+ let parsed;
+ try{parsed=formatDefinitions(elements(parseSafeXML087(formatsText,{preserveOrder:true}))[0]);}
+ catch{return result('list-invalid');}
+ if(parsed.state!=='observed')return result(parsed.state==='ambiguous'?'list-ambiguous':'list-invalid');
+ if(parsed.base!==baseOf(request))return result('endpoint-mismatch');
+ if(parsed.scope!==undefined&&parsed.scope!==filters.identifier)return result('item-scope-mismatch');
+ const namespace=parsed.definitions.get(prefix);
+ return namespace?result('list-bound',{namespace,scope:parsed.scope===undefined?'repository':'item',reportedAt:parsed.stamp}):result('not-listed');
+}
+
+export function inspectOaiPmh(text,options={}){
  const result={kind:'oai-pmh',state:'unverified',limits:'Envelope evidence from these local bytes only. No schema validation, server completion, authorization or repository coverage is established.'};
  let xml;
  try{xml=parseSafeXML087(text,{preserveOrder:true});}
@@ -108,6 +170,15 @@ export function inspectOaiPmh(text){
  const responseDate=protocolText(dates[0]);
  if(responseDate.length!==20||!validDatestamp(responseDate))return {...result,...binding,reason:'invalid-response-date'};
  const operation=operations[0];
+ let formatInventory;
+ if(requestVerb==='ListMetadataFormats'){
+  const observed=formatDefinitions(root);
+  formatInventory={state:observed.state,distinctPrefixes:observed.definitions.size,
+   duplicatePrefixes:observed.duplicatePrefixes??null,...(observed.reason?{reason:observed.reason}:{}),
+   itemScoped:observed.state==='observed'?observed.scope!==undefined:null};
+ }
+ if(options.formatsText!==undefined&&!['ListRecords','GetRecord'].includes(requestVerb))
+  return {...result,...binding,reason:'format-list-does-not-apply'};
  const items=elements(operation.children,operation.namespaces).filter(child=>child.namespace===protocolNamespace);
  const itemName={GetRecord:'record',ListRecords:'record',ListIdentifiers:'header',ListSets:'set',ListMetadataFormats:'metadataFormat'}[requestVerb];
  const selected=items.filter(item=>item.localName===itemName);
@@ -141,7 +212,7 @@ export function inspectOaiPmh(text){
   if(count>estimated||hasToken&&count===estimated)
    continuation.sizeWarning='page-inconsistent-with-size-estimate';
  }
- let recordStatus,recordEvidence,recordBinding;
+ let recordStatus,recordEvidence,recordBinding,selection;
  const relevance={matched:0,mismatch:0,unknown:0,invalidStructure:0};
  let requestedId;
  if(requestVerb==='GetRecord'){
@@ -159,6 +230,12 @@ export function inspectOaiPmh(text){
   recordStatus={active:0,deleted:0,unverified:0};
   recordEvidence={declaredActive:0,declaredDeleted:0,identityObserved:0,metadataObserved:0,
    usableActive:0,metadataExpected:requestVerb!=='ListIdentifiers'};
+  const format=bindFormat(requests[0],filters,requestEvidence.state,!recordEvidence.metadataExpected,options);
+  const {namespace,...formatSummary}=format;
+  selection={format:formatSummary,scope:requestEvidence.state==='resumed'?'not-established-by-token':requestEvidence.state,
+   envelopeCandidates:0,formatMatched:0,formatMismatches:0,formatUnverified:0,conflictingMetadata:0,
+   usableUnit:recordEvidence.metadataExpected?'distinct-active-record-id':'distinct-active-header-id',
+   meaning:'Envelope candidates precede date and format checks. usableActive excludes future dates, conflicting revisions and unbound formats. XML schema and repository completeness remain unverified.'};
   const candidates=new Map();
   for(const item of selected){
    const children=item.localName==='header'?[]:elements(item.children,item.namespaces)
@@ -172,7 +249,8 @@ export function inspectOaiPmh(text){
     .filter(child=>child.namespace===protocolNamespace):[];
    const ids=parts.filter(child=>child.localName==='identifier');
    const dates=parts.filter(child=>child.localName==='datestamp');
-   const structure=parts[0]?.localName==='identifier'&&parts[1]?.localName==='datestamp'&&
+   const structure=(itemName==='header'||children.length===elements(item.children,item.namespaces).length&&
+    !item.children.some(c=>c['#text']?.trim()))&&parts[0]?.localName==='identifier'&&parts[1]?.localName==='datestamp'&&
     !headers[0].children.some(c=>c['#text']?.trim())&&
     parts.length===elements(headers[0].children,headers[0].namespaces).length&&
     parts.slice(2).every(e=>e.localName==='setSpec'&&/^[\w!'()*+.\-]+(?::[\w!'()*+.\-]+)*$/u.test(protocolText(e)))&&
@@ -181,7 +259,11 @@ export function inspectOaiPmh(text){
    const identity=structure&&ids.length===1&&/^\S+$/.test(protocolText(ids[0]))&&dates.length===1&&validDatestamp(protocolText(dates[0]));
    const metadata=children.filter(child=>child.localName==='metadata');
    const payload=metadata.length===1?elements(metadata[0].children,metadata[0].namespaces):[];
-   const metadataObserved=payload.length===1&&!!payload[0].namespace&&payload[0].namespace!==protocolNamespace;
+   const metadataObserved=payload.length===1&&!!payload[0].namespace&&payload[0].namespace!==protocolNamespace&&
+    !metadata[0].children.some(c=>c['#text']?.trim());
+   const formatOk=!recordEvidence.metadataExpected||!!namespace&&metadataObserved&&payload[0].namespace===namespace&&
+    (filters.metadataPrefix!=='oai_dc'||payload[0].localName==='dc');
+   if(metadataObserved)selection[!namespace?'formatUnverified':formatOk?'formatMatched':'formatMismatches']++;
    if(identity&&recordBinding==='unverified')recordBinding=protocolText(ids[0])===requestedId?'matched':'identifier-mismatch';
    if(identity)recordEvidence.identityObserved++;
    if(metadataObserved)recordEvidence.metadataObserved++;
@@ -197,9 +279,16 @@ export function inspectOaiPmh(text){
    relevance[state]++;
    if(identity){
     const key=protocolText(ids[0]);
-    const entry=candidates.get(key)??{count:0,stamp,declaration,conflict:false,eligible:false};
+    // Compare observed payloads, not just identifiers. This is intentionally
+    // conservative about equivalent serializations and is not XML C14N.
+    const fingerprint=metadataObserved?createHash('sha256').update(JSON.stringify([
+     payload[0].namespace,metadata[0].children,metadata[0].attributes
+    ])).digest('hex'):null;
+    const membership=JSON.stringify(parts.slice(2).map(protocolText).sort());
+    const entry=candidates.get(key)??{count:0,stamp,declaration,membership,fingerprint,conflict:false,eligible:false,formatOk};
     entry.count++;
-    entry.conflict||=entry.stamp!==stamp||entry.declaration!==declaration;
+    entry.metadataConflict||=entry.stamp===stamp&&declaration==='active'&&entry.declaration==='active'&&entry.fingerprint!==fingerprint;
+    entry.conflict||=entry.stamp!==stamp||entry.declaration!==declaration||membership!==entry.membership||entry.metadataConflict;
     entry.eligible||=state==='matched'&&declaration==='active'&&(!recordBinding||recordBinding==='matched')&&(!recordEvidence.metadataExpected||metadataObserved);
     if(stamp>responseDate)recordEvidence.futureStamps=(recordEvidence.futureStamps??0)+1;
     candidates.set(key,entry);
@@ -209,10 +298,14 @@ export function inspectOaiPmh(text){
   for(const entry of candidates.values()){
    if(entry.count>1)recordEvidence.duplicateIds=(recordEvidence.duplicateIds??0)+1;
    if(entry.conflict)recordEvidence.conflictingIds=(recordEvidence.conflictingIds??0)+1;
-   else if(entry.eligible)recordEvidence.usableActive++;
+   else if(entry.eligible){
+    selection.envelopeCandidates++;
+    if(entry.stamp<=responseDate&&entry.formatOk)recordEvidence.usableActive++;
+   }
+   if(entry.metadataConflict)selection.conflictingMetadata++;
   }
  }
  return {...result,state:'operation-envelope-observed',...binding,
-  ...(itemName?{observedItems:selected.length}:{}),...(recordStatus?{recordStatus,recordEvidence,relevance}:{}),
+  ...(itemName?{observedItems:selected.length}:{}),...(formatInventory?{formatInventory}:{}),...(recordStatus?{recordStatus,recordEvidence,relevance,selection}:{}),
   ...(recordBinding?{recordBinding}:{}),...(requestEvidence?{requestEvidence}:{}),continuationDeclared:hasToken,continuation};
 }

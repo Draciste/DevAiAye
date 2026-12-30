@@ -241,18 +241,21 @@ test('Time, payment and registration clauses must qualify the correct service an
 });
 
 test('A rate per piece needs a matching unit even for one product in a basket',disposable,async t=>{
+ // The unit cases need independent stores, not concurrent browser trees.
+ // Keep the registered after hook as a fallback on assertion or launch failure.
+ const prices=['Cena za kus','Cena za 1 ks','Price per item','Cena za 1 kus','Einzelpreis','Prix unitaire','Cena jednostkowa']
+  .map(type=>type+' '+amount);
  const plain=await storefront(t);
+ for(const price of prices)await plain.verify(html({price}),false,'qualified-price-unit');
+ await plain.page.context().browser().close();
  const pieces=await storefront(t,'1 ks');
- const other=await storefront(t,'100 g');
- for(const type of ['Cena za kus','Cena za 1 ks','Price per item','Cena za 1 kus','Einzelpreis','Prix unitaire','Cena jednostkowa']){
-  const price=type+' '+amount;
-  await plain.verify(html({price}),false,'qualified-price-unit');
-  await pieces.verify(html({price,more:'<span class=basis>1 ks</span>'}),true);
-  await other.verify(html({price,more:'<span class=basis>100 g</span>'}),false,'qualified-price-unit');
- }
+ for(const price of prices)await pieces.verify(html({price,more:'<span class=basis>1 ks</span>'}),true);
  for(const n of [1,3]){
   await pieces.verify(html({price:'Total de votre commande: '+amount,more:'<span class=basis>1 ks</span><p>'+n+' ks</p>'}),false,'qualified-price-basket');
  }
+ await pieces.page.context().browser().close();
+ const other=await storefront(t,'100 g');
+ for(const price of prices)await other.verify(html({price,more:'<span class=basis>100 g</span>'}),false,'qualified-price-unit');
 });
 
 test('A qualifier after the amount still governs that offer and cannot cancel other requirements',disposable,async t=>{

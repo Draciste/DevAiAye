@@ -76,6 +76,12 @@ route; verified closure requires an original creation record and rejects before
 removing otherwise. Welcome closure remains scheduled on detach; no infinite
 verification-session chain is introduced.
 
+Use `closureDecision.nativeClosed` (true, false or null for unknown).
+A closed provider Page alone cannot prove native closure. `requiresReview`
+can remain true for a helper even if the original tab is gone.
+[Review the original identities](CONNECTION077.md#when-a-page-disappears-before-cleanup)
+without replaying the close.
+
 `readResponses` preserves actual unavailable reason and adds small non-executing
 recovery hints. Conditional resume-work recipe steps inspect an existing file or
 live response handle, and open a fresh current-document observer only when chosen.

@@ -14,6 +14,9 @@ export function normalizeClosure(result,scoped=false){
  return result;
 }
 export function closureEvidence070(raw,{tabId,creationId,scoped=false,pairedNativeTabId}={}){
+ const mismatch=creationId!==undefined&&raw.creationId!==undefined&&creationId!==raw.creationId||
+  tabId!==undefined&&[raw.tabId,raw.verification?.tabId].some(id=>id!==undefined&&id!==tabId);
+ if(mismatch)raw={closed:false,verification:{state:'unknown',reason:'identity-mismatch'},next:'Reconcile the original claim. Received evidence belongs to a different target.'};
  const result=normalizeClosure(raw,scoped);
  scoped=pageOnly(result,scoped);
  const verification=result.verification?.state;
@@ -41,13 +44,22 @@ export function closureEvidence070(raw,{tabId,creationId,scoped=false,pairedNati
   {tabId,creationId,...(Number.isSafeInteger(pairedNativeTabId)&&pairedNativeTabId>=0?{pairedNativeTabId}:{}),
    historical:true,authority:'none',...(paired?{continuity:w.moved?'moved':['replaced','conflict'].includes(w.state)?w.state:'not-established'}:{}),
    ...(childEvents?{childEvents}:{})}:undefined;
- return {...result,resolution,...(reference?{reconciliationReference:reference}:{}),cleanupSummary:{providerPage,nativeTab,closeDispatch,group:'unverified',
+ const needsReview=nativeTab!=='absent-observed'||w?.helper==='unverified'||!!reviewChildren;
+ // Lead with the decision. Keep 'closed' in its historic scope for existing
+ // callers. Neither that boolean nor the lease file is a native observation.
+ const closureDecision={state:nativeTab==='present-observed'?'native-tab-present':needsReview?'review-required':'original-native-tab-absent',
+  nativeClosed:nativeTab==='unverified'?null:nativeTab==='absent-observed',providerPage,nativeTab,
+  group:'unverified',requiresReview:needsReview,automaticReplay:false,
+  summary:nativeTab==='unverified'?(skipNote+'Native tab closure unverified. Check the original tab independently.'):
+    nativeTab==='present-observed'?'Original native tab still present. Inspect before another action.':
+    needsReview?'Original native tab absent. Related tabs need independent review.':'Original native tab absent. Group removal unverified.'};
+ return {closureDecision,...Object.fromEntries(Object.entries(result).filter(([k])=>k!=='closureDecision')),resolution,...(reference?{reconciliationReference:reference}:{}),cleanupSummary:{providerPage,nativeTab,closeDispatch,group:'unverified',
   next:nativeTab==='absent-observed'&&!reviewChildren?'Verify the original group separately.':next},...(paired?{nativeTabClosure:nativeTab,providerNativeTabClosure:'unverified'}:{}),providerPageClosed:providerPage==='unverified'?null:providerPage==='closure-observed',
   closeDispatch,closureAttribution:closeDispatch==='skipped'?'already-closed-before-dispatch':'causation-unverified',
   groupVerification:'Check the original group separately using a complete native inventory in the same profile. A closed Page does not establish group removal.',
   closedScope:scoped?'provider-page':'native-tab',nativeClosureVerified:nativeTab==='absent-observed',nativeTabState:nativeTab,groupState:'unverified',basis:paired?'paired-tab-witness':scoped?'provider-page':nativeTab==='unverified'?'unknown':'native-tab',
   reportedAtUTC:new Date().toISOString(),automaticReplay:false,
-  ...(nativeTab!=='absent-observed'||reviewChildren?{next}:w?.helper==='unverified'?{next:'Independently verify cleanup of the observer control Page.'}:{}),nativeCleanupState:nativeTab,nativeReconciliationRequired:nativeTab!=='absent-observed'||w?.helper==='unverified'||!!reviewChildren,
+  ...(nativeTab!=='absent-observed'||reviewChildren?{next}:w?.helper==='unverified'?{next:'Independently verify cleanup of the observer control Page.'}:{}),nativeCleanupState:nativeTab,nativeReconciliationRequired:needsReview,
   ...(providerPage!=='unverified'?{providerClosed:providerPage==='closure-observed'}:{}),
   closureEvidence:{nativeTab,providerPage,group:'unverified',
   ...(result.closeRequest==='already-closed'?{providerCloseDispatch:'not-dispatched-page-already-closed'}:{}),

@@ -1,3 +1,4 @@
+import {domReader,withDOMReader} from './dom-native057.mjs';
 // Opt-in, in-memory post-processing of an existing bounded extract response.
 // A caller must supply a live source/view witness; URLs alone are not a witness.
 import {scriptValue} from './script-data.mjs';
@@ -10,16 +11,16 @@ const clone=x=>JSON.parse(JSON.stringify(x));
 const digest=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 
 // Serialized into the selected main-frame document; no page mutations.
-export function reading053WitnessRuntime(spec){
+export function reading053WitnessRuntime(spec,domView=domReader()){
  try{
   const roots=document.querySelectorAll(spec.scope||'html');if(roots.length!==1)return null;
-  const root=roots[0],matches=root.querySelectorAll(spec.selector),rootMatches=root.matches(spec.selector);
+  const root=roots[0],matches=domView(root).querySelectorAll(spec.selector),rootMatches=domView(root).matches(spec.selector);
   if(matches.length+(rootMatches?1:0)!==1)return null;
   const node=rootMatches?root:matches[0];
   const value=f=>{
-   if(f.kind==='attr'){const v=node.getAttribute(f.attribute);return typeof v==='string'&&v.length>0&&v.length<=512?v:null;}
+   if(f.kind==='attr'){const v=domView(node).getAttribute(f.attribute);return typeof v==='string'&&v.length>0&&v.length<=512?v:null;}
    let out='',n=node,visited=0;
-   while(n){if(++visited>10000)return null;if(n.nodeType===3){out+=n.nodeValue||'';if(out.length>512)return null;}if(n.firstChild){n=n.firstChild;continue;}while(n&&n!==node&&!n.nextSibling)n=n.parentNode;if(n===node)break;n=n?.nextSibling;}
+   while(n){if(++visited>10000)return null;if(domView(n).nodeType===3){out+=domView(n).nodeValue||'';if(out.length>512)return null;}if(domView(n).firstChild){n=domView(n).firstChild;continue;}while(n&&n!==node&&!domView(n).nextSibling)n=domView(n).parentNode;if(n===node)break;n=domView(n)?.nextSibling;}
    return out||null;
   };
   const view=value(spec.view),revision=value(spec.revision);return view&&revision?{document:String(performance.timeOrigin),view,revision}:null;
@@ -91,7 +92,7 @@ export const reading053Methods={
   return createReading053({maxRules,readExtract:()=>source.extract(tabId,{...recipe,...limits}),witness:async()=>{
    const lease=source.leases?.get(tabId),session=source.session,connection=lease?.connectionDocument;
    if(!lease||!nonempty(session)||!nonempty(connection)||typeof source.targetCode!=='function'||typeof source.run!=='function')return null;
-   const body=`return target.evaluate(${reading053WitnessRuntime.toString()},${scriptValue(spec)});`;
+   const body=`return target.evaluate(${withDOMReader(reading053WitnessRuntime,1)},${scriptValue(spec)});`;
    const observed=await source.run(await source.targetCode(tabId,body),{timeoutMs:10000});
    if(source.leases?.get(tabId)!==lease||source.session!==session||lease.connectionDocument!==connection||!nonempty(observed?.document)||!nonempty(observed?.view)||!nonempty(observed?.revision))return null;
    return {session:JSON.stringify([session,connection]),tab:String(tabId),document:observed.document,view:observed.view,revision:observed.revision};

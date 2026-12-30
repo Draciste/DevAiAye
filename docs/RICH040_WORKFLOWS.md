@@ -446,3 +446,21 @@ interpret a stored manifest. `collectMediaAssets` takes an authorized URL,
 a fresh destination directory and `acknowledgeCost:true`. Check each local
 file. `compareNumericValues` compares supplied numeric evidence under the
 selected rules. A matching number cannot identify a stream.
+
+## Revisit a virtual list
+
+For `traverseVirtualList` choose `recheckWindows:1` to revisit the first
+window or up to 8 to sample additional positions. The default is 0.
+Reserve enough time and `maxWindows` for both passes. After reaching the
+expected count or end marker, the reader returns through selected positions
+in reverse order. Check `recheck.state`, `stop`, `totalWindows`, the fields
+compared and restoration. A change at the same revision invalidates
+completion. Missing observations or a full budget leave the recheck
+incomplete. Even a match covers only the sampled rows and fields. Compare
+an independent export if the task requires a coherent point-in-time list.
+
+`SCROLL_PRECONDITION_FAILED` with `dispatch:"not-attempted"` means the
+reader did not start scrolling. Inspect `targetDiagnostic.reason` and
+read the current list, revision and document again. If a revision changes
+during the traversal, keep the partial results separate and inspect where
+the reader stopped and whether it restored the viewport.

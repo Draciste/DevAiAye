@@ -1,4 +1,5 @@
-import {checkFieldValue} from './field-value.mjs';
+import {domReader,withDOMReader} from './dom-native057.mjs';
+import {checkFieldValueSource,guardProviderSource} from './field-value.mjs';
 import {scriptValue} from './script-data.mjs';
 import {withinCodePoints} from './utf16-slice.mjs';
 import {domNative057} from './dom-native057.mjs';
@@ -9,9 +10,9 @@ import {runTargetRead} from './browser-read-failure.mjs';
 
 // Held by a JSHandle for one action. Child moves and transient key changes
 // are sticky even if the original DOM is restored before the postcheck.
-function watchRecordBinding(node,binding){
+function watchRecordBinding(node,binding,domView=domReader()){
  const row=Element.prototype.closest.call(node,binding.ancestor),route=location.href;
- const matches=()=>node.isConnected&&node.ownerDocument===document&&location.href===route&&row!==null&&
+ const matches=()=>domView(node).isConnected&&domView(node).ownerDocument===document&&location.href===route&&row!==null&&
   Element.prototype.closest.call(node,binding.ancestor)===row&&
   Element.prototype.getAttribute.call(row,binding.attribute)===binding.value;
  if(!matches())return null;
@@ -25,9 +26,9 @@ function watchRecordBinding(node,binding){
  };
  const observer=new MutationObserver(inspect);
  observer.observe(row,{attributes:true,attributeFilter:[binding.attribute,binding.attribute.toLowerCase()],attributeOldValue:true});
- for(let part=node;part;part=part.parentNode||part.host){
+ for(let part=node;part;part=domView(part).parentNode||part.host){
   chain.add(part);
-  if(part.parentNode)observer.observe(part.parentNode,part.parentNode===row?
+  if(domView(part).parentNode)observer.observe(domView(part).parentNode,domView(part).parentNode===row?
     {childList:true,attributes:true,attributeFilter:[binding.attribute,binding.attribute.toLowerCase()],attributeOldValue:true}:{childList:true});
  }
  function close(){closed=true;observer.disconnect();clearTimeout(timer);}
@@ -75,7 +76,7 @@ export function semanticRuntime(p,access){
  const clip=v=>v==null?null:prefix(String(v),p.maxValueChars);
  const identity={url:location.href,document:String(performance.timeOrigin)};
  const fail=(code,message,scopeMatches)=>{const e=Error(message);e.code=code;if(scopeMatches!==undefined)e.scopeMatches=scopeMatches;throw e;};
- const parent=n=>n.assignedSlot||prop(n,'parentElement')||n.getRootNode?.().host||null;
+ const parent=n=>prop(n,'assignedSlot')||prop(n,'parentElement')||access.rootOf(n)?.host||null;
  const disabled=e=>{
   if(matches(e,':disabled'))return true;
   for(let n=e;n;n=parent(n)){
@@ -233,7 +234,7 @@ let watch;
 try{const el=h.asElement();if(!el)return failure(false,{reason:'stale-reference'});
 const valid=await el.evaluate((node,reference)=>{const r=globalThis.__devAiAyeSemantic010?.refs?.get(reference);return !!r&&r.el===node&&r.expires>Date.now()&&Object.getOwnPropertyDescriptor(Node.prototype,'isConnected').get.call(node)&&Object.getOwnPropertyDescriptor(Node.prototype,'ownerDocument').get.call(node)===document;},${scriptValue(reference)});
 if(!valid)return failure(false,{reason:'stale-reference'});
-${kind==='fill'?`const fieldReason=await el.evaluate(${checkFieldValue.toString()},${scriptValue({value})});if(fieldReason)return failure(false,{reason:fieldReason});`:''}
+${kind==='fill'?`const fieldReason=await el.evaluate(${checkFieldValueSource},{value:${scriptValue(value)},guardProvider:${guardProviderSource}});if(fieldReason)return failure(false,{reason:fieldReason});`:''}
 const binding=${scriptValue(recordBinding??null)};
 const now=()=>typeof performance==='undefined'?Date.now():performance.now();
 let actionTimeout=${timeoutMs};
@@ -251,7 +252,7 @@ const recordStarted=binding||expected||change?now():null;
 const enabled=()=>el.evaluate(node=>{
  if(Element.prototype.matches.call(node,':disabled'))return false;
  let aria=null;
- for(let n=node;n;n=n.assignedSlot||Object.getOwnPropertyDescriptor(Node.prototype,'parentElement').get.call(n)||Node.prototype.getRootNode.call(n).host){
+ for(let n=node;n;n=Object.getOwnPropertyDescriptor(Element.prototype,'assignedSlot')?.get?.call(n)||Object.getOwnPropertyDescriptor(Node.prototype,'parentElement').get.call(n)||Node.prototype.getRootNode.call(n).host){
   if(Element.prototype.hasAttribute.call(n,'inert'))return false;
   const v=Element.prototype.getAttribute.call(n,'aria-disabled')?.trim().toLowerCase();
   if(aria===null&&(v==='true'||v==='false'))aria=v;
@@ -262,7 +263,7 @@ if(${kind!=='scroll'}&&!await enabled())return failure(false,{reason:'disabled-o
 let current;
 if(binding){
  try{
- watch=await el.evaluateHandle(${watchRecordBinding.toString()},{...binding,lifetime:actionTimeout+5000});
+ watch=await el.evaluateHandle(${withDOMReader(watchRecordBinding,2)},{...binding,lifetime:actionTimeout+5000});
 }catch{return failure(false,{reason:'record-binding-mismatch'});}
 current=()=>watch.evaluate(guard=>guard?.check()===true).catch(()=>false);
 if(!await current())return failure(false,{reason:'record-binding-mismatch'});
@@ -295,7 +296,7 @@ try{${op};}catch(error){
 }
 ${selection?selectReceiptCode057('el',selection.mode,value):''}
 if(binding&&!await current())return failure(true,{reason:'record-binding-changed'});
-${kind==='fill'?`const mismatch=await el.evaluate(${checkFieldValue.toString()},${scriptValue({value,after:true})}).catch(()=>'field-detached');if(mismatch)return failure(true,{reason:mismatch});`:''}
+${kind==='fill'?`const mismatch=await el.evaluate(${checkFieldValueSource},${scriptValue({value,after:true})}).catch(()=>'field-detached');if(mismatch)return failure(true,{reason:mismatch});`:''}
 ${kind==='check'?`if(!await el.isChecked().catch(()=>false))return failure(true,{reason:'field-value-mismatch'});`:''}
 const after=change?await statusMatches('after'):null;
 if(binding&&change&&!await current())return failure(true,{reason:'record-binding-changed'});
@@ -311,7 +312,7 @@ return {${selection?'selection,':''}verified:true,dispatch:'completed',
 }}`;
   try{return await this.effect(tabId,{...(id===undefined?{}:{id}),summary:kind+' on semantic reference',code,...(kind==='fill'?{sensitiveCode:true}:{})},undefined,undefined,{checkActionResult:result=>{
    if(result?.semanticFailure!==nonce)return;
-   const allowed=['option-not-unique','field-detached','field-max-length','field-value-invalid','field-value-mismatch','record-binding-changed','prior-state-mismatch','control-mismatch','stale-reference','record-binding-mismatch','record-binding-trial-unconfirmed','detached-or-different-document','no-visible-box','disabled-or-inert','field-not-editable','center-outside-viewport','other-element-at-center','no-blocker-in-sample','sample-unavailable'];
+   const allowed=['option-not-unique','field-provider-name-collision','field-detached','field-max-length','field-value-invalid','field-value-mismatch','record-binding-changed','prior-state-mismatch','control-mismatch','stale-reference','record-binding-mismatch','record-binding-trial-unconfirmed','detached-or-different-document','no-visible-box','disabled-or-inert','field-not-editable','center-outside-viewport','other-element-at-center','no-blocker-in-sample','sample-unavailable'];
    const sample=result.sample,reason=allowed.includes(sample?.reason)?sample.reason:'sample-unavailable';
    const targetDiagnostic={stage:'semantic-action',reason};
    if(['pointer-interception-reported','provider-timeout','command-error'].includes(sample?.providerStage))targetDiagnostic.providerStage=sample.providerStage;

@@ -273,14 +273,29 @@ test('D38 Q2 one timed out click changes a list. Reconcile only the explicitly r
    rows(100);document.querySelector('#status').textContent='100';
   };
  });
+ let injections=0;
  const original=page.locator.bind(page);
  page.locator=(selector,...rest)=>{
   const loc=original(selector,...rest);
   if(selector==='#resize'){
-   const click=loc.click.bind(loc);
-   loc.click=async opts=>{
-    await click(opts);
-    throw Object.assign(Error('lost command acknowledgement'),{name:'TimeoutError'});
+   // Interrupt at actual dispatch. A failed locator interception would
+   // exercise the postcondition timeout instead of a lost acknowledgement.
+   const first=loc.first.bind(loc);
+   loc.first=()=>{
+    const chosen=first();
+    const handles=chosen.elementHandles.bind(chosen);
+    chosen.elementHandles=async()=>{const result=await handles();
+     for(const handle of result){
+      const click=handle.click.bind(handle);
+      handle.click=async opts=>{
+       await click(opts);
+       injections++;
+       throw Object.assign(Error('lost command acknowledgement'),{name:'TimeoutError'});
+      };
+     }
+     return result;
+    };
+    return chosen;
    };
   }
   return loc;
@@ -303,6 +318,7 @@ test('D38 Q2 one timed out click changes a list. Reconcile only the explicitly r
   }
   return true;
  });
+ assert.equal(injections,1);
  const again=await c.observeCollection(1,{...observeResults,compareTo:anchor});
  assert.equal(again.comparison.added.count,80);
  assert.equal(await page.locator('body').getAttribute('data-presses'),'1');

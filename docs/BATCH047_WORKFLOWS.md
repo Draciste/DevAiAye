@@ -31,6 +31,12 @@ window-focus order. If the release fails before those outcomes are available,
 when available. Verify the original connection before using a returned handle
 with `closeWatch`.
 
+After a form step, compare `fieldSummary` with `finalRead` and
+`stepDiagnostic`. Earlier per-field matches can coexist with a later
+mismatch. A partial write or uncertain final check requires reconciliation.
+Explicit resume can retry a paused preflight with a fresh attempt ID when
+no field command was dispatched. It cannot safely replay uncertain writes.
+
 Explicit resume retains unresolved watcher cleanup tied to the previous
 `attempt` and `operationId` in `attemptHistory`. The latest step's cleanup
 describes only that step's latest attempt. Compact output includes the historical

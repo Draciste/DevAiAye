@@ -71,7 +71,9 @@ export function runtimeIdentity083(){
  const stable=process.env.DEVAIAYE_PREVIOUS_INSTALLATION,managed=typeof stable==='string'&&path.isAbsolute(stable);
  const portable=managed&&root===path.join(stable,'releases',version)&&process.env.DEVAIAYE_MANAGED_RELEASES_ROOT===path.dirname(root);
  const record=portable?'managed.json':'ACTIVE_RELEASE.json';
- return {kind:'runtime-identity083',running:{version,sourceRoot:root},build:dependencies(),selection:{...selector(path.join(managed?stable:root,record),managed,portable),record,checkedAt:new Date().toISOString(),basis:'Current on-disk selector structure only. Starting a process also validates selected sibling files.'},lifetime:'Running version and source root are fixed for this loaded module graph. A changed selector applies to future processes; no hot reload or retained-result migration.',scope:'Local installation identity only; no browser contact, permission check, environment dump or model call.'};
+ const observed=selector(path.join(managed?stable:root,record),managed,portable);
+ const reconnectRequired=observed.state==='observed'?!observed.matchesRunningVersion:null;
+ return {kind:'runtime-identity083',reconnectRequired,running:{version,sourceRoot:root},build:dependencies(),selection:{...observed,record,checkedAt:new Date().toISOString(),basis:'Current on-disk selector structure only. Starting a process also validates selected sibling files.'},lifetime:'Running version and source root are fixed for this loaded module graph. A changed selector applies to future processes; no hot reload or retained-result migration.',scope:'Local installation identity only; no browser contact, permission check, environment dump or model call.'};
 }
 
 // Check only the trusted sibling loader. An installation hint grants no authority

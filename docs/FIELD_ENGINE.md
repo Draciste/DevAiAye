@@ -85,6 +85,12 @@ mean OOPIF, redirect, loading or src change; it is not a cause or frame-ID bindi
 `first` intentionally samples one root. `all` enumerates matches within the
 shared budgets and cannot combine with closed shadow traversal.
 
+`controlCandidates` includes open shadow roots by default
+(`includeOpenShadow:true`). In `detail:"evidence"` mode the default
+`maxRows` is 12. Check coverage before concluding that a control is
+absent. Narrow the scope or use a fresh structural `selectorPath` in
+place of `selector`. Verify the resulting control before acting.
+
 ```js
 const result = await client.controlCandidates(tabId, {
   selector: '.product_pod', scopeMode: 'all', detail: 'evidence',

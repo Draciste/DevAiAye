@@ -1,3 +1,4 @@
+import {domReader,withDOMReader} from './dom-native057.mjs';
 import {scriptValue} from './script-data.mjs';
 import {open} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
@@ -74,7 +75,7 @@ export function referenceLength(value,maxCodePoints,maxCodeUnits){
 }
 
 // Stringified into the current claimed page; bounds apply before transport.
-export function imageRuntime({selector,maxNodes,maxItems,maxChars,maxBytes},anchorHref=declaredAnchorHref,lengthOf=referenceLength){
+export function imageRuntime({selector,maxNodes,maxItems,maxChars,maxBytes},anchorHref=declaredAnchorHref,lengthOf=referenceLength,domView=domReader()){
  const roots=document.querySelectorAll(selector);if(roots.length!==1)return {error:roots.length?'ambiguous_scope':'scope_missing'};
  const root=roots[0],items=[],reasons=new Set();let node=root,visited=0,chars=0;
  const clip=s=>{let out='';for(const ch of String(s||'')){if(chars>=maxChars||out.length+ch.length>4096){reasons.add('field-limit');break;}out+=ch;chars++;}return out;};
@@ -88,12 +89,12 @@ export function imageRuntime({selector,maxNodes,maxItems,maxChars,maxBytes},anch
   return omittedFields.length?{...item,omittedFields}:item;
  };
  while(node&&visited<maxNodes){visited++;
-  if(node.nodeType===1){const tag=node.tagName?.toLowerCase();if(tag==='img'||tag==='source'||tag==='a'&&/\.(dzi|xml|json)(?:[?#]|$)|iiif|manifest|zoomify/i.test(node.getAttribute('href')||node.getAttribute('xlink:href')||'')){
+  if(domView(node).nodeType===1){const tag=domView(node).tagName?.toLowerCase();if(tag==='img'||tag==='source'||tag==='a'&&/\.(dzi|xml|json)(?:[?#]|$)|iiif|manifest|zoomify/i.test(domView(node).getAttribute('href')||domView(node).getAttribute('xlink:href')||'')){
    if(items.length>=maxItems){reasons.add('item-limit');break;}
-   const item={tag,...references(tag==='a'?anchorHref(node):node.currentSrc||node.src||'',node.getAttribute('srcset')??''),alt:clip(node.getAttribute('alt')),width:node.naturalWidth||null,height:node.naturalHeight||null,declaredWidth:clip(node.getAttribute('width')),declaredHeight:clip(node.getAttribute('height')),representation:tag==='img'?'currently selected image; not necessarily full-resolution original':'candidate declaration'};
+   const item={tag,...references(tag==='a'?anchorHref(node):node.currentSrc||node.src||'',domView(node).getAttribute('srcset')??''),alt:clip(domView(node).getAttribute('alt')),width:node.naturalWidth||null,height:node.naturalHeight||null,declaredWidth:clip(domView(node).getAttribute('width')),declaredHeight:clip(domView(node).getAttribute('height')),representation:tag==='img'?'currently selected image; not necessarily full-resolution original':'candidate declaration'};
    if(new TextEncoder().encode(JSON.stringify(items.concat(item))).length>maxBytes-2048){reasons.add('byte-limit');break;}items.push(item);
   }}
-  if(node.firstChild){node=node.firstChild;continue;}while(node&&node!==root&&!node.nextSibling)node=node.parentNode;if(node===root){node=null;break;}node=node?.nextSibling;
+  if(domView(node).firstChild){node=domView(node).firstChild;continue;}while(node&&node!==root&&!domView(node).nextSibling)node=domView(node).parentNode;if(node===root){node=null;break;}node=domView(node)?.nextSibling;
  }
  if(node&&visited>=maxNodes&&!reasons.has('item-limit')&&!reasons.has('byte-limit'))reasons.add('node-limit');
  return {items,identity:{url:location.href,document:String(performance.timeOrigin)},coverage:{visited,chars,truncated:reasons.size>0,reasons:[...reasons],complete:false,omissions:['child frames','shadow roots','canvas-only data','unloaded or undisclosed resources'],meaning:'Observed declarations, not verified original availability'}};
@@ -107,7 +108,7 @@ export const pipelineMethods={
  async imageSources(tabId,options={}){
   const {selector,maxNodes,maxItems,maxChars,maxBytes}=imageSourceOptions(options);
   const before=await this.identity(tabId);
-  const result=await this.run(await this.targetCode(tabId,`return target.evaluate(p=>(${imageRuntime.toString()})(p,${declaredAnchorHref.toString()},${referenceLength.toString()}),${scriptValue({selector,maxNodes,maxItems,maxChars,maxBytes})});`));
+  const result=await this.run(await this.targetCode(tabId,`return target.evaluate(p=>(${withDOMReader(imageRuntime,3)})(p,${declaredAnchorHref.toString()},${referenceLength.toString()}),${scriptValue({selector,maxNodes,maxItems,maxChars,maxBytes})});`));
   const after=await this.identity(tabId);if(identityKey(before)!==identityKey(after))throw Error('Image source document changed');
   if(result?.error)throw Error('Image source read: '+result.error);return {kind:'image-sources',...result};
  },

@@ -15,7 +15,15 @@ missing, oversized, unreadable, invalid and missing-package-or-version. A lock
 pin or installed manifest match is not a binary integrity or runtime proof.
 
 `fillForm` preserves per-field `results` and adds `status` and `counts`.
-`completed` means the selected field operations completed; it does not establish
+For dependent fields, [check the final form](COMMUNITY030_WORKFLOWS.md#check-the-final-form-and-file-selection)
+after the last operation. Check `finalRead` and `stopCode` before using
+earlier values. A later field can reset one that previously matched.
+`recovery.commandsCompleted` counts returned commands. A partial batch
+can have an unattempted field. A missed final read can leave **all**
+commands completed and their combined result uncertain. Reconcile
+the form on the original tab before submitting or writing again.
+
+`completed` means the selected field operations completed. It does not establish
 submission, validation, atomicity or server acceptance. `partial`, `not-attempted`
 and `uncertain` remain explicit. Existing unresolved-form workflow guards remain.
 Ambiguous or wrongly owned fields include up to ten attribute/owner/geometry

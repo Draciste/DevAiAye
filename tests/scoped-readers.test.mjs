@@ -37,8 +37,22 @@ test('Explicit scoped snapshot with child authorization and separate attribution
  const read=o=>c.readScoped(1,{selector:'main',reader:'aria-ai',...o});
  assert.equal((await read()).reason,'frame-permission-required');
  const narrow=await read({selector:'#chosen'});
- assert.match(JSON.stringify(narrow.items),/799/);
- assert.doesNotMatch(JSON.stringify(narrow),/445|child-787|UNRELATED/);
+ const assertNarrow=record=>{
+  assert.deepEqual(record.items.map(row=>[row.frame,row.text]),[[0,'799 Kč']]);
+  // Hex fingerprints can contain short digit strings. Validate that narrow
+  // exception by key and length. Continue checking all remaining fields.
+  const {sample,...content}=record;
+  assert.deepEqual(Object.keys(sample).sort(),['address','content','document','references','scope','targets']);
+  for(const digest of Object.values(sample))assert.match(digest,/^[a-f0-9]{64}$/);
+  assert.doesNotMatch(JSON.stringify(content),/445|child-787|UNRELATED/);
+  assert.doesNotMatch(JSON.stringify(record),/ČLEN-445|child-787|UNRELATED/);
+ };
+ assertNarrow(narrow);
+ const example={...narrow,sample:{...narrow.sample,document:'445'.padEnd(64,'0')}};
+ assertNarrow(example);
+ for(const fault of [{extra:'445'},{items:[]},{sample:{...example.sample,source:'445'}},
+                       {sample:{...example.sample,document:'445'}}])
+  assert.throws(()=>assertNarrow({...example,...fault}),{code:'ERR_ASSERTION'});
  const permitted=await read({includeDescendantFrames:true});
  assert.equal(permitted.state,'observed',JSON.stringify(permitted));
  assert.match(JSON.stringify(permitted.items.filter(r=>r.frame>0)),/child-787/);

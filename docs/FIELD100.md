@@ -529,9 +529,96 @@ Use the `verify-public-document` recipe to compare requested research records an
 
 With `linkContext:true`, inspect `coverage.representations.links` independently of the general DOM observation. The anchor counts cover the requested light-DOM scope. URL projection can discard distinguishing parameters even when all visited anchors were returned. For pagination and hydration, compare the declared total and display cap with observed unique records and the intended result condition. Limit profile scope before sharing a public research output because retained page text can include account-specific data.
 
-For a locally retrieved document bigger than the parser's 8 MiB limit, `local.inspectBrowserArtifact` with `kind:"fingerprint"` and an explicit `maxInputBytes` up to 128 MiB streams SHA-256 and reports a signature hint. Use a suitable document parser if text or structural validation is required. With `kind:"oai-pmh"` the same inspector distinguishes an observed operation envelope, protocol errors, and unverified or rejected XML. The recordEvidence field separates declared status, observed record identity and observed metadata. A recordStatus.active count requires one header with an identifier and valid UTC datestamp. Use `recordEvidence.usableActive` for a usable record count. Check `requestEvidence` separately. An initial list request needs a metadata prefix, a continuation uses its token alone, and GetRecord must name the observed record and a metadata prefix. Missing or conflicting request evidence can leave a well-formed record unusable. A size warning reports disagreement with an estimate. It does not establish an invalid page or the total number of available records. See [OAI-PMH flow control](https://www.openarchives.org/OAI/openarchivesprotocol.html#FlowControl). ListIdentifiers does not require metadata. The parser is bounded, accepts UTF-8 XML 1.0, and rejects DTDs. Check the requested verb and source independently. HTTP 200, XML MIME and an API's published authorization description are transport or discovery evidence.
+## Verify an archive record
 
-For a verification-shaped page, match the exact expected document or result. A candidate with `presentation:"access-denial"` reports a visible denial. Check access and whether the same tab later contains the requested result. If a browser dialog decision has already returned, inspect the original creation with `verifyOwnedTabClosure070` before repeating a command. Provider Page, native tab and tab group each need their own evidence.
+For a locally retrieved document larger than the parser's 8 MiB limit, use
+`local.inspectBrowserArtifact` with `kind:"fingerprint"` and an explicit
+`maxInputBytes` up to 128 MiB. This streams SHA-256 and checks a signature.
+For a temporary download, supply an `attachment` alongside the file path.
+For example, use `{"parent":"https://archive.example","record":"box-5","document":"sheet-2","expected":"pdf","status":200}`.
+Keep the stable record and public document reference. Omit temporary URLs,
+keys and cookies. HTML in place of a PDF calls for a return to the parent
+record. A signature and a 200 response cannot establish which work was retrieved.
+
+For `kind:"oai-pmh"` check protocol errors even on HTTP 200. Distinguish an
+operation envelope from malformed or rejected XML. The parser accepts
+bounded UTF-8 XML 1.0 and rejects DTDs.
+
+1. Check the requested verb, source and `requestEvidence`. An initial list
+   needs a metadata prefix. A continuation uses the token alone. `GetRecord`
+   needs the observed identifier and a prefix. A size warning concerns a
+   repository estimate. It does not settle the actual number available.
+2. Compare `recordStatus.active` (observed headers) with
+   `selection.envelopeCandidates` (distinct candidates before the last format
+   and date checks) and `recordEvidence.usableActive`. A future datestamp
+   relative to the response, contradictory revisions or an unknown format
+   can disqualify an apparently active record. `ListIdentifiers` reports
+   header evidence only. A token alone cannot establish the original scope.
+3. For `oai_dc` check for a `dc` root in the OAI Dublin Core namespace.
+   For another prefix supply a saved `ListMetadataFormats` response as
+   `formatList: {path, sha256}` with its full digest. A supplied list must
+   agree with the endpoint, any item scope, prefix and payload namespace.
+   Inspect `selection.format` and any format mismatches. Verify the source
+   and response dates independently. A matching namespace does not validate
+   a schema or prove the whole repository was harvested.
+
+See the [OAI-PMH specification](https://www.openarchives.org/OAI/openarchivesprotocol.html#FlowControl).
+
+## Market dates and price roles
+
+`readProductOffer` can return an explicitly unverified `pricePreview`
+when adjacent evidence exceeds its budget. Narrow the selector. After a
+rerender, a positional selector may miss the offer or read a neighboring
+one. Check `nextStep.selectorReview` for a missing or ambiguous card or
+field. Prefer a unique stable public attribute and confirm the same product,
+variant, seller and currency. A successful selector match alone cannot
+establish identity.
+
+A refund, a member benefit, a starting price and the cost of one item can all show
+the same number. Verify the role, currency, quantity and ownership of the
+price and stock. Treat conflicting labels within one stock record as
+unresolved. Check any other seller, product or branch in its own scope.
+Revalidate the selected offer before the next dependent step.
+
+For `verifyOffer.minimumStock`, `2 ks` gives an exact count. `2+ ks`,
+`≥ 2 ks` and `přes 1 ks` give a lower bound of two whole units.
+`observedUnits` is the guaranteed minimum in the last three examples.
+A smaller lower bound cannot establish a shortage. Examine `quantityBasis`.
+Another exact count must agree with the first and meet every lower bound
+in that stock record. `2 000 ks` and `2 ks` disagree. A badge can veto
+the observation even when a separate label sits between it and the count.
+A zero reservation count on its own makes no claim about availability.
+
+Keep one decimal digit set per number. A superscript digit, a circled
+number or a mixture such as `٢3` can be a note or an ambiguous value.
+When that happens, inspect the original field and its units. An actual
+HTML element for a decimal fraction needs an unambiguous price role.
+
+For `verifyOffer.validTodayIn` give the merchant's named zone and select
+the validity date in YYYY-MM-DD form. The `market-day` check records
+`atUtc`, `timeZone`, `localDateTime`, `offsetSeconds`, the selected source
+and the host and reference rule versions. Keep the UTC instant and offset
+when the same local time occurs twice. `comparison` compares dates and
+`timeComparison` compares wall clocks. Different times can still fall on the
+same business day. This check compares a date, without inferring an expiry
+time from it. `minimumTzdb` (for example `"2026f"`) is optional and requires
+`validTodayIn`. If the selected rules are too old or the evidence conflicts
+without a reliable preference, the check withholds confirmation.
+
+`doctor` reports `checks.node.marketClock`. A bundled, digest-checked
+[IANA](https://www.iana.org/time-zones) offset table covers named zones
+from 2025-01-01 UTC up to 2033-01-01 UTC, exclusive. It supplies the date
+when newer than a known host release. A host-only comparison is possible
+outside the interval or for a zone without a reference. Keep Node and ICU
+current. Neither local version proves the latest legal rule.
+
+For maintainers, obtain the pinned [tzdata wheel](https://pypi.org/project/tzdata/2026.6/)
+and run `python tools/build-market-days.py <wheel> --check`. For a new
+release of the data, verify and update the wheel digest in the generator,
+rebuild without `--check` and review the new offsets and date boundaries.
+Update the table digest in `tools/market-clock.mjs` and rerun the comparison
+and offer tests. The table ships with the release. No Python installation or
+online lookup is needed to read the date.
 
 ## Decide what the page actually supports
 
@@ -676,9 +763,11 @@ When resuming a workflow, revalidate the offer before a dependent action.
 If a field exceeds the scan budget, inspect `nextStep.limitedFields`.
 For prices, `limitStage` can identify a label, context, whole amount,
 fraction, crossed-out price, adjacent label or explicitly selected part
-that could not be read. An adjacent price label over 160 characters or a
-limit while reading it leaves the comparison open. A timeout
-while inspecting the fraction must not turn `120` plus superscript `00`
+that could not be read. If an adjacent label exceeds 160 UTF-16 code units
+or the scan runs out of time, the comparison stays open. A single emoji
+can occupy two units. Use `pricePreview.text` to locate the amount when
+available. A preview marked `comparison:"unverified"` cannot authorize
+a comparison. A timeout while inspecting the fraction must not turn `120` plus superscript `00`
 into 12000. Repeat the bounded read of the settled offer before comparing.
 For a native ARIA price, DevAiAye takes a DOM reading on each side of the
 accessibility snapshot. If the readings differ, inspect `nativeComparison`
@@ -716,11 +805,13 @@ record. Request both controls inside `verifyOffer` where applicable.
 
 The reference must match on every current price node. A missing reference
 cannot pass the required check. Identical amounts can be legitimate.
-Select a `validity` field in the same offer for a daily label. It must equal
-the host's current calendar date in the requested named time zone in
-`YYYY-MM-DD` form. This does not interpret intervals or prove a quote is
-unexpired. Omit the day check for other date formats or terms. Both strict
-options request fresh verification before dependent workflow steps.
+For a daily label, select a `validity` field in the same offer. Its value
+must match today's date in the merchant's named zone in `YYYY-MM-DD`
+form. Check the selected `source` in the [market date evidence](#market-dates-and-price-roles).
+Newer bundled zone rules can change the date near midnight. A matching
+date alone cannot establish that a quote is still valid. Omit the day check
+for other formats or intervals. Both strict options request fresh
+verification before dependent workflow steps.
 
 The native accessibility read shares a 1.5 second observation budget across
 price fields, including the locator scope check. A late snapshot is unavailable

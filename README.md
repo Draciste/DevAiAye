@@ -51,7 +51,7 @@ matching release archive. [Reading guides](CATALOG.md#reading-guides)
 - **Open source.** Released under the [MIT License](LICENSE). The unobfuscated source is available for audit at any time and easy to customize. DevAiAye runs locally with your browser, with no project fees, required hosted intermediary, or vendor lock-in imposed by DevAiAye.
 - **Autoupdate.** Notifications are the default. Skip one version or request a reminder without losing notices for future releases. A short MCP discovery session can read a cached notice without starting a refresh. The CLI and MCP share these choices separately for each product and dependency. DevAiAye can check for new stable releases and newer versions of installed dependencies in the background. Managed installations can opt into verified compatible patch updates and roll back. Dependencies follow their own installation channels. Compatible earlier and later Playwright builds can attach when their session registry uses the supported protocol. If checks go quiet, inspect `update status` for a blocked refresh. [Update guide and interrupted checks](docs/updates.md)
 - **Current domain boundaries.** Network summaries use a verified [Public Suffix List](docs/NETWORK_SCOPE.md#public-suffix-list-maintenance). DevAiAye checks the official source at most once per 24 hours per user cache on eligible use and keeps working from validated local data offline. You can inspect freshness or switch to bundled data without reinstalling.
-- **Lists, links and suggestions.** [Observe a collection](docs/COLLECTIONS.md), distinguish works from attachments and follow a selected public link even when many results share one displayed path. Compare mounted rows, selection and independent page indicators after a change.
+- **Lists, links and suggestions.** [Observe a collection](docs/COLLECTIONS.md), distinguish works from attachments and follow a selected public link even when many results share one displayed path. Compare mounted rows, selection and independent page indicators after a change. Check repeated table layouts and [inspect a research view](docs/COLLECTIONS.md#check-a-public-research-view) to distinguish suggestions, actual results, a map warning and the loaded image.
 - **Scoped reading.** Compare a [structured Playwright AI snapshot or optional article extraction](docs/SCOPED_READERS.md) with the original. Check permission for embedded frames, compare content separately from transient references and inspect public map and video metadata.
 - **Scans and maps.** Render an authorized PDF page, inspect a selected crop and optionally run [local Czech or English OCR](docs/ARTIFACT059.md#local-rendering-and-ocr). Keep printed labels separate from page numbers. Check a saved tile's actual pixels and format against the request.
 - **Recovery.** [Diagnose a tab](docs/TAB_RECOVERY.md) after an uncertain action without repeating the action. Inspect the provider, claim, document, popup and transfer evidence separately before cleanup.
@@ -72,7 +72,7 @@ matching release archive. [Reading guides](CATALOG.md#reading-guides)
 - **Environment diagnostics and threat indicators.** Inspect browser, runtime, and connection capabilities, including graphics support where observable. Diagnose extension interference, capture and print restrictions, and potentially unsafe page declarations. Supported observers report browser policy events separately from markup and heuristic cues in content read by the AI. Reports include the scope and uncertainty of observations. [Environment diagnostics](docs/DIAGNOSTICS_AND_DISCOVERY.md#environment-configuration-and-versions) · [Extension interference](docs/SERVICE046_WORKFLOWS.md#add-on-interference-with-loading) · [Page safety](docs/SAFETY108.md)
 - **Offline evidence and deobfuscation.** Reopen saved captures and extracted records to compare evidence without revisiting the site. Inspect local HTML, JavaScript, PDFs, and fonts. Decode supported encoding and compression layers and analyze JavaScript strings and simple expressions without executing the decoded script. [Saved evidence](docs/MINING_WORKFLOWS.md#local-artefacts-queries-and-keyed-differences) · [Offline inspection](docs/ARTIFACT059.md) · [Static analysis](docs/DATAMINING057.md#bounded-decoding-and-static-javascript-analysis)
 - **Reading PDFs.** Inspect the download and select a page for [local text extraction](docs/ARTIFACT059.md) using Mozilla PDF.js. Check the document digest and the text returned. A page that needs OCR can remain unread.
-- **Read and action diagnostics.** A scoped read can point to omitted open shadow roots. DevAiAye rejects unknown frame and control limits before reading. After an uncertain click, check the original document and outcome before repeating input. [Recovery examples](docs/CONNECTION077.md#reading-and-recovery)
+- **Read and action diagnostics.** A scoped read can point to omitted open shadow roots. DevAiAye rejects unknown frame and control limits before reading. A click can be refused if a control changes before dispatch. For [dependent form fields](docs/COMMUNITY030_WORKFLOWS.md#check-the-final-form-and-file-selection), check the final values together. Inspect the original document and outcome before repeating input. [Recovery examples](docs/CONNECTION077.md#reading-and-recovery)
 - **Batch workflows and recovery.** Combine reads, waits, and actions in repeatable workflows. Check progress, pause or cancel owned runs, and resume from saved checkpoints. Check stored results against the original attempts before continuing. Record the account and object on the first run for [validated reuse](docs/WORKFLOW061.md). A replay can compare selected values from two completed runs. Inspect uncertain effects before retrying an action. [Batch workflows](docs/BATCH047_WORKFLOWS.md) · [Function catalogue](CATALOG.md)
 
 ## Project purpose
@@ -106,7 +106,9 @@ superscript digits and make a price look a hundred times larger.
 
 After a variant change, check the quote ID on the price itself. A stock
 count next to an unavailable label cannot authorize a follow-up. For a
-daily offer, check the date in its market time zone.
+daily offer, check the date in its market time zone. See [market dates and
+price roles](docs/FIELD100.md#market-dates-and-price-roles) for local time
+zone data, conditional amounts and uncertain previews.
 
 **Export and image checks** — [Compare virtual rows](docs/RICH040_WORKFLOWS.md)
 by ID and content against an independent export. For animated maps and
@@ -123,15 +125,26 @@ key events and how to check what the application accepted.
 `textMode: "equals"` on the specific status element. This is also the default
 for `actOn` text checks. Choose `rendered-equals` for CSS whitespace and case
 transformations. Neither mode certifies pixels or a saved record.
-Other operations may match substrings. A substring would also
-match “Not Saved”. For a transient UI, choose `actOn.stabilityMs` to
+Lighthouse actions, file drops and page tools use rendered text equality
+by default. Other operations may match substrings such as “Saved” inside
+“Not Saved”. For a transient UI, choose `actOn.stabilityMs` to
 sample the result again without repeating the action. Check the affected
 record and any server confirmation
 separately. See [content and action checks](docs/READINESS084.md).
 
+After a drag, a single matching destination can hide a lost item. Use
+[`orderCheck`](docs/CUA_INSPIRED084.md#verify-a-drag-without-losing-an-item)
+to check every label and the item count for a list with distinct labels.
+
+For multi-field forms, check the [final values and file contents](docs/COMMUNITY030_WORKFLOWS.md#check-the-final-form-and-file-selection)
+before relying on the selection. To withhold a screenshot when a mask cannot
+be verified, request [strict rectangle checks](docs/PARITY045_WORKFLOWS.md#check-a-screenshot-before-sharing-it).
+Review the entire image before sharing.
+
 **Native tab diagnostics** — A PDF viewer can outlive the Playwright Page.
 The close receipt distinguishes a dispatched command, loss of a Page and a
-confirmed native tab removal. Check `cleanupSummary` for the page, native
+confirmed native tab removal. Start with `closureDecision`. If `nativeClosed`
+is null, the native tab is unverified. Check `cleanupSummary` for the page, native
 tab and group separately. [Optional Chrome observation](docs/CONNECTION077.md#optional-native-tab-observation)
 can check a previously paired tab. It never closes another tab by matching a URL.
 

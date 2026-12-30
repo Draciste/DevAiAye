@@ -1,3 +1,4 @@
+import {domReader,withDOMReader} from './dom-native057.mjs';
 import {scriptValue} from './script-data.mjs';
 import {declaredAnchorHref,imageRuntime,referenceLength} from './browser-pipeline.mjs';
 import {createRequire} from 'node:module';
@@ -29,7 +30,7 @@ export async function observeElementRuntime079(p){
 }
 
 // Bounded light-DOM traversal; labels identify declarations, never original quality.
-export function visualDetailsRuntime079(p,anchorHref=declaredAnchorHref,lengthOf=referenceLength){
+export function visualDetailsRuntime079(p,anchorHref=declaredAnchorHref,lengthOf=referenceLength,domView=domReader()){
  const roots=document.querySelectorAll(p.selector);if(roots.length!==1)return {state:roots.length?'ambiguous':'inaccessible',matches:roots.length};
  let node=roots[0],visited=0,chars=0,truncated=false,labelsClipped=0;
  const canvases=[],links=[];
@@ -38,14 +39,14 @@ export function visualDetailsRuntime079(p,anchorHref=declaredAnchorHref,lengthOf
   while(current){
    if(examined>=256||text.length>=2048){clipped=true;break;}
    examined++;
-   if(current.nodeType===3){
-    const value=current.nodeValue??'',remaining=2048-text.length;
+   if(domView(current).nodeType===3){
+    const value=domView(current).nodeValue??'',remaining=2048-text.length;
     text+=value.slice(0,remaining);
     if(value.length>remaining){clipped=true;break;}
    }
-   if(current.firstChild){current=current.firstChild;continue;}
-   while(current!==root&&!current.nextSibling)current=current.parentNode;
-   current=current===root?null:current.nextSibling;
+   if(domView(current).firstChild){current=domView(current).firstChild;continue;}
+   while(current!==root&&!domView(current).nextSibling)current=domView(current).parentNode;
+   current=current===root?null:domView(current).nextSibling;
   }
   if(clipped){
    if(/[\uD800-\uDBFF]$/.test(text))text=text.slice(0,-1);
@@ -55,7 +56,7 @@ export function visualDetailsRuntime079(p,anchorHref=declaredAnchorHref,lengthOf
  };
  const clip=v=>{const s=String(v??'');let out=s.slice(0,Math.max(0,Math.min(2048,p.maxChars-chars)));
   if(out.length<s.length&&/[\uD800-\uDBFF]$/.test(out)&&/[\uDC00-\uDFFF]/.test(s.charAt(out.length)))out=out.slice(0,-1);chars+=out.length;if(out.length<s.length)truncated=true;return out;};
- while(node&&visited<p.maxNodes){visited++;if(node.nodeType===1){const tag=node.tagName?.toLowerCase();if(tag==='canvas'&&canvases.length>=p.maxItems){truncated=true;}else if(tag==='canvas'){const r=node.getBoundingClientRect();canvases.push({backing:{width:node.width,height:node.height},cssBox:{width:r.width,height:r.height},meaning:'Canvas contents and rendered source unknown'});}else if(tag==='a'){const href=node.getAttribute('href')||node.getAttribute('xlink:href')||'',rel=node.getAttribute('rel')||'',download=node.getAttribute('download');const {text:label,clipped:sourceClipped}=boundedText(node);if(/original|download|permalink|permanent|full.?size|stáhn|originál/i.test(label+' '+href+' '+rel)||download!==null){if(links.length<p.maxItems){
+ while(node&&visited<p.maxNodes){visited++;if(domView(node).nodeType===1){const tag=domView(node).tagName?.toLowerCase();if(tag==='canvas'&&canvases.length>=p.maxItems){truncated=true;}else if(tag==='canvas'){const r=domView(node).getBoundingClientRect();canvases.push({backing:{width:node.width,height:node.height},cssBox:{width:r.width,height:r.height},meaning:'Canvas contents and rendered source unknown'});}else if(tag==='a'){const href=domView(node).getAttribute('href')||domView(node).getAttribute('xlink:href')||'',rel=domView(node).getAttribute('rel')||'',download=domView(node).getAttribute('download');const {text:label,clipped:sourceClipped}=boundedText(node);if(/original|download|permalink|permanent|full.?size|stáhn|originál/i.test(label+' '+href+' '+rel)||download!==null){if(links.length<p.maxItems){
    const resolvedHref=anchorHref(node),length=lengthOf(resolvedHref,p.maxChars-chars,Math.min(p.maxChars-chars,2048));
    if(length===null)truncated=true;
    else chars+=resolvedHref.length;
@@ -63,7 +64,7 @@ export function visualDetailsRuntime079(p,anchorHref=declaredAnchorHref,lengthOf
    if(!sourceClipped&&emittedLabel.length<label.length)labelsClipped++;
    links.push({...(length===null?{omittedFields:['href']}:{href:resolvedHref}),text:emittedLabel,rel:clip(rel),download:download===null?null:clip(download),meaning:'Candidate based on declaration or label; original and availability unverified'});
   }else truncated=true;}}}
- if(chars>=p.maxChars){truncated=true;break;}if(node.firstChild){node=node.firstChild;continue;}while(node&&node!==roots[0]&&!node.nextSibling)node=node.parentNode;if(node===roots[0]){node=null;break;}node=node?.nextSibling;}
+ if(chars>=p.maxChars){truncated=true;break;}if(domView(node).firstChild){node=domView(node).firstChild;continue;}while(node&&node!==roots[0]&&!domView(node).nextSibling)node=domView(node).parentNode;if(node===roots[0]){node=null;break;}node=domView(node)?.nextSibling;}
  if(node)truncated=true;return {state:'observed',canvases,links,coverage:{visited,truncated,labelsClipped,scope:'Selected main-document light DOM subtree; child frames and shadow roots excluded',linkSelection:'Bounded label/href/rel/download hints; not exhaustive'}};
 }
 export const field079Methods={
@@ -73,13 +74,13 @@ export const field079Methods={
   let images,details,documentCollectionMs=null;
   if(collection==='separate'){
    images=await this.imageSources(id,p);
-   details=await this.run(await this.targetCode(id,`return target.evaluate(p=>(${visualDetailsRuntime079.toString()})(p,${declaredAnchorHref.toString()},${referenceLength.toString()}),${scriptValue(p)});`));
+   details=await this.run(await this.targetCode(id,`return target.evaluate(p=>(${withDOMReader(visualDetailsRuntime079,3)})(p,${declaredAnchorHref.toString()},${referenceLength.toString()}),${scriptValue(p)});`));
   }else{
    const sample=await this.run(await this.targetCode(id,`return target.evaluate(p=>{
     const started=performance.now();
     const anchorHref=${declaredAnchorHref.toString()};
     const lengthOf=${referenceLength.toString()};
-    const images=(${imageRuntime.toString()})(p,anchorHref,lengthOf),details=(${visualDetailsRuntime079.toString()})(p,anchorHref,lengthOf);
+    const images=(${withDOMReader(imageRuntime,3)})(p,anchorHref,lengthOf),details=(${withDOMReader(visualDetailsRuntime079,3)})(p,anchorHref,lengthOf);
     return {images,details,documentCollectionMs:performance.now()-started};
    },${scriptValue(p)});`));
    await finish(this,id,b,before);

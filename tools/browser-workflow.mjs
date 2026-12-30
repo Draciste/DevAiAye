@@ -1,4 +1,4 @@
-import {checkFieldValue} from './field-value.mjs';
+import {actionEligibility,checkFieldValueSource,guardProviderSource} from './field-value.mjs';
 import {targetClock as actionClockCode} from './target-clock.mjs';
 import {scriptValue} from './script-data.mjs';
 import {projectFailedPreflight,projectPostconditionReason,projectPredicateEvidence} from './error-redaction.mjs';
@@ -15,11 +15,12 @@ import {createHash,randomUUID} from 'node:crypto';
 import {originalClaimGuard083} from './claim-guard083.mjs';
 import {dataProperty066} from './data-boundary066.mjs';
 import {audit078Schemas,postconditionSchema078,unsatisfiedBaselineSchema078,validateAudit078} from './audit078.mjs';
+import {orderCheckSchema,sampleOrder,validateOrderCheck} from './pointer-order.mjs';
 import {fieldRuntimeSource,visibleTextSource} from './field-runtime.mjs';
 import {pageContentTrust108} from './page-safety108.mjs';
 import {runTargetRead as read} from './browser-read-failure.mjs';
 import {assessReadiness084,sampleReadiness084} from './readiness-signals084.mjs';
-import {verificationSignals107} from './verification-signals107.mjs';
+import {verificationFactorySource107} from './verification-signals107.mjs';
 import {verificationControl081} from './verification-control081.mjs';
 import {prefixUTF16} from './utf16-slice.mjs';
 
@@ -97,8 +98,15 @@ export function gridPageNextStep(result,request,{method='browser.readPage',maxIt
 // Serialized independently into the page. Document hit testing retargets shadow
 // descendants to their host; descend available open roots before diagnosing overlays.
 export function pointerHitRuntime082(el,x,y){
- const parent=n=>n.assignedSlot||n.parentElement||n.getRootNode?.().host||null;
- const contains=(a,b)=>{for(let n=b;n;n=parent(n))if(n===a)return true;return false;};
+ const ep=globalThis.Element?.prototype,np=globalThis.Node?.prototype;
+ const assigned=ep&&Object.getOwnPropertyDescriptor(ep,'assignedSlot')?.get;
+ const ancestor=np&&Object.getOwnPropertyDescriptor(np,'parentElement')?.get;
+ const parent=n=>ancestor?assigned?.call(n)||ancestor.call(n)||np.getRootNode.call(n).host||null:
+  n.assignedSlot||n.parentElement||n.getRootNode?.().host||null;
+ const contains=(a,b)=>{let hops=0;for(let n=b;n;n=parent(n)){
+  if(n===a)return true;
+  if(++hops>512){unknown=true;break;}
+ }return false;};
  let top=document.elementFromPoint(x,y),depth=0,unknown=false;
  while(top?.shadowRoot&&depth<16){const root=top.shadowRoot;if(typeof root.elementFromPoint!=='function'){unknown=true;break;}const next=root.elementFromPoint(x,y);if(!next||next===top){unknown=true;break;}top=next;depth++;}
  if(depth===16&&top?.shadowRoot)unknown=true;
@@ -310,6 +318,7 @@ export function validateReadPageOptions(options={}){
    relatedContext:relatedContext||requireResolved.includes('description'),maxContextNodes,maxContextChars,
    urlMode,composed,textBlocks,textSegments,compactWhitespace,requireResolved}};
 }
+export {actionEligibility};
 export const workflowMethods={
  async preflight(tabId,options={},guard){
   validateAudit078('preflight',options);
@@ -317,7 +326,9 @@ export const workflowMethods={
   const locator=locatorSpec(spec,sel);positive(maxCandidates,'maxCandidates',100);if(typeof describe!=='boolean')throw new Error('Invalid describe');
   let result=await read(this,tabId,`const identify=${guard?'readTrustedTarget':'async()=>null'};
    const before=${Boolean(guard)}?await identify():null;
-   const loc=${locator};const count=await loc.count(),candidates=[];for(let i=0;i<Math.min(count,${maxCandidates});i++){const item=loc.nth(i);const visible=await item.isVisible(),enabled=await item.isEnabled().catch(()=>null),editable=await item.isEditable().catch(()=>false),box=await item.boundingBox();const hit=await item.evaluate(el=>{const access=(${domNative057.toString()})();const detail=${describe}?{description:(${describeTarget.toString()})(el,access)}:{};detail.context=(${actionContext.toString()})(el,access);detail.domTree=access.prop(access.rootOf(el),'nodeType')===11?'shadow-root':'document';detail.interactionHints=(${interactionHints063.toString()})(el,access);const r=access.boxOf(el);if(!(r.width>0&&r.height>0))return {...detail,inViewport:null,centerHit:null,hitTest:{state:'no-layout-box'}};const x=r.left+r.width/2,y=r.top+r.height/2;if(x<0||y<0||x>=innerWidth||y>=innerHeight)return {...detail,inViewport:false,centerHit:null};return {...detail,inViewport:true,...(${pointerHitRuntime082.toString()})(el,x,y)};});candidates.push({index:i,visible,enabled,disabled:enabled===null?null:!enabled,editable,box,...hit,...(enabled===null?{actionabilityFeedback:{state:'provider-enabled-check-unavailable',next:'Verify the selected control with an independent locator or DOM diagnostics before acting.'}}:{}),...(hit.interactionHints?.inputCapabilities?{inputCapabilities:hit.interactionHints.inputCapabilities}:{})});}const after=before?await identify():null;
+   const loc=${locator};const count=await loc.count(),candidates=[];for(let i=0;i<Math.min(count,${maxCandidates});i++){const item=loc.nth(i);const visible=await item.isVisible(),enabled=await item.isEnabled().catch(()=>null),editable=await item.isEditable().catch(()=>false),box=await item.boundingBox();const hit=await item.evaluate(el=>{const access=(${domNative057.toString()})();const detail=${describe}?{description:(${describeTarget.toString()})(el,access)}:{};detail.eligibility=(${actionEligibility.toString()})(el);detail.context=(${actionContext.toString()})(el,access);detail.domTree=access.prop(access.rootOf(el),'nodeType')===11?'shadow-root':'document';detail.interactionHints=(${interactionHints063.toString()})(el,access);const r=access.boxOf(el);if(!(r.width>0&&r.height>0))return {...detail,inViewport:null,centerHit:null,hitTest:{state:'no-layout-box'}};const x=r.left+r.width/2,y=r.top+r.height/2;if(x<0||y<0||x>=innerWidth||y>=innerHeight)return {...detail,inViewport:false,centerHit:null};return {...detail,inViewport:true,...(${pointerHitRuntime082.toString()})(el,x,y)};});const eligibility=hit.eligibility,effective=eligibility.inert||eligibility.ariaDisabled||eligibility.disabled?false:!eligibility.complete?null:enabled;
+   candidates.push({index:i,providerVisible:visible,providerEnabled:enabled,visible:visible&&eligibility.complete&&!eligibility.hidden&&!eligibility.transparent,
+    enabled:effective,disabled:effective===null?null:!effective,editable,box,...hit,...(enabled===null?{actionabilityFeedback:{state:'provider-enabled-check-unavailable',next:'Verify the selected control with an independent locator or DOM diagnostics before acting.'}}:{}),...(hit.interactionHints?.inputCapabilities?{inputCapabilities:hit.interactionHints.inputCapabilities}:{})});}const after=before?await identify():null;
    return {kind:'preflight',source:after,sourceChanged:!!before&&(before.document!==after.document||before.url!==after.url),count,candidates,truncated:count>${maxCandidates},url:target.url(),meaning:'Point-in-time evidence; Playwright checks actionability at dispatch.'};`,guard?{admissionGuard:guard.check,sensitiveCode:true}:undefined,guard?{trustedDocument:true}:undefined);
   if(Array.isArray(result?.candidates)){
    for(const candidate of result.candidates)if(candidate?.context)candidate.context=projectContext(candidate.context);
@@ -364,7 +375,7 @@ export const workflowMethods={
    const startedAt=timing?Date.now():null;
    const page=${fieldRuntimeSource}(req,root);
    const readiness=${readinessHint}?(${sampleReadiness084.toString()})({markers:{},goal:null,maxNodes:3000,budgetMs:50},
-    ${visibleTextSource},${verificationControl081.toString()},${prefixUTF16.toString()},(${verificationSignals107.toString()})(),(${documentSurface.toString()})):null;
+    ${visibleTextSource},${verificationControl081.toString()},${prefixUTF16.toString()},${verificationFactorySource107}(),(${documentSurface.toString()})):null;
    return {page,sources:[before,source()],...(readiness?{readiness}:{}),...(timing?{rendererCapture:{startedAt,endedAt:Date.now()}}:{})};
   }` : `(root,{req})=>${fieldRuntimeSource}(req,root)`;
   const acquired=await read(this,tabId,`
@@ -387,8 +398,28 @@ export const workflowMethods={
     return {mainBody,...(!count&&!${publicResearch}?{surface:await fallbackSurface()}:{}),error:count?'scope_ambiguous':'scope_not_found',matches:count,childFrames:target.frames().length-1,scopeChoice};
    }
    try{
-    const page=await loc.evaluate(${evaluate},${scriptValue({req,timing})},{timeout:2000});
+    const sample=(root,request)=>{
+     // Playwright may fail before the callback when a named form control
+     // hides its geometry method. Re-resolve the exact single form only.
+     if(Array.isArray(root)){
+      if(root.length!==1)return {error:root.length?'scope_ambiguous':'scope_not_found',matches:root.length};
+      if(!(root[0] instanceof HTMLFormElement)||typeof root[0].getBoundingClientRect==='function')return {error:'source_changed'};
+      root=root[0];
+     }
+     return (${evaluate})(root,request);
+    };
+    const request=${scriptValue({req,timing})};
+    let page,recovered=false;
+    try{page=await loc.evaluate(sample,request,{timeout:2000});}
+    catch(error){
+     const message=String(error?.message);
+     const geometryFailure=message.startsWith('locator.evaluate: TypeError: element.getBoundingClientRect is not a function')
+      &&(message.includes('isElementVisible')||message.includes("In 'element.getBoundingClientRect()', 'element.getBoundingClientRect' is an instance of "));
+     if(!geometryFailure||typeof loc.evaluateAll!=='function')throw error;
+     page=await loc.evaluateAll(sample,request);recovered=true;
+    }
     const data=page.page??page, required=data.coverage?.required?.['active-option'];
+    if(recovered&&data.coverage)data.coverage.scopeRecovery='named-form-geometry';
     if(required?.fields?.id===true&&required.fields.label===true){
      const owner=data.widget?.controls?.find(control=>control.state==='observed'&&control.layoutVisible&&control.activeReference?.state==='unique');
      const reference=data.listboxActiveReference?.state==='unique'?
@@ -615,19 +646,23 @@ return {kind:'state',state:last?.textIncomplete?'incomplete':'timeout',...(last?
   const diagnosis=await this.preflight(tabId,{selector:sel,target:spec,maxCandidates:8},guard);
   guard.check();
   const candidate=diagnosis.candidates?.[0];
+  const allowTransparent=options.allowTransparentTarget===true;
+  const deliberate=allowTransparent&&candidate?.providerVisible===true&&candidate.eligibility?.complete===true&&
+     candidate.eligibility.transparent===true&&candidate.eligibility.hidden===false;
   const original=diagnosis.source;
   if(!diagnosis.sourceChanged&&diagnosis.count===1&&kind!=='scroll'&&candidate?.interactionHints?.flags?.includes('explicit-inert-subtree'))
    throw Object.assign(Error('The selected control is in an explicitly inert subtree'),{
     code:'ACTION_PREFLIGHT_INERT',dispatch:'not-attempted',effectUnknown:false,
     targetDiagnostic:{stage:'preflight',reason:'explicit-inert-subtree'}
    });
-  if(diagnosis.sourceChanged||typeof original?.document!=='string'||typeof original.url!=='string'||diagnosis.count!==1||!candidate||!candidate.visible||(kind!=='scroll'&&!candidate.enabled)||(kind==='fill'&&!candidate.editable)){
-   const e=new Error('Action preflight did not identify one actionable control; no operation was dispatched.');e.code='ACTION_PREFLIGHT_FAILED';e.dispatch='not-attempted';e.effectUnknown=false;e.preflight=projectFailedPreflight(diagnosis);e.stage='preflight';throw e;
+  if(diagnosis.sourceChanged||typeof original?.document!=='string'||typeof original.url!=='string'||diagnosis.count!==1||!candidate||(!candidate.visible&&!deliberate)||(kind!=='scroll'&&!candidate.enabled)||(kind==='fill'&&!candidate.editable)){
+   const e=new Error(candidate?.eligibility?.transparent&&!allowTransparent?'Target or ancestor has zero opacity. Check the visible proxy first. Use allowTransparentTarget only for an intentional control.':
+    'Action preflight did not identify one actionable control; no operation was dispatched.');e.code='ACTION_PREFLIGHT_FAILED';e.dispatch='not-attempted';e.effectUnknown=false;e.preflight=projectFailedPreflight(diagnosis);e.stage='preflight';throw e;
   }
   const observeResults=await beginCollectionObservation(this,tabId,options.observeResults,guard,original.url);
   // Only a returned receipt for this call can establish command completion.
   const receipt='DEVAIAYE_DISPATCH_'+randomUUID().replaceAll('-','');
-  const operation=kind==='click'?`await loc.click({timeout:${timeoutMs}})` :kind==='fill'?keyDelayMs?`
+  const operation=kind==='click'?`await chosen.click({timeout:${timeoutMs}})` :kind==='fill'?keyDelayMs?`
  // Keep one handle and sample focus, identity and the exact prefix between
  // strokes. A single type(text) would blindly continue in another field.
  let prefix='',sent=0;
@@ -674,10 +709,16 @@ return {kind:'state',state:last?.textIncomplete?'incomplete':'timeout',...(last?
  }
  if(!await intact())return stop('field-focus-or-value-changed');
  }finally{await guard.evaluate(clear=>clear()).catch(()=>{});await guard.dispose().catch(()=>{});}
-`:`await field.fill(${scriptValue(value)},{timeout:budget()})`:kind==='select'?`await loc.selectOption(${scriptValue(selection.argument)},{timeout:Math.max(1,deadline-now())})`:kind==='check'?`await loc.check({timeout:${timeoutMs}})`:`await loc.scrollIntoViewIfNeeded({timeout:${timeoutMs}})`;
+`:`await field.fill(${scriptValue(value)},{timeout:budget()})`:kind==='select'?`await chosen.selectOption(${scriptValue(selection.argument)},{timeout:Math.max(1,deadline-now())})`:kind==='check'?`await chosen.check({timeout:${timeoutMs}})`:`await chosen.scrollIntoViewIfNeeded({timeout:${timeoutMs}})`;
   const beforeSubmit=formRoute(candidate.context);
   let popupResult;
   const actionCode=`async ${options.observePopups?'(target,begin)':'target'}=>{${actionClockCode}let deadline=now()+${timeoutMs};const loc=${locator};const count=await loc.count();if(count!==1)return {verified:false,preActionReceipt:${scriptValue(receipt)},targetCount:count};const p=${scriptValue(post)};
+// The result region and provider checks can wait. Keep the one recipient
+// across both, so a locator cannot switch to a replacement on a retry.
+const ineligible=()=>({verified:false,preActionReceipt:${scriptValue(receipt)},targetIneligible:true});
+const [chosen]=await loc.first().elementHandles();
+if(!chosen)return ineligible();
+try{
 const operationStart=now();
 const matches=async()=>{
  const sample=await (${observePostcondition075.toString()})(target,p,${visibleTextSource});
@@ -703,9 +744,8 @@ const sourceRefusal=()=>({verified:false,preActionReceipt:${scriptValue(receipt)
 if(!await sameSource())return sourceRefusal();
 if(${focusTarget}){await target.bringToFront();if(!await sameSource())return {verified:false,preActionReceipt:${scriptValue(receipt)},sourceChanged:true,focusChanged:true};}
 ${kind==='fill'?`const budget=()=>Math.max(1,Math.floor(deadline-now()));
-const field=await loc.elementHandle({timeout:budget()});
-try{
- const issue=await field.evaluate(${checkFieldValue.toString()},${scriptValue({value,sequential:!!keyDelayMs})});
+const field=chosen;
+ const issue=await field.evaluate(${checkFieldValueSource},{...${scriptValue({value,sequential:!!keyDelayMs})},guardProvider:${guardProviderSource}});
  if(issue||now()>=deadline||!await sameSource())return {verified:false,fieldReceipt:${scriptValue(receipt)},issue:issue??'field-admission-expired'};
 `:''}
 ${selection?`const until=Math.min(deadline-50,now()+1000);
@@ -716,21 +756,30 @@ for(;;){
  if(status!=='disabled'||now()>=until)return {verified:false,fieldReceipt:${scriptValue(receipt)},issue:status==='disabled'?'field-option-disabled':status?'field-admission-expired':'field-option-not-unique'};
  await pause(Math.min(50,until-now()));
 }`:''}
+if(!await sameSource())return sourceRefusal();
+const finalTarget=await loc.evaluateAll((nodes,{chosen,url})=>{
+ if(nodes.length!==1||nodes[0]!==chosen||location.href!==url||
+    Object.getOwnPropertyDescriptor(Node.prototype,'ownerDocument').get.call(chosen)!==document)return null;
+ ${selection?`if((${unambiguousOption.toString()})(chosen,${scriptValue({mode:selection.mode,value,inspect:true})})!==true)return null;`:''}
+ return (${actionEligibility.toString()})(chosen);
+},{chosen,url:original.url}).catch(()=>null);
+if(!finalTarget?.complete||finalTarget.hidden||finalTarget.transparent&&!${allowTransparent}||
+ (${kind!=='scroll'}&&(finalTarget.disabled||finalTarget.inert||finalTarget.ariaDisabled)))return ineligible();
 try{${options.observePopups?'begin();':''}${operation};}catch(error){
  if(error?.name!=='TimeoutError')throw error;
  const log=typeof error.message==='string'?error.message.slice(0,16384):'';
  return {verified:false,afterAction:await readAfterFailure(),commandTimeoutReceipt:${scriptValue(receipt)},
   interceptionReported:/ intercepts pointer events(?:\\x1b\\[\\d+m)*(?:\\r?\\n|$)/.test(log)};
 }
-${kind==='fill'?`const mismatch=await field.evaluate(${checkFieldValue.toString()},${scriptValue({value,after:true,sequential:!!keyDelayMs})}).catch(()=>'field-detached');
+${kind==='fill'?`const mismatch=await field.evaluate(${checkFieldValueSource},${scriptValue({value,after:true,sequential:!!keyDelayMs})}).catch(()=>'field-detached');
  if(mismatch)return {verified:false,fieldReceipt:${scriptValue(receipt)},issue:mismatch,started:true};
-}finally{await field.dispose().catch(()=>{});}`:''}
-${selection?selectReceiptCode057('loc',selection.mode,value):''}
+`:''}
+${selection?selectReceiptCode057('chosen',selection.mode,value,{requireConnected:true}):''}
 ${postconditionTimeoutMs===undefined?'':`deadline=now()+${postconditionTimeoutMs};`}
 const check=await (${pollPostcondition.toString()})(matches,now,deadline,pause,${stabilityMs??0});
 const postFailure=async reason=>({verified:false,afterAction:await readAfterFailure(),postconditionReceipt:${scriptValue(receipt)},baselineSatisfied:baseline.matched,reason,sample:check.sample,baselineReason:baseline.reason});
 if(!check.matched)return postFailure(check.reason);
-${selection?`if(selection.match!=='match'||!await loc.evaluate(${unambiguousOption.toString()},${scriptValue({mode:selection.mode,value,selected:true})},{timeout:Math.max(1,Math.floor(deadline-now()))}).catch(()=>false))return postFailure('selection-changed');`:''}
+${selection?`if(selection.match!=='match'||!await chosen.evaluate(${unambiguousOption.toString()},${scriptValue({mode:selection.mode,value,selected:true})},{timeout:Math.max(1,Math.floor(deadline-now()))}).catch(()=>false))return postFailure('selection-changed');`:''}
 ${kind==='fill'?`const fieldState=await loc.evaluate((n,expected)=>({
  inputEvidence:'Value readback does not establish keyup delivery, suggestion selection or application acceptance.',
  valueRetained:(n.isContentEditable?n.innerText:n.value)===expected,
@@ -738,14 +787,15 @@ ${kind==='fill'?`const fieldState=await loc.evaluate((n,expected)=>({
 }),${scriptValue(value)},{timeout:budget()}).catch(()=>null);
 if(fieldState?.valueRetained===false||(${Boolean(keyDelayMs)}&&!fieldState))return {verified:false,fieldReceipt:${scriptValue(receipt)},started:true,issue:'field-value-reverted'};`:''}
 if(${scriptValue(postconditionMode)}==='transition'&&baseline.matched!==false)return postFailure(baseline.matched===null?'baseline-unknown':'already-satisfied');
-return {${selection?'selection,':kind==='fill'?'fieldState,':''}verified:true,dispatch:'completed',postcondition:'observed',outcomeEvidence:{command:'completed',ui:p.valueMode?'unverified':'observed',stabilityMs:${stabilityMs??0},serverCommit:'unverified',exactlyOnce:'unverified',automaticReplay:false},${stabilityMs?`sampledStabilityMs:${stabilityMs},`:''}verificationMode:${scriptValue(postconditionMode)},baselineSatisfied:baseline.matched,baselineObservation:baseline,observedTransition:baseline.matched===null?null:baseline.matched===false,verificationScope:{command:'completed',predicate:'observed-at-check',...(p.valueMode?{valueMode:p.valueMode,visible:check.sample?.visible,propertyMatched:check.sample?.propertyMatched,renderedState:'unverified'}:{}),effectiveTextMode:p.textMode??null,${post.text!==undefined&&(post.textMode??'exact')==='exact'?"textMatch:'substring-preserving-whitespace',advice:'For the entire state use equals or rendered-equals. A negative phrase can contain the desired word.',":''}${kind==='fill'?"inputScope:'Value only. Verify popup opening and committed selection separately before any keyboard input.',":''}mode:${scriptValue(postconditionMode)},transition:baseline.matched===false?'observed':baseline.matched===true?'not-observed-already-satisfied':'unknown',causality:'not-established'},causality:'not-established',coverage:{selectorEngine:'playwright-locator',frame:'main',openShadowRoots:'included by Playwright CSS selectors',closedShadowRoots:'not covered',childFrames:'not covered'},observation:${observation}};}`;
+return {${selection?'selection,':kind==='fill'?'fieldState,':''}verified:true,dispatch:'completed',postcondition:'observed',outcomeEvidence:{command:'completed',ui:p.valueMode?'unverified':'observed',stabilityMs:${stabilityMs??0},serverCommit:'unverified',exactlyOnce:'unverified',automaticReplay:false},${stabilityMs?`sampledStabilityMs:${stabilityMs},`:''}verificationMode:${scriptValue(postconditionMode)},baselineSatisfied:baseline.matched,baselineObservation:baseline,observedTransition:baseline.matched===null?null:baseline.matched===false,verificationScope:{command:'completed',predicate:'observed-at-check',...(p.valueMode?{valueMode:p.valueMode,visible:check.sample?.visible,propertyMatched:check.sample?.propertyMatched,renderedState:'unverified'}:{}),effectiveTextMode:p.textMode??null,${post.text!==undefined&&(post.textMode??'exact')==='exact'?"textMatch:'substring-preserving-whitespace',advice:'For the entire state use equals or rendered-equals. A negative phrase can contain the desired word.',":''}${kind==='fill'?"inputScope:'Value only. Verify popup opening and committed selection separately before any keyboard input.',":''}mode:${scriptValue(postconditionMode)},transition:baseline.matched===false?'observed':baseline.matched===true?'not-observed-already-satisfied':'unknown',causality:'not-established'},causality:'not-established',coverage:{selectorEngine:'playwright-locator',frame:'main',openShadowRoots:'included by Playwright CSS selectors',closedShadowRoots:'not covered',childFrames:'not covered'},observation:${observation}};
+}finally{await chosen.dispose().catch(()=>{});}}`;
   const code=popupCommand(actionCode,options.observePopups,guard,tabId);
   const transport=options.observePopups?{timeoutMs:Math.max(30000,timeoutMs+(postconditionTimeoutMs??0)+(options.observePopups.windowMs??300)+6500)}:postconditionTimeoutMs===undefined&&timeoutMs<=25000?{}:{timeoutMs:Math.max(30000,timeoutMs+(postconditionTimeoutMs??0)+5000)};
   try{const action=await this.effect(tabId,{...(id===undefined?{}:{id}),summary:`${kind} on selected control`,code,...(kind==='fill'?{sensitiveCode:true}:{}),...transport},guard,{effectDocument:original.document,url:original.url},{checkActionResult:result=>{
     if(options.observePopups)popupResult=projectActionTabs(result?.actionTabs);
     if(result?.fieldReceipt===receipt){
      const sent=result.started===true;
-     throw Object.assign(Error(sent?'The entered value was not confirmed. Read the field again before more input.':'Input refused before writing. Check value, type, editability and initial content.'),{
+     throw Object.assign(Error(sent?'The entered value was not confirmed. Read the field again before more input.':result.issue==='field-provider-name-collision'?'The form shadows a browser member. If suitable, explicitly choose native-dom in fillForm for this text field. Verify the result.':'Input refused before writing. Check value, type, editability and initial content.'),{
       code:sent?'ACTION_FIELD_UNCONFIRMED':'ACTION_FIELD_BLOCKED',dispatch:sent?'attempted-effect-unknown':'not-attempted',effectUnknown:sent,
       targetDiagnostic:{...(Number.isSafeInteger(result.sent)?{sentCodePoints:result.sent}:{}),stage:sent?'field-readback':'field-preflight',reason:/^field-[a-z-]{1,36}$/.test(result.issue)?result.issue:'unavailable'}});
     }
@@ -760,6 +810,8 @@ return {${selection?'selection,':kind==='fill'?'fieldState,':''}verified:true,di
     if(result.sourceChanged)throw Object.assign(Error(result.focusChanged?'Focus changed before the target source changed. Inspect the current document.':'Target source changed before control dispatch'),{
      code:'ACTION_PREFLIGHT_SOURCE_CHANGED',...(result.focusChanged?{}:{dispatch:'not-attempted',effectUnknown:false})
     });
+    if(result.targetIneligible)throw Object.assign(Error('Interaction eligibility changed after preflight. Inspect the current target before acting.'),{
+     code:'ACTION_TARGET_CHANGED',dispatch:'not-attempted',effectUnknown:false,targetDiagnostic:{stage:'target-before-action',reason:'eligibility-not-observed'}});
     if(Number.isSafeInteger(result.targetCount)&&result.targetCount>=0&&result.targetCount!==1){
      throw Object.assign(Error('Action target changed after preflight. No control action or focus change was dispatched.'),{code:'ACTION_TARGET_CHANGED',dispatch:'not-attempted',effectUnknown:false,targetDiagnostic:{stage:'target-before-action',count:result.targetCount}});
     }
@@ -882,10 +934,11 @@ return {${selection?'selection,':kind==='fill'?'fieldState,':''}verified:true,di
 };
 
 const point075={type:'object',additionalProperties:false,required:['x','y'],properties:{x:{type:'number',minimum:-10000000,maximum:10000000},y:{type:'number',minimum:-10000000,maximum:10000000}}};
-workflowSchemas.pointerGesture={type:'object',additionalProperties:false,required:['kind','points'],properties:{id:{type:'string',pattern:'^[A-Za-z0-9_-]{1,96}$'},kind:{enum:['move','click','drag']},points:{type:'array',minItems:1,maxItems:128,items:point075},coordinateSystem:{enum:['viewport','document']},button:{enum:['left','right','middle']},durationMs:{type:'integer',minimum:0,maximum:10000},steps:{type:'integer',minimum:1,maximum:1000},hitSelector:{type:'string',minLength:1,maxLength:4096},planOnly:{type:'boolean'},executionTimeoutMs:{type:'integer',minimum:1,maximum:120000},visualInput:visualInput084Schema,postcondition:workflowSchemas.scrollPage.properties.postcondition}};
+workflowSchemas.pointerGesture={type:'object',additionalProperties:false,required:['kind','points'],properties:{id:{type:'string',pattern:'^[A-Za-z0-9_-]{1,96}$'},kind:{enum:['move','click','drag']},points:{type:'array',minItems:1,maxItems:128,items:point075},coordinateSystem:{enum:['viewport','document']},button:{enum:['left','right','middle']},durationMs:{type:'integer',minimum:0,maximum:10000},steps:{type:'integer',minimum:1,maximum:1000},hitSelector:{type:'string',minLength:1,maxLength:4096},planOnly:{type:'boolean'},executionTimeoutMs:{type:'integer',minimum:1,maximum:120000},visualInput:visualInput084Schema,orderCheck:orderCheckSchema,postcondition:workflowSchemas.scrollPage.properties.postcondition}};
 workflowMethods.pointerGesture=async function(tabId,o={}){
  if(!o||typeof o!=='object'||Array.isArray(o)||Object.keys(o).some(k=>!Object.hasOwn(workflowSchemas.pointerGesture.properties,k)))throw Error('Invalid pointer gesture');
- const {id,kind,points,coordinateSystem='viewport',button='left',durationMs=0,steps=1,hitSelector,planOnly=false,executionTimeoutMs=10000,postcondition:post}=o;
+ const {id,kind,points,coordinateSystem='viewport',button='left',durationMs=0,steps=1,hitSelector,planOnly=false,executionTimeoutMs=10000,postcondition:post,orderCheck}=o;
+ validateOrderCheck(kind,orderCheck);
  if(id!==undefined&&(typeof id!=='string'||!/^[A-Za-z0-9_-]{1,96}$/.test(id))||!['move','click','drag'].includes(kind)||!['viewport','document'].includes(coordinateSystem)||!['left','right','middle'].includes(button)||!Number.isSafeInteger(durationMs)||durationMs<0||durationMs>10000||!Number.isSafeInteger(steps)||steps<1||steps>1000||!Array.isArray(points)||!points.length||points.length>128||kind==='drag'&&points.length<2||kind==='click'&&points.length!==1)throw Error('Invalid pointer shape or timing');
  for(const p of points)if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).some(k=>!['x','y'].includes(k))||![p.x,p.y].every(x=>Number.isFinite(x)&&Math.abs(x)<=10000000))throw Error('Finite bounded CSS coordinates required');
  if(typeof planOnly!=='boolean'||!Number.isSafeInteger(executionTimeoutMs)||executionTimeoutMs<1||executionTimeoutMs>120000)throw Error('Invalid pointer execution deadline or planOnly');
@@ -894,26 +947,66 @@ workflowMethods.pointerGesture=async function(tabId,o={}){
  if(visualInput!==undefined&&coordinateSystem!=='viewport')throw Error('Visual input uses screenshot pixels mapped to viewport CSS coordinates.');
  if(hitSelector!==undefined)selector(hitSelector,'hitSelector');if(post!==undefined)postcondition(post);
  const moveCount=1+(points.length-1)*steps,buttonCount=kind==='move'?0:1,dispatchEstimate={move:moveCount,down:buttonCount,up:buttonCount,total:moveCount+buttonCount*2};
- const beforeDown=visualInput!==undefined&&buttonCount?1:0,geometryReads=1+moveCount+beforeDown,hitCalls=hitSelector===undefined?0:2,postIdentityReads=post===undefined?0:2,postLocatorCounts=post?.selector===undefined?0:1,postLocatorEvaluations=post?.selector!==undefined&&post.count===undefined&&post.atLeast===undefined?1:0;
- const rpcEstimate={nativeInput:dispatchEstimate,identityAndGeometry:{initial:1,beforeEachMove:moveCount,...(beforeDown?{beforeButtonDown:beforeDown}:{}),total:geometryReads},locatorHit:{count:hitCalls?1:0,evaluate:hitCalls?1:0,total:hitCalls},postcondition:{identity:postIdentityReads,locatorCount:postLocatorCounts,locatorEvaluate:postLocatorEvaluations,total:postIdentityReads+postLocatorCounts+postLocatorEvaluations},totalMinimum:dispatchEstimate.total+geometryReads+hitCalls+postIdentityReads+postLocatorCounts+postLocatorEvaluations,
+ const beforeDown=(visualInput!==undefined||orderCheck)&&buttonCount?1:0,geometryReads=1+moveCount+beforeDown;
+ const hitReads=hitSelector===undefined?0:orderCheck?2:1,hitCalls=hitReads*2,postIdentityReads=post===undefined?0:2,postLocatorCounts=post?.selector===undefined?0:1,postLocatorEvaluations=post?.selector!==undefined&&post.count===undefined&&post.atLeast===undefined?1:0;
+ const orderReads=orderCheck?3:0;
+ const rpcEstimate={...(orderCheck?{orderCheck:{initial:1,beforePress:1,after:1,total:orderReads}}:{}),nativeInput:dispatchEstimate,identityAndGeometry:{initial:1,beforeEachMove:moveCount,...(beforeDown?{beforeButtonDown:beforeDown}:{}),total:geometryReads},locatorHit:{count:hitReads,evaluate:hitReads,total:hitCalls},postcondition:{identity:postIdentityReads,locatorCount:postLocatorCounts,locatorEvaluate:postLocatorEvaluations,total:postIdentityReads+postLocatorCounts+postLocatorEvaluations},totalMinimum:dispatchEstimate.total+orderReads+geometryReads+hitCalls+postIdentityReads+postLocatorCounts+postLocatorEvaluations,
   basis:'Lower-bound explicit remote Playwright calls for a complete successful path and one matching postcondition observation; failed/partial paths may exit earlier. Provider internals can add calls.',scope:'Serialized gesture body; input deadline is checked between commands. The outer CLI/effect identity, source and journal preparation are excluded. This counts remote operations, not host CLI invocations.'};
  const requestedDelayMs=points.length>1?durationMs:0,warnings=moveCount>1000?[{code:'HIGH_OVERHEAD',message:'HIGH OVERHEAD: explicit path plans '+moveCount+' native move commands plus button commands. Dispatch latency is unknown; execution deadline may stop a partial path.'}]:[];
  warnings.push(requestedDelayMs>=executionTimeoutMs?{code:'POINTER_BUDGET_MAY_BE_INSUFFICIENT',message:'Requested path pacing alone meets or exceeds the execution deadline, before '+rpcEstimate.totalMinimum+' planned remote calls. Choose timing/deadline deliberately; partial input may occur.'}:{code:'POINTER_BUDGET_UNVERIFIED',message:'Deadline headroom is unknown for at least '+rpcEstimate.totalMinimum+' planned serial remote calls; even a short path can exceed the budget. Inspect applicable connection timing or deliberately choose a suitable deadline/path.'});
  const plan={kind:'pointer-gesture-plan',planOnly:true,visualInputRequested:visualInput!==undefined,requestedKind:kind,coordinateSystem,pointCount:points.length,interpolationSteps:steps,requestedDurationMs:durationMs,executionTimeoutMs,warnings,dispatchEstimate,rpcEstimate,latencyEstimate:null,
   latencyEvidence:{state:'unknown',perRoundTripMs:null,estimatedExecutionMs:null,reason:'No applicable recent same-connection measurement of these individual remote operations is available to this planner. Host CLI elapsed means are not per-RPC measurements.'},
   budgetAssessment:{state:requestedDelayMs>=executionTimeoutMs?'requested-pacing-at-or-over-deadline':'unknown',potentiallyInsufficient:true,requestedDelayMs,nominalRemainingForRemoteCallsMs:Math.max(0,executionTimeoutMs-requestedDelayMs),meaning:'Requested pacing is nominal, not measured elapsed time. Unknown remote latency prevents a sufficient-budget claim; no deadline or interpolation is changed.'},
-  nextSteps:['Use existing applicable same-connection remote-operation timing if available; no calibration or provider call was made by this plan.','Choose executionTimeoutMs or an intentionally different steps/path according to the task; fidelity is never reduced automatically.','After partial or unknown input, observe actual application/input state before deliberately issuing another gesture.'],
+  nextSteps:[...(kind==='drag'&&!orderCheck?['For a sortable list, verify the full order with orderCheck or an independent read. A single destination match can hide a lost item.']:[]),'Use existing applicable same-connection remote-operation timing if available; no calibration or provider call was made by this plan.','Choose executionTimeoutMs or an intentionally different steps/path according to the task; fidelity is never reduced automatically.','After partial or unknown input, observe actual application/input state before deliberately issuing another gesture.'],
   meaning:'Read-only arithmetic plan; no page, geometry, actionability, dispatch latency or application completion observed. Deadline guards between native input commands; an in-flight command and release can finish later.'};
  if(planOnly)return plan;
  for(const warning of warnings)process.emitWarning(warning.message,{code:warning.code});
- const receipt='DEVAIAYE_POINTER_'+randomUUID().replaceAll('-',''),progressReceipt=receipt+'_PROGRESS_',q={kind,points:mapped,visualInput,coordinateSystem,button,durationMs,steps,hitSelector,post,executionTimeoutMs,warnings};
+ const receipt='DEVAIAYE_POINTER_'+randomUUID().replaceAll('-',''),progressReceipt=receipt+'_PROGRESS_',q={kind,points:mapped,visualInput,coordinateSystem,button,durationMs,steps,hitSelector,post,orderCheck,executionTimeoutMs,warnings};
+ const orderReader=orderCheck?`(args=> (${sampleOrder.toString()})(args,${visibleTextSource}))`:'null';
  const code=`async target=>{const q=${scriptValue(q)},started=Date.now(),deadline=started+q.executionTimeoutMs;const progress={attempted:{move:0,down:0,up:0},completed:{move:0,down:0,up:0},release:'not-needed',stopReason:null,executionTimeoutMs:q.executionTimeoutMs,warnings:q.warnings};let pressed=false;const guard=()=>{if(Date.now()>=deadline){progress.stopReason='execution-deadline';throw Error('Pointer execution deadline reached; reconcile partial effects');}};try{guard();const before=await target.evaluate(visual=>({document:String(performance.timeOrigin),url:location.href,visual:visual?(${visualGeometry084.toString()})():null,width:innerWidth,height:innerHeight,scrollX,scrollY,visibility:typeof document==='object'?document.visibilityState:null}),Boolean(q.visualInput));if(q.visualInput&&(before.document!==q.visualInput.document||before.url!==q.visualInput.url||Object.keys(q.visualInput.geometry).some(k=>before.visual[k]!==q.visualInput.geometry[k]))){progress.stopReason='visual-input-changed';throw Error('Capture geometry or document changed; take a fresh screenshot before input.');}const points=q.points.map(p=>({x:p.x-(q.coordinateSystem==='document'?before.scrollX:0),y:p.y-(q.coordinateSystem==='document'?before.scrollY:0)}));if(points.some(p=>p.x<0||p.y<0||p.x>=before.width||p.y>=before.height))throw Error('Pointer path is outside the current main-frame viewport; no pointer input dispatched');
-if(q.hitSelector){const loc=target.locator(q.hitSelector),count=await loc.count();if(count!==1)throw Error('Selected initial pointer hit must be unique; no pointer input dispatched');const hit=await loc.evaluate((el,p)=>(${pointerHitRuntime082.toString()})(el,p.x,p.y),points[0]);if(hit.centerHit!==true)throw Error('Selected initial pointer hit was not observed; no pointer input dispatched');}
+const checkHit=async beforePress=>{
+ if(!q.hitSelector)return;
+ try{
+  guard();
+  const loc=target.locator(q.hitSelector),count=await loc.count();
+  if(count!==1)throw Error('Selected initial pointer hit must be unique; no pointer input dispatched');
+  const hit=await loc.evaluate((el,p)=>(${pointerHitRuntime082.toString()})(el,p.x,p.y),points[0]);
+  if(hit.centerHit!==true)throw Error('Selected initial pointer hit was not observed; no pointer input dispatched');
+ }catch(e){
+  if(!beforePress||progress.stopReason)throw e;
+  progress.stopReason='hit-before-press';
+  throw Error('The selected pointer hit could not be confirmed after moving. No button press was sent.');
+ }
+};
+if(q.hitSelector)await checkHit(false);
+const checkOrder=async phase=>{
+ if(!q.orderCheck)return;
+ guard();
+ const rows=progress.orderCheck??={};
+ const isFinal=phase==='after';
+ let sample;
+ try{
+  sample=await target.evaluate(${orderReader},{selector:q.orderCheck.selector,expected:isFinal?q.orderCheck.after:q.orderCheck.before,documentId:before.document,url:before.url});
+ }catch{sample={matched:null,reason:'read-unavailable'};}
+ rows[phase]=sample;
+ if(sample?.matched!==true){
+  progress.stopReason=isFinal?'order-not-observed':'order-before-input';
+  if(isFinal)throw Error(${scriptValue(receipt)});
+  throw Error('Expected item order was not established before the drag. No button press was sent.');
+ }
+ guard();
+};
 const checkGeometry=async()=>{guard();const current=await target.evaluate(visual=>({document:String(performance.timeOrigin),url:location.href,visual:visual?(${visualGeometry084.toString()})():null,width:innerWidth,height:innerHeight,scrollX,scrollY,visibility:typeof document==='object'?document.visibilityState:null}),Boolean(q.visualInput));guard();if(Object.keys(before).some(k=>k==='visual'?JSON.stringify(current.visual)!==JSON.stringify(before.visual):current[k]!==before[k])){progress.stopReason='geometry-changed';throw Error('Document or viewport geometry changed during pointer input; reconcile effects');}};const move=async p=>{await checkGeometry();progress.attempted.move++;await target.mouse.move(p.x,p.y,{steps:1});progress.completed.move++;};
-try{await move(points[0]);if(q.kind==='drag'||q.kind==='click'){if(q.visualInput)await checkGeometry();guard();pressed=true;progress.attempted.down++;await target.mouse.down({button:q.button});progress.completed.down++;}for(let i=1;i<points.length;i++)for(let step=1;step<=q.steps;step++){guard();if(q.durationMs){await new Promise(r=>setTimeout(r,Math.min(q.durationMs/((points.length-1)*q.steps),Math.max(0,deadline-Date.now()))));guard();}const t=step/q.steps;await move({x:points[i-1].x+(points[i].x-points[i-1].x)*t,y:points[i-1].y+(points[i].y-points[i-1].y)*t});}}finally{if(pressed){progress.attempted.up++;try{await target.mouse.up({button:q.button});progress.completed.up++;progress.release='acknowledged';}catch{progress.release='unknown';progress.stopReason='release-unknown';throw Error('Pointer release outcome unknown; reconcile input state before another gesture');}}}
-guard();const observed=q.post?await (${observePostcondition075.toString()})(target,q.post,${visibleTextSource}):null;if(observed&&observed.matched!==true)throw Error(${scriptValue(receipt)});progress.elapsedMs=Date.now()-started;return {verified:true,kind:'pointer-gesture',requestedKind:q.kind,inputEnvironment:{visibilityState:before.visibility,meaning:'Observed page visibility, not physical window focus; input delivery is not application completion'},dispatch:'command-completed',visualInputChecked:Boolean(q.visualInput),applicationPostcondition:observed?'observed':'not-checked',postconditionObservation:observed,coordinateSystem:'main-frame viewport CSS pixels',requestedCoordinateSystem:q.coordinateSystem,pointCount:points.length,interpolationSteps:q.steps,requestedDurationMs:q.durationMs,release:progress.release,pointerProgress:progress,warnings:q.warnings,causality:'not-established',coverage:'Explicit main-frame path and optional initial hit only; deadline checked between actual native moves, not inside an in-flight command; release can finish after deadline. No automatic coordinate search, frame projection or application success inference.'};}catch(e){progress.elapsedMs=Date.now()-started;throw Error(String(e.message)+' '+${scriptValue(progressReceipt)}+encodeURIComponent(JSON.stringify(progress))+'_END');}}`;
+try{if(q.orderCheck)await checkOrder('initial');await move(points[0]);if(q.kind==='drag'||q.kind==='click'){if(q.orderCheck){
+ await checkOrder('beforePress');
+ if(q.hitSelector)await checkHit(true);
+}
+if(q.visualInput||q.orderCheck)await checkGeometry();guard();pressed=true;progress.attempted.down++;await target.mouse.down({button:q.button});progress.completed.down++;}for(let i=1;i<points.length;i++)for(let step=1;step<=q.steps;step++){guard();if(q.durationMs){await new Promise(r=>setTimeout(r,Math.min(q.durationMs/((points.length-1)*q.steps),Math.max(0,deadline-Date.now()))));guard();}const t=step/q.steps;await move({x:points[i-1].x+(points[i].x-points[i-1].x)*t,y:points[i-1].y+(points[i].y-points[i-1].y)*t});}}finally{if(pressed){progress.attempted.up++;try{await target.mouse.up({button:q.button});progress.completed.up++;progress.release='acknowledged';}catch{progress.release='unknown';progress.stopReason='release-unknown';throw Error('Pointer release outcome unknown; reconcile input state before another gesture');}}}
+guard();const observed=q.post?await (${observePostcondition075.toString()})(target,q.post,${post?visibleTextSource:'null'}):null;
+if(q.orderCheck)await checkOrder('after');
+if(observed&&observed.matched!==true)throw Error(${scriptValue(receipt)});progress.elapsedMs=Date.now()-started;return {verified:true,kind:'pointer-gesture',requestedKind:q.kind,inputEnvironment:{visibilityState:before.visibility,meaning:'Observed page visibility, not physical window focus; input delivery is not application completion'},dispatch:'command-completed',visualInputChecked:Boolean(q.visualInput),applicationPostcondition:observed||q.orderCheck?'observed':'not-checked',postconditionObservation:observed,...(q.kind==='drag'?{orderVerification:q.orderCheck?'observed':'not-checked'}:{}),coordinateSystem:'main-frame viewport CSS pixels',requestedCoordinateSystem:q.coordinateSystem,pointCount:points.length,interpolationSteps:q.steps,requestedDurationMs:q.durationMs,release:progress.release,pointerProgress:progress,warnings:q.warnings,causality:'not-established',coverage:(q.orderCheck?'Same-document rendered labels in DOM order before moving, before pressing and after release. Optional hit checked again before pressing. Samples do not establish persistent storage or causality. ':'')+'Explicit main-frame path; deadline checked between actual native moves, not inside an in-flight command; release can finish after deadline. No automatic coordinate search, frame projection or application success inference.'};}catch(e){progress.elapsedMs=Date.now()-started;throw Error(String(e.message)+' '+${scriptValue(progressReceipt)}+encodeURIComponent(JSON.stringify(progress))+'_END');}}`;
  try{return await this.effect(tabId,{...(id===undefined?{}:{id}),summary:'Explicit '+kind+' pointer path',code,timeoutMs:executionTimeoutMs+5000});}
- catch(e){if(typeof e?.message==='string'){const start=e.message.indexOf(progressReceipt),end=start<0?-1:e.message.indexOf('_END',start);if(start>=0&&end>=0){try{const progress=JSON.parse(decodeURIComponent(e.message.slice(start+progressReceipt.length,end)));e.pointerProgress=progress;e.release=progress.release;if(progress.stopReason==='visual-input-changed')e.code='VISUAL_INPUT_CHANGED';const attempted=Object.values(progress.attempted).reduce((a,b)=>a+b,0),completed=Object.values(progress.completed).reduce((a,b)=>a+b,0);e.dispatch=attempted===0?'not-attempted':completed>0?'partial':'attempted';e.effectUnknown=attempted>0;e.message=e.message.slice(0,start)+e.message.slice(end+4);}catch{}}if(e.message.includes(receipt)){e.dispatch='completed';e.applicationVerification='not-observed';if(e.code)e.causeCode=e.code;e.code='ACTION_POSTCONDITION_NOT_OBSERVED';e.stage='application-verification';e.message=e.message.replaceAll(receipt,'Pointer input completed; selected application condition was false or unknown');}}throw e;}
+ catch(e){if(typeof e?.message==='string'){const start=e.message.indexOf(progressReceipt),end=start<0?-1:e.message.indexOf('_END',start);if(start>=0&&end>=0){try{const progress=JSON.parse(decodeURIComponent(e.message.slice(start+progressReceipt.length,end)));e.pointerProgress=progress;e.release=progress.release;if(progress.stopReason==='hit-before-press')e.code='POINTER_HIT_CHANGED';if(progress.stopReason==='order-before-input')e.code='POINTER_ORDER_PRECONDITION_FAILED';if(progress.stopReason==='visual-input-changed')e.code='VISUAL_INPUT_CHANGED';const attempted=Object.values(progress.attempted).reduce((a,b)=>a+b,0),completed=Object.values(progress.completed).reduce((a,b)=>a+b,0);e.dispatch=attempted===0?'not-attempted':completed>0?'partial':'attempted';e.effectUnknown=attempted>0;e.message=e.message.slice(0,start)+e.message.slice(end+4);}catch{}}if(e.message.includes(receipt)){e.dispatch='completed';e.applicationVerification='not-observed';if(e.code)e.causeCode=e.code;e.code='ACTION_POSTCONDITION_NOT_OBSERVED';e.stage='application-verification';e.message=e.message.replaceAll(receipt,'Pointer input completed; selected application condition was false or unknown');}}throw e;}
 };
 
 // One contract for the public validator, catalog and embedded workflow.

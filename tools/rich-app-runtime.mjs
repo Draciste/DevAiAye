@@ -1,3 +1,4 @@
+import {domReader} from './dom-native057.mjs';
 // Runs in the selected frame's main world. Only caller-specified paths are inspected.
 export async function richAppRuntime(q) {
  const bad=new Set(['__proto__','prototype','constructor']);
@@ -60,12 +61,32 @@ export async function richAppRuntime(q) {
  return {kind:q.kind,sourceVersionBefore:v0snapshot,sourceVersionAfter:v1snapshot,versionStable:q.versionPath? v0json===JSON.stringify(v1):null,result,serialization:{...budget,meaning:'Global projection budget; truncated output is partial.'},...(fieldArrayPaths.length?{fieldArrayPaths}:{})};
 }
 // This async function executes in the selected page. Scrolling is an owned-target effect.
-export async function traverseVirtualRuntime(q){
+export async function traverseVirtualRuntime(q,domView=domReader()){
  const bad=new Set(['__proto__','prototype','constructor']);
  const path=(p)=>{if(!Array.isArray(p)||!p.length||p.length>12||p.some(x=>typeof x!=='string'||!/^[$A-Z_a-z][$\w]*$/.test(x)||bad.has(x)))throw Error('Invalid version path');let v=globalThis;for(const k of p){if(v==null)throw Error('Version unavailable');v=v[k];}return v;};
- const version=()=>{const v=path(q.versionPath);if(!(v===null||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v)||typeof v==='string'&&v.length<=8192&&[...v].length<=4096))throw Error('Version must be a bounded scalar');return JSON.stringify(v);},doc=()=>String(performance.timeOrigin);if(doc()!==q.expectedDocument||version()!==JSON.stringify(q.expectedVersion))throw Error('Stale document or version');
- const cs=document.querySelectorAll(q.containerSelector);if(cs.length!==1)throw Error('Container must be unique');
- const c=cs[0],initial=c.scrollTop;
+ const version=()=>{const v=path(q.versionPath);if(!(v===null||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v)||typeof v==='string'&&v.length<=8192&&[...v].length<=4096))throw Error('Version must be a bounded scalar');return JSON.stringify(v);},doc=()=>String(performance.timeOrigin);
+ // Only these checks precede any scroll. Later changes retain the samples
+ // and scroll evidence, even when the version becomes unreadable.
+ const pre=(reason,count)=>({preScrollReceipt:q.preScrollReceipt,reason,...(count===undefined?{}:{count})});
+ const versionIssue=()=>{
+  try{return version()===JSON.stringify(q.expectedVersion)?null:'version-changed';}
+  catch{return 'version-unavailable';}
+ };
+ if(doc()!==q.expectedDocument)return pre('source-changed');
+ const conflict=versionIssue();if(conflict)return pre(conflict);
+ let c;
+ try{
+  const cs=document.querySelectorAll(q.containerSelector);
+  if(cs.length!==1)return pre(cs.length?'container-ambiguous':'container-not-found',cs.length);
+  c=cs[0];
+  domView(c).querySelector(q.rowSelector);
+  if(q.endSelector)domView(c).querySelector(q.endSelector);
+ }catch{return pre('invalid-selector');}
+ const initial=domView(c).scrollTop;
+ const setPosition=next=>{
+  if(domView(c)===c)c.scrollTop=next;
+  else Object.getOwnPropertyDescriptor(Element.prototype,'scrollTop').set.call(c,next);
+ };
  let ownScroll=initial,restoration='not-needed',stop='window-limit',windows=0,stable=true,prior=null,contentChanges=0,orderChanges=0;
  const rows=[],seen=new Map(),windowLog=[],deadline=performance.now()+q.timeoutMs;
  const markerMode=q.endMarkerMode??'visible',rowMode=q.rowMode??'dom';
@@ -79,7 +100,7 @@ export async function traverseVirtualRuntime(q){
   }
   const args=/^inset\(([^)]+)\)/u.exec(clip)?.[1]?.split(' round ')[0].trim().split(/\s+/u);
   if(!args||args.length>4||!args.every(v=>/^-?(?:\d*\.)?\d+(?:px|%)?$/u.test(v)))return false;
-  const [t,r=t,b=t,l=r]=args,box=node.getBoundingClientRect();
+  const [t,r=t,b=t,l=r]=args,box=domView(node).getBoundingClientRect();
   const px=(v,n)=>v.endsWith('%')?parseFloat(v)*n/100:parseFloat(v);
   return px(l,box.width)+px(r,box.width)>=box.width-1e-6||px(t,box.height)+px(b,box.height)>=box.height-1e-6;
  };
@@ -97,25 +118,37 @@ export async function traverseVirtualRuntime(q){
    !/^linear-gradient\(opaque(?:, opaque)+\)(?:, linear-gradient\(opaque(?:, opaque)+\))*$/u.test(layers);
  };
  const shown=element=>{
-  const box=element.getBoundingClientRect();
+  const box=domView(element).getBoundingClientRect();
   if(!(box.width>0&&box.height>0)||getComputedStyle(element).visibility!=='visible')return false;
-  for(let n=element;n;n=n.assignedSlot??n.parentElement??n.getRootNode()?.host){
+  for(let n=element;n;n=domView(n).assignedSlot??domView(n).parentElement??domView(n).getRootNode()?.host){
    const style=getComputedStyle(n);
    if(style.display==='contents')continue;
    if(style.display==='none'||style.opacity==='0'||style.contentVisibility==='hidden'||obscured(style)||fullyClipped(style.clipPath,n))return false;
    if(n===element&&/^(?:rgba\(.*,\s*0\)|transparent)$/iu.test(style.webkitTextFillColor||style.color))return false;
    // Normal off-screen rows count in visible mode. A collapsed clipping box does not.
-   if(n!==c&&style.display!=='inline'&&(['hidden','clip','scroll','auto'].includes(style.overflowX)&&!n.clientWidth||
-      ['hidden','clip','scroll','auto'].includes(style.overflowY)&&!n.clientHeight))return false;
+   if(n!==c&&style.display!=='inline'&&(['hidden','clip','scroll','auto'].includes(style.overflowX)&&!domView(n).clientWidth||
+      ['hidden','clip','scroll','auto'].includes(style.overflowY)&&!domView(n).clientHeight))return false;
   }
   return true;
+ };
+ const checkpoints=[],rechecked=[];
+ const remember=(i,position,ids,domMatches)=>{
+  if(!q.recheckWindows||q.recheckWindows===1&&checkpoints.length)return;
+  // Row objects are replaced on change. Retain the versions from the
+  // original observation rather than re-reading them from the final table.
+  checkpoints.push({i,position,domMatches,sample:Array.from(ids,id=>rows[seen.get(id)])});
+  if(checkpoints.length<=q.recheckWindows)return;
+  let drop=1;
+  for(let n=2;n<checkpoints.length-1;n++)
+   if(checkpoints[n+1].position-checkpoints[n-1].position < checkpoints[drop+1].position-checkpoints[drop-1].position)drop=n;
+  checkpoints.splice(drop,1);
  };
  let resampled=false;
  const observePosition=()=>{
   if(performance.now()>=deadline)return 'timeout';
-  if(!c.isConnected||doc()!==q.expectedDocument)return 'source-changed';
-  if(version()!==JSON.stringify(q.expectedVersion))return 'version-changed';
-  if(c.scrollTop!==ownScroll)return 'position-changed';
+  if(!domView(c).isConnected||doc()!==q.expectedDocument)return 'source-changed';
+  const problem=versionIssue();if(problem)return problem;
+  if(domView(c).scrollTop!==ownScroll)return 'position-changed';
   return null;
  };
  const settle=()=>new Promise(resolve=>setTimeout(resolve,Math.min(q.settleMs,Math.max(0,deadline-performance.now()))));
@@ -126,38 +159,70 @@ export async function traverseVirtualRuntime(q){
   const target=c===document.scrollingElement?document:c;
   let frame,timer,received=false;
   const finish=ok=>{
-   target.removeEventListener('scroll',onScroll,true);
+   domView(target).removeEventListener('scroll',onScroll,true);
    if(frame!==undefined)cancelAnimationFrame(frame);
    clearTimeout(timer);
    if(ok)scrollEvidence.rendered++;
    resolve(ok);
   };
   const onScroll=event=>{
-   if(received||!event.isTrusted||event.target!==target||c.scrollTop!==ownScroll)return;
+   if(received||!event.isTrusted||event.target!==target||domView(c).scrollTop!==ownScroll)return;
    received=true;
    scrollEvidence.observed++;
    // Let other listeners schedule the frame in which they render new rows.
    frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>finish(true));});
   };
   scrollEvidence.requested++;
-  target.addEventListener('scroll',onScroll,{capture:true,passive:true});
+  domView(target).addEventListener('scroll',onScroll,{capture:true,passive:true});
   timer=setTimeout(()=>finish(false),Math.min(Math.max(2500,q.settleMs),Math.max(0,deadline-performance.now())));
  });
- const readMarker=()=>{const matches=c.querySelectorAll(q.endSelector);let active=0;for(const node of matches)if(markerMode==='dom'||shown(node))active++;return {mode:markerMode,matches:matches.length,active};};
+ async function revisit(check){
+  const summary={window:check.i,position:check.position,originalRows:check.sample.length};
+  rechecked.push(summary);
+  const conclude=reason=>{summary.state=reason??'matched';return reason;};
+  let reason=observePosition();
+  if(reason)return conclude(reason);
+  if(ownScroll!==check.position){
+   setPosition(check.position);ownScroll=domView(c).scrollTop;
+   if(ownScroll!==check.position)return conclude('recheck-position-unavailable');
+   if(!await waitForRender())return conclude(observePosition()??'scroll-update-unverified');
+  }
+  await settle();
+  if((reason=observePosition()))return conclude(reason);
+  const roots=document.querySelectorAll(q.containerSelector);
+  if(roots.length!==1||roots[0]!==c)return conclude('source-changed');
+  const current=domView(c).querySelectorAll(q.rowSelector);
+  let count=0,changed=current.length!==check.domMatches,clipped=false;
+  for(const node of current){
+   if(performance.now()>=deadline)return conclude('timeout');
+   if(rowMode==='visible'&&!shown(node))continue;
+   const earlier=check.sample[count++];
+   if(!earlier||domView(node).getAttribute(q.idAttribute)!==earlier.id||
+      q.valueAttribute&&domView(node).getAttribute(q.valueAttribute)!==earlier.value)changed=true;
+   else if(q.includeText){
+    const value=domView(node).textContent??'';
+    if(value.length!==earlier.textLength||!value.startsWith(earlier.text))changed=true;
+    if(earlier.textTruncated)clipped=true;
+   }
+  }
+  summary.reviewedRows=count;
+  return conclude(observePosition()??(changed||count!==check.sample.length?'recheck-changed':clipped?'recheck-truncated':null));
+ }
+ const readMarker=()=>{const matches=domView(c).querySelectorAll(q.endSelector);let active=0;for(const node of matches)if(markerMode==='dom'||shown(node))active++;return {mode:markerMode,matches:matches.length,active};};
  try{
   for(let i=0;i<q.maxWindows;i++){
    let problem=observePosition();
    if(problem){stop=problem;stable=problem==='timeout';break;}
-   let elements=c.querySelectorAll(q.rowSelector),emptySamples=0;
+   let elements=domView(c).querySelectorAll(q.rowSelector),emptySamples=0;
    if(!elements.length){
     emptySamples++;
     await settle();
     problem=observePosition();
     if(problem){stop=problem;stable=problem==='timeout';break;}
-    elements=c.querySelectorAll(q.rowSelector);
+    elements=domView(c).querySelectorAll(q.rowSelector);
    }
-   const ids=new Set(),box=c.getBoundingClientRect();
-   const left=box.left+c.clientLeft,top=box.top+c.clientTop;
+   const ids=new Set(),box=domView(c).getBoundingClientRect();
+   const left=box.left+domView(c).clientLeft,top=box.top+domView(c).clientTop;
    let missing=0,duplicate=false,visible=0,inViewport=0,added=0,changed=0,scanned=0;
    for(const element of elements){
     if(performance.now()>=deadline){stop='timeout';break;}
@@ -166,10 +231,10 @@ export async function traverseVirtualRuntime(q){
     if(rowMode==='visible'&&!isShown)continue;
     if(isShown){
      visible++;
-     const rect=element.getBoundingClientRect();
-     if(rect.width>0&&rect.height>0&&rect.left<left+c.clientWidth&&rect.right>left&&rect.top<top+c.clientHeight&&rect.bottom>top)inViewport++;
+     const rect=domView(element).getBoundingClientRect();
+     if(rect.width>0&&rect.height>0&&rect.left<left+domView(c).clientWidth&&rect.right>left&&rect.top<top+domView(c).clientHeight&&rect.bottom>top)inViewport++;
     }
-    const id=element.getAttribute(q.idAttribute);
+    const id=domView(element).getAttribute(q.idAttribute);
     // Serialized into the page. Match hasIdentityText on the host.
      if(!id||!id.isWellFormed()||!/[^\s\p{Default_Ignorable_Code_Point}\p{Cc}]/u.test(id)){missing++;continue;}
     if(ids.has(id)){duplicate=true;continue;}
@@ -178,7 +243,7 @@ export async function traverseVirtualRuntime(q){
     if(index===undefined&&rows.length>=q.maxRows){stop='row-limit';break;}
     const item={id};
     if(q.includeText){
-     const text=element.textContent||'';
+     const text=domView(element).textContent||'';
      let end=Math.min(text.length,q.maxTextChars);
      if(end>0&&end<text.length&&/[\uD800-\uDBFF]/.test(text[end-1])&&/[\uDC00-\uDFFF]/.test(text[end]))end--;
      item.text=text.slice(0,end);
@@ -186,7 +251,7 @@ export async function traverseVirtualRuntime(q){
      item.textLength=text.length;
      item.textReturnedLength=end;
     }
-    if(q.valueAttribute)item.value=element.getAttribute(q.valueAttribute);
+    if(q.valueAttribute)item.value=domView(element).getAttribute(q.valueAttribute);
     if(index===undefined){
      seen.set(id,rows.length);
      rows.push(item);
@@ -210,7 +275,7 @@ export async function traverseVirtualRuntime(q){
      last=n;
     }
    }
-   const position=c.scrollTop,end=c.scrollHeight-c.clientHeight<=position+1;
+   const position=domView(c).scrollTop,end=domView(c).scrollHeight-domView(c).clientHeight<=position+1;
    contentChanges+=changed;
    windowLog.push({position,domMatches:elements.length,scanned,visible,inViewport,observedIds:ids.size,missingIds:missing,duplicateIds:duplicate,added,changed,emptySamples,atScrollEnd:end});windows++;
    if(missing){stop='missing-stable-id';break;}
@@ -220,6 +285,7 @@ export async function traverseVirtualRuntime(q){
    if(problem){stop=problem;stable=problem==='timeout';break;}
    if(prior&&ids.size&&![...ids].some(id=>prior.has(id))){stop='window-gap';break;}
    if(!ids.size&&(prior||!end)){stop='empty-window-unverified';break;}
+   remember(i,position,ids,elements.length);
    if(q.expectedCount!==undefined&&rows.length>=q.expectedCount&&(!q.requireScrollEnd||end||rows.length>q.expectedCount)){stop=rows.length===q.expectedCount?'expected-count':'count-exceeded';break;}
    if(end&&q.endSelector){endMarker=readMarker();if(endMarker.active===1&&q.expectedCount===undefined){stop='end-marker';break;}}
    // A tall row can occupy several viewports. When the expected tail is
@@ -235,8 +301,8 @@ export async function traverseVirtualRuntime(q){
    if(end){stop='ambiguous-scroll-end';break;}
    if(windows>=q.maxWindows)break;
    if(performance.now()>=deadline){stop='timeout';break;}
-   const next=Math.min(c.scrollHeight-c.clientHeight,position+Math.max(1,Math.floor(c.clientHeight*q.stepFraction)));
-   c.scrollTop=next;ownScroll=c.scrollTop;
+   const next=Math.min(domView(c).scrollHeight-domView(c).clientHeight,position+Math.max(1,Math.floor(domView(c).clientHeight*q.stepFraction)));
+   setPosition(next);ownScroll=domView(c).scrollTop;
    if(ownScroll<=position){stop='no-progress';break;}
    if(!await waitForRender()){
     const reason=observePosition();
@@ -246,14 +312,29 @@ export async function traverseVirtualRuntime(q){
    }
    await settle();
   }
- }finally{try{if(initial===ownScroll)restoration='not-needed';else if(stable&&c.isConnected&&doc()===q.expectedDocument&&version()===JSON.stringify(q.expectedVersion)&&c.scrollTop===ownScroll){c.scrollTop=initial;restoration=c.scrollTop===initial?'restored':'restore-unverified';}else restoration='skipped-source-or-position-changed';}catch{restoration='unavailable';}}
+  if(q.recheckWindows&&['end-marker','expected-count'].includes(stop)){
+   for(const check of checkpoints.reverse()){
+    if(windows+rechecked.length>=q.maxWindows){stop='recheck-window-limit';break;}
+    const issue=await revisit(check);
+    if(issue){
+     stop=issue;
+     if(['position-changed','source-changed','version-changed','version-unavailable'].includes(issue))stable=false;
+     break;
+    }
+   }
+  }
+ }finally{try{if(initial===ownScroll)restoration='not-needed';else if(stable&&domView(c).isConnected&&doc()===q.expectedDocument&&!versionIssue()&&domView(c).scrollTop===ownScroll){setPosition(initial);restoration=domView(c).scrollTop===initial?'restored':'restore-unverified';}else restoration='skipped-source-or-position-changed';}catch{restoration='unavailable';}}
  if(stop==='end-marker'||stop==='expected-count'){
   ownScroll=initial;
   const changed=observePosition();
-  if(changed||!c.isConnected||c.scrollTop!==initial){stop=changed??'restoration-unverified';stable=false;}
+  if(changed||!domView(c).isConnected||domView(c).scrollTop!==initial){stop=changed??'restoration-unverified';stable=false;}
  }
  const complete=(stop==='end-marker'||stop==='expected-count')&&stable&&initial===0&&(q.expectedCount===undefined||rows.length>=q.expectedCount);
- return {verified:true,rows,windowLog,windows,stop,complete,scrollEvidence,initialScrollTop:initial,...(initial!==0?{coverageGap:"started-away-from-origin"}:{}),endMarker,rowMode,contentChanges,...(q.requireOrder?{orderChanges}:{}),textFidelity:q.includeText?{truncatedRows:rows.filter(r=>r.textTruncated).length,complete:rows.every(r=>!r.textTruncated),scope:'observed rows only; revisions of truncated text are compared using the returned prefix and original length'}:null,restoration,coverage:'Observed DOM IDs only. Visible counts use CSS box visibility; inViewport is geometric intersection with the scroll container. End marker/count is caller-provided evidence, not independent server completeness; missed rows remain possible.',sourceVersion:q.expectedVersion};
+ const recheck=q.recheckWindows?{requested:q.recheckWindows,selected:checkpoints.length,
+  state:stop==='recheck-changed'?'changed':complete&&rechecked.length===checkpoints.length?'matched':'incomplete',
+  fields:['id','order',...(q.includeText?['text']:[]),...(q.valueAttribute?['value']:[])],
+  samples:rechecked,simultaneousSnapshot:'unverified'}:undefined;
+ return {verified:true,rows,windowLog,windows,stop,complete,...(recheck?{recheck,totalWindows:windows+rechecked.length}:{}),scrollEvidence,initialScrollTop:initial,...(initial!==0?{coverageGap:"started-away-from-origin"}:{}),endMarker,rowMode,contentChanges,...(q.requireOrder?{orderChanges}:{}),textFidelity:q.includeText?{truncatedRows:rows.filter(r=>r.textTruncated).length,complete:rows.every(r=>!r.textTruncated),scope:'observed rows only; revisions of truncated text are compared using the returned prefix and original length'}:null,restoration,coverage:'Observed DOM IDs only. Visible counts use CSS box visibility; inViewport is geometric intersection with the scroll container. End marker/count is caller-provided evidence, not independent server completeness; missed rows remain possible.',sourceVersion:q.expectedVersion};
 }
 // Explicit, short-lived event listener registry in the selected main-world document.
 export function richObserverRuntime(q){

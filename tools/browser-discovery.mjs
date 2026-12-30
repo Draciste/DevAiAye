@@ -1,3 +1,4 @@
+import {domReader,withDOMReader} from './dom-native057.mjs';
 import {scriptValue} from './script-data.mjs';
 import {discoverDataCandidates} from './source-adapters.mjs';
 import {projectResourceURL,safeResourceURL} from './browser-inspection.mjs';
@@ -7,13 +8,13 @@ const integer=(n,name,max)=>{if(!Number.isSafeInteger(n)||n<1||n>max)throw Error
 const bytes=x=>Buffer.byteLength(JSON.stringify(x));
 
 // Runs in one explicitly selected document. No source text is executed.
-export function discoveryRuntime({maxNodes,maxItems,maxBytes,includePerformance}){
+export function discoveryRuntime({maxNodes,maxItems,maxBytes,includePerformance},domView=domReader()){
  const items=[];let visited=0,truncated=false;
  const safe=raw=>{try{const u=new URL(raw,document.baseURI);if(!['http:','https:'].includes(u.protocol))return null;u.username='';u.password='';if(u.search)u.search='?<redacted>';if(u.hash)u.hash='#<redacted>';return u.href;}catch{return null;}};
  function add(raw,kind,method){if(!raw)return;if(raw.length>8192){truncated=true;return;}const url=safe(raw);if(!url)return;const item={url,kind,method:method||null,evidence:kind==='performance'?'observed-resource':'declared-dom',verified:false};if(items.length>=maxItems||new TextEncoder().encode(JSON.stringify([...items,item])).length>maxBytes){truncated=true;return;}items.push(item);}
  let node=document.documentElement;
- while(node&&visited<maxNodes&&!truncated){visited++;if(node.nodeType===1){const tag=node.tagName?.toLowerCase();if(tag==='a')add(node.getAttribute('href'),'link');else if(tag==='form')add(node.getAttribute('action')||location.href,'form',(node.getAttribute('method')||'get').toUpperCase().slice(0,20));else if(tag==='link')add(node.getAttribute('href'),'link-rel');else if(tag==='script')add(node.getAttribute('src'),'script');}
-  if(node.firstChild){node=node.firstChild;continue;}while(node&&node!==document.documentElement&&!node.nextSibling)node=node.parentNode;if(node===document.documentElement){node=null;break;}node=node?.nextSibling;
+ while(node&&visited<maxNodes&&!truncated){visited++;if(domView(node).nodeType===1){const tag=domView(node).tagName?.toLowerCase();if(tag==='a')add(domView(node).getAttribute('href'),'link');else if(tag==='form')add(domView(node).getAttribute('action')||location.href,'form',(domView(node).getAttribute('method')||'get').toUpperCase().slice(0,20));else if(tag==='link')add(domView(node).getAttribute('href'),'link-rel');else if(tag==='script')add(domView(node).getAttribute('src'),'script');}
+  if(domView(node).firstChild){node=domView(node).firstChild;continue;}while(node&&node!==document.documentElement&&!domView(node).nextSibling)node=domView(node).parentNode;if(node===document.documentElement){node=null;break;}node=domView(node)?.nextSibling;
  }
  if(node)truncated=true;
  const domTruncated=truncated;let performanceState=includePerformance?'skipped-dom-limit':'not-requested';
@@ -29,7 +30,7 @@ export function installDiscoveryMethods(clientClass){
   if(Buffer.byteLength(scriptText)+Buffer.byteLength(openapiText)>1000000)throw Error('Discovery input exceeds byte limit');
   let schema;if(openapiText){schema=JSON.parse(openapiText);if(!schema||typeof schema!=='object'||Array.isArray(schema)||!schema.paths||typeof schema.paths!=='object'||Array.isArray(schema.paths)||!/^3\./.test(schema.openapi||''))throw Error('Expected OpenAPI 3 JSON document with paths');}
   const before=await readTargetIdentity(this,tabId,'pre-read-identity');
-  const dom=await runTargetRead(this,tabId,`return target.evaluate(${discoveryRuntime.toString()},${scriptValue({maxNodes,maxItems,maxBytes:maxBytes-2048,includePerformance})});`);
+  const dom=await runTargetRead(this,tabId,`return target.evaluate(${withDOMReader(discoveryRuntime,1)},${scriptValue({maxNodes,maxItems,maxBytes:maxBytes-2048,includePerformance})});`);
   const responses=responseHandle?await this.readResponses(responseHandle,{limit:Math.min(maxItems,100)}):null;
   const after=await readTargetIdentity(this,tabId,'post-read-identity');if(before.url!==after.url||before.document!==after.document)throw Error('Discovery source document changed');
   const items=[],seen=new Set();let truncated=!!dom.truncated||!!responses&&(responses.state!=='observing'||!!responses.next||(responses.dropped??0)>0);

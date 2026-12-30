@@ -1,12 +1,12 @@
 {
   "name": "DevAiAye",
-  "version": "0.5.66",
+  "version": "0.5.67",
   "state": "qualified-scoped",
-  "date": "2026-12-29",
+  "date": "2026-12-30",
   "entry": "tools/devaiaye.mjs",
   "library": "tools/browser-access.mjs",
   "vendorPins": "runtime/package-lock.json",
-  "scope": "Collection and recovery evidence, scoped readers, public suffix maintenance, runtime verification and MCP SDK 2 support",
+  "scope": "Offer verification, research surfaces, interaction evidence, PDF and tab recovery, archive records and portable evidence bundles",
   "verification": "docs/REPOSITORY_CHECKS.md",
   "sessionOriginsVersion": 1,
   "changes": "docs/releases/0.5.md",
@@ -19,5 +19,5 @@
     "qualification": "Windows checkout regression suite, local media and MCP checks",
     "playwright": "1.67.0-alpha-2026-12-17"
   },
-  "changesAnchor": "v0-5-66"
+  "changesAnchor": "v0-5-67"
 }

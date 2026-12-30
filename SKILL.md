@@ -17,6 +17,9 @@ After an uncertain navigation, read `reconcileTab` on the original claim.
 Check provider, document, marker, downloads and native cleanup separately.
 For repeated links use `observeCollection` with stable row keys. Distinguish
 works, files and displayed paths. Check the exact destination and goal.
+For ambiguous results, maps or viewers use `inspectResearchSurface` with
+specific regions. Compare two samples before treating an empty view as final.
+A price preview, suggested record or visible thumbnail is only a lead.
 For missing content compare `readScoped` with the original. Authorize
 descendant frames separately. Use `publicServiceHints` on public pages.
 Bind `pdf-image` or `local-image` and any OCR to the source digest and crop.
@@ -56,7 +59,13 @@ Recheck a shorter path against the same unique node. For missing controls
 inspect `coverage.next` and consider `includeFormFields` and `includeOpenShadow`.
 Treat duplicate download notices as observations. Check the delivered bytes
 separately. For time ranges use `local.selectEventWindow` with explicit offsets.
-After closing, check `cleanupSummary` before claiming native cleanup.
+After closing, check `closureDecision` and `cleanupSummary`. A null
+`nativeClosed` means unknown. Review related tabs separately.
+For dependent fields use `valueVerification:"require-match"` and check
+`fillForm.finalRead`. Inspect `recovery` before any further input. Allow
+a transparent control only after verifying its visible proxy. Check
+`bytesMatched` after file selection. For screenshot masks use `maskPolicy:"require-covered"`
+when needed and inspect the whole image before sharing it.
 Use `ownerSelector` and `maxFrames` for frameSummary, `maxRows` for
 `controlCandidates`. It requires a unique explicit scope unless you choose
 `scopeMode:"all"` or deliberately select `"first"`. Set `detail:"evidence"`

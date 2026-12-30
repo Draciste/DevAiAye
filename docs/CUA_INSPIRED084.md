@@ -67,6 +67,49 @@ choose a semantic locator. Full-page, browser-window, rotated and pinch-zoom
 captures do not provide this mapping. Geometry matching is not evidence that a
 control or its underlying application state stayed the same. When available,
 use an explicit hit selector and a postcondition appropriate to the operation.
+
+## Verify a drag without losing an item
+
+For a sortable list, verify the entire order. Finding B in the first
+column alone cannot tell you whether A survived. Add this option to a
+`browser.pointerGesture` drag after inspecting the current page and
+choosing the points. With `planOnly: true` the tool estimates the extra
+reads without sending input or observing the page.
+
+```json
+{
+  "orderCheck": {
+    "selector": "#columns header",
+    "before": ["A", "B"],
+    "after": ["B", "A"]
+  }
+}
+```
+
+Use one main-document CSS selector for the item labels. The arrays must
+contain a changed permutation of 2–32 distinct, nonblank rendered labels,
+each at most 160 Unicode code points with no surrounding whitespace.
+Checks use `rendered-equals` and require the exact count in DOM order,
+which may differ from CSS layout. The tool samples the same document before
+moving, before pressing and after release. It checks an optional `hitSelector`
+again before pressing. With a separate `postcondition`, both observations
+must succeed. They are separate samples. Without `orderCheck` a drag reports
+`orderVerification: "not-checked"`.
+
+On `POINTER_ORDER_PRECONDITION_FAILED` or `POINTER_HIT_CHANGED` the pointer
+may have moved, but no button press was sent. After a completed input,
+`ACTION_POSTCONDITION_NOT_OBSERVED` means the expected state was false or
+could not be established. Inspect `pointerProgress.orderCheck` and reread
+the actual items before deciding what to do. Do not retry automatically.
+Use stable item IDs or an application read for duplicate labels, virtual
+lists, shadow trees, or changes that must persist after a reload.
+
+For sensitive screenshots, the default `maskPolicy:"report"` can save a PNG
+with warnings. Use `maskPolicy:"require-covered"` with `maskCounts` to
+withhold the image if counts, stable geometry or final opaque pixels cannot
+be verified for the requested masks. Review `maskCheck` and the entire
+image before sharing. See [mask coverage](PARITY045_WORKFLOWS.md#check-a-screenshot-before-sharing-it).
+
 ## Scoped screenshot timing and recovery
 
 `browser.captureParityVisual` accepts `captureTimeoutMs` from 1 to 50,000

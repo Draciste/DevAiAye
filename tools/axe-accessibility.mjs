@@ -161,14 +161,16 @@ export async function collectAxeAccessibility(page, source, options) {
         const selectorStatus = [];
         const selected = new Set();
         const scoped = request.top && (request.include.length || request.includeShadowPaths.length);
-        const rootOf = element => element.getRootNode();
-        const parentOf = element=>element.assignedSlot??element.parentElement??rootOf(element).host??null;
+        const assigned = Object.getOwnPropertyDescriptor(Element.prototype, 'assignedSlot')?.get;
+        const parent = Object.getOwnPropertyDescriptor(Node.prototype, 'parentElement').get;
+        const rootOf = element => Node.prototype.getRootNode.call(element);
+        const parentOf = element => assigned?.call(element) ?? parent.call(element) ?? rootOf(element).host ?? null;
         const hidden = element => {
           if(getComputedStyle(element).visibility!=='visible')return true;
           for(let current=element;current;current=parentOf(current)){
             const style=getComputedStyle(current);
             if(style.display==='none'||style.contentVisibility==='hidden'||Number(style.opacity)===0)return true;
-            if(current!==element&&current.localName==='details'&&!current.open){
+            if(current!==element&&Element.prototype.matches.call(current,'details')&&!current.open){
               const summary=Array.from(current.children).find(child=>child.localName==='summary');
               if(!summary?.contains(element))return true;
             }

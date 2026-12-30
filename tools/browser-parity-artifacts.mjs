@@ -1,3 +1,4 @@
+import {maskGeometry,inspectMaskPixels} from './mask-coverage.mjs';
 import {scriptValue} from './script-data.mjs';
 import {visualGeometry084,visualInputReceipt084} from './visual-input084.mjs';
 import {withinCodePoints} from './utf16-slice.mjs';
@@ -18,7 +19,7 @@ const str=x=>typeof x==='string'&&x.length>0&&withinCodePoints(x,512);
 
 // Runs in Playwright. Return anticipated refusals over the successful transport;
 // thrown command errors cannot carry application-specific structured metadata.
-async function capturePNG(target,o,document,measure,invalidSelector,missingFrame){
+async function capturePNG(target,o,document,measure,invalidSelector,missingFrame,geometry){
  const now=()=>globalThis.performance?.now()??Date.now();
  const until=now()+o.captureTimeoutMs;
  const remaining=()=>Math.max(1,Math.floor(until-now()));
@@ -55,6 +56,23 @@ const deadline=phase=>({refused:'deadline',phase,...captureState()});
   masks.push(locator);
  }
  if(expired())return deadline('preflight');
+ const sampleMasks=async()=>{
+  let limit=128;
+  const rows=[];
+  for(const locator of masks){
+   const sample=await locator.evaluateAll(geometry,limit);
+   rows.push(sample);limit-=sample.boxes.length;
+  }
+  return rows;
+ };
+ if(masks.length&&o.mode==='element')await subject.scrollIntoViewIfNeeded({timeout:remaining()});
+ const before=await sampleMasks();
+ const shadowed=before.findIndex(v=>v.issues.includes('mask-provider-name-collision'));
+ if(shadowed>=0)return {refused:'mask',phase:'preflight',index:shadowed,reason:'mask-provider-name-collision',count:before[shadowed].count};
+ if(o.maskPolicy==='require-covered'){
+  const bad=before.findIndex((v,i)=>!v.count||v.issues.length||o.maskCounts&&v.count!==o.maskCounts[i]);
+  if(bad>=0)return {refused:'mask',phase:'preflight',index:bad,reason:before[bad].issues[0]??'count-mismatch',count:before[bad].count};
+ }
  let box;
  try{box=o.mode==='clip'?o.clip:o.mode==='element'?await subject.boundingBox({timeout:remaining()}):
   o.mode==='fullPage'?environment.scroll:environment.viewport;}
@@ -85,11 +103,14 @@ throw error;
     later.dpr!==environment.dpr||(o.mode!=='element'&&(later.position.x!==environment.position.x||later.position.y!==environment.position.y))||
     (viewport&&JSON.stringify(later.visualGeometry)!==JSON.stringify(environment.visualGeometry)))
   return {refused:'viewport-changed'};
- return {base64:bytes.toString('base64'),environment:{...environment,initialVisibility,initialFocus,visibilityAfter:later.visibility,focusAfter:later.hasFocus,capturePositionAfter:later.position},box};
+ const after=await sampleMasks();
+ const elementAfter=masks.length&&o.mode==='element'?await subject.boundingBox({timeout:remaining()}):undefined;
+ if(expired())return deadline('during-capture');
+ return {base64:bytes.toString('base64'),masks:{before,after,elementAfter},environment:{...environment,initialVisibility,initialFocus,visibilityAfter:later.visibility,focusAfter:later.hasFocus,capturePositionAfter:later.position},box};
 }
 
 export const parityBrowserMethods={
- async captureParityVisual(tabId,{output,mode='viewport',selector,clip,scale='device',mask=[],animations='allow',caret='hide',fonts=[],maxPixels=16000000,maxBytes=8388608,captureTimeoutMs=15000,acknowledgeCost=false,focusTarget=false}={},{signal}={}){
+ async captureParityVisual(tabId,{output,mode='viewport',selector,clip,scale='device',mask=[],maskPolicy='report',maskCounts,animations='allow',caret='hide',fonts=[],maxPixels=16000000,maxBytes=8388608,captureTimeoutMs=15000,acknowledgeCost=false,focusTarget=false}={},{signal}={}){
   if(!this.leases.has(tabId))throw Error('Explicit claim required');if(!['viewport','fullPage','element','clip'].includes(mode)||!['css','device'].includes(scale)||mode==='element'&&!str(selector)||mode!=='element'&&selector!==undefined||!Array.isArray(mask)||mask.length>32||mask.some(x=>!str(x))||!Array.isArray(fonts)||fonts.length>32||fonts.some(x=>!str(x))||!['allow','disabled'].includes(animations)||!['hide','initial'].includes(caret)||!Number.isSafeInteger(maxPixels)||maxPixels<1||maxPixels>64000000||!Number.isSafeInteger(maxBytes)||maxBytes<1||maxBytes>16777216)throw Error('Invalid capture options');
   if((mode==='fullPage'||maxPixels>16000000)&&acknowledgeCost!==true){this.warn(['Full-page or high-resolution screenshot can consume substantial browser memory and may contain sensitive content.']);const e=Error('Full-page/high-resolution screenshot requires acknowledgeCost:true');e.code='WARNING_ACK_REQUIRED';throw e;}
   if(typeof focusTarget!=='boolean')throw captureRefusal('CAPTURE_INVALID_ARGUMENT','focusTarget must be a boolean','preflight',{field:'focusTarget'});
@@ -101,9 +122,12 @@ export const parityBrowserMethods={
   checkCaptureCancellation(signal,'preflight');
   const destination=await preflightScreenshotOutput(output);
   checkCaptureCancellation(signal,'preflight');
+  if(!['report','require-covered'].includes(maskPolicy)||maskPolicy==='require-covered'&&!mask.length||
+    maskCounts!==undefined&&(!Array.isArray(maskCounts)||maskCounts.length!==mask.length||maskCounts.some(n=>!Number.isSafeInteger(n)||n<1||n>128)))
+   throw captureRefusal('CAPTURE_INVALID_ARGUMENT','Provide at least one selector in strict mode and one positive count per selector when supplied','preflight',{field:'mask'});
   const before=await this.identity(tabId),lease=this.leases.get(tabId),startedAt=new Date().toISOString();
   checkCaptureCancellation(signal,'preflight');
-   const params={mode,selector,clip,scale,mask,animations,caret,fonts,maxPixels,maxBytes,captureTimeoutMs,focusTarget};
+   const params={mode,selector,clip,scale,mask,maskPolicy,maskCounts,animations,caret,fonts,maxPixels,maxBytes,captureTimeoutMs,focusTarget};
    const measure=`input=>{
     const fonts=[];
     for(const [index,font] of (input?.fonts??[]).entries()){
@@ -115,12 +139,18 @@ export const parityBrowserMethods={
     ...(input?{userAgent:navigator.userAgent,fonts,mode:input.mode,
      scroll:{width:Math.max(innerWidth,document.documentElement.scrollWidth,document.body?.scrollWidth||0),
       height:Math.max(innerHeight,document.documentElement.scrollHeight,document.body?.scrollHeight||0)}}:{})};}`;
-   const body=`return (${capturePNG.toString()})(target,${scriptValue(params)},${scriptValue(before.document)},${measure},(${playwrightSelectorSyntaxError.toString()}),(${missingScreenshotFrame.toString()}));`;
+   const body=`return (${capturePNG.toString()})(target,${scriptValue(params)},${scriptValue(before.document)},${measure},(${playwrightSelectorSyntaxError.toString()}),(${missingScreenshotFrame.toString()}),(${maskGeometry.toString()}));`;
    const command=await this.targetCode(tabId,body);
    checkCaptureCancellation(signal,'preflight');
    const r=await this.run(command,{timeoutMs:captureTimeoutMs+8000});
    checkCaptureCancellation(signal,'after-capture');
-if(r?.refused==='empty-frame')throw frameUnavailable(r);
+   const maskFailure=(index,count,reason,phase)=>captureRefusal('CAPTURE_MASK_UNVERIFIED',
+    'Required mask '+index+' could not be verified ('+reason+'). No screenshot was published.',phase,
+    {field:'mask/'+index,count,reason,next:reason==='mask-provider-name-collision'?
+     'A named control shadows a browser mask method. Select a verified enclosing container that covers the whole form and keep strict masking.':
+     'Inspect visible target geometry, count and overflowing descendants. Keep strict masking for any sensitive content.'});
+   if(r?.refused==='mask')throw maskFailure(r.index,r.count,r.reason,'preflight');
+   if(r?.refused==='empty-frame')throw frameUnavailable(r);
    if(r?.refused==='argument')throw captureRefusal('CAPTURE_INVALID_ARGUMENT','Invalid screenshot selector or font','preflight',
     {field:r.field,next:'Correct the indicated selector or font before requesting another capture.'});
    if(r?.refused==='deadline')throw captureRefusal('CAPTURE_DEADLINE','Screenshot ran out of capture time',r.phase,
@@ -149,10 +179,18 @@ if(r?.refused==='empty-frame')throw frameUnavailable(r);
    const {bytes,width,height}=screenshotPNG(r?.base64,{maxBytes,maxPixels});
    const {document,scroll,visualGeometry,...environment}=r.environment;
    const visualInput=['viewport','clip'].includes(mode)&&visualGeometry?visualInputReceipt084({tabId,identity:before,geometry:visualGeometry,clip:clip??{x:0,y:0,...environment.viewport},pixels:{width,height},units:scale}):null;
+   const maskCheck=await inspectMaskPixels(r,params,bytes,width,height,()=>requireFromRuntime('sharp'));
+   if(maskPolicy==='require-covered'&&!maskCheck.verified){
+    const row=maskCheck.selectors.find(v=>!v.verified);
+    throw maskFailure(row?.index??0,row?.count??null,row?.issues?.[0]??'unverified','after-capture');
+   }
+   if(mask.length)verifySource('before-publication',await this.identity(tabId));
+   const moved=environment.position&&environment.capturePositionAfter?
+    environment.position.x!==environment.capturePositionAfter.x||environment.position.y!==environment.capturePositionAfter.y:null;
    const artifact=await publishScreenshot(destination,bytes,{signal,checkSource:()=>verifySource('before-publication')});
    const visualInputStatus=visualInput?'available':!['viewport','clip'].includes(mode)?'unsupported-surface':
     !visualGeometry?'viewport-geometry-unavailable':'pixel-to-viewport-mapping-unverified';
-   return {kind:'visual-capture',...artifact,captureTimeoutMs,resourceBudget:captureBudget(maxBytes,{measuredBytes:bytes.length}),...(visualInput?{visualInput}:{}),visualInputStatus,identity:before,environment:{...environment,mask,animations,caret,scale,focusTarget},coverage:{surface:mode,scope:'Rendered page content only; excludes browser chrome and OS UI',fullPage:mode==='fullPage'?'Current scrollable document; not a crawl of lazy-loaded or virtualized content and not every nested scroll container':'selected visible surface',clipUnits:clip?'viewport CSS pixels':null},clip:clip??null,startedAt,finishedAt:new Date().toISOString(),clockDomain:'UTC wall clock',dimensions:{width,height},bytes:bytes.length,sha256:hash(bytes),warnings:['Screenshot dimensions and bytes are checked after capture; browser rendering can consume more memory.','Font availability checks do not identify exact installed fonts; pixel comparisons are not semantic verification.','Screenshot may contain sensitive content.']};
+   return {kind:'visual-capture',...artifact,captureTimeoutMs,maskCheck,scrollChanged:moved,...(moved?{next:'Reading or capturing this element moved the viewport. Re-observe before any geometric action.'}:{}),resourceBudget:captureBudget(maxBytes,{measuredBytes:bytes.length}),...(visualInput?{visualInput}:{}),visualInputStatus,identity:before,environment:{...environment,mask,animations,caret,scale,focusTarget},coverage:{surface:mode,scope:'Rendered page content only; excludes browser chrome and OS UI',fullPage:mode==='fullPage'?'Current scrollable document; not a crawl of lazy-loaded or virtualized content and not every nested scroll container':'selected visible surface',clipUnits:clip?'viewport CSS pixels':null},clip:clip??null,startedAt,finishedAt:new Date().toISOString(),clockDomain:'UTC wall clock',dimensions:{width,height},bytes:bytes.length,sha256:hash(bytes),warnings:['Screenshot dimensions and bytes are checked after capture; browser rendering can consume more memory.','Font availability checks do not identify exact installed fonts; pixel comparisons are not semantic verification.','Screenshot may contain sensitive content.']};
  }
 };
 
@@ -356,7 +394,9 @@ Object.assign(parityBrowserMethods,{
 
 
 export const parityBrowserSchemas={
- captureParityVisual:{type:'object',required:['output'],properties:{output:{type:'string',minLength:1},mode:{enum:['viewport','fullPage','element','clip']},scale:{enum:['css','device']},clip:{type:'object',additionalProperties:false,required:['x','y','width','height'],properties:{x:{type:'number',minimum:0},y:{type:'number',minimum:0},width:{type:'number',exclusiveMinimum:0,maximum:15360},height:{type:'number',exclusiveMinimum:0,maximum:15360}}},selector:{type:'string',minLength:1,maxLength:512},mask:{type:'array',maxItems:32,items:{type:'string',minLength:1,maxLength:512}},animations:{enum:['allow','disabled']},caret:{enum:['hide','initial']},fonts:{type:'array',maxItems:32,items:{type:'string',minLength:1,maxLength:512}},maxPixels:{type:'integer',minimum:1,maximum:64000000},maxBytes:{type:'integer',minimum:1,maximum:16777216},captureTimeoutMs:{type:'integer',minimum:1,maximum:50000,default:15000,description:'Playwright capture budget. Leave additional time for transport, identity checks and publication in the caller deadline.'},acknowledgeCost:{type:'boolean'}}},
+ captureParityVisual:{type:'object',required:['output'],properties:{output:{type:'string',minLength:1},mode:{enum:['viewport','fullPage','element','clip']},scale:{enum:['css','device']},clip:{type:'object',additionalProperties:false,required:['x','y','width','height'],properties:{x:{type:'number',minimum:0},y:{type:'number',minimum:0},width:{type:'number',exclusiveMinimum:0,maximum:15360},height:{type:'number',exclusiveMinimum:0,maximum:15360}}},selector:{type:'string',minLength:1,maxLength:512},mask:{type:'array',maxItems:32,items:{type:'string',minLength:1,maxLength:512}},
+ maskPolicy:{enum:['report','require-covered'],default:'report',description:'Require covered refuses publication unless all measured boxes have matching PNG pixels and stable geometry. No claim about other copies or surrounding content.'},
+ maskCounts:{type:'array',minItems:1,maxItems:32,items:{type:'integer',minimum:1,maximum:128},description:'Expected positive match count for each mask, in order.'},animations:{enum:['allow','disabled']},caret:{enum:['hide','initial']},fonts:{type:'array',maxItems:32,items:{type:'string',minLength:1,maxLength:512}},maxPixels:{type:'integer',minimum:1,maximum:64000000},maxBytes:{type:'integer',minimum:1,maximum:16777216},captureTimeoutMs:{type:'integer',minimum:1,maximum:50000,default:15000,description:'Playwright capture budget. Leave additional time for transport, identity checks and publication in the caller deadline.'},acknowledgeCost:{type:'boolean'}}},
  auditParityAccessibility:axeAccessibilitySchema,
  captureParityHeap:{type:'object',required:['output'],properties:{output:{type:'string',minLength:1},acknowledgeCost:{type:'boolean'},maxBytes:{type:'integer',minimum:1,maximum:67108864}}},
  startParityActionTrace:{type:'object',properties:{acknowledgeCost:{type:'boolean'},screenshots:{type:'boolean'},snapshots:{type:'boolean'},sources:{type:'boolean'}}},
