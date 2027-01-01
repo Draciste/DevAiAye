@@ -1,5 +1,6 @@
 import path from 'node:path';
-import {includesPortable,checkPortableReports,bindPortable,mediaSetup} from './portable.mjs';
+import {mediaEnvironment} from './media-paths.mjs';
+import {includesPortable,checkPortableReports,bindPortable,mediaSetup,mediaFailure} from './portable.mjs';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { lstat, open, realpath, readFile } from 'node:fs/promises';
@@ -11,9 +12,10 @@ import { at, diagnostic, fault, inspectFileIdentity, fileIdentityAdvice } from '
 export const codeDir = fileURLToPath(new URL('.', import.meta.url));
 export function cleanEnv() {
   return {
+    ...mediaEnvironment(),
     ...Object.fromEntries(
       Object.entries(process.env).filter(([k]) =>
-        /^(?:PATH|PATHEXT|SYSTEMROOT|WINDIR|COMSPEC|HOME|USERPROFILE|LOCALAPPDATA|APPDATA|TEMP|TMP|TMPDIR|LANG|LC_ALL|HTTP_PROXY|HTTPS_PROXY|NO_PROXY|SSL_CERT_FILE|NODE_EXTRA_CA_CERTS|XDG_CACHE_HOME|XDG_DATA_HOME|DRACISTE_MEDIA_HOME|DRACISTE_MEDIA_SEED)$/i.test(
+        /^(?:PATH|PATHEXT|SYSTEMROOT|WINDIR|COMSPEC|HOME|USERPROFILE|LOCALAPPDATA|APPDATA|TEMP|TMP|TMPDIR|LANG|LC_ALL|HTTP_PROXY|HTTPS_PROXY|NO_PROXY|SSL_CERT_FILE|NODE_EXTRA_CA_CERTS|XDG_CACHE_HOME)$/i.test(
           k
         )
       )
@@ -26,7 +28,7 @@ export function cleanEnv() {
 export function run(
   exe,
   args,
-  { cwd, input = '', timeout = 120000, env = cleanEnv(), max = 1024 * 1024, onLine, launcher = false } = {}
+  { cwd, input = '', timeout = 120000, env = cleanEnv(), max = 1024 * 1024, onLine, launcher = false, probeReport } = {}
 ) {
   return new Promise((resolve, reject) => {
     const child = spawn(exe, args, {
@@ -93,16 +95,15 @@ export function run(
     child.once('close', (code, signal) => {
       clearTimeout(timer);
       clearTimeout(killTimer);
-      if (failure || code !== 0)
-        reject(
-          failure ??
-            fault(
-              'SUBPROCESS_FAILED',
-              path.basename(exe) + ' exited ' + (signal ?? code) + ': ' + stderr.trim().slice(-800),
-              { exitCode: code }
-            )
-        );
-      else if (onLine && buffer.trim()) reject(fault('MCP_PROTOCOL_ERROR', 'Incomplete MCP output line'));
+      if (failure) return reject(failure);
+      if (code !== 0) {
+        const media = mediaFailure(probeReport, stdout);
+        const reason = media?.detail ?? stderr.trim().slice(-800);
+        return reject(fault('SUBPROCESS_FAILED',
+          path.basename(exe) + ' exited ' + (signal ?? code) + (reason ? ': ' + reason : ''),
+          { exitCode: code, ...(media && { observed: media.observed }) }));
+      }
+      if (onLine && buffer.trim()) reject(fault('MCP_PROTOCOL_ERROR', 'Incomplete MCP output line'));
       else resolve(stdout);
     });
     if (onLine) child.stdin.write(input);
@@ -404,12 +405,12 @@ export async function probeEntries(dir, version, { launcher = false, timeout = 2
   });
   const runtime = await observe('runtime', async () => {
     const invoke = async command => JSON.parse(await run(process.execPath,
-      [entry('cli'), ...(launcher ? ['cli'] : []), command], options));
+      [entry('cli'), ...(launcher ? ['cli'] : []), command], { ...options, probeReport:command }));
     const doctor = await invoke('doctor');
     const root = launcher ? path.join(dir,'releases',(await marker(dir)).active ?? version) : dir;
     const registry=await checkRegistry(version, doctor, root, timeout);
     if(includesPortable(version)){
-      const sample=JSON.parse(await run(process.execPath,[mediaSetup(root),'check'],{timeout}));
+      const sample=JSON.parse(await run(process.execPath,[mediaSetup(root),'check'],{timeout,probeReport:'media-check'}));
       registry.portableMedia=checkPortableReports(doctor?.result?.checks?.portableMedia?.evidence,sample);
       await bindPortable(root,registry.portableMedia);
     }
@@ -502,7 +503,7 @@ export async function qualify(dir, version, { install = false, previous } = {}) 
     if (product.name === 'DevAiAye')
       await at('prepare-media', () =>
         run(process.execPath, [path.join(dir, 'tools/setup-media-tools.mjs')], {
-          cwd: dir,
+          cwd: dir, env:probeEnvironment(),
           timeout: 600000
         })
       );

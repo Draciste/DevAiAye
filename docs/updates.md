@@ -196,6 +196,31 @@ Native FFmpeg and ffprobe use the same local paths as the application. For relea
 
 To check while the agent is closed, `update schedule` prints a daily current-user Task Scheduler action on Windows, a LaunchAgent on macOS, or systemd user unit templates on Linux. Register them only if desired. All invoke `update tick` and honor the selected policy.
 
+The `mediaEnvironment` field lists the names of media settings in the
+invoking process. Values are private. Configure the same settings for the
+scheduler account and verify them there. A scheduled job may have a different
+environment from your interactive shell. The templates do not install a job.
+
+The background worker and its setup and check processes preserve
+`DRACISTE_MEDIA_HOME`, `DRACISTE_MEDIA_SEED` and `XDG_DATA_HOME`.
+The ZIP supplies the media pack only. A complete product update may still
+need network access. To migrate a custom installation from an older
+updater, run `node tools/setup-portable-media.mjs install` from the
+verified new source first. Keep the same environment for the foreground
+update and for the client after restart. With an older background worker,
+use the foreground update for this first switch. Earlier workers can lose
+the selected media directory or the offline seed. Run
+`node launch.mjs update verify --expect 0.5.71` in the managed directory
+for this release, adjusting the expected version for later upgrades.
+
+Changing media stores, replacing the pack or selecting a different lock
+invalidates cached local claims. The inventory also checks changes to
+the native media pair or selected Chrome channel.
+File metadata can invalidate a result. It cannot prove integrity or decoding.
+A recorded version is a past observation. Run `update check --fresh` for
+the current inventory and `node tools/setup-portable-media.mjs check`
+for both sample decodes. Existing rate limits still apply.
+
 The offline status shows the configured mode, the effective mode and why passive
 checks are enabled or suppressed in this process. A partial dependency observation
 identifies the affected rows and schedules another check after one hour. Healthy

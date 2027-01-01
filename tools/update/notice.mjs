@@ -1,3 +1,4 @@
+import { mediaEnvironment } from './media-paths.mjs';
 import path from 'node:path';
 import { claim, confirm, release, notificationStatus } from './decisions.mjs';
 import { watchFile, unwatchFile } from 'node:fs';
@@ -85,13 +86,16 @@ export async function monitor(deliver, initial = null) {
   stop.refresh = observe;
   return stop;
 }
-export const workerEnvironment = (source=process.env) => Object.fromEntries(
-  Object.entries(source).filter(([k]) =>
-    /^(?:PATH|PATHEXT|SYSTEMROOT|WINDIR|COMSPEC|HOME|USERPROFILE|LOCALAPPDATA|APPDATA|ProgramW6432|ProgramFiles(?:\(x86\))?|TEMP|TMP|TMPDIR|LANG|LC_ALL|HTTP_PROXY|HTTPS_PROXY|NO_PROXY|SSL_CERT_FILE|NODE_EXTRA_CA_CERTS|XDG_(?:CACHE|STATE)_HOME|DEVAIAYE_(?:PSL_MODE|MCP_SDK|MEDIA_PAIR|UPDATE_DIR|VERIFIER_NODE|UPDATE_CHROME(?:_CHANNEL)?)|LEGATUS_(?:UPDATE_DIR|VERIFIER_NODE|UPDATE_PYTHON)|CODEX_HOME|CHROME_DEVTOOLS_MCP_PACKAGE_DIR)$/i.test(
-      k
+export const workerEnvironment = (source=process.env) => ({
+  ...mediaEnvironment(source),
+  ...Object.fromEntries(
+    Object.entries(source).filter(([k]) =>
+      /^(?:PATH|PATHEXT|SYSTEMROOT|WINDIR|COMSPEC|HOME|USERPROFILE|LOCALAPPDATA|APPDATA|ProgramW6432|ProgramFiles(?:\(x86\))?|TEMP|TMP|TMPDIR|LANG|LC_ALL|HTTP_PROXY|HTTPS_PROXY|NO_PROXY|SSL_CERT_FILE|NODE_EXTRA_CA_CERTS|XDG_(?:CACHE|STATE)_HOME|DEVAIAYE_(?:PSL_MODE|MCP_SDK|MEDIA_PAIR|UPDATE_DIR|VERIFIER_NODE|UPDATE_CHROME(?:_CHANNEL)?)|LEGATUS_(?:UPDATE_DIR|VERIFIER_NODE|UPDATE_PYTHON)|CODEX_HOME|CHROME_DEVTOOLS_MCP_PACKAGE_DIR)$/i.test(
+        k
+      )
     )
   )
-);
+});
 
 export async function startup({ root, managed, protocol = false, cachedOnly = false } = {}) {
   if (passiveDisabled()) return null;

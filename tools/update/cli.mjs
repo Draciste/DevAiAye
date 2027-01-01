@@ -1,3 +1,4 @@
+import { reconcileMedia } from './portable.mjs';
 import { choices, choose, notificationStatus, productOffer, validateChoice } from './decisions.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,7 +26,7 @@ import { product } from './product.mjs';
 import { randomUUID } from 'node:crypto';
 import { copyFile, realpath } from 'node:fs/promises';
 import { at, diagnostic, fault } from './diagnostics.mjs';
-import { dependencies, describeDependency, hostObservation, hostTimestamp, versionRelation, versionText } from './inventory.mjs';
+import { dependencies, inventoryBasis, reconcileInventory, describeDependency, hostObservation, hostTimestamp, versionRelation, versionText } from './inventory.mjs';
 import { configuredDevtools, devtoolsHelp } from './devtools-package.mjs';
 const productTTL = day,
   dependencyTTL = 7 * day;
@@ -128,6 +129,10 @@ export async function cacheOf(ctx) {
           delete cache[key];
         }
       }
+      if (ctx.root) {
+        await reconcileMedia(cache.dependencies,ctx.root);
+        reconcileInventory(cache.dependencies,ctx);
+      }
       if (issues.size) {
         cache.cacheIssues = [...issues];
         cache.cacheDiagnostic = 'Invalid cache observations (' + cache.cacheIssues.join(', ') +
@@ -214,7 +219,7 @@ export async function refresh(
         }
       }
       const failed = rows.filter(row => row.diagnostic && !row.latest);
-      return { value: rows, sources, ...(failed.length ? {
+      return { value: rows, sources, ...(inventory===dependencies?{basis:inventoryBasis(ctx)}:{}), ...(failed.length ? {
         error: 'Incomplete dependency observations: ' + failed.map(row => row.name).join(', '),
         retryAt: now + 3600000
       } : {}) };

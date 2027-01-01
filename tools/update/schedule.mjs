@@ -1,4 +1,5 @@
 import path from 'node:path';
+import {mediaEnvironment} from './media-paths.mjs';
 import { product } from './product.mjs';
 function xml(s) {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -17,7 +18,11 @@ export function schedule(ctx, platform = process.platform) {
     executable: process.execPath,
     arguments: args,
     frequency: 'daily',
-    scope: 'current user'
+    scope: 'current user',
+    // Scheduler sessions may not inherit the invoking shell's environment.
+    // Identify custom media settings but never embed their values.
+    mediaEnvironment: Object.keys(mediaEnvironment()),
+    mediaSetup: 'Set the listed variables to the same values for this user in the scheduler. Test update status there before enabling automatic installation.'
   };
   if ([base.executable, ...args].some((s) => /[\r\n\x00]/.test(s)))
     throw Error('Use paths representable in scheduler templates');
