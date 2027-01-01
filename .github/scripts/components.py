@@ -22,7 +22,7 @@ ROOTS = {
     'tools/mcp-clients': 'release tests only',
 }
 FORMATS = ('spdx', 'cyclonedx')
-COMPONENT_INPUTS = ('tools/component-sources.mjs', 'tools/media-toolchain.mjs', 'tools/media-digests.mjs',
+COMPONENT_INPUTS = ('tools/component-sources.mjs', 'tools/portable-media-lock.json', 'tools/media-toolchain.mjs', 'tools/media-digests.mjs',
                  'tools/ocr-models.mjs', 'tools/tab-witness/witness.js', 'tools/tab-witness/manifest.json',
                  'tools/update/github-root.json', 'assets/public-suffix-generation.json',
                  'assets/public-suffix-source.json', 'assets/public-suffix-list.dat')

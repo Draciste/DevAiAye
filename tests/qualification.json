@@ -376,6 +376,17 @@
     "tests/peer-evidence0527.test.mjs": [
       "0 tile evidence distinguishes nothing, partial coverage and a verified continuation"
     ],
+    "tests/portable-media.test.mjs": [
+      "0 Both mandatory media providers decode the exact pinned waveform with scoped subprocesses",
+      "0 Media setup supports offline sharing, concurrent publication and explicit recovery of a damaged generation",
+      "0 Portable acquisition checks npm integrity before decompression and refuses extra download routes",
+      "0 The host can deny a portable subprocess without falling back or broadening its permissions",
+      "0 Media update signals distinguish the runtime package from upstream maintenance of its embedded engine",
+      "0 Two media parsers agree only on comparable fields observed from the exact same bytes",
+      "0 The portable artifact operation exposes bounded read-only choices and refuses implicit native execution",
+      "0 A bounded AV1 frame and a standard TIFF ResolutionUnit decode while a FLAC with the wrong CRC does not",
+      "0 Wasm derivation stages a fresh file, then an independent reader verifies the result and failures publish no data"
+    ],
     "tests/product-offer.test.mjs": [
       "0 localized offer terms and conflicting tax bases block the actual dependent read",
       "0 locale formats preserve evidence, ambiguous amounts and range boundaries",

@@ -5,6 +5,20 @@ const textList={type:'array',items:{type:'string'}};
 const idList={type:'array',minItems:1,items:{type:'string',minLength:1}};
 const headerMap={type:'object',additionalProperties:{type:'string'}};
 
+// The local reader never accepts an executable, URL, output path or raw codec command.
+export const inspectPortableMediaSchema={
+ type:'object',additionalProperties:false,required:['file','provider'],
+ properties:{
+  file:{...nonempty,description:'Absolute path to a local regular file, up to 64 MiB.'},
+  provider:{enum:['ffmpeg.wasm','mediabunny']},
+  crossCheck:{type:'boolean',description:'Ask the other reader about this exact input. Compare common fields.'},
+  decode:{type:'boolean',description:'An explicit decode requires acknowledgeCost:true. Use ffmpeg.wasm for general A/V.'},
+  acknowledgeCost:{type:'boolean'},
+  streamIndices:{type:'array',minItems:1,items:int(0,2147483647),uniqueItems:true},
+  maxInputBytes:int(1,67108864),maxOutputBytes:int(1024,4194304),timeoutMs:int(100,120000)
+ }
+};
+
 export const inspectAssetManifestSchema124={
  type:'object',additionalProperties:false,
  required:['file','url'],

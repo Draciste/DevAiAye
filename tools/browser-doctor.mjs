@@ -273,7 +273,12 @@ export const doctorMethods={
   }
   if(options.timings)checks.timings=result('observed',{...phases,totalMs:Math.min(3600000,Math.round((performance.now()-started)*100)/100),basis:'monotonic elapsed diagnostic phases; total includes any requested browser checks, not a benchmark'});
   const media=checks.mediaTools?.state??'not_checked';
-  const readiness={mediaFiles:media,connection:checks.connection?.state??'not_checked',target:checks.target?.state??'not_checked',
+  try{
+   const {dir,...evidence}=await (await import('./portable-media.mjs')).portableStatus();
+   checks.portableMedia=result(evidence.ready?'available':'incomplete',evidence);
+  }catch(e){checks.portableMedia=result('unavailable',{required:true,ready:false,code:safeCode(e)});}
+  const readiness={mediaFiles:media,portableMedia:checks.portableMedia.state,
+   ...(checks.portableMedia.state!=='available'?{portableNext:'Run node tools/setup-portable-media.mjs check. Install or repair the required shared pack.'}:{}),connection:checks.connection?.state??'not_checked',target:checks.target?.state??'not_checked',
    ...(media==='incomplete'?{next:'Inspect checks.mediaTools for missing ffmpeg or ffprobe. Run npm run setup in the installation and recheck doctor with versions before media operations.'}:{}),
    scope:'A completed diagnostic does not establish a working browser or executable media tools.'};
   return {kind:'doctor',checks,readiness,limits:['On demand only; no attach, navigation or new request.', 'Local manifest agreement and entry presence do not establish integrity or successful execution.', 'Connection and target checks are point-in-time observations; failures do not establish a site block or its cause.']};

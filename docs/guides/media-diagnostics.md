@@ -56,6 +56,66 @@ Initial verification used Node synthetic tests. Use `npm test` from this checkou
 
 # Media fixes 083
 
+## Inspect a local recording
+
+Use `local.inspectPortableMedia` from the catalogue. In MCP call
+`devaiaye_artifact` with method `inspectPortableMedia`. For the CLI run
+`devaiaye parity inspectPortableMedia --request-file ABS_JSON` with a
+request like this, substituting the absolute path of a local regular file.
+
+```json
+{"file":"/data/recording.mp4","provider":"ffmpeg.wasm","crossCheck":true,"decode":true,"acknowledgeCost":true}
+```
+
+On Windows a path such as `C:/work/recording.mp4` works in JSON.
+Omit `decode` for structure only. Select the reader explicitly.
+
+- `ffmpeg.wasm` runs ffprobe on the bytes, then optionally decodes the
+  selected audio and video streams. Inspect `decode.state` separately.
+  Set `streamIndices` only from this reader's inventory. Codec support
+  varies by build. For example, JPEG XL can be identified without decoding.
+- `mediabunny` reads supported container metadata, even without browser
+  WebCodecs. This integration decodes only mono 24 kHz signed 16-bit PCM
+  WAV. Track ordinals belong to this reader. Omitted tracks, missing
+  metadata and chapters need other evidence.
+- `crossCheck: true` compares the other parser on the same bytes. With
+  native or WebAssembly FFmpeg the second reader is Mediabunny. Check
+  `crossCheck.state`, `differences` and `unknown`. Matching comparable
+  fields within 100 ms for duration cannot prove correct playback or a
+  complete timeline. A damaged stream can have two matching headers.
+
+For `devaiaye asset inspect --request-file ABS_JSON` the same choices work,
+plus `provider: "native"` (default), `"auto"` and optional `expected` fields.
+`auto` prefers native and can use ffmpeg.wasm if a required managed
+executable is absent. An explicit override, failed integrity check, denial,
+timeout or decode error does not trigger a retry with a different provider.
+Native execution and file publication are outside the portable MCP method.
+
+For a new local file use `devaiaye asset derive --request-file ABS_JSON`.
+Choose `native`, `auto` or `ffmpeg.wasm`. Supply a fresh path, select only
+the intended streams, and verify the resulting file and its timeline.
+A remux can preserve every selected packet's payload while rounding its
+time stamps to the new time base. Check chapter boundaries and subtitles
+separately. If a data track cannot be mapped, review the inventory before
+explicitly selecting a smaller set.
+
+```json
+{"file":"/data/recording.mp4","output":"/data/copy.mkv","provider":"ffmpeg.wasm","mode":"remux","streamIndices":[0,1],"acknowledgeTransform":true}
+```
+
+For `mode: "transcode"` name both encoders via `videoCodec` and `audioCodec`.
+Unsupported stream mappings and encoders can fail. The derivative receipt
+reports original and derived SHA-256. Test required chapter and subtitle
+content explicitly. Conversion can shift timestamps and change tags.
+
+Each portable job works in memory. Input is at most 64 MiB. Keep a
+derivative below 64 MiB. Diagnostic output is limited to 4 MiB. The default
+deadline is 30 seconds, with a portable limit of 120 seconds. Set smaller
+budgets where appropriate. Prefer native tools for large files. See
+[installation, permissions and offline use](../PORTABILITY.md#required-portable-media-readers).
+
+## Earlier media fixes
+
 For `local.writeArtifact` choose a new destination, specify the format and
 byte limit, and verify the resulting file. See [mining workflows](../MINING_WORKFLOWS.md)
 for the record and metadata contract.

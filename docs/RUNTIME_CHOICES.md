@@ -78,6 +78,11 @@ installation before rollback. Older releases can require SDK 1.
 
 ## Choose a media pair
 
+Setup includes [two required portable readers](PORTABILITY.md#required-portable-media-readers)
+shared with Legatus. Select `ffmpeg.wasm` for an in-memory FFmpeg process,
+`mediabunny` for independent metadata or supported PCM, and `crossCheck` for
+the comparison of one local snapshot. See [the file example](guides/media-diagnostics.md#media-diagnostics).
+
 The default setup retains DevAiAye's own FFmpeg and ffprobe. The executable
 digests and CPU architecture are checked in addition to the download
 digests. The Playwright media helper is separate. A pre-existing explicit

@@ -30,6 +30,7 @@ export async function componentSources(){
   },
   installedSeparately:{
    media,
+   portableMedia:{required:true,source:'release-pinned client installation',...await json('tools/portable-media-lock.json')},
    ocr:{optional:true,files:modelSources(),license:'Apache-2.0',source:'https://github.com/tesseract-ocr/tessdata_fast'},
    hostProvided:[
     ['Node.js','https://nodejs.org/'],['npm','https://www.npmjs.com/package/npm'],

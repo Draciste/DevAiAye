@@ -1997,3 +1997,21 @@ sample records below illustrate tasks. Counts and availability change.
   and `note`. Verify both contents after moving the bundle to a different
   filesystem. Leave an existing destination intact and check an interrupted
   export without a published manifest.
+
+## Local media and shared installations
+
+* Save an authorized clip with a known track map. Compare `local.inspectPortableMedia`
+  via `ffmpeg.wasm` and `mediabunny` with a separate native read. Repeat with
+  two languages, a missing codec label, a truncated tail and MPEG program
+  data with an MP3 sync word. Preserve disagreements and missing evidence.
+* Use a 24 kHz mono PCM WAV and its lossless FLAC conversion. Change only
+  the FLAC checksum. Compare the PCM itself on valid reads. Require the bad
+  decode to fail even when both sets of metadata match. Test AV1 and a
+  valid TIFF with a resolution unit as positive controls.
+* Remux chosen A/V streams and verify packet counts, hashes, timestamps and
+  any required chapters or subtitles separately. Repeat with a deliberately
+  short byte budget. Check both receipt and absence of a published file.
+* Prepare both readers from one [offline ZIP](docs/PORTABILITY.md#required-portable-media-readers)
+  in two simultaneous installations. Verify reuse. Deny child processes,
+  then modify one byte in a disposable generation. Expect separate diagnoses
+  and no implicit elevation or switch to another provider.

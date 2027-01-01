@@ -161,7 +161,7 @@ test('host selector moves independently of disk and loaded process without start
  await mkdir(join(base,'tools','update'),{recursive:true});
  await mkdir(host);
  for(const name of ['runtime-identity083','data-boundary066','read061-diagnostic','update/core','update/diagnostics',
-   'update/cli','update/decisions','update/product','update/inventory','update/devtools-package']){
+   'update/cli','update/decisions','update/product','update/inventory','update/portable','update/devtools-package']){
    await copyFile(join(root,'tools',name+'.mjs'),join(base,'tools',name+'.mjs'));
  }
  await atomic(join(base,'RELEASE.json'),{version:'1.2.3',sessionOriginsVersion:1});

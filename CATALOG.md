@@ -69,6 +69,11 @@ node bin/devaiaye.mjs schema browser.readPage
 
 Use `devaiaye_catalog` and `devaiaye_schema` for the same discovery over MCP. The catalogue indicates which operations are callable from CLI, MCP, or the Node library. It can be queried before attaching Chrome. Use `doctor` and scoped capability checks after configuration to establish actual availability.
 
+For an existing recording, `local.inspectPortableMedia` runs without attaching
+to a browser. Use `devaiaye guide local.inspectPortableMedia` for the data
+contract and [reader selection](docs/guides/media-diagnostics.md#media-diagnostics).
+The `asset inspect` and `asset derive` CLI routes also support native tools.
+
 ## Reading guides
 
 Read the relevant part of a guide before attaching a browser. Use an exact

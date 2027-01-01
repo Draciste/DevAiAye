@@ -1,3 +1,4 @@
+import {installPortableMedia} from './setup-portable-media.mjs';
 import {checkMediaArchives,extractMediaArchive} from './media-archive.mjs';
 import { createHash } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
@@ -112,6 +113,8 @@ try {
   // private release pair stays installed and is never replaced by that selection.
   if(process.env.DEVAIAYE_MEDIA_PAIR&&process.env.DEVAIAYE_MEDIA_PAIR!=='managed')
     await resolveMediaTool(undefined,'ffprobe');
+  const media=await installPortableMedia();
+  console.log('Portable media '+media.installation+' '+media.pack);
   const installedVersions = destination ? await installPair(destination) : [];
   const effectivePaths = await Promise.all(mediaToolNames.map(name => resolveMediaTool(undefined, name)));
   const versions = await Promise.all(mediaToolNames.map((name, index) => {

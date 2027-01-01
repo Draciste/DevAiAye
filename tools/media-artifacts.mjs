@@ -1,7 +1,8 @@
+import {mediaRoute,portableConfig,portableVersion,portableInspection,transformPortable,nativeComparison} from './media-portable-access.mjs';
 import {parseJSON066} from './data-boundary066.mjs';
 import {execFile,spawn} from 'node:child_process';
 import {promisify} from 'node:util';
-import {open,lstat,mkdtemp,link,unlink,rmdir} from 'node:fs/promises';
+import {open,lstat,mkdtemp,link,unlink,rmdir,writeFile} from 'node:fs/promises';
 import {constants} from 'node:fs';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
@@ -134,10 +135,20 @@ function checkInputLimit(stat,limit){
 }
 import {compareMediaExpectation,validateMediaExpectation} from './media-expectations.mjs';
 export {compareMediaExpectation};
-export async function inspectMediaArtifact({file,ffprobe,ffmpeg,expected={},decode=false,streamIndices,timeoutMs=30000,maxOutputBytes=4194304,maxInputBytes=4*gib,acknowledgeCost=false}={}){
+export async function inspectMediaArtifact({file,ffprobe,ffmpeg,provider='native',crossCheck=false,expected={},decode=false,streamIndices,timeoutMs=30000,maxOutputBytes=4194304,maxInputBytes=4*gib,acknowledgeCost=false}={}){
  if(typeof file!=='string'||!path.isAbsolute(file)||!Number.isSafeInteger(timeoutMs)||timeoutMs<100||timeoutMs>10800000||!Number.isSafeInteger(maxOutputBytes)||maxOutputBytes<1024||maxOutputBytes>67108864||!validBytes(maxInputBytes)||typeof decode!=='boolean')throw Error('Invalid media inspection/budget');if(decode&&acknowledgeCost!==true)throw Error('Full selected decode requires acknowledgeCost:true');if(streamIndices!==undefined&&(!Array.isArray(streamIndices)||!streamIndices.length||streamIndices.some(x=>!Number.isSafeInteger(x)||x<0)))throw Error('Invalid streamIndices');
  validateMediaExpectation(expected);
- const deadline=mediaDeadline(timeoutMs),stat=await lstat(file);if(!stat.isFile())throw Error('Local regular artifact required');checkInputLimit(stat,maxInputBytes);const sha256=await digestMediaInput(file,stat,deadline),pair=ffprobe&&(!decode||ffmpeg)?null:await configuredMediaPair({deadline}),probe=await executable(ffprobe,'ffprobe',undefined,{deadline,pair}),configuration=configurationFor(timeoutMs,maxOutputBytes,maxInputBytes);
+ const deadline=mediaDeadline(timeoutMs),stat=await lstat(file);if(!stat.isFile())throw Error('Local regular artifact required');checkInputLimit(stat,maxInputBytes);if(typeof crossCheck!=='boolean')throw Error('Use a boolean crossCheck.');
+ const route=await mediaRoute({provider,ffmpeg,ffprobe,decode});
+ if(route.provider!=='native'){
+  const configuration=portableConfig(route,timeoutMs,maxOutputBytes,maxInputBytes);
+  checkInputLimit(stat,configuration.maxInputBytes);
+  const observed=await portableInspection({file,configuration,expected,decode,streamIndices,crossCheck,deadline});
+  if(!sameMediaFile(stat,await lstat(file)))throw Object.assign(Error('Artifact changed during inspection'),{code:'SOURCE_CHANGED'});
+  return observed;
+ }
+ const sha256=await digestMediaInput(file,stat,deadline),pair=ffprobe&&(!decode||ffmpeg)?null:await configuredMediaPair({deadline}),probe=await executable(ffprobe,'ffprobe',undefined,{deadline,pair}),configuration=configurationFor(timeoutMs,maxOutputBytes,maxInputBytes);
+ configuration.provider=route;
  if(pair)configuration.selection={owner:pair.owner,build:pair.build,...(!ffprobe&&{ffprobeSHA256:pair.tools.ffprobe.sha256}),...(decode&&!ffmpeg&&{ffmpegSHA256:pair.tools.ffmpeg.sha256})};
  let info,probeVersion;
  try{
@@ -150,7 +161,7 @@ export async function inspectMediaArtifact({file,ffprobe,ffmpeg,expected={},deco
   const failure=mediaInspectionFailure(e,'invalid-or-unsupported');
   return {kind:'media-artifact-inspection',file,sha256,bytes:stat.size,
    structure:{...failure,tool:probe,toolVersion:probeVersion??{state:'not-observed'},configuration},
-   decode:{state:'not-run'},expectation:{state:'unverified'},
+   decode:{state:'not-run'},expectation:{state:'unverified'},...(crossCheck?{crossCheck:{state:'not-run',reason:'primary-read-failed'}}:{}),
    error:e.outputBudget?'Local probe exceeded its diagnostic output budget. Media structure is unverified.':
     'Local probe failed or unavailable; inspect scoped tool error separately'};
  }
@@ -163,7 +174,7 @@ export async function inspectMediaArtifact({file,ffprobe,ffmpeg,expected={},deco
   if(selected.some(i=>!streams.some(s=>s.index===i)))throw Error('Selected stream absent');
   if(!selected.length)decoded={state:'unverified-no-decodable-selection',tool,toolVersion:version,configuration};
   else{
-   const args=['-nostdin','-v','error','-xerror',...inputArguments,...selected.flatMap(i=>['-map','0:'+i]),'-f','null','-'];
+   const args=['-nostdin','-v','error','-xerror','-err_detect:a','crccheck+explode',...inputArguments,...selected.flatMap(i=>['-map','0:'+i]),'-f','null','-'];
    try{
     version=await toolVersion(tool,deadline);
     if(!ffmpeg)checkSelectedBuild(version,pair,'ffmpeg');
@@ -179,7 +190,8 @@ export async function inspectMediaArtifact({file,ffprobe,ffmpeg,expected={},deco
    }
   }
  }
- const after=await lstat(file);if(!sameMediaFile(stat,after))throw Error('Artifact changed during inspection');return {kind:'media-artifact-inspection',file,sha256,bytes:stat.size,structure:{state:'parsed',tool:probe,toolVersion:probeVersion??{state:'not-observed'},configuration},info:normalized,decode:decoded,expectation:compareMediaExpectation(normalized,expected,decoded),publisherIntent:'not-established',scope:'Input uses the selected regular file descriptor and a single-file demuxer allowlist. Probe metadata alone does not prove full decode or intended content.'};
+ const checked=crossCheck?{crossCheck:await nativeComparison({file,sha256,info:normalized,deadline,configuration})}:{};
+ const after=await lstat(file);if(!sameMediaFile(stat,after))throw Error('Artifact changed during inspection');return {kind:'media-artifact-inspection',file,sha256,bytes:stat.size,structure:{state:'parsed',tool:probe,toolVersion:probeVersion??{state:'not-observed'},configuration},info:normalized,...checked,decode:decoded,expectation:compareMediaExpectation(normalized,expected,decoded),publisherIntent:'not-established',scope:'Input uses the selected regular file descriptor and a single-file demuxer allowlist. Probe metadata alone does not prove full decode or intended content.'};
 }
 const derivativeExtensions=new Set([
  '.aac','.ac3','.aif','.aiff','.avi','.flac','.flv','.gif','.m2ts','.m4a','.m4v',
@@ -217,15 +229,21 @@ export async function mediaFeatures(tool,extension,encoders,deadline=mediaDeadli
   {code:'MEDIA_FEATURE_UNAVAILABLE',diagnostic:{kind:'media-capabilities',missing}});
  return {muxer:expected,...(encoders&&{encoders}),basis:'Advertised features only. The requested operation and a decode verify actual support.'};
 }
-export async function deriveMediaArtifact({file,output,ffmpeg,mode='remux',streamIndices,videoCodec,audioCodec,acknowledgeTransform=false,timeoutMs=30000,maxInputBytes=4*gib,maxDerivativeBytes=gib}={}){
+export async function deriveMediaArtifact({file,output,ffmpeg,provider='native',mode='remux',streamIndices,videoCodec,audioCodec,acknowledgeTransform=false,timeoutMs=30000,maxInputBytes=4*gib,maxDerivativeBytes=gib}={}){
  if(acknowledgeTransform!==true||!['remux','transcode'].includes(mode)||!path.isAbsolute(file||'')||!path.isAbsolute(output||'')||file===output||!Array.isArray(streamIndices)||!streamIndices.length||streamIndices.some(i=>!Number.isSafeInteger(i)||i<0)||!Number.isSafeInteger(timeoutMs)||timeoutMs<100||timeoutMs>10800000||!validBytes(maxInputBytes)||!validBytes(maxDerivativeBytes))throw Error('Explicit transformation, fresh output, selected streams and valid limits required');
  const validCodec=s=>typeof s==='string'&&/^[a-zA-Z0-9_-]{1,64}$/.test(s);if(mode==='transcode'&&(!validCodec(videoCodec)||!validCodec(audioCodec)))throw Error('Explicit safe transcode codec names required');
  const deadline=mediaDeadline(timeoutMs),before=await lstat(file);
  if(!before.isFile())throw Error('Local regular source required');
  checkInputLimit(before,maxInputBytes);
  try{await lstat(output);throw Error('Output exists');}catch(e){if(e.code!=='ENOENT')throw e;}
- const pair=ffmpeg?null:await configuredMediaPair({deadline}),tool=await executable(ffmpeg,'ffmpeg',undefined,{deadline,pair}),sourceSHA256=await digestMediaInput(file,before,deadline);
- const receiptFile=output+'.derivative.json',configuration=configurationFor(timeoutMs,4194304,maxInputBytes,maxDerivativeBytes);
+ const route=await mediaRoute({provider,ffmpeg,mode}),portable=route.provider==='ffmpeg.wasm';
+ const configuration=portable?portableConfig(route,timeoutMs,4194304,maxInputBytes,maxDerivativeBytes):
+  {...configurationFor(timeoutMs,4194304,maxInputBytes,maxDerivativeBytes),provider:route};
+ checkInputLimit(before,configuration.maxInputBytes);
+ maxDerivativeBytes=configuration.maxDerivativeBytes;
+ const pair=portable||ffmpeg?null:await configuredMediaPair({deadline});
+ const tool=portable?route.provider:await executable(ffmpeg,'ffmpeg',undefined,{deadline,pair});
+ const sourceSHA256=await digestMediaInput(file,before,deadline),receiptFile=output+'.derivative.json';
  // Reserve the receipt before staging or launching anything. Publish only a verified
  // regular file under a fresh name, using an exclusive same-directory hard link.
  deadline.remaining();
@@ -236,27 +254,42 @@ export async function deriveMediaArtifact({file,output,ffmpeg,mode='remux',strea
   try{
    const ext=path.extname(output).toLowerCase();
    if(!derivativeExtensions.has(ext))throw Object.assign(Error('Explicit supported single-file derivative extension required'),{code:'UNSUPPORTED_DERIVATIVE_FORMAT'});
-   version=await toolVersion(tool,deadline);
-   if(!ffmpeg)checkSelectedBuild(version,pair,'ffmpeg');
-   configuration.features=await mediaFeatures(tool,ext,mode==='transcode'?{videoCodec,audioCodec}:null,deadline);
+   if(!portable){
+    version=await toolVersion(tool,deadline);
+    if(!ffmpeg)checkSelectedBuild(version,pair,'ffmpeg');
+    configuration.features=await mediaFeatures(tool,ext,mode==='transcode'?{videoCodec,audioCodec}:null,deadline);
+   }
    staging=await mkdtemp(path.join(path.dirname(output),'.devaiaye-media-'));
    staged=path.join(staging,'derivative'+ext);
-   const args=['-nostdin','-n','-v','error','-xerror',...inputArguments,...streamIndices.flatMap(i=>['-map','0:'+i]),...(mode==='remux'?['-c','copy']:['-c:v',videoCodec,'-c:a',audioCodec]),'-fs',String(maxDerivativeBytes),staged];
-   await runMediaTool(tool,args,file,before,configuration,deadline);
+   let expectedSHA256;
+   if(portable){
+    const row=await transformPortable({file,sourceSHA256,mode,extension:ext,streamIndices,videoCodec,audioCodec,configuration,deadline});
+    version=portableVersion(tool);
+    expectedSHA256=row.outputSha256;
+    configuration.features={outputStreams:row.outputStreams,sourceChapters:row.sourceChapters,outputChapters:row.outputChapters,
+     basis:'Re-probed A/V layout. Check chapter and packet timing before relying on the derivative.'};
+    await writeFile(staged,row.body,{flag:'wx',mode:0o600});
+   }else{
+    const args=['-nostdin','-n','-v','error','-xerror','-err_detect:a','crccheck+explode',...inputArguments,...streamIndices.flatMap(i=>['-map','0:'+i]),...(mode==='remux'?['-c','copy']:['-c:v',videoCodec,'-c:a',audioCodec]),'-fs',String(maxDerivativeBytes),staged];
+    await runMediaTool(tool,args,file,before,configuration,deadline);
+   }
    const stat=await lstat(staged);
    if(!stat.isFile()||stat.size<1)throw Error('No regular nonempty derivative was produced');
    if(stat.size>=maxDerivativeBytes)throw Object.assign(Error('Derivative reached its byte budget and may be incomplete; no output published'),{
     code:'MEDIA_DERIVATIVE_LIMIT',diagnostic:{kind:'media-budget',field:'maxDerivativeBytes',limit:maxDerivativeBytes,observed:stat.size}
    });
    const sha256=await digestMediaInput(staged,stat,deadline);
+   if(expectedSHA256 && sha256!==expectedSHA256)throw Object.assign(Error('Derivative changed on disk.'),{code:'SOURCE_CHANGED'});
    if(!sameMediaFile(before,await lstat(file))||!sameMediaFile(stat,await lstat(staged)))throw Object.assign(Error('Source or staged derivative changed during transformation'),{code:'SOURCE_CHANGED'});
    deadline.remaining();
    await link(staged,output);
-   result={kind:'media-derived-artifact',state:'complete',mode,source:{file,sha256:sourceSHA256},output,bytes:stat.size,sha256,tool,toolVersion:version,configuration,mapping:streamIndices,transcode:mode==='transcode'?{videoCodec,audioCodec}:null,meaning:'Derived artifact, never publisher original. Byte and deadline checks govern publication; native muxing may overshoot its staging threshold by a packet or trailer.'};
+   result={kind:'media-derived-artifact',state:'complete',mode,source:{file,sha256:sourceSHA256},output,bytes:stat.size,sha256,tool,toolVersion:version,configuration,mapping:streamIndices,transcode:mode==='transcode'?{videoCodec,audioCodec}:null,meaning:portable
+    ?'Derived in WebAssembly. A new container can round timestamps. Check packet timing and chapters for your use case.'
+    :'Derived artifact, never publisher original. Byte and deadline checks govern publication. Native muxing may overshoot its staging threshold by a packet or trailer.'};
   }catch(e){
    let outputState='unknown';
    try{await lstat(output);outputState='present-unverified';}catch(err){if(err.code==='ENOENT')outputState='absent';}
-   const failure={kind:'media-derived-artifact',state:'unverified',mode,source:{file,sha256:sourceSHA256},output,outputState,tool,toolVersion:version,configuration,mapping:streamIndices,errorCode:typeof e.code==='string'?e.code:'TRANSFORM_FAILED',...(e.code==='MEDIA_FEATURE_UNAVAILABLE'&&{missing:e.diagnostic.missing}),meaning:'No verified output was published by this operation. Inspect the receipt and any pre-existing destination before replay.'};
+   const failure={kind:'media-derived-artifact',state:'unverified',mode,source:{file,sha256:sourceSHA256},output,outputState,tool,toolVersion:version,configuration,mapping:streamIndices,errorCode:typeof e.code==='string'?e.code:'TRANSFORM_FAILED',...(e.code==='MEDIA_FEATURE_UNAVAILABLE'&&e.diagnostic?.missing&&{missing:e.diagnostic.missing}),meaning:'No verified output was published by this operation. Inspect the receipt and any pre-existing destination before replay.'};
    try{await receipt.writeFile(JSON.stringify(failure,null,2));await receipt.sync();e.receipt=receiptFile;}catch{e.receiptState='unavailable';}
    if(!staging){
     e.dispatch='not-attempted';e.effectUnknown=false;e.effect='receipt-only';

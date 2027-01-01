@@ -186,7 +186,13 @@ declared and installed in that release. If the reader is missing, point
 checking again. The launcher leaves the selection unverified in the
 meantime. It does not import a parser from a parent installation.
 
-FFmpeg and ffprobe use the same local paths as the application. For release-managed builds, the checker compares the pinned build with its upstream source for that OS, architecture and build flavor. An externally selected executable identifies its own installation channel. The release installs the pair together. When both components have the same managed build and update, status lists both executable observations and one `ffmpeg + ffprobe` offer. Use `--dependency ffmpeg` or `--dependency ffprobe` for that offer. Separate sources and different builds keep their own decisions.
+The [shared media installation](PORTABILITY.md#required-portable-media-readers)
+has separate rows for `@ffmpeg/core`, `mediabunny` and `ffmpeg.wasm engine`.
+The engine row tracks same-line upstream fixes independently from npm.
+Use release setup for a changed pin and `node tools/setup-portable-media.mjs check`
+for actual decoder evidence. The cached dependency inventory records file checks.
+
+Native FFmpeg and ffprobe use the same local paths as the application. For release-managed builds, the checker compares the pinned build with its upstream source for that OS, architecture and build flavor. An externally selected executable identifies its own installation channel. The release installs the pair together. When both components have the same managed build and update, status lists both executable observations and one `ffmpeg + ffprobe` offer. Use `--dependency ffmpeg` or `--dependency ffprobe` for that offer. Separate sources and different builds keep their own decisions.
 
 To check while the agent is closed, `update schedule` prints a daily current-user Task Scheduler action on Windows, a LaunchAgent on macOS, or systemd user unit templates on Linux. Register them only if desired. All invoke `update tick` and honor the selected policy.
 

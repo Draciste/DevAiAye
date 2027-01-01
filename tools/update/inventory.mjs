@@ -1,4 +1,5 @@
 import path from 'node:path';
+import {portableRows} from './portable.mjs';
 import {configuredDevtools, inspectDevtoolsPackage, devtoolsHelp} from './devtools-package.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -152,6 +153,9 @@ const roles = new Map([
   ['uBlock', 'profile-filter'],
   ['ffmpeg', 'media-transform'],
   ['ffprobe', 'media-inspection'],
+  ['@ffmpeg/core','portable-media-probe-decode-transform'],
+  ['ffmpeg.wasm engine','embedded-ffmpeg-patch-line'],
+  ['mediabunny','independent-media-reader'],
   ['lighthouse', 'browser-audit'],
   ['axe-core', 'accessibility'],
   ['@axe-core/playwright', 'accessibility-bridge'],
@@ -167,7 +171,7 @@ export function describeDependency(row) {
     :role==='existing-chrome-profile'?'existing-profile'
     :role.startsWith('chrome-')?'chrome':'standard';
   row.purpose={role,scope,activation:'not-checked',
-    maintenance:row.owner==='project lockfile'||row.owner==='release media toolchain'
+    maintenance:row.owner==='project lockfile'||row.owner==='shared media pack'||row.owner==='release media toolchain'
       ?'release-owner':'installation-owner'};
   return row;
 }
@@ -233,6 +237,7 @@ export async function dependencies(ctx, {now = Date.now(), force = false, prior 
   const available = (url, field, valid = validVersion) => observe(url, () => upstream(url, field, valid), valid);
   const runtime = path.join(ctx.root, product.runtime),
     rows = await npmRows(runtime, available);
+  rows.push(...await portableRows(ctx.root, available));
   if(product.name==='DevAiAye'){
     for(const name of ['readers','mcp-v2']){
       const dir=path.join(runtime,name);
@@ -421,7 +426,7 @@ export async function dependencies(ctx, {now = Date.now(), force = false, prior 
     for (const entry of snapshot.components) {
       if (!entry || typeof entry.name !== 'string') continue;
       const row = rows.find((r) => r.name === entry.name);
-      if (!row || row.owner === 'project lockfile' || row.name === 'Node.js') continue;
+      if (!row || row.owner === 'project lockfile' || row.owner === 'shared media pack' || row.name === 'Node.js') continue;
       // Preserve direct observations, including a different installation or profile.
       row.host = seen.has(entry.name) ?
         {present:null, observedAt:null, installed:null, latest:null, diagnostic:'Duplicate host observation'} :

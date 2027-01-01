@@ -1,0 +1,276 @@
+// Real release pins, real workers. No live service or global browser setup.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import os from 'node:os';
+import {chmod,lstat,mkdtemp,readFile,readdir,realpath,rm,writeFile} from 'node:fs/promises';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import {createHash} from 'node:crypto';
+import {mediaFixture,portableID,portableHome,portablePath,portableMedia,
+    portableStatus,compareMediaReads} from '../tools/portable-media.mjs';
+import {exportMediaSeed,installPortableMedia} from '../tools/setup-portable-media.mjs';
+import {unpackSeed,fetchPinnedMedia} from '../tools/portable-media-source.mjs';
+import {checkPortableReports,bindPortable,enginePatch,portableRows,includesPortable} from '../tools/update/portable.mjs';
+const exec=promisify(execFile);
+const tools=fileURLToPath(new URL('../tools/',import.meta.url));
+const root=path.dirname(tools);
+const pkg=JSON.parse(await readFile(path.join(tools,'portable-media-lock.json'),'utf8'));
+const sha=data=>createHash('sha256').update(data).digest('hex');
+const code=code=>error=>error.code===code;
+const ff='ffmpeg.wasm',mb='mediabunny';
+const setup=path.join(tools,'setup-portable-media.mjs');
+const work=async t=>{
+    const folder=await mkdtemp(path.join(await realpath(os.tmpdir()),'media-ř-日本-'));
+    t.after(()=>rm(folder,{recursive:true,force:true,maxRetries:3}));
+    return folder;
+};
+function override(t,name,value){
+    const previous=process.env[name];
+    const set=v=>{if(v===undefined)delete process.env[name];else process.env[name]=v;};
+    t.after(()=>set(previous));set(value);
+}
+const launch=async(args,env)=>JSON.parse((await exec(process.execPath,[setup,...args],{
+    env:{...process.env,...env},windowsHide:true,timeout:120000})).stdout);
+const {wav,pcm}=mediaFixture();
+// FFmpeg lavfi anullsrc 24000 Hz mono 100 ms, bitexact flac, no metadata padding.
+const silence=Buffer.from('ZkxhQwAAACIEAAQAAAALAAANBdwA8AAACWDnCTh7JO6yjCG2DlubZjnvhAAADgYAAABmZm1wZWcAAAAA//inCAB8AAAA/XD/+KcIAXsAAACRCP/4dwgCAV9qAAAAiEE=','base64');
+
+test('Both mandatory media providers decode the exact pinned waveform with scoped subprocesses',async()=>{
+    assert.equal(portableID,sha(JSON.stringify(pkg)));
+    const files=await portableStatus(),proof=await portableStatus({probe:true});
+    assert.equal(proof.ready,true,JSON.stringify(proof));
+    assert.deepEqual(files.providers.map(p=>[p.provider,p.name,p.state]),
+        [[ff,'@ffmpeg/core','verified-files'],[mb,'mediabunny','verified-files']]);
+    assert.deepEqual(proof.providers.map(p=>p.sample.outputSha256),[sha(pcm),sha(pcm)]);
+    const receipt=checkPortableReports(files,proof);
+    await bindPortable(root,receipt);
+    assert.equal(receipt.pack,portableID);
+    for(const mutate of [
+        p=>p.providers.pop(),p=>p.providers.reverse(),
+        p=>p.providers[0].sample.decodedBytes++,p=>p.providers[1].sample.outputSha256=sha(wav),
+        p=>p.providers[0].permissions.child=true,p=>p.providers[1].permissions.write=true,
+        p=>p.providers[0].engine='0.0.0',p=>p.providers[1].files[0].bytes--,
+        p=>p.providers[1].sample.output='unrelated',p=>p.providers[0].permissions.transport='other'
+    ]){
+        const copy=structuredClone(proof);mutate(copy);
+        assert.throws(()=>checkPortableReports(files,copy),code('MEDIA_QUALIFICATION_FAILED'));
+    }
+    const swapped=structuredClone(receipt);
+    swapped.providers[0].files[0].sha256=sha(pcm);
+    await assert.rejects(bindPortable(root,swapped),code('MEDIA_QUALIFICATION_FAILED'));
+});
+
+test('Media setup supports offline sharing, concurrent publication and explicit recovery of a damaged generation',async t=>{
+    const base=await work(t),seed=path.join(base,'Přenos 丸.zip'),home=path.join(base,'shared');
+    const exported=await exportMediaSeed(seed);
+    assert.equal(exported.sha256,sha(await readFile(seed)));
+    await assert.rejects(exportMediaSeed(seed),code('EEXIST'));
+    const bytes=await readFile(seed),bad=Buffer.from(bytes);
+    bad[31]^=1;
+    assert.throws(()=>unpackSeed(bad),code('MEDIA_PACK_INTEGRITY'));
+    assert.throws(()=>unpackSeed(bytes.subarray(0,-1)),code('MEDIA_PACK_INTEGRITY'));
+    assert.throws(()=>unpackSeed(Buffer.concat([bytes,Buffer.from([1])])),code('MEDIA_PACK_INTEGRITY'));
+    override(t,'DRACISTE_MEDIA_SEED',undefined);
+    override(t,'DRACISTE_MEDIA_HOME',home);
+    await assert.rejects(installPortableMedia({offline:true}),code('MEDIA_PACK_MISSING'));
+    assert.equal((await portableStatus()).ready,false);
+    const [one,two]=await Promise.all([
+        launch(['install','--offline','--from',seed],{}),
+        launch(['install','--offline'],{DRACISTE_MEDIA_SEED:seed})]);
+    assert.deepEqual([one.installation,two.installation].sort(),['installed','reused']);
+    assert.equal(one.pack,two.pack);
+    assert.deepEqual(await readdir(home),[portableID]);
+    assert.equal((await installPortableMedia({offline:true})).installation,'reused');
+    const target=path.join(portablePath(),pkg.packages.mediabunny.files[0].file);
+    const corrupt=await readFile(target);corrupt[9]^=1;
+    await writeFile(target,corrupt);
+    const report=await portableStatus();
+    assert.equal(report.ready,false);
+    assert.deepEqual(report.providers.map(p=>p.code??p.state),['verified-files','MEDIA_PACK_INTEGRITY']);
+    await assert.rejects(portableMedia(mb,wav,{operation:'inspect'}),code('MEDIA_PACK_INTEGRITY'));
+    await assert.rejects(installPortableMedia({from:seed}),code('MEDIA_PACK_INTEGRITY'));
+    const healed=await installPortableMedia({from:seed,repair:true,offline:true});
+    assert.equal(healed.installation,'repaired');
+    assert.equal(sha(await readFile(path.join(healed.retained,path.basename(target)))),sha(corrupt));
+    assert.equal(healed.ready,true);
+    const stray=path.join(portablePath(),'other.bin');
+    await writeFile(stray,'keep');
+    await assert.rejects(installPortableMedia({repair:true}),code('MEDIA_PACK_INTEGRITY'));
+    assert.equal(await readFile(stray,'utf8'),'keep');
+    if(process.platform!=='win32'){
+        await chmod(portablePath(),0o777);
+        await assert.rejects(portableMedia(ff,wav,{operation:'inspect'}),code('MEDIA_PACK_INTEGRITY'));
+    }
+});
+
+test('Portable acquisition checks npm integrity before decompression and refuses extra download routes',async t=>{
+    const seen=[];
+    // Early Node 22 exposes fetch through a lazy descriptor, not a value.
+    const original=Object.getOwnPropertyDescriptor(globalThis,'fetch');
+    t.after(()=>Object.defineProperty(globalThis,'fetch',original));
+    Object.defineProperty(globalThis,'fetch',{configurable:true,value:async(url,options)=>{
+        seen.push([String(url),options.credentials,options.redirect]);
+        return new Response('corrupt pinned archive');
+    }});
+    await assert.rejects(fetchPinnedMedia(),code('MEDIA_PACK_INTEGRITY'));
+    assert.deepEqual(seen,[[pkg.packages[ff].url,'omit','error']]);
+    assert.throws(()=>portableHome({DRACISTE_MEDIA_HOME:'relative/path'}),code('MEDIA_PACK_PATH'));
+    assert.throws(()=>portableHome({DRACISTE_MEDIA_HOME:path.parse(root).root}),code('MEDIA_PACK_PATH'));
+    assert.equal(portableHome({},'darwin',root),path.join(root,'Library','Application Support','Draciste','media'));
+    assert.equal(portableHome({XDG_DATA_HOME:root},'linux',root),path.join(root,'Draciste','media'));
+    if(process.platform==='win32')
+        assert.equal(portableHome({LOCALAPPDATA:root}),path.join(root,'Draciste','media'));
+});
+
+
+test('The host can deny a portable subprocess without falling back or broadening its permissions',async()=>{
+    const flag=process.allowedNodeEnvironmentFlags.has('--permission')?'--permission':'--experimental-permission';
+    const src=pathToFileURL(path.join(tools,'portable-media.mjs')).href;
+    const script=`import {portableMedia,mediaFixture} from ${JSON.stringify(src)};
+      try { await portableMedia('mediabunny',mediaFixture().wav,{operation:'inspect'}); }
+      catch(e){ console.log(JSON.stringify({code:e.code,child:process.permission.has('child')})); }`;
+    const {stdout}=await exec(process.execPath,[flag,'--allow-fs-read='+root,
+        '--allow-fs-read='+portablePath(),'--input-type=module','-e',script],
+        {windowsHide:true,env:{...process.env,NODE_OPTIONS:''},timeout:60000});
+    assert.deepEqual(JSON.parse(stdout),{code:'MEDIA_PERMISSION',child:false});
+});
+
+test('Media update signals distinguish the runtime package from upstream maintenance of its embedded engine',async()=>{
+    const tags=[{name:'n9.0.10'},{name:'n9.0.5'},{name:'n9.0.55-dev'},{name:'n9.1.1'},{name:'n8.0.5'}];
+    assert.equal(enginePatch(tags,'9.0.2'),'9.0.10');
+    assert.equal(enginePatch(tags,'8.1.3'),null);
+    assert.equal(enginePatch(null,'9.0.2'),null);
+    const rows=await portableRows(root,async(url,select,valid)=>{
+        if(url.startsWith('https://api.github.com/repos/FFmpeg/FFmpeg/tags?')){
+            const v=pkg.packages[ff].engine;
+            assert.equal(valid(v),true);
+            assert.equal(valid('99.0.0'),false);
+            return {latest:select([{name:'n'+v}])};
+        }
+        const dep=Object.values(pkg.packages).find(item=>url==='https://registry.npmjs.org/'+encodeURIComponent(item.name)+'/latest');
+        assert.ok(dep);
+        assert.equal(select({name:'other',version:'9.0.1'}),null);
+        return {latest:select({name:dep.name,version:'99.0.1'})};
+    });
+    assert.equal(rows.length,3);
+    assert.ok(rows.every(row=>row.pack===portableID&&row.required&&row.installed===row.wanted));
+    assert.deepEqual(rows.map(row=>[row.name,row.latest]),[
+        ['@ffmpeg/core','99.0.1'],['mediabunny','99.0.1'],['ffmpeg.wasm engine',pkg.packages[ff].engine]]);
+    assert.equal(includesPortable('0.5.67'),false);
+    assert.equal(includesPortable('0.5.68'),true);
+});
+
+test('Two media parsers agree only on comparable fields observed from the exact same bytes',async()=>{
+    const get=p=>portableMedia(p,wav,{operation:'inspect'});
+    const primary=await get(ff),second=await get(mb);
+    const compare=()=>compareMediaReads(primary,second);
+    assert.equal(compare().state,'matched-observations');
+    second.info.streams[0].channels=2;
+    assert.equal(compare().state,'disagreement');
+    assert.equal(compare().differences[0].field,'audio[0].channels');
+    second.info.streams[0].channels=1;
+    second.info.format.duration=null;
+    assert.equal(compare().state,'partial');
+    second.inputSha256=sha(pcm);
+    assert.throws(compare,code('SOURCE_CHANGED'));
+    await assert.rejects(portableMedia(ff,wav,{operation:'inspect',streamIndices:[1]}),code('MEDIA_STREAM_ABSENT'));
+    await assert.rejects(portableMedia(ff,wav,{operation:'derive',streamIndices:[0],mode:'remux',extension:'m3u8'}),code('MEDIA_REQUEST'));
+    await assert.rejects(portableMedia(ff,wav,{operation:'inspect',logBytes:15}),code('ERR_CHILD_PROCESS_STDIO_MAXBUFFER'));
+    await assert.rejects(portableMedia(ff,wav,{operation:'audio',demuxer:'wav',outputBytes:64}),code('MEDIA_DERIVATIVE_LIMIT'));
+    await assert.rejects(portableMedia(ff,wav.subarray(0,-2),{operation:'inspect'}),code('MEDIA_TRUNCATED'));
+    await assert.rejects(portableMedia(mb,wav.subarray(0,-2),{operation:'inspect'}),code('MEDIA_TRUNCATED'));
+    await assert.rejects(portableMedia(mb,wav,{operation:'derive'}),code('MEDIA_FEATURE_UNAVAILABLE'));
+    await assert.rejects(portableMedia('auto',wav,{operation:'inspect'}),code('MEDIA_PROVIDER'));
+    await assert.rejects(portableMedia(ff,Buffer.alloc(0),{operation:'inspect'}),code('MEDIA_INPUT_LIMIT'));
+    const control=await portableMedia(ff,silence,{operation:'audio',demuxer:'flac'});
+    assert.equal(control.playback.outputSha256,sha(Buffer.alloc(4800)));
+    const wrong=Buffer.from(silence);wrong[wrong.length-1]^=1;
+    await assert.rejects(portableMedia(ff,wrong,{operation:'audio',demuxer:'flac'}),code('MEDIA_DECODE_FAILED'));
+});
+
+
+import {deriveMediaArtifact,inspectMediaArtifact} from '../tools/media-artifacts.mjs';
+import {localArtifactDispatch} from '../tools/local-dispatch.mjs';
+import {mediaRoute} from '../tools/media-portable-access.mjs';
+// Tiny bitexact 16x16 red frames, encoded by native FFmpeg (libaom-av1 and TIFF Deflate).
+const redAv1=Buffer.from('AAAAIGZ0eXBpc29tAAACAGlzb21hdjAxaXNvMm1wNDEAAAAIZnJlZQAAACptZGF0CgoAAAABn/m18gCAMhQQAMAAAAKAAAAAqY5stqqxxraFQAAAAt5tb292AAAAbG12aGQAAAAAAAAAAAAAAAAAAAPoAAAAKAABAAABAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAACLXRyYWsAAABcdGtoZAAAAAMAAAAAAAAAAAAAAAEAAAAAAAAAKAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAEAAAABAAAAAAACRlZHRzAAAAHGVsc3QAAAAAAAAAAQAAACgAAAAAAAEAAAAAAaVtZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAADIAAAACAFXEAAAAAAAtaGRscgAAAAAAAAAAdmlkZQAAAAAAAAAAAAAAAFZpZGVvSGFuZGxlcgAAAAFQbWluZgAAABR2bWhkAAAAAQAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAABEHN0YmwAAACsc3RzZAAAAAAAAAABAAAAnGF2MDEAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAEAAQAEgAAABIAAAAAAAAAAEPTGF2YyBsaWJhb20tYXYxAAAAAAAAAAAAAAAAAAAAAAAY//8AAAAYYXYxQ4EADAAKCgAAAAGf+bXyAIAAAAAKZmllbAEAAAAAEHBhc3AAAAABAAAAAQAAABRidHJ0AAAAAAAAGpAAAAAAAAAAGHN0dHMAAAAAAAAAAQAAAAEAAAIAAAAAHHN0c2MAAAAAAAAAAQAAAAEAAAABAAAAAQAAABRzdHN6AAAAAAAAACIAAAABAAAAFHN0Y28AAAAAAAAAAQAAADAAAAA9dWR0YQAAADVtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABtZGlyYXBwbAAAAAAAAAAAAAAAAAhpbHN0','base64');
+const redTiff=Buffer.from('SUkqAGIAAAB4nAsMDAyM+hA4Sg4QCQCTpqOBAAgACAAIAEgAAAABAAAASAAAAAEAAAAPAAAAAQAAAOsAAAABAAAAgAAAAAEAAADwAAAAAQAAAIAAAAABAAAA8AAAAAEAAAAPAP4ABAABAAAAAAAAAAABBAABAAAAEAAAAAEBBAABAAAAEAAAAAIBAwADAAAAHAAAAAMBAwABAAAAsoAAAAYBAwABAAAABgAAABEBBAABAAAACAAAABUBAwABAAAAAwAAABYBBAABAAAAEAAAABcBBAABAAAAEwAAABoBBQABAAAAIgAAABsBBQABAAAAKgAAACgBAwABAAAAAgAAABICAwACAAAAAgACABQCBQAGAAAAMgAAAAAAAAA=','base64');
+test('The portable artifact operation exposes bounded read-only choices and refuses implicit native execution',async t=>{
+    const folder=await work(t),file=path.join(folder,'Řeč.wav');
+    await writeFile(file,wav);
+    const request={file,provider:mb,crossCheck:true,decode:true,acknowledgeCost:true};
+    const manifest=JSON.parse(await readFile(path.join(root,'package.json'),'utf8'));
+    assert.ok(manifest.files.includes('tools/portable-media-lock.json'));
+    const run=localArtifactDispatch.inspectPortableMedia;
+    const observed=await run(request);
+    assert.equal(observed.sha256,sha(wav));
+    assert.equal(observed.structure.tool,mb);
+    assert.equal(observed.decode.state,'selected-decode-complete');
+    assert.equal(observed.crossCheck.state,'matched-observations');
+    for(const entry of [{ffmpeg:file},{output:file},{provider:'native'},{provider:'auto'},{maxInputBytes:67108865}]){
+        assert.throws(()=>run({...request,...entry}));
+    }
+    await assert.rejects(run({...request,acknowledgeCost:false}),/acknowledgeCost/);
+    await assert.rejects(inspectMediaArtifact({...request,ffprobe:file}),code('MEDIA_PROVIDER'));
+    await assert.rejects(inspectMediaArtifact({...request,streamIndices:[1]}),code('MEDIA_STREAM_ABSENT'));
+    const layout=await inspectMediaArtifact({...request,expected:{audio:{channel_layout:'mono'}}});
+    assert.equal(layout.expectation.state,'unverified');
+    const low=await run({...request,provider:ff,maxOutputBytes:1024});
+    assert.equal(low.structure.state,'unverified-output-budget');
+    assert.equal(low.crossCheck.state,'not-run');
+    const changed=path.join(folder,'other.wav');
+    override(t,'DEVAIAYE_MEDIA_PAIR',changed);
+    assert.equal((await mediaRoute({provider:'auto'})).provider,'native');
+    await assert.rejects(inspectMediaArtifact({...request,provider:'auto'}));
+    assert.deepEqual(await readdir(folder),['Řeč.wav']);
+});
+
+test('A bounded AV1 frame and a standard TIFF ResolutionUnit decode while a FLAC with the wrong CRC does not',async t=>{
+    const folder=await work(t);
+    const corrupt=Buffer.from(silence);corrupt[corrupt.length-1]^=1;
+    for(const [name,bytes,codec] of [['red.mp4',redAv1,'av1'],['red.tiff',redTiff,'tiff'],
+        ['clean.flac',silence,'flac'],['damaged.flac',corrupt,'flac']]){
+        const file=path.join(folder,name);
+        await writeFile(file,bytes);
+        for(const provider of [ff,'native']){
+            const observed=await inspectMediaArtifact({file,provider,decode:true,acknowledgeCost:true});
+            assert.equal(observed.structure.state,'parsed',name+' '+provider);
+            assert.equal(observed.info.streams[0].codec_name,codec);
+            assert.equal(observed.decode.state,bytes===corrupt?'decode-error-or-unsupported':'selected-decode-complete',name+' '+provider);
+        }
+    }
+});
+
+test('Wasm derivation stages a fresh file, then an independent reader verifies the result and failures publish no data',async t=>{
+    const folder=await work(t),file=path.join(folder,'source.wav'),output=path.join(folder,'copy.wav');
+    await writeFile(file,wav);
+    const req={file,output,provider:ff,mode:'remux',streamIndices:[0],acknowledgeTransform:true};
+    const copied=await deriveMediaArtifact(req);
+    assert.equal(copied.state,'complete');
+    assert.match(copied.meaning,/WebAssembly/);
+    assert.deepEqual(copied.configuration.features.outputStreams,[[0,'audio','pcm_s16le']]);
+    assert.equal(copied.source.sha256,sha(wav));
+    const data=await readFile(output);
+    assert.equal(copied.sha256,sha(data));
+    const other=await portableMedia(mb,data,{operation:'audio',demuxer:'wav'});
+    assert.equal(other.playback.outputSha256,sha(pcm));
+    await assert.rejects(deriveMediaArtifact(req),/exists/i);
+    assert.deepEqual(await readFile(output),data);
+    const small=path.join(folder,'limit.wav');
+    await assert.rejects(deriveMediaArtifact({...req,output:small,maxDerivativeBytes:256}),code('MEDIA_DERIVATIVE_LIMIT'));
+    await assert.rejects(lstat(small),code('ENOENT'));
+    assert.equal(JSON.parse(await readFile(small+'.derivative.json')).state,'unverified');
+    const flac=path.join(folder,'speech.flac');
+    await assert.rejects(deriveMediaArtifact({...req,output:flac,provider:mb}),code('MEDIA_PROVIDER'));
+    const convert={...req,mode:'transcode',output:flac,videoCodec:'mpeg4',audioCodec:'flac'};
+    const converted=await deriveMediaArtifact(convert);
+    assert.equal(converted.state,'complete');
+    const audio=await inspectMediaArtifact({file:flac,provider:'native',decode:true,acknowledgeCost:true});
+    assert.equal(audio.info.streams[0].codec_name,'flac');
+    assert.equal(audio.decode.state,'selected-decode-complete');
+    const missing=path.join(folder,'missing.flac');
+    await assert.rejects(deriveMediaArtifact({...convert,output:missing,audioCodec:'unavailable_encoder'}),code('MEDIA_FEATURE_UNAVAILABLE'));
+    await assert.rejects(lstat(missing),code('ENOENT'));
+});

@@ -1,6 +1,6 @@
 {
   "name": "devaiaye-local",
-  "version": "0.5.67",
+  "version": "0.5.68",
   "private": true,
   "type": "module",
   "description": "AI-assisted browser research, automation, and diagnostics",
@@ -22,6 +22,7 @@
     "bin/",
     "docs/",
     "tools/*.mjs",
+    "tools/portable-media-lock.json",
     "tools/*.py",
     "tools/*.md",
     "tools/cli/*.mjs",

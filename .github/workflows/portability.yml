@@ -252,7 +252,7 @@ jobs:
           node .github/scripts/check-private.mjs
           node .github/scripts/check-readers.mjs
           node tools/mcp-clients/check.mjs
-          node --test --test-concurrency=1 tests/media-pair.test.mjs tests/source-identity.test.mjs tests/suffix-generation.test.mjs tests/verifier-cache.test.mjs tests/installation-evidence.test.mjs
+          node --test --test-concurrency=1 tests/media-pair.test.mjs tests/portable-media.test.mjs tests/source-identity.test.mjs tests/suffix-generation.test.mjs tests/verifier-cache.test.mjs tests/installation-evidence.test.mjs
 
   release-ready:
     name: Release archive verified

@@ -33,7 +33,12 @@ import {parityArtifactDispatch} from './parity-artifacts.mjs';
 import {addonOfflineDispatch} from './browser-addons046.mjs';
 import {batchOfflineDispatch} from './browser-batch047.mjs';
 import {inspectAssetManifestFile} from './media-collection.mjs';
-const localImplementations066={selectEventWindow,readGuide,writeArtifact,inspectAssetManifestFile,...peer074OfflineDispatch,...opencli073OfflineDispatch,...googleChrome071OfflineDispatch,...fieldEvidence069Dispatch,...hostileSignals067OfflineDispatch,inspectValueContext066,...expansion062OfflineDispatch,...expansionWorkflow062OfflineDispatch,...expansionMedia062OfflineDispatch,...adoption061OfflineDispatch,...workflow061OfflineDispatch,...diagnosticProvider061Dispatch,...lighthouse064Dispatch,...representationAdvice065OfflineDispatch,...artifact059Dispatch,...assessment059Dispatch,...artifact057Dispatch,...mining057OfflineDispatch,...workflowLocal056Dispatch,...parityArtifactDispatch,...addonOfflineDispatch,...disposableScenarios084Dispatch,...runEvidence084Dispatch,...batchOfflineDispatch};
+import {inspectMediaArtifact} from './media-artifacts.mjs';
+function inspectPortableMedia(request){
+ if(!['ffmpeg.wasm','mediabunny'].includes(request.provider))throw Error('Choose a portable media reader.');
+ return inspectMediaArtifact({...request});
+}
+const localImplementations066={inspectPortableMedia,selectEventWindow,readGuide,writeArtifact,inspectAssetManifestFile,...peer074OfflineDispatch,...opencli073OfflineDispatch,...googleChrome071OfflineDispatch,...fieldEvidence069Dispatch,...hostileSignals067OfflineDispatch,inspectValueContext066,...expansion062OfflineDispatch,...expansionWorkflow062OfflineDispatch,...expansionMedia062OfflineDispatch,...adoption061OfflineDispatch,...workflow061OfflineDispatch,...diagnosticProvider061Dispatch,...lighthouse064Dispatch,...representationAdvice065OfflineDispatch,...artifact059Dispatch,...assessment059Dispatch,...artifact057Dispatch,...mining057OfflineDispatch,...workflowLocal056Dispatch,...parityArtifactDispatch,...addonOfflineDispatch,...disposableScenarios084Dispatch,...runEvidence084Dispatch,...batchOfflineDispatch};
 
 // Preserve synchronous versus Promise return contracts while guarding both surfaces.
 export const localArtifactDispatch=Object.fromEntries(Object.entries(localImplementations066).map(([name,fn])=>[name,function(...args){

@@ -45,7 +45,8 @@ for public downloads.
 
 | Version | Release date (UTC) | Main changes |
 | --- | --- | --- |
-| [0.5.67](docs/releases/0.5.md#v0-5-67) | 2026-12-30 | Recheck offers and interactions, inspect changing research pages, resume PDF reads, reconcile tab closure and verify portable bundles. [Notes](docs/releases/0.5.md#v0-5-67) |
+| [0.5.68](docs/releases/0.5.md#v0-5-68) | 2027-01-01 | Select local media readers, compare their results and share verified portable dependencies with Legatus. [Notes](docs/releases/0.5.md#v0-5-68) |
+| [0.5.67](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.67) | 2026-12-30 | Recheck offers and interactions, inspect changing research pages, resume PDF reads, reconcile tab closure and verify portable bundles. [Notes](docs/releases/0.5.md#v0-5-67) |
 | [0.5.66](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.66) | 2026-12-29 | Keep the Public Suffix List current, compare collections, reconcile tabs, inspect local evidence and support an opt-in MCP SDK 2 server. [Notes](docs/releases/0.5.md#v0-5-66) |
 | [0.5.65](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.65) | 2026-12-27 | Verify workflow evidence, prices and interactions, extract PDF text and restore checks across interfaces. [Notes](docs/releases/0.5.md#v0-5-65) |
 | [0.5.64](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.64) | 2026-12-23 | Bind stock and rendered evidence, report unconfirmed tab cleanup and recover interrupted background checks. [Notes](docs/releases/0.5.md#v0-5-64) |

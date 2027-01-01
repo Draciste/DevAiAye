@@ -289,7 +289,7 @@ counts/languages/dimensions/codec/colors/channel layout; ffprobe structure plus
 `mp4` inventories container box boundaries and basic header framing, including
 the 16-byte user type in `uuid` headers. An empty file reports
 `empty-box-inventory`. Codec semantics and decoded content require separate
-inspection. FFmpeg tools receive a seekable descriptor for the selected regular
+inspection. Native FFmpeg tools receive a seekable descriptor for the selected regular
 file using the `fd:` protocol and accept only the configured single-file media
 formats. Playlist and project formats require a separate workflow. The selected
 executables must support `fd:` and `format_whitelist`. Timeout/unsupported decoder is unverified,
@@ -313,8 +313,10 @@ artifact hashes; missing layers stay missing and it does not infer causation.
 ## Installation, maintenance and actual qualification
 
 The runtime lockfile pins `fast-xml-parser` for bounded DASH XML processing.
-`npm run setup` installs a compatible local FFmpeg/ffprobe pair. Media operations
-can use those executables directly. Explicit absolute paths and existing compatible
+`npm run setup` installs a compatible local FFmpeg/ffprobe pair. Setup also installs
+[ffmpeg.wasm and Mediabunny](PORTABILITY.md#required-portable-media-readers).
+For `asset inspect` or `asset derive`, [choose a provider](guides/media-diagnostics.md#media-diagnostics)
+in the JSON request. The native route can use those executables directly. Explicit absolute paths and existing compatible
 `runtime/media-tools.local.json` overrides are also supported. Playwright's own
 version-matched media helper is separate. See [installation and updates](PORTABILITY.md#standard-diagnostic-dependencies).
 Historical qualification used separately pinned Three, MapLibre, Plotly and Cytoscape fixtures. In a source checkout, run the current media regressions with node --test tests/release085-media.test.mjs.

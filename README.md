@@ -62,6 +62,7 @@ matching release archive. [Reading guides](CATALOG.md#reading-guides)
 - **Branch availability.** Compare store pickup method, seller and available count in the same stock record. Conflicting quantities, delayed pickup and unavailable stock can block dependent steps. Check membership conditions and distinguish the order total from the selected item price. Check the original [offer evidence](docs/FIELD100.md) when a result is uncertain.
 - **Schedules and recent activity.** From timestamped events, separate what started in the last hour from what was already playing. Preserve repeats and flag uncertain intervals across clock changes. [Event windows](docs/WORKFLOWS056.md#elapsed-event-windows)
 - **Routes beyond the visible interface.** Look for advertised APIs and page tools, structured data, export hints, and resources the browser actually loaded. An agent can use these observations to choose a more direct route and check what access it requires. [Route discovery](docs/DIAGNOSTICS_AND_DISCOVERY.md#available-routes-outside-the-visible-ui)
+- **Local media inspection.** Choose native FFmpeg and ffprobe, [ffmpeg.wasm](https://ffmpegwasm.netlify.app/) or [Mediabunny](https://mediabunny.dev/) to check a local recording. Ask a second reader to compare tracks and timing. For a clip that needs remuxing or transcoding, choose a native or WebAssembly FFmpeg build. [Provider selection and limits](docs/guides/media-diagnostics.md#media-diagnostics)
 - **Archives, maps, and rich web applications.** Look for archive viewer manifests such as IIIF, inspect map layers and imagery dates, and collect evidence from selected canvas, 3D, and media views. Reports describe which view or resources were actually observed. [Archives and viewers](docs/MINING_WORKFLOWS.md#discovery-and-optional-expensive-paths) · [Maps and GIS](docs/MAP053.md) · [Rich applications](docs/RICH040_WORKFLOWS.md)
 - **Lower overhead and token use.** Where the task allows, DevAiAye can read just the relevant sections or fields, return compact structured results, and reuse saved evidence across steps. Targeted reads can reduce work in the browser, while compact results give the agent less to process even when the underlying capture is larger. If a result is incomplete or unexpected, or the task calls for deeper investigation, the agent can request full diagnostics, raw observations, and original artifacts where available. Coverage and omissions help the agent judge whether the result is sufficient before relying on it. [Token-aware browser workflows](docs/MINING_WORKFLOWS.md) · [Diagnostics](docs/DIAGNOSTICS_AND_DISCOVERY.md)
 - **Unusual site behavior and action outcomes.** Distinguish loading, redirects, and verification signals from the requested result. Recheck the same tab after a selected delay and verify an action against an observable change. Diagnose overlays and ambiguous controls, including duplicate IDs, broken label or ARIA references, and Unicode naming cues. [Readiness and verification](docs/READINESS084.md) · [Timed observations](docs/TEMPORAL084.md) · [Action outcomes](docs/FIELDWORK090.md) · [Ambiguous targets](docs/DOM_HARDENING057.md)
@@ -200,6 +201,11 @@ SHA-256 hashes, and installed under `runtime/toolchains/`. Setup uses the system
 `tar` and requires no administrator access or global `PATH` changes. Rerun setup
 after updating DevAiAye to pick up changed pins. An unchanged media build is
 reused. [Installation and updates](docs/PORTABILITY.md#standard-diagnostic-dependencies)
+
+Setup also installs **ffmpeg.wasm and Mediabunny** as required dependencies
+in a [shared per-user directory](docs/PORTABILITY.md#required-portable-media-readers)
+that Legatus can reuse. Run `node tools/setup-portable-media.mjs check` to
+verify both with a local sample. The product updater monitors both packages.
 
 **Required for Chrome use.** Keep Google Chrome's built-in DevTools and
 Google's separate `chrome-devtools-mcp` package available as a diagnostic

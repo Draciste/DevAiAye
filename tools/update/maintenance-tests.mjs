@@ -279,7 +279,7 @@ async function fixtureHome(t) {
   await mkdir(path.join(home, 'releases'));
   const boot = path.join(home, 'bootstrap');
   await mkdir(boot);
-  for (const f of ['core.mjs', 'product.mjs', 'diagnostics.mjs'])
+  for (const f of ['core.mjs', 'product.mjs', 'diagnostics.mjs', 'portable.mjs'])
     await copyFile(path.join(codeDir, f), path.join(boot, f));
   await copyFile(path.join(codeDir, 'launch.mjs'), path.join(home, 'launch.mjs'));
   await atomic(path.join(home, 'managed.json'), {
@@ -408,7 +408,7 @@ test('MCP probes use the selected validator even when the installer runtime is a
   const box = await temp(t);
   const updater = path.join(box, 'fresh unpack', product.updater);
   await mkdir(updater, { recursive: true });
-  for (const name of ['process.mjs','core.mjs','product.mjs','diagnostics.mjs']) {
+  for (const name of ['process.mjs','core.mjs','product.mjs','diagnostics.mjs','portable.mjs']) {
     await copyFile(path.join(codeDir, name), path.join(updater, name));
   }
   const empty = await import(pathToFileURL(path.join(updater, 'process.mjs')).href);

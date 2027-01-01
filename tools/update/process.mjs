@@ -1,4 +1,5 @@
 import path from 'node:path';
+import {includesPortable,checkPortableReports,bindPortable,mediaSetup} from './portable.mjs';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { lstat, open, realpath, readFile } from 'node:fs/promises';
@@ -12,7 +13,7 @@ export function cleanEnv() {
   return {
     ...Object.fromEntries(
       Object.entries(process.env).filter(([k]) =>
-        /^(?:PATH|PATHEXT|SYSTEMROOT|WINDIR|COMSPEC|HOME|USERPROFILE|LOCALAPPDATA|APPDATA|TEMP|TMP|TMPDIR|LANG|LC_ALL|HTTP_PROXY|HTTPS_PROXY|NO_PROXY|SSL_CERT_FILE|NODE_EXTRA_CA_CERTS|XDG_CACHE_HOME)$/i.test(
+        /^(?:PATH|PATHEXT|SYSTEMROOT|WINDIR|COMSPEC|HOME|USERPROFILE|LOCALAPPDATA|APPDATA|TEMP|TMP|TMPDIR|LANG|LC_ALL|HTTP_PROXY|HTTPS_PROXY|NO_PROXY|SSL_CERT_FILE|NODE_EXTRA_CA_CERTS|XDG_CACHE_HOME|XDG_DATA_HOME|DRACISTE_MEDIA_HOME|DRACISTE_MEDIA_SEED)$/i.test(
           k
         )
       )
@@ -406,7 +407,13 @@ export async function probeEntries(dir, version, { launcher = false, timeout = 2
       [entry('cli'), ...(launcher ? ['cli'] : []), command], options));
     const doctor = await invoke('doctor');
     const root = launcher ? path.join(dir,'releases',(await marker(dir)).active ?? version) : dir;
-    return checkRegistry(version, doctor, root, timeout);
+    const registry=await checkRegistry(version, doctor, root, timeout);
+    if(includesPortable(version)){
+      const sample=JSON.parse(await run(process.execPath,[mediaSetup(root),'check'],{timeout}));
+      registry.portableMedia=checkPortableReports(doctor?.result?.checks?.portableMedia?.evidence,sample);
+      await bindPortable(root,registry.portableMedia);
+    }
+    return registry;
   });
   return {
     runtime, fileIdentity,

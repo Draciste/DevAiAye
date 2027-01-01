@@ -403,6 +403,7 @@ export async function bootstrap(to, requested) {
           'core.mjs',
           'diagnostics.mjs',
           'inventory.mjs',
+          'portable.mjs',
           ...(product.name === 'DevAiAye' ? ['native-inventory.mjs', 'devtools-package.mjs'] : []),
           'managed.mjs',
           'process.mjs',

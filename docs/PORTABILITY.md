@@ -101,10 +101,72 @@ virtualized and explicit software paths. API exposure and SystemInfo feature
 labels are not executed-workload proof; a CPU WebGPU adapter can complete work
 while the summary still says unavailable_software. Preserve that distinction.
 
+## Required portable media readers
+
+Use either provider directly, even on a host with native FFmpeg. Both run
+under Node.js 22+ on Windows, macOS and Linux. Each command below runs from
+the product root. Replace the example archive path with an absolute local
+path. Use one of the install forms.
+
+```text
+node tools/setup-portable-media.mjs install
+node tools/setup-portable-media.mjs status
+node tools/setup-portable-media.mjs check
+node tools/setup-portable-media.mjs export ABSOLUTE_NEW.zip
+node tools/setup-portable-media.mjs install --offline --from ABSOLUTE_NEW.zip
+```
+
+`status` verifies the installed files. `check` also starts each reader
+separately, checks a 100 ms WAV, and verifies all 4,800 decoded PCM bytes
+against a known waveform. Both must pass for release qualification.
+Run `install --offline` to reuse an existing verified generation without
+downloading. `DRACISTE_MEDIA_SEED` can supply an absolute path to the ZIP
+if setup needs a generation. Use `install --repair` for confirmed damage
+to expected files. It qualifies a new copy first and retains the suspect
+directory for review. Resolve permission problems and unrelated entries
+explicitly. Do not solve a denied probe by running as administrator.
+
+DevAiAye and Legatus share one generation per user when the
+[media lock](../tools/portable-media-lock.json) matches. Different generations
+coexist so an update to one product leaves the other usable. Allow about
+34 MiB per generation plus space for staging. The default locations are
+`%LOCALAPPDATA%/Draciste/media` on Windows,
+`~/Library/Application Support/Draciste/media` on macOS and
+`$XDG_DATA_HOME/Draciste/media` (usually `~/.local/share/Draciste/media`)
+on Linux. For a different location set `DRACISTE_MEDIA_HOME` to the same
+absolute, private, physical directory in the installer, CLI and agent host.
+Keep access restricted to your account. On Unix the directory must be owned
+by your user and must not be writable by group or others.
+
+Initial online setup needs HTTPS access to `registry.npmjs.org`. It checks
+the release-pinned SHA-512 of each npm archive before extracting any data,
+then SHA-256 and length for each selected file. There are no package hooks,
+global installs or PATH changes. Processing uses local bytes, with no
+download on demand. A fresh scoped child receives the verified modules and
+input on stdin. The child has read access to its worker and lock, no file
+writes or subprocesses, no attached browser and no remote media loader.
+Node [permissions](https://nodejs.org/api/permissions.html) limit accidental
+access. For hostile inputs use appropriate OS isolation as well.
+
+`ffmpeg.wasm` uses the single-threaded [@ffmpeg/core](https://ffmpegwasm.netlify.app/docs/faq/)
+build with FFmpeg and ffprobe. The upstream core is GPL-2.0-or-later.
+[Mediabunny](https://github.com/Vanilagy/mediabunny) is MPL-2.0. The product
+archive contains the loader and pins. The installed third-party components
+retain their own licenses. Review upstream terms and corresponding source
+requirements before redistributing any offline copy.
+
+The updater checks both package versions and separately looks for upstream
+FFmpeg patch tags on the embedded engine's release line. A new upstream tag
+does not establish that a matching WebAssembly build exists. Notifications
+are the default. Verified product updates install the reviewed pins, including
+in managed automatic mode. A source checkout needs another setup after a
+pin change. Keep earlier generations while a retained version uses them.
+
 ## Standard diagnostic dependencies
 
 Run `npm run setup` after installing or updating DevAiAye. npm installs the pinned
-Lighthouse version. The installer uses `tar` to extract a matching FFmpeg/ffprobe
+Lighthouse version. Setup prepares both required portable readers above.
+The native installer uses `tar` to extract a matching FFmpeg/ffprobe
 pair into the checkout's ignored `runtime/toolchains/` directory. It checks the
 archive digests, launches each executable, and checks the `fd` input protocol
 used for local media inspection. The platform map covers x64 and ARM64 on

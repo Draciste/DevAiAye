@@ -1,12 +1,12 @@
 {
   "name": "DevAiAye",
-  "version": "0.5.67",
+  "version": "0.5.68",
   "state": "qualified-scoped",
-  "date": "2026-12-30",
+  "date": "2027-01-01",
   "entry": "tools/devaiaye.mjs",
   "library": "tools/browser-access.mjs",
   "vendorPins": "runtime/package-lock.json",
-  "scope": "Offer verification, research surfaces, interaction evidence, PDF and tab recovery, archive records and portable evidence bundles",
+  "scope": "Inspect local media with independent readers, cross-check metadata and select native or WebAssembly FFmpeg for derivation",
   "verification": "docs/REPOSITORY_CHECKS.md",
   "sessionOriginsVersion": 1,
   "changes": "docs/releases/0.5.md",
@@ -19,5 +19,5 @@
     "qualification": "Windows checkout regression suite, local media and MCP checks",
     "playwright": "1.67.0-alpha-2026-12-17"
   },
-  "changesAnchor": "v0-5-67"
+  "changesAnchor": "v0-5-68"
 }
