@@ -45,7 +45,8 @@ for public downloads.
 
 | Version | Release date (UTC) | Main changes |
 | --- | --- | --- |
-| [0.5.69](docs/releases/0.5.md#v0-5-69) | 2027-01-01 | Fix Windows media setup under Unicode paths, isolate worker shutdown and report timeout phases. [Notes](docs/releases/0.5.md#v0-5-69) |
+| [0.5.70](docs/releases/0.5.md#v0-5-70) | 2027-01-01 | Detect busy media dependencies before download or repair. [Notes](docs/releases/0.5.md#v0-5-70) |
+| [0.5.69](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.69) | 2027-01-01 | Fix Windows media setup under Unicode paths, isolate worker shutdown and report timeout phases. [Notes](docs/releases/0.5.md#v0-5-69) |
 | [0.5.68](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.68) | 2027-01-01 | Select local media readers, compare their results and share verified portable dependencies with Legatus. [Notes](docs/releases/0.5.md#v0-5-68) |
 | [0.5.67](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.67) | 2026-12-30 | Recheck offers and interactions, inspect changing research pages, resume PDF reads, reconcile tab closure and verify portable bundles. [Notes](docs/releases/0.5.md#v0-5-67) |
 | [0.5.66](https://github.com/Draciste/DevAiAye/releases/tag/v0.5.66) | 2026-12-29 | Keep the Public Suffix List current, compare collections, reconcile tabs, inspect local evidence and support an opt-in MCP SDK 2 server. [Notes](docs/releases/0.5.md#v0-5-66) |

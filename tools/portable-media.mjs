@@ -16,6 +16,8 @@ export const portableLimits = Object.freeze({input:64*1024**2, output:64*1024**2
 export const portableProviders = Object.freeze(entries.map(([name])=>name));
 export const mediaFault = (code, message, fields={}) => Object.assign(new Error(message), {code,...fields});
 const invalid = reason => mediaFault('MEDIA_PACK_INTEGRITY',reason);
+const busyHint='Wait for the other process to release the files, then retry the check. No repair is needed for a lock.';
+const ioHint='Check the storage and file handle limits, then retry the check before considering repair.';
 const permission = e => ['ERR_ACCESS_DENIED','EPERM','EACCES'].includes(e?.code);
 
 export function portableHome(env=process.env, platform=process.platform, home=os.homedir()) {
@@ -35,13 +37,16 @@ const same=(a,b)=>a.isFile() && b.isFile() && ['dev','ino','size','mtimeNs','cti
 export async function readMediaBytes(file, limit, exact, deadline) {
     deadline?.remaining();
     const before=await lstat(file,stats);
-    if(!before.isFile() || before.size<1n || before.size>BigInt(limit))
+    // For a regular pinned file, determine access before declaring it
+    // repairable by length. Never read or allocate an out-of-range body.
+    if(!before.isFile() || (!exact && (before.size<1n || before.size>BigInt(limit))))
         throw mediaFault('MEDIA_INPUT_LIMIT','Use a nonempty regular file within the byte limit.',
           {diagnostic:{field:'maxInputBytes',limit,observed:Number(before.size)}});
-    if(exact && before.size!==BigInt(exact)) throw invalid('Unexpected media dependency length.');
     const fd=await open(file,constants.O_RDONLY|(constants.O_NONBLOCK??0)|(constants.O_NOFOLLOW??0));
     try {
         if(!same(before,await fd.stat(stats)))throw mediaFault('SOURCE_CHANGED','File changed before reading.');
+        if(exact && (before.size!==BigInt(exact) || before.size<1n || before.size>BigInt(limit)))
+            throw invalid('Unexpected media dependency length.');
         const bytes=Buffer.alloc(Number(before.size));
         for(let i=0;i<bytes.length;){
             deadline?.remaining();
@@ -69,18 +74,32 @@ export async function loadProvider(provider, dir=portablePath(),deadline) {
     try {
         if(path.basename(dir)===portableID)await verifyPackDirectory(path.dirname(dir));
         await verifyPackDirectory(dir);
+        // Don't start repairing a multifile provider until the other
+        // members have also been checked for contention and I/O errors.
+        let repair;
         for(const item of lock.packages[provider].files) {
             const file=path.join(dir,item.file);
-            const bytes=await readMediaBytes(file,item.bytes,item.bytes,deadline);
-            if(mediaHash(bytes)!==item.sha256)throw invalid('Media dependency digest mismatch.');
-            files.push(bytes);
+            try {
+                const bytes=await readMediaBytes(file,item.bytes,item.bytes,deadline);
+                if(mediaHash(bytes)!==item.sha256)throw invalid('Media dependency digest mismatch.');
+                files.push(bytes);
+            } catch(error) {
+                if(!['ENOENT','MEDIA_INPUT_LIMIT','MEDIA_PACK_INTEGRITY'].includes(error.code))throw error;
+                repair??=error;
+            }
         }
+        if(repair)throw repair;
         return files;
     }catch(error){
         if(permission(error))throw mediaFault('MEDIA_PERMISSION','The host denied access to the portable media pack.');
         if(error.code==='ENOENT')throw mediaFault('MEDIA_PACK_MISSING','Install the required portable media pack.');
         if(error.code==='MEDIA_TOOL_TIMEOUT'||error.code==='MEDIA_PACK_INTEGRITY')throw error;
-        throw invalid('Cannot verify the pinned portable media files.');
+        if(['EBUSY','ETXTBSY','EAGAIN','SOURCE_CHANGED'].includes(error.code))
+            throw mediaFault('MEDIA_PACK_BUSY','Media files are busy or changing. '+busyHint);
+        // An empty or oversized pinned file is invalid. A failed read
+        // alone cannot establish that the dependency needs replacement.
+        if(error.code==='MEDIA_INPUT_LIMIT')throw invalid('Invalid pinned media file type or size.');
+        throw mediaFault('MEDIA_PACK_IO','Cannot read the media pack. '+ioHint);
     }
 }
 export function providerInfo(provider) {
@@ -238,6 +257,8 @@ export async function portableStatus({probe=false,dir=portablePath()}={}) {
             providers.push({...id,state:'unverified',code:error.code??'MEDIA_PACK_FAILURE',reason:error.message,
               ...(error.code==='MEDIA_TOOL_TIMEOUT'&&{diagnostic:error.diagnostic}),
               next:error.code==='MEDIA_TOOL_TIMEOUT'?timeoutHint:
+                error.code==='MEDIA_PACK_BUSY'?busyHint:
+                error.code==='MEDIA_PACK_IO'?ioHint:
                 error.code==='MEDIA_PERMISSION'?'Check local read and scoped subprocess permissions.':
                 'Run setup-portable-media.mjs for this release. Check the directory and pinned file digests.'});
         }
@@ -288,6 +309,7 @@ export function compareMediaReads(first,second) {
 export function portableFailure(e) {
     if(e.code==='MEDIA_TOOL_TIMEOUT')return {state:'unverified',code:e.code,diagnostic:e.diagnostic,reason:timeoutHint};
     return {state:'unverified',code:e.code??'MEDIA_READ_FAILED',
-        reason:e.code==='MEDIA_PERMISSION'?'Check the host permissions. No retry.':
+        reason:e.code==='MEDIA_PACK_BUSY'?busyHint:e.code==='MEDIA_PACK_IO'?ioHint:
+            e.code==='MEDIA_PERMISSION'?'Check the host permissions. No retry.':
             'Inspect the selected media provider, input and budget. No substitution was made.'};
 }
