@@ -133,12 +133,20 @@ test('native pair qualifies through fd, exact PCM and both hashes. Absent encode
 
 test('Archive preflight reads the actual platform sample. Missing tar and an extractor returning the wrong bytes fail',async t=>{
  const dir=await temp(t);
- const {checkMediaArchives}=await import('../tools/media-archive.mjs');
+ const {checkMediaArchives,extractMediaArchive}=await import('../tools/media-archive.mjs');
  const {mediaBuild}=await import('../tools/media-toolchain.mjs');
  const {readdir,mkdir}=await import('node:fs/promises');
  const tar=process.platform==='win32'?path.join(process.env.SystemRoot??'C:\\Windows','System32','tar.exe'):'tar';
  const format=process.platform==='linux'?'tar.xz':'zip';
  assert.deepEqual(await checkMediaArchives(tar,dir,mediaBuild.archives),[format]);
+ const nested=await mkdtemp(path.join(dir,'Přenos 料金 🌸 '));
+ try {
+  assert.deepEqual(await checkMediaArchives(tar,nested,mediaBuild.archives),[format]);
+  // Reject a caller mixing staging roots rather than selecting a local namesake.
+  const source=path.join(dir,'sample.'+format);
+  await assert.rejects(extractMediaArchive(tar,source,nested,['probe/data.txt']),{code:'MEDIA_ARCHIVE_LOCATION'});
+  assert.deepEqual(await readdir(nested),[]);
+ }finally{await rm(nested,{recursive:true,force:true});}
  const failure={code:'MEDIA_ARCHIVE_UNAVAILABLE',format};
  await assert.rejects(checkMediaArchives(path.join(dir,'missing-tar'),dir,mediaBuild.archives),failure);
  await assert.rejects(checkMediaArchives(tar,dir,mediaBuild.archives,async(_,file,folder)=>{

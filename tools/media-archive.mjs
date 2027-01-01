@@ -4,7 +4,7 @@
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {lstat, readFile, writeFile, mkdtemp, rm} from 'node:fs/promises';
-import {join} from 'node:path';
+import {basename,dirname,join,resolve} from 'node:path';
 
 const contents='DevAiAye archive format probe\n';
 const samples = new Map([
@@ -13,11 +13,18 @@ const samples = new Map([
 ]);
 const exec=promisify(execFile);
 
-export function extractMediaArchive(tar,file,directory,members,timeout=120000) {
+export async function extractMediaArchive(tar,file,directory,members,timeout=120000) {
+  // Windows tar can lose characters outside the active code page in argv.
+  // Set the Unicode working directory through the OS and pass the pinned leaf
+  // only. Never substitute a namesake from a different staging directory.
+  const cwd=resolve(directory), leaf=basename(file);
+  if(dirname(resolve(file))!==cwd || !/^[a-zA-Z0-9][a-zA-Z0-9._+-]*$/.test(leaf))
+    throw Object.assign(Error('Expected the release archive inside its staging directory.'),
+      {code:'MEDIA_ARCHIVE_LOCATION'});
   const env = Object.fromEntries(Object.entries(process.env)
     .filter(([name])=>!/^(?:TAR_OPTIONS|XZ_DEFAULTS|XZ_OPT|TAPE|TAR_READER_OPTIONS|TAR_WRITER_OPTIONS)$/i.test(name)));
-  return exec(tar,['-xf',file,'-C',directory,'--',...members],{
-    windowsHide:true,timeout,maxBuffer:64*1024,env
+  return exec(tar,['-xf',leaf,'--',...members],{
+    cwd,windowsHide:true,timeout,maxBuffer:64*1024,env
   });
 }
 

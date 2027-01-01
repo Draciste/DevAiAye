@@ -1,12 +1,12 @@
 {
   "name": "DevAiAye",
-  "version": "0.5.68",
+  "version": "0.5.69",
   "state": "qualified-scoped",
   "date": "2027-01-01",
   "entry": "tools/devaiaye.mjs",
   "library": "tools/browser-access.mjs",
   "vendorPins": "runtime/package-lock.json",
-  "scope": "Inspect local media with independent readers, cross-check metadata and select native or WebAssembly FFmpeg for derivation",
+  "scope": "Install the native media tools under Unicode paths on Windows and finish portable media jobs after the final output is flushed",
   "verification": "docs/REPOSITORY_CHECKS.md",
   "sessionOriginsVersion": 1,
   "changes": "docs/releases/0.5.md",
@@ -19,5 +19,5 @@
     "qualification": "Windows checkout regression suite, local media and MCP checks",
     "playwright": "1.67.0-alpha-2026-12-17"
   },
-  "changesAnchor": "v0-5-68"
+  "changesAnchor": "v0-5-69"
 }
