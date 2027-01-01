@@ -379,6 +379,7 @@
     "tests/portable-media.test.mjs": [
       "0 Both mandatory media providers decode the exact pinned waveform with scoped subprocesses",
       "0 One-shot worker finishes after flushing the complete binary, JSON and error frames even if the event loop stays busy",
+      "0 A stalled media reader reports its last verified phase without exposing stderr or promoting partial output",
       "0 Media setup supports offline sharing, concurrent publication and explicit recovery of a damaged generation",
       "0 Portable acquisition checks npm integrity before decompression and refuses extra download routes",
       "0 The host can deny a portable subprocess without falling back or broadening its permissions",

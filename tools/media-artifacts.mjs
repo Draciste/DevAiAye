@@ -289,7 +289,8 @@ export async function deriveMediaArtifact({file,output,ffmpeg,provider='native',
   }catch(e){
    let outputState='unknown';
    try{await lstat(output);outputState='present-unverified';}catch(err){if(err.code==='ENOENT')outputState='absent';}
-   const failure={kind:'media-derived-artifact',state:'unverified',mode,source:{file,sha256:sourceSHA256},output,outputState,tool,toolVersion:version,configuration,mapping:streamIndices,errorCode:typeof e.code==='string'?e.code:'TRANSFORM_FAILED',...(e.code==='MEDIA_FEATURE_UNAVAILABLE'&&e.diagnostic?.missing&&{missing:e.diagnostic.missing}),meaning:'No verified output was published by this operation. Inspect the receipt and any pre-existing destination before replay.'};
+   const failure={kind:'media-derived-artifact',state:'unverified',mode,source:{file,sha256:sourceSHA256},output,outputState,tool,toolVersion:version,configuration,mapping:streamIndices,errorCode:typeof e.code==='string'?e.code:'TRANSFORM_FAILED',...(e.code==='MEDIA_FEATURE_UNAVAILABLE'&&e.diagnostic?.missing&&{missing:e.diagnostic.missing}),
+    ...(e.code==='MEDIA_TOOL_TIMEOUT'&&e.diagnostic?.kind==='media-timeout'&&{diagnostic:e.diagnostic}),meaning:'No verified output was published by this operation. Inspect the receipt and any pre-existing destination before replay.'};
    try{await receipt.writeFile(JSON.stringify(failure,null,2));await receipt.sync();e.receipt=receiptFile;}catch{e.receiptState='unavailable';}
    if(!staging){
     e.dispatch='not-attempted';e.effectUnknown=false;e.effect='receipt-only';
